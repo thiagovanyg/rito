@@ -2,7 +2,7 @@
 // Instalação nova, sem nenhum escritório no banco: abre o passo a passo da primeira conta (escritório → você →
 // acesso → quem fez o Rito → revisar). O servidor só aceita esse cadastro enquanto não existe escritório.
 import { createContext, useContext, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowLeft, ArrowRight, Building2, CalendarClock, Check, ExternalLink, KeyRound, MessageCircle, ShieldCheck, UserRound, Users } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Building2, Check, ExternalLink, KeyRound, UserRound, Users } from 'lucide-react';
 import { authApi, ErroApi, type SessaoRito } from '../lib/api';
 import { CONTRIBUIDORES, linkSeguir } from '../lib/pedagio';
 import { aplicarIdentidade, identidadeApi, type Identidade } from '../lib/identidade';
@@ -64,14 +64,7 @@ function Entrar({ onAutenticado }: Props) {
 
   return (
     <div className="k-auth-palco">
-      <Lateral>
-        <h1>O escritório em ordem,<br />sem perder <em>um prazo</em>.</h1>
-        <ul className="k-auth-pontos">
-          <li><CalendarClock className="w-4 h-4" strokeWidth={1.8} /><span><b>Radar</b>prazos e intimações do dia</span></li>
-          <li><MessageCircle className="w-4 h-4" strokeWidth={1.8} /><span><b>WhatsApp</b>um número por equipe</span></li>
-          <li><ShieldCheck className="w-4 h-4" strokeWidth={1.8} /><span><b>Cargos</b>cada um vê o que precisa</span></li>
-        </ul>
-      </Lateral>
+      <Lateral />
       <form onSubmit={enviar} className="k-auth-form k-auth-cartao">
         <h2>Entrar</h2>
         <label className="k-campo">
@@ -283,7 +276,7 @@ function PrimeiraConta({ onAutenticado }: Props) {
   );
 }
 
-function Lateral({ children }: { children: ReactNode }) {
+function Lateral({ children }: { children?: ReactNode }) {
   const identidade = useContext(MarcaDoEscritorio);
   // o fundo do login é escuro: prefere a logo clara; só com a escura, ela ganha um fundo claro
   const logo = identidade?.logo_escura || identidade?.logo;
