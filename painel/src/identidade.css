@@ -59,5 +59,6 @@ html[data-identidade]:not(.tema-escuro) :is(.rito-sidebar [aria-current='page'],
 .k-auth-foto[data-propria] { filter: none; object-position: center; }
 .k-auth-foto[data-propria] + .k-auth-veu { background: rgba(10, 11, 14, 0.45); }
 
-/* tela de entrar: só a marca, centralizada na altura da caixa de login */
-.k-auth-texto[data-so-marca] { align-self: center; align-items: center; justify-content: center; }
+/* tela de entrar: só a marca, na altura da caixa de login e encostada à esquerda (no celular, centralizada) */
+.k-auth-texto[data-so-marca] { align-self: center; align-items: flex-start; justify-content: center; }
+@media (max-width: 900px) { .k-auth-texto[data-so-marca] { align-items: center; } }
