@@ -54,3 +54,7 @@ html[data-identidade]:not(.tema-escuro) .k-pagina input:is([type='checkbox'], [t
 html[data-identidade]:not(.tema-escuro) :is(.rito-sidebar [aria-current='page'], .k-config-barra button[data-ativo='true']) {
   color: var(--id-cor);
 }
+
+/* tela de login com a foto do escritório: sem o preto e branco da colunata, com um véu mais leve */
+.k-auth-foto[data-propria] { filter: none; object-position: center; }
+.k-auth-foto[data-propria] + .k-auth-veu { background: rgba(10, 11, 14, 0.45); }

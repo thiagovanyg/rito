@@ -18,16 +18,19 @@ const lerComoDataUrl = (arquivo: Blob) => new Promise<string>((ok, falhou) => {
   leitor.readAsDataURL(arquivo);
 });
 
-/** SVG vai como está (a API confere). PNG/WebP grande é reduzido aqui, mantendo o fundo transparente. */
+const ICONE_ICO = ['image/x-icon', 'image/vnd.microsoft.icon'];
+
+/** SVG vai como está (a API confere). PNG/WebP grande é reduzido aqui, mantendo o fundo transparente. .ico vira PNG. */
 async function prepararLogo(arquivo: File): Promise<string> {
-  if (!['image/png', 'image/webp', 'image/svg+xml'].includes(arquivo.type)) throw new Error('Use um arquivo PNG, SVG ou WebP.');
+  const ico = ICONE_ICO.includes(arquivo.type) || /\.ico$/i.test(arquivo.name);
+  if (!ico && !['image/png', 'image/webp', 'image/svg+xml'].includes(arquivo.type)) throw new Error('Use um arquivo PNG, SVG, WebP ou ICO.');
   if (arquivo.type === 'image/svg+xml') {
     if (arquivo.size > LIMITE) throw new Error('A logo passa de 300 KB. Use um arquivo menor.');
     return lerComoDataUrl(arquivo);
   }
   const imagem = await createImageBitmap(arquivo).catch(() => { throw new Error('Não consegui abrir essa imagem.'); });
   for (const larguraMaxima of [900, 600, 400]) {
-    if (arquivo.size <= LIMITE && imagem.width <= larguraMaxima) return lerComoDataUrl(arquivo);
+    if (!ico && arquivo.size <= LIMITE && imagem.width <= larguraMaxima) return lerComoDataUrl(arquivo);
     const escala = Math.min(1, larguraMaxima / imagem.width);
     const tela = document.createElement('canvas');
     tela.width = Math.round(imagem.width * escala);
@@ -39,8 +42,24 @@ async function prepararLogo(arquivo: File): Promise<string> {
   throw new Error('Não consegui deixar a imagem menor que 300 KB. Use uma versão mais simples.');
 }
 
-function CampoLogo({ titulo, dica, valor, escuro, onEscolher, onTirar }: {
-  titulo: string; dica: string; valor: string | null; escuro?: boolean;
+/** Foto de fundo: reduz para no máximo 1920 px de largura e grava em JPEG, até 1 MB. */
+async function prepararFundo(arquivo: File): Promise<string> {
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(arquivo.type)) throw new Error('Use uma foto JPG, PNG ou WebP.');
+  const imagem = await createImageBitmap(arquivo).catch(() => { throw new Error('Não consegui abrir essa imagem.'); });
+  for (const [larguraMaxima, qualidade] of [[1920, 0.85], [1920, 0.7], [1440, 0.7]]) {
+    const escala = Math.min(1, larguraMaxima / imagem.width);
+    const tela = document.createElement('canvas');
+    tela.width = Math.round(imagem.width * escala);
+    tela.height = Math.round(imagem.height * escala);
+    tela.getContext('2d')!.drawImage(imagem, 0, 0, tela.width, tela.height);
+    const blob = await new Promise<Blob | null>((ok) => tela.toBlob(ok, 'image/jpeg', qualidade));
+    if (blob && blob.size <= 1024 * 1024) return lerComoDataUrl(blob);
+  }
+  throw new Error('Não consegui deixar a foto menor que 1 MB. Use outra imagem.');
+}
+
+function CampoImagem({ titulo, dica, valor, escuro, tipos = 'image/png,image/webp,image/svg+xml', onEscolher, onTirar }: {
+  titulo: string; dica: string; valor: string | null; escuro?: boolean; tipos?: string;
   onEscolher: (arquivo: File) => void; onTirar: () => void;
 }) {
   return (
@@ -52,12 +71,12 @@ function CampoLogo({ titulo, dica, valor, escuro, onEscolher, onTirar }: {
       <div className={`flex h-32 items-center justify-center rounded-2xl border border-black/[0.08] p-4 ${escuro ? 'bg-[#10121a]' : 'bg-white'}`}>
         {valor
           ? <img src={valor} alt={titulo} className="max-h-full max-w-full object-contain" />
-          : <span className={`text-xs ${escuro ? 'text-neutral-400' : 'text-neutral-500'}`}>Sem logo</span>}
+          : <span className={`text-xs ${escuro ? 'text-neutral-400' : 'text-neutral-500'}`}>Sem imagem</span>}
       </div>
       <div className="flex flex-wrap gap-2">
         <label className="k-botao">
           <ImagePlus className="w-4 h-4" />{valor ? 'Trocar' : 'Escolher arquivo'}
-          <input type="file" accept="image/png,image/webp,image/svg+xml" className="hidden" aria-label={titulo}
+          <input type="file" accept={tipos} className="hidden" aria-label={titulo}
             onChange={(e) => { const a = e.target.files?.[0]; e.target.value = ''; if (a) onEscolher(a); }} />
         </label>
         {valor && <Botao icone={Trash2} onClick={onTirar}>Tirar</Botao>}
@@ -89,7 +108,7 @@ export function AbaIdentidade() {
   const corValida = /^#[0-9a-fA-F]{6}$/.test(rascunho.cor_primaria || '');
   const cor = corValida ? rascunho.cor_primaria! : COR_DA_AMOSTRA;
   // só vai para a API o que mudou
-  const mudancas = Object.fromEntries((['nome_exibido', 'cor_primaria', 'logo', 'logo_escura'] as const)
+  const mudancas = Object.fromEntries((['nome_exibido', 'cor_primaria', 'logo', 'logo_escura', 'simbolo', 'fundo_login'] as const)
     .filter((c) => (rascunho[c] || null) !== (gravada[c] || null)).map((c) => [c, rascunho[c] || null]));
   const mudou = Object.keys(mudancas).length > 0;
 
@@ -100,9 +119,9 @@ export function AbaIdentidade() {
     window.dispatchEvent(new CustomEvent(EVENTO_IDENTIDADE, { detail: i }));
   }
 
-  async function escolherLogo(campo: 'logo' | 'logo_escura', arquivo: File) {
+  async function escolher(campo: 'logo' | 'logo_escura' | 'simbolo' | 'fundo_login', arquivo: File) {
     try {
-      por(campo, await prepararLogo(arquivo));
+      por(campo, await (campo === 'fundo_login' ? prepararFundo(arquivo) : prepararLogo(arquivo)));
     } catch (e) {
       setErro(mensagem(e, 'Erro ao preparar a imagem.'));
     }
@@ -121,7 +140,7 @@ export function AbaIdentidade() {
   }
 
   async function restaurar() {
-    if (!window.confirm('Voltar ao visual padrão do Rito? O nome, a cor e as logos gravados serão apagados.')) return;
+    if (!window.confirm('Voltar ao visual padrão do Rito? O nome, a cor e as imagens gravadas serão apagados.')) return;
     setOcupado(true);
     setErro(null);
     try {
@@ -157,10 +176,16 @@ export function AbaIdentidade() {
 
       <div className={CAIXA}>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <CampoLogo titulo="Logo" dica="PNG com fundo transparente, SVG ou WebP." valor={rascunho.logo}
-            onEscolher={(a) => void escolherLogo('logo', a)} onTirar={() => por('logo', null)} />
-          <CampoLogo titulo="Logo para o tema escuro" dica="Opcional: uma versão clara da logo." valor={rascunho.logo_escura} escuro
-            onEscolher={(a) => void escolherLogo('logo_escura', a)} onTirar={() => por('logo_escura', null)} />
+          <CampoImagem titulo="Logo" dica="PNG com fundo transparente, SVG ou WebP." valor={rascunho.logo}
+            onEscolher={(a) => void escolher('logo', a)} onTirar={() => por('logo', null)} />
+          <CampoImagem titulo="Logo para o tema escuro" dica="Opcional: uma versão clara da logo." valor={rascunho.logo_escura} escuro
+            onEscolher={(a) => void escolher('logo_escura', a)} onTirar={() => por('logo_escura', null)} />
+          <CampoImagem titulo="Símbolo (menu recolhido)" dica="Quadrado, como o favicon. Também vira o ícone da aba do navegador." valor={rascunho.simbolo}
+            tipos="image/png,image/webp,image/svg+xml,image/x-icon,.ico"
+            onEscolher={(a) => void escolher('simbolo', a)} onTirar={() => por('simbolo', null)} />
+          <CampoImagem titulo="Fundo da tela de login" dica="Foto na horizontal. Aparece para quem abrir o endereço, antes de entrar." valor={rascunho.fundo_login}
+            tipos="image/png,image/jpeg,image/webp"
+            onEscolher={(a) => void escolher('fundo_login', a)} onTirar={() => por('fundo_login', null)} />
         </div>
       </div>
 

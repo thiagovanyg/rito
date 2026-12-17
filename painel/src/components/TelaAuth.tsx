@@ -1,14 +1,17 @@
 // Entrada do painel. Só "Entrar": escritório novo não se cria aqui (quem chega depois é convidado pela Equipe).
 // Instalação nova, sem nenhum escritório no banco: abre o passo a passo da primeira conta (escritório → você →
 // acesso → quem fez o Rito → revisar). O servidor só aceita esse cadastro enquanto não existe escritório.
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, Building2, CalendarClock, Check, ExternalLink, KeyRound, MessageCircle, ShieldCheck, UserRound, Users } from 'lucide-react';
 import { authApi, ErroApi, type SessaoRito } from '../lib/api';
 import { CONTRIBUIDORES, linkSeguir } from '../lib/pedagio';
+import { aplicarIdentidade, identidadeApi, type Identidade } from '../lib/identidade';
 
 interface Props {
   onAutenticado: (sessao: SessaoRito) => void;
 }
+
+const MarcaDoEscritorio = createContext<Identidade | null>(null);
 
 export function TelaAuth({ onAutenticado }: Props) {
   const [estado, setEstado] = useState<{ primeira_conta: boolean } | null>(null);
@@ -16,12 +19,25 @@ export function TelaAuth({ onAutenticado }: Props) {
     authApi.estado().then(setEstado).catch(() => setEstado({ primeira_conta: false }));
   }, []);
 
+  // logo, cor e foto do escritório (Configurações › Identidade visual); sem elas, o padrão do Rito.
+  // undefined = ainda perguntando: não mostra a foto padrão para trocá-la logo em seguida
+  const [identidade, setIdentidade] = useState<Identidade | null | undefined>(undefined);
+  useEffect(() => {
+    identidadeApi.publica()
+      .then((i) => { setIdentidade(i); aplicarIdentidade(i); })
+      .catch(() => setIdentidade(null));
+  }, []);
+
   return (
     <div className="k-auth sl-palco k-pagina">
-      {/* foto: colunata em preto e branco (Pexels 21263262, a mesma da landing; ver landing/CREDITOS.md) */}
-      <img className="k-auth-foto" src="/entrada-colunas.webp" alt="" />
+      {/* foto padrão: colunata em preto e branco (Pexels 21263262, a mesma da landing; ver landing/CREDITOS.md) */}
+      {identidade !== undefined && (
+        <img className="k-auth-foto" data-propria={identidade?.fundo_login ? '' : undefined} src={identidade?.fundo_login || '/entrada-colunas.webp'} alt="" />
+      )}
       <div className="k-auth-veu" />
-      {estado && (estado.primeira_conta ? <PrimeiraConta onAutenticado={onAutenticado} /> : <Entrar onAutenticado={onAutenticado} />)}
+      <MarcaDoEscritorio.Provider value={identidade ?? null}>
+        {estado && (estado.primeira_conta ? <PrimeiraConta onAutenticado={onAutenticado} /> : <Entrar onAutenticado={onAutenticado} />)}
+      </MarcaDoEscritorio.Provider>
     </div>
   );
 }
@@ -268,11 +284,21 @@ function PrimeiraConta({ onAutenticado }: Props) {
 }
 
 function Lateral({ children }: { children: ReactNode }) {
+  const identidade = useContext(MarcaDoEscritorio);
+  // o fundo do login é escuro: prefere a logo clara; só com a escura, ela ganha um fundo claro
+  const logo = identidade?.logo_escura || identidade?.logo;
   return (
     <section className="k-auth-texto">
       <div className="k-auth-marca">
-        <img src="/favicon.svg" alt="" className="w-10 h-10 rounded-xl" />
-        <span>Rito</span>
+        {logo ? (
+          <img src={logo} alt={identidade?.nome_exibido || 'Logo do escritório'}
+            className={`max-h-28 max-w-[260px] object-contain ${identidade?.logo_escura ? '' : 'rounded-2xl bg-[#f7f3eb] p-3'}`} />
+        ) : (
+          <>
+            <img src={identidade?.simbolo || '/favicon.svg'} alt="" className="w-10 h-10 rounded-xl object-contain" />
+            <span>{identidade?.nome_exibido || 'Rito'}</span>
+          </>
+        )}
       </div>
       {children}
     </section>

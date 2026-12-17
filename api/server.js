@@ -22,7 +22,7 @@ import { rotasRadar } from './src/radar.js';
 import { rotasJurimetria } from './src/jurimetria.js';
 import { rotasRelatorios } from './src/rotas-relatorios.js';
 import { rotasAjustes } from './src/ajustes.js';
-import { rotasIdentidade } from './src/identidade.js';
+import { rotaIdentidadePublica, rotasIdentidade } from './src/identidade.js';
 import { iniciarMonitor, pararMonitor } from './src/monitor.js';
 import { rotasIntimacoes } from './src/rotas-intimacoes.js';
 import { iniciarRotinaDjen } from './src/intimacoes.js';
@@ -206,6 +206,8 @@ export async function tratar(req, res) {
     if (await rotaWebhookMeta(req, res, caminho, url)) return;
     // site do escritório (a landing): textos e fotos, só leitura e públicos por natureza
     if (await rotaSitePublico(req, res, caminho)) return;
+    // logo e fundo da tela de login (sem login, só leitura)
+    if (await rotaIdentidadePublica(req, res, caminho)) return;
     // proteção contra envio de formulário de outro site (CSRF): escrita só com JSON
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !String(req.headers['content-type'] || '').startsWith('application/json')) {
       return enviar(res, 415, { erro: 'Envie os dados como JSON (Content-Type: application/json).' });

@@ -8,10 +8,16 @@ export interface Identidade {
   /** data URL (PNG, WebP ou SVG) */
   logo: string | null;
   logo_escura: string | null;
+  /** quadrado: menu recolhido e ícone da aba do navegador */
+  simbolo: string | null;
+  /** foto da tela de login */
+  fundo_login: string | null;
 }
 
 export const identidadeApi = {
   obter: () => api<Identidade>('/api/identidade'),
+  /** sem login, para a tela de entrada */
+  publica: () => api<Identidade>('/api/publico/identidade'),
   salvar: (dados: Partial<Identidade>) => api<Identidade>('/api/identidade', { method: 'PUT', body: dados }),
   restaurar: () => api<Identidade>('/api/identidade', { method: 'DELETE' }),
 };
@@ -32,6 +38,16 @@ export function aplicarIdentidade(i: Identidade | null) {
     raiz.removeAttribute('data-identidade');
     raiz.style.removeProperty('--id-cor');
     raiz.style.removeProperty('--id-cor-escura');
+  }
+  const icone = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+  if (icone) {
+    if (i?.simbolo) {
+      icone.removeAttribute('type');
+      icone.href = i.simbolo;
+    } else {
+      icone.type = 'image/svg+xml';
+      icone.href = '/favicon.svg';
+    }
   }
   document.title = i?.nome_exibido ? `${i.nome_exibido} · Painel` : TITULO_PADRAO;
 }

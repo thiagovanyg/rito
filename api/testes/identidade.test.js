@@ -68,10 +68,17 @@ const FORA = sessao(); // sem login
 const dataUrl = (tipo, conteudo) => `data:image/${tipo};base64,${Buffer.from(conteudo).toString('base64')}`;
 const PNG = dataUrl('png', Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(24)]));
 const svg = (miolo, atributos = '') => dataUrl('svg+xml', `<?xml version="1.0" encoding="UTF-8"?><!-- logo --><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10" ${atributos}>${miolo}</svg>`);
-const VAZIA = { nome_exibido: null, cor_primaria: null, cor_primaria_escura: null, logo: null, logo_escura: null };
+const VAZIA = { nome_exibido: null, cor_primaria: null, cor_primaria_escura: null, logo: null, logo_escura: null, simbolo: null, fundo_login: null };
+const JPEG = dataUrl('jpeg', Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(24)]));
 
 test('preparação: dois escritórios e a equipe', async () => {
   assert.equal((await A('POST', '/api/auth/cadastro', { escritorio: 'Alfa', nome: 'Ana Dona', email: 'ana@alfa.test', senha: 'SenhaForte123' })).status, 201);
+  // com um escritório só, a tela de login (sem sessão) recebe o visual dele
+  assert.equal((await A('PUT', '/api/identidade', { nome_exibido: 'Alfa', fundo_login: JPEG, simbolo: PNG })).status, 200);
+  const publico = await FORA('GET', '/api/publico/identidade');
+  assert.equal(publico.status, 200);
+  assert.deepEqual(publico.corpo, { ...VAZIA, nome_exibido: 'Alfa', fundo_login: JPEG, simbolo: PNG });
+  assert.equal((await A('DELETE', '/api/identidade', {})).status, 200);
   assert.equal((await B('POST', '/api/auth/cadastro', { escritorio: 'Beta', nome: 'Bia Dona', email: 'bia@beta.test', senha: 'SenhaForte123' })).status, 201);
   for (const [s, papel, email] of [[ADV, 'advogado', 'adv@alfa.test'], [EST, 'estagiario', 'est@alfa.test'], [SEC, 'secretaria', 'sec@alfa.test']]) {
     const r = await A('POST', '/api/equipe', { nome: `Pessoa ${papel}`, email, papel });
@@ -155,6 +162,20 @@ test('logo que não é imagem, grande demais ou SVG perigoso é recusada', async
   // o que um desenho normal usa continua passando
   const bom = svg('<defs><linearGradient id="g"/></defs><rect fill="url(#g)"/><use href="#g"/><text>Gomes &amp; Aguiar</text>');
   assert.equal((await A('PUT', '/api/identidade', { logo: bom })).status, 200);
+});
+
+test('símbolo e fundo do login são conferidos como as logos', async () => {
+  for (const fundo_login of [svg('<rect/>'), dataUrl('jpeg', '<html></html>'), dataUrl('jpeg', Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(1025 * 1024)]))]) {
+    assert.equal((await A('PUT', '/api/identidade', { fundo_login })).status, 400);
+  }
+  assert.equal((await A('PUT', '/api/identidade', { simbolo: svg('<script/>') })).status, 400);
+  const r = await A('PUT', '/api/identidade', { simbolo: PNG, fundo_login: JPEG });
+  assert.equal(r.status, 200, JSON.stringify(r.corpo));
+  assert.equal(r.corpo.fundo_login, JPEG);
+});
+
+test('com mais de um escritório, a tela de login não mostra o visual de ninguém', async () => {
+  assert.deepEqual((await FORA('GET', '/api/publico/identidade')).corpo, VAZIA);
 });
 
 test('um escritório não vê nem apaga a identidade do outro', async () => {

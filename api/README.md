@@ -62,7 +62,8 @@ requisições.
 | `POST /api/auth/entrar` | `{ email, senha }` |
 | `POST /api/auth/sair` | |
 | `GET /api/eu` | usuário, escritório e permissões |
-| `GET /api/identidade` · `PUT` · `DELETE` | logo, nome exibido e cor do escritório no painel. Todos leem; só o dono grava (`{ nome_exibido?, cor_primaria?, logo?, logo_escura? }`, logo em data URL PNG, WebP ou SVG sem código, até 300 KB) ou volta ao padrão |
+| `GET /api/identidade` · `PUT` · `DELETE` | logo, nome exibido e cor do escritório no painel. Todos leem; só o dono grava (`{ nome_exibido?, cor_primaria?, logo?, logo_escura?, simbolo?, fundo_login? }`; logos e símbolo em data URL PNG, WebP ou SVG sem código, até 300 KB; fundo em PNG, JPEG ou WebP, até 1 MB) ou volta ao padrão |
+| `GET /api/publico/identidade` | sem login: o mesmo visual para a tela de entrada, só quando a instalação tem um único escritório |
 | `POST /api/eu/senha` | `{ atual, nova }` |
 | `GET /api/equipe` · `POST /api/equipe` | dono cadastra `{ nome, email, papel: advogado\|estagiario\|secretaria, acesso_processos?: todos\|selecionados, oab? }`; volta `senha_provisoria` |
 | `PATCH /api/equipe/:id` | dono muda `papel`, `acesso_processos` ou `ativo` (desativar derruba as sessões) |

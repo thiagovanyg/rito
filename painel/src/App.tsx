@@ -555,21 +555,26 @@ export function App() {
                 : 'w-full gap-2.5 px-2 py-1.5 rounded-2xl hover:bg-black/[0.035] [html.tema-escuro_&]:hover:bg-white/[0.05] text-left'
             }`}
           >
-            {logoEscritorio ? (
+            {(sidebarCurta && identidade?.simbolo) || (logoEscritorio) ? (
               <img
-                src={logoEscritorio}
+                src={(sidebarCurta && identidade?.simbolo) || logoEscritorio || ''}
                 alt={identidade?.nome_exibido || sessao.conta.nome}
                 // sem versão para o tema escuro, a logo ganha um fundo claro para continuar legível
                 className={`object-contain ${sidebarCurta ? 'w-10 h-10' : 'w-full max-h-24'} ${
-                  temaEscuro && !identidade?.logo_escura ? 'rounded-xl bg-[#f7f3eb] p-1' : ''
+                  temaEscuro && (sidebarCurta && identidade?.simbolo ? true : !identidade?.logo_escura)
+                    ? 'rounded-xl bg-[#f7f3eb] p-1' : sidebarCurta ? 'rounded-lg' : ''
                 }`}
               />
             ) : (
               <>
-                <MarcaRito
-                  bater={secao}
-                  className="w-9 h-9 rounded-[12px] shadow-[0_4px_12px_-4px_rgba(21,24,30,0.3)] shrink-0"
-                />
+                {identidade?.simbolo ? (
+                  <img src={identidade.simbolo} alt="" className="w-9 h-9 rounded-[10px] object-contain shrink-0" />
+                ) : (
+                  <MarcaRito
+                    bater={secao}
+                    className="w-9 h-9 rounded-[12px] shadow-[0_4px_12px_-4px_rgba(21,24,30,0.3)] shrink-0"
+                  />
+                )}
                 {!sidebarCurta && (
                   <div className="min-w-0 flex-1">
                     <div className="text-[11px] text-neutral-400 leading-none truncate">

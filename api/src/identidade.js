@@ -1,18 +1,22 @@
-// Identidade visual do escritório (migração 800): nome exibido, cor principal e logo no painel.
+// Identidade visual do escritório (migrações 800 e 801): nome exibido, cor principal, logos, símbolo do menu
+// recolhido e fundo da tela de login.
 //   GET    /api/identidade   → qualquer pessoa logada (o painel aplica ao abrir)
 //   PUT    /api/identidade   → só o dono; grava os campos enviados (null apaga um campo)
 //   DELETE /api/identidade   → só o dono; volta ao visual padrão do Rito
+//   GET    /api/publico/identidade → sem login, para a tela de entrada. Só quando a instalação tem um único
+//                                    escritório; quem abre o endereço vê a logo e o fundo.
 // A logo vem como data URL. PNG e WebP têm a assinatura dos bytes conferida; SVG é texto e pode carregar
 // código ou buscar coisas fora, então é recusado se tiver qualquer um desses (não tentamos "consertar").
-import { linha, query } from './db.js';
-import { falha, texto } from './http.js';
+import { banco, comConta, linha, query } from './db.js';
+import { cabecalhosSeguranca, falha, texto } from './http.js';
 import { exigirDono } from './auth.js';
 import { registrarAuditoria } from './auditoria.js';
 
 const LIMITE_LOGO = 300 * 1024;
+const LIMITE_FUNDO = 1024 * 1024;
 // o texto dos botões é branco: a cor escolhida precisa de contraste mínimo de leitura (WCAG AA)
 const CONTRASTE_MINIMO = 4.5;
-const CAMPOS = ['nome_exibido', 'cor_primaria', 'cor_primaria_escura', 'logo', 'logo_escura'];
+const CAMPOS = ['nome_exibido', 'cor_primaria', 'cor_primaria_escura', 'logo', 'logo_escura', 'simbolo', 'fundo_login'];
 
 function luminancia(hex) {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
@@ -72,15 +76,44 @@ export function validarLogo(valor) {
   return valor;
 }
 
+// fundo da tela de login: foto (PNG, JPEG ou WebP); o painel já manda reduzida
+export function validarFundo(valor) {
+  if (valor === null || valor === '') return null;
+  if (typeof valor === 'string' && valor.length > LIMITE_FUNDO * 1.4) falha(400, 'A imagem de fundo passa de 1 MB. Use uma menor.');
+  const m = typeof valor === 'string' ? valor.match(/^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/) : null;
+  if (!m) falha(400, 'Fundo inválido: envie uma imagem PNG, JPEG ou WebP.');
+  const b = Buffer.from(m[2], 'base64');
+  if (b.length > LIMITE_FUNDO) falha(400, 'A imagem de fundo passa de 1 MB. Use uma menor.');
+  const assinatura = { png: [0x89, 0x50, 0x4e, 0x47], jpeg: [0xff, 0xd8, 0xff], webp: [0x52, 0x49, 0x46, 0x46] }[m[1]];
+  if (b.length < 12 || !assinatura.every((x, i) => b[i] === x) || (m[1] === 'webp' && b.subarray(8, 12).toString('latin1') !== 'WEBP')) {
+    falha(400, 'Fundo inválido (o arquivo não é a imagem que diz ser).');
+  }
+  return valor;
+}
+
 export async function lerIdentidade() {
   const r = await linha(`SELECT ${CAMPOS.join(', ')} FROM identidade_visual`);
   return Object.fromEntries(CAMPOS.map((c) => [c, r?.[c] ?? null]));
 }
 
+/** Visual da tela de login (sem sessão). Com mais de um escritório não dá para saber de quem é: fica o padrão. */
+export async function rotaIdentidadePublica(req, res, caminho) {
+  if (caminho !== '/api/publico/identidade') return false;
+  const responder = (status, obj) => {
+    res.writeHead(status, { ...cabecalhosSeguranca(), 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
+    res.end(JSON.stringify(obj));
+    return true;
+  };
+  if (req.method !== 'GET') return responder(405, { erro: 'Só leitura.' });
+  const contas = (await banco().query('SELECT id FROM contas WHERE ativo ORDER BY id LIMIT 2')).rows;
+  const vazia = Object.fromEntries(CAMPOS.map((c) => [c, null]));
+  return responder(200, contas.length === 1 ? await comConta(contas[0].id, lerIdentidade) : vazia);
+}
+
 // na auditoria entra o que mudou, sem o conteúdo das imagens
 const resumo = (i) => ({
   nome_exibido: i.nome_exibido, cor_primaria: i.cor_primaria, cor_primaria_escura: i.cor_primaria_escura,
-  tem_logo: !!i.logo, tem_logo_escura: !!i.logo_escura,
+  tem_logo: !!i.logo, tem_logo_escura: !!i.logo_escura, tem_simbolo: !!i.simbolo, tem_fundo_login: !!i.fundo_login,
 });
 
 export async function rotasIdentidade(req, caminho, corpo, u) {
@@ -106,7 +139,9 @@ export async function rotasIdentidade(req, caminho, corpo, u) {
   }
   if (corpo.logo !== undefined) novo.logo = validarLogo(corpo.logo);
   if (corpo.logo_escura !== undefined) novo.logo_escura = validarLogo(corpo.logo_escura);
-  await query(`INSERT INTO identidade_visual (${CAMPOS.join(', ')}) VALUES ($1, $2, $3, $4, $5)
+  if (corpo.simbolo !== undefined) novo.simbolo = validarLogo(corpo.simbolo);
+  if (corpo.fundo_login !== undefined) novo.fundo_login = validarFundo(corpo.fundo_login);
+  await query(`INSERT INTO identidade_visual (${CAMPOS.join(', ')}) VALUES (${CAMPOS.map((_, i) => `$${i + 1}`).join(', ')})
     ON CONFLICT (conta_id) DO UPDATE SET ${CAMPOS.map((c) => `${c} = EXCLUDED.${c}`).join(', ')}, atualizado_em = LOCALTIMESTAMP(0)`,
   CAMPOS.map((c) => novo[c]));
   await registrarAuditoria({ usuario: u, acao: 'identidade.salvar', entidade: 'identidade_visual', antes: resumo(antes), depois: resumo(novo), req });
