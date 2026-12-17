@@ -58,3 +58,6 @@ html[data-identidade]:not(.tema-escuro) :is(.rito-sidebar [aria-current='page'],
 /* tela de login com a foto do escritório: sem o preto e branco da colunata, com um véu mais leve */
 .k-auth-foto[data-propria] { filter: none; object-position: center; }
 .k-auth-foto[data-propria] + .k-auth-veu { background: rgba(10, 11, 14, 0.45); }
+
+/* tela de entrar: só a marca, centralizada na altura da caixa de login */
+.k-auth-texto[data-so-marca] { align-self: center; align-items: center; justify-content: center; }

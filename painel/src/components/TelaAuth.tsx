@@ -281,11 +281,12 @@ function Lateral({ children }: { children?: ReactNode }) {
   // o fundo do login é escuro: prefere a logo clara; só com a escura, ela ganha um fundo claro
   const logo = identidade?.logo_escura || identidade?.logo;
   return (
-    <section className="k-auth-texto">
+    // sozinha (tela de entrar), a marca fica grande e no meio, na altura da caixa de login
+    <section className="k-auth-texto" data-so-marca={children ? undefined : ''}>
       <div className="k-auth-marca">
         {logo ? (
           <img src={logo} alt={identidade?.nome_exibido || 'Logo do escritório'}
-            className={`max-h-28 max-w-[260px] object-contain ${identidade?.logo_escura ? '' : 'rounded-2xl bg-[#f7f3eb] p-3'}`} />
+            className={`object-contain ${children ? 'max-h-28 max-w-[260px]' : 'w-[min(480px,70vw)] max-h-[300px]'} ${identidade?.logo_escura ? '' : 'rounded-2xl bg-[#f7f3eb] p-3'}`} />
         ) : (
           <>
             <img src={identidade?.simbolo || '/favicon.svg'} alt="" className="w-10 h-10 rounded-xl object-contain" />
