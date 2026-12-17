@@ -8,6 +8,8 @@ const ROTULO_ACAO: Record<string, string> = {
   'auth.cadastro': 'Escritório criado',
   'auth.entrar': 'Login no painel',
   'auth.sair': 'Logout',
+  'identidade.salvar': 'Identidade visual alterada',
+  'identidade.restaurar': 'Identidade visual voltou ao padrão',
   'cliente.criar': 'Cliente cadastrado',
   'cliente.editar': 'Cliente editado',
   'lead.virar_cliente': 'Contato convertido em cliente',

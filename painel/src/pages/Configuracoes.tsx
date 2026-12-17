@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { Avatar, prepararFoto } from '../components/Avatar';
 import { ConfigWhatsApp, type AbaWhatsApp } from './WhatsApp';
 import { ConfigPje } from './ConfigPje';
+import { AbaIdentidade } from './IdentidadeVisual';
 import { ConfigIntimacoes } from './Intimacoes';
 import { ConfigMeta } from '../components/ConfigMeta';
 import { Pagina, Topo } from '../ui/kit';
@@ -16,6 +17,7 @@ import {
   Gauge,
   KeyRound,
   Megaphone,
+  Palette,
   Landmark,
   MessageCircle,
   Pencil,
@@ -49,10 +51,10 @@ import {
 
 // ---------------------------------------------------------------- utilidades e peças visuais
 
-type Aba = 'conta' | 'radar' | 'whatsapp' | 'meta' | 'site' | 'pje' | 'tokens' | 'webhooks' | 'integracoes' | 'cobranca' | 'djen';
+type Aba = 'conta' | 'radar' | 'whatsapp' | 'meta' | 'site' | 'pje' | 'tokens' | 'webhooks' | 'integracoes' | 'cobranca' | 'djen' | 'identidade';
 const CURTO: Record<Aba, string> = {
   conta: 'Minha conta', cobranca: 'Cobrança', radar: 'Radar', djen: 'Intimações', pje: 'Tribunais',
-  whatsapp: 'WhatsApp', meta: 'Instagram', site: 'Site', tokens: 'Tokens', webhooks: 'Webhooks', integracoes: 'Integrações',
+  whatsapp: 'WhatsApp', meta: 'Instagram', site: 'Site', tokens: 'Tokens', webhooks: 'Webhooks', integracoes: 'Integrações', identidade: 'Identidade',
 };
 
 const CLASSE_INPUT = 'w-full rounded-2xl border border-black/10 bg-[#faf9f7] px-3.5 py-2.5 text-sm';
@@ -240,6 +242,7 @@ export function PaginaConfiguracoes({
       { id: 'conta' as Aba, rotulo: 'Minha conta', icone: <UserRound className="w-4 h-4" />, ajuda: 'Nome, e-mail, senha e verificação em duas etapas.' },
     ] },
     { titulo: 'Escritório', itens: [
+      ...(ehDono ? [{ id: 'identidade' as Aba, rotulo: 'Identidade visual', icone: <Palette className="w-4 h-4" />, ajuda: 'Logo, nome e cor do escritório no painel.' }] : []),
       ...(podeGerirCobranca(sessao) ? [{ id: 'cobranca' as Aba, rotulo: 'Cobrança e valor-hora', icone: <Wallet className="w-4 h-4" />, ajuda: 'Categorias profissionais, tabelas de honorários e arredondamento das horas.' }] : []),
       { id: 'radar' as Aba, rotulo: 'Radar e urgência', icone: <Gauge className="w-4 h-4" />, ajuda: 'Quando cada coisa vira média, alta ou crítica no Radar.' },
       ...(sessao.permissoes.juridico ? [{ id: 'djen' as Aba, rotulo: 'Intimações (DJEN)', icone: <Gavel className="w-4 h-4" />, ajuda: 'OABs e nomes monitorados no Diário de Justiça, e consulta avulsa.' }] : []),
@@ -303,6 +306,7 @@ export function PaginaConfiguracoes({
             {aba === 'djen' && sessao.permissoes.juridico && <ConfigIntimacoes sessao={sessao} />}
             {aba === 'whatsapp' && <ConfigWhatsApp sessao={sessao} abaInicial={destinoWhatsapp?.wa ?? 'conexao'} />}
             {aba === 'site' && <AbaSite />}
+            {aba === 'identidade' && ehDono && <AbaIdentidade />}
             {aba === 'tokens' && <AbaTokens />}
             {aba === 'webhooks' && ehDono && <AbaWebhooks />}
             {aba === 'integracoes' && ehDono && <AbaIntegracoes />}

@@ -70,6 +70,7 @@ import { BuscaGlobal, type EscolhaBusca } from './components/BuscaGlobal';
 import { PaginaChatEquipe } from './pages/ChatEquipe';
 import { PaginaPedagio } from './pages/Pedagio';
 import { MarcaRito } from './components/MarcaRito';
+import { EVENTO_IDENTIDADE, aplicarIdentidade, identidadeApi, type Identidade } from './lib/identidade';
 import { CONTRIBUIDORES } from './lib/pedagio';
 import { marcarNotificacoes, notificacaoDaArea, useNotificacoes } from './lib/notificacoes-estado';
 import { cargoPode, chatApi, type ModuloCargo } from './lib/api';
@@ -397,6 +398,21 @@ export function App() {
     return () => window.removeEventListener(EVENTO_EQUIPE, trocou);
   }, [atualizarResumo]);
 
+  // identidade visual do escritório (logo, nome e cor): carrega ao entrar e muda quando o dono salva
+  const [identidade, setIdentidade] = useState<Identidade | null>(null);
+  const contaDaSessao = sessao?.conta.id;
+  useEffect(() => {
+    if (!contaDaSessao) {
+      setIdentidade(null);
+      return;
+    }
+    identidadeApi.obter().then(setIdentidade).catch(() => setIdentidade(null));
+    const mudou = (e: Event) => setIdentidade((e as CustomEvent<Identidade>).detail);
+    window.addEventListener(EVENTO_IDENTIDADE, mudou);
+    return () => window.removeEventListener(EVENTO_IDENTIDADE, mudou);
+  }, [contaDaSessao]);
+  useEffect(() => aplicarIdentidade(identidade), [identidade]);
+
   useEffect(() => {
     authApi
       .eu()
@@ -446,6 +462,9 @@ export function App() {
   }
 
   const itensVisiveis = MENU.filter((item) => item.visivel(sessao) && !AREA_DE[item.id]);
+  // no tema escuro usa a versão própria, se houver
+  const logoEscritorio = (temaEscuro && identidade?.logo_escura) || identidade?.logo || null;
+
   const gruposVisiveis = GRUPOS_ORDEM.map((g) => ({
     ...g,
     itens: itensVisiveis.filter((i) => i.grupo === g.id),
@@ -536,19 +555,32 @@ export function App() {
                 : 'w-full gap-2.5 px-2 py-1.5 rounded-2xl hover:bg-black/[0.035] [html.tema-escuro_&]:hover:bg-white/[0.05] text-left'
             }`}
           >
-            <MarcaRito
-              bater={secao}
-              className="w-9 h-9 rounded-[12px] shadow-[0_4px_12px_-4px_rgba(21,24,30,0.3)] shrink-0"
-            />
-            {!sidebarCurta && (
-              <div className="min-w-0 flex-1">
-                <div className="text-[11px] text-neutral-400 leading-none truncate">
-                  {sessao.conta.nome}
-                </div>
-                <div className="font-marca text-[17px] font-semibold tracking-tight leading-tight text-[#15181e] rito-texto-principal mt-0.5">
-                  Rito
-                </div>
-              </div>
+            {logoEscritorio ? (
+              <img
+                src={logoEscritorio}
+                alt={identidade?.nome_exibido || sessao.conta.nome}
+                // sem versão para o tema escuro, a logo ganha um fundo claro para continuar legível
+                className={`object-contain ${sidebarCurta ? 'w-10 h-10' : 'w-full max-h-24'} ${
+                  temaEscuro && !identidade?.logo_escura ? 'rounded-xl bg-[#f7f3eb] p-1' : ''
+                }`}
+              />
+            ) : (
+              <>
+                <MarcaRito
+                  bater={secao}
+                  className="w-9 h-9 rounded-[12px] shadow-[0_4px_12px_-4px_rgba(21,24,30,0.3)] shrink-0"
+                />
+                {!sidebarCurta && (
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[11px] text-neutral-400 leading-none truncate">
+                      {sessao.conta.nome}
+                    </div>
+                    <div className="font-marca text-[17px] font-semibold tracking-tight leading-tight text-[#15181e] rito-texto-principal mt-0.5 truncate">
+                      {identidade?.nome_exibido || 'Rito'}
+                    </div>
+                  </div>
+                )}
+              </>
             )}
           </button>
         </div>
