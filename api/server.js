@@ -51,6 +51,7 @@ import { rotasAtendimentoWhatsapp } from './src/rotas-atendimento-whatsapp.js';
 import { rotasPecas, ARQUIVO } from './src/pecas.js';
 import { rotasLegislacao } from './src/legislacao.js';
 import { rotasCasos } from './src/rotas-casos.js';
+import { rotasFluxos } from './src/rotas-fluxos.js';
 import { rotasCobranca } from './src/rotas-cobranca.js';
 import { rotasApontamentos } from './src/rotas-apontamentos.js';
 import { rotasFaturas } from './src/rotas-faturas.js';
@@ -77,7 +78,7 @@ function enviarHud(res, arquivo = 'index.html') {
   fs.createReadStream(path.join(PASTA, 'hud', arquivo)).on('error', () => res.destroy()).pipe(res);
 }
 
-const ROTAS_LOGADO = [rotasCargos, rotasNumeros, rotasChat, rotasCronograma, rotasNotificacoes, rotasSite, rotasCerebro, rotasAutos, rotasAcervo, rotasPeticoes, rotasMeta, rotasConta, rotasIntegracoes, rotasRadar, rotasJurimetria, rotasRelatorios, rotasIntimacoes, rotasSecretaria, rotasConexoes, rotasTriagem, rotasAtendimentoWhatsapp, rotasWhatsapp, rotasConsultas, rotasWebhooks, rotasMni, rotasColetor, rotasHonorarios, rotasDocumentos, rotasAuditoria, rotasLgpd, rotasCasos, rotasCobranca, rotasApontamentos, rotasDespesas, rotasCatalogos, rotasFaturas, rotasPecas, rotasLegislacao, rotasEquipes, rotasProcessos, rotasEscritorio, rotasAjustes, rotasIdentidade];
+const ROTAS_LOGADO = [rotasCargos, rotasNumeros, rotasChat, rotasCronograma, rotasNotificacoes, rotasSite, rotasCerebro, rotasAutos, rotasAcervo, rotasPeticoes, rotasMeta, rotasConta, rotasIntegracoes, rotasRadar, rotasJurimetria, rotasRelatorios, rotasIntimacoes, rotasSecretaria, rotasConexoes, rotasTriagem, rotasAtendimentoWhatsapp, rotasWhatsapp, rotasConsultas, rotasWebhooks, rotasMni, rotasColetor, rotasHonorarios, rotasDocumentos, rotasAuditoria, rotasLgpd, rotasCasos, rotasCobranca, rotasApontamentos, rotasDespesas, rotasCatalogos, rotasFaturas, rotasPecas, rotasLegislacao, rotasEquipes, rotasProcessos, rotasEscritorio, rotasAjustes, rotasIdentidade, rotasFluxos];
 
 const LIMITE_UPLOAD_JSON = 8 * 1024 * 1024;
 // petição com anexos: até 15 MB de PDF (≈ 20 MB em base64), ver src/rotas-peticoes.js
@@ -85,6 +86,9 @@ const PETICAO_NOVA = /^\/api\/processos\/\d+\/peticoes$/;
 const PETICAO_EDITAR = /^\/api\/peticoes\/\d+$/;
 const MIDIA_WA = /^\/api\/whatsapp\/conversas\/\d+\/midia$/;
 const COLETOR_AGENTE = /^\/api\/coletor\/agente\//;
+const IMPORTAR_QUADRO = /^\/api\/fluxos\/\d+\/importar$/;
+// configuração de quadros (fases, campos, formulários): como a importação, só com login, não com token de API
+const CONFIGURAR_QUADRO = /^\/api\/(fluxo-campos(\/|$)|fluxos(\/ordem|\/\d+(\/(importar|transicoes|formularios|fases(\/(\d+|ordem))?))?)?$)/;
 
 async function enviarArquivo(req, res, status, { __arquivo, contentType, filename, inline }) {
   let tam;
@@ -223,6 +227,7 @@ export async function tratar(req, res) {
       || (/^\/api\/site\/fotos\/[a-z0-9-]{1,20}$/.test(caminho) && req.method === 'PUT') // foto da landing (até 3 MB)
       || (PETICAO_NOVA.test(caminho) && req.method === 'POST')
       || (PETICAO_EDITAR.test(caminho) && req.method === 'PATCH')
+      || (IMPORTAR_QUADRO.test(caminho) && req.method === 'POST') // planilha de cartões
       // o Rito Coletor manda a resposta do tribunal (XML) de cada processo: o corpo maior só é lido DEPOIS de validar o
       // token (antes, bastava o formato do cabeçalho para mandar 8 MB sem autenticar)
       || (COLETOR_AGENTE.test(caminho) && req.method === 'POST');
@@ -283,6 +288,7 @@ export async function tratar(req, res) {
       // anonimizar um titular): um token vazado não pode desviar dados, trocar a IA nem apagar cliente
       || (caminho.startsWith('/api/webhooks') && req.method !== 'GET') || (caminho.startsWith('/api/whatsapp/ia') && req.method !== 'GET')
       || (caminho === '/api/ajustes' && req.method !== 'GET') || (caminho === '/api/identidade' && req.method !== 'GET') || /^\/api\/clientes\/\d+\/(exportar|anonimizar)$/.test(caminho)
+      || (CONFIGURAR_QUADRO.test(caminho) && req.method !== 'GET')
       // cargos (quem vê o quê) e números de WhatsApp (credenciais): só com login
       || (caminho.startsWith('/api/cargos') && req.method !== 'GET') || (caminho.startsWith('/api/whatsapp/numeros') && req.method !== 'GET'))) {
       return enviar(res, 403, { erro: 'Faça isso com login, não com token de API.' });
