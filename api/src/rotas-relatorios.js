@@ -5,6 +5,7 @@ import { linha, linhas } from './db.js';
 import { data, falha, inteiro, texto } from './http.js';
 import { ehJuridico } from './auth.js';
 import { exigirFaturar } from './rotas-cobranca.js';
+import { podeVerFluxo } from './fluxos.js';
 import { hoje } from './datas.js';
 
 const escLike = (s) => s.replace(/[%_\\]/g, '\\$&');
@@ -250,9 +251,13 @@ async function buscaGlobal(u, params) {
     const pecas = await linhas(`SELECT id, titulo, situacao FROM pecas WHERE titulo ILIKE $1 ORDER BY atualizado_em DESC NULLS LAST, id DESC LIMIT $2`, [like, limite]).catch(() => []);
     if (pecas.length) grupos.push({ tipo: 'pecas', itens: pecas.map((p) => ({ id: p.id, titulo: p.titulo, sub: p.situacao })) });
 
+    // anexo de cartão só aparece para quem vê o quadro dele
+    const quadros = (await linhas('SELECT id, config FROM fluxos')).filter((f) => podeVerFluxo(u, f.config)).map((f) => f.id);
     const docs = await linhas(`SELECT d.id, d.titulo, d.nome_arquivo, c.nome AS cliente_nome FROM documentos_arquivos d
       LEFT JOIN clientes c ON c.id = d.cliente_id
-      WHERE d.titulo ILIKE $1 OR d.nome_arquivo ILIKE $1 ORDER BY d.id DESC LIMIT $2`, [like, limite]).catch(() => []);
+      WHERE (d.titulo ILIKE $1 OR d.nome_arquivo ILIKE $1)
+        AND (d.card_id IS NULL OR EXISTS (SELECT 1 FROM cards k WHERE k.id = d.card_id AND k.fluxo_id = ANY($3::int[])))
+      ORDER BY d.id DESC LIMIT $2`, [like, limite, quadros]).catch(() => []);
     if (docs.length) grupos.push({ tipo: 'documentos', itens: docs.map((d) => ({ id: d.id, titulo: d.titulo, sub: [d.nome_arquivo, d.cliente_nome].filter(Boolean).join(' · ') })) });
   }
   return { q, grupos };

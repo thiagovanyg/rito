@@ -4,10 +4,11 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { linha, linhas } from './db.js';
+import { linha, linhas, query } from './db.js';
 import { booleano, falha, inteiro, texto } from './http.js';
 import { ehJuridico } from './auth.js';
 import { registrarAuditoria } from './auditoria.js';
+import { podeVerFluxo } from './fluxos.js';
 
 const PASTA_API = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const LIMITE_BYTES = 5 * 1024 * 1024; // 5 MB
@@ -37,6 +38,12 @@ function sanitizarNome(nome) {
     .slice(0, 140) || 'documento';
 }
 
+// anexo de um cartão: segue o acesso ao quadro dele (e a RLS esconde cartão de processo que a pessoa não vê)
+async function cartaoDoAnexo(cardId, u) {
+  const c = await linha('SELECT c.id, c.fluxo_id, c.cliente_id, c.processo_id, f.config FROM cards c JOIN fluxos f ON f.id = c.fluxo_id WHERE c.id = $1', [cardId]);
+  return c && podeVerFluxo(u, c.config) ? c : null;
+}
+
 export async function rotasDocumentos(req, caminho, corpo, u, params) {
   const m = req.method;
   let r;
@@ -49,10 +56,16 @@ export async function rotasDocumentos(req, caminho, corpo, u, params) {
     const proc = inteiro(params.get('processo'), { campo: 'processo' });
     if (proc) { vals.push(proc); where.push(`d.processo_id = $${vals.length}`); }
     if (!ehJuridico(u)) where.push('d.processo_id IS NULL');
+    const card = inteiro(params.get('cartao'), { campo: 'cartão' });
+    if (card) { vals.push(card); where.push(`d.card_id = $${vals.length}`); }
+    // anexos de cartões de quadros que a pessoa não vê ficam de fora (antes do limite da lista)
+    const visiveis = (await linhas('SELECT id, config FROM fluxos')).filter((f) => podeVerFluxo(u, f.config)).map((f) => f.id);
+    vals.push(visiveis);
+    where.push(`(d.card_id IS NULL OR EXISTS (SELECT 1 FROM cards k WHERE k.id = d.card_id AND k.fluxo_id = ANY($${vals.length}::int[])))`);
     const lista = await linhas(
       `SELECT d.id, d.cliente_id, c.nome AS cliente_nome, d.processo_id, p.numero_cnj,
               d.documento_pai_id, d.titulo, d.nome_arquivo, d.mime, d.tamanho_bytes,
-              d.sha256, d.assinado, d.observacoes, d.criado_em, us.nome AS criado_por_nome
+              d.sha256, d.assinado, d.observacoes, d.card_id, d.criado_em, us.nome AS criado_por_nome
        FROM documentos_arquivos d
        LEFT JOIN clientes c ON c.id = d.cliente_id
        LEFT JOIN processos p ON p.id = d.processo_id
@@ -79,15 +92,25 @@ export async function rotasDocumentos(req, caminho, corpo, u, params) {
 
     let clienteId = inteiro(corpo.cliente_id, { campo: 'cliente' });
     let processoId = inteiro(corpo.processo_id, { campo: 'processo' });
+    let cardId = inteiro(corpo.card_id, { campo: 'cartão' });
     const paiId = inteiro(corpo.documento_pai_id, { campo: 'documento original' });
     if (paiId) {
-      const pai = await linha('SELECT id, cliente_id, processo_id, documento_pai_id FROM documentos_arquivos WHERE id = $1', [paiId]);
+      const pai = await linha('SELECT id, cliente_id, processo_id, card_id, documento_pai_id FROM documentos_arquivos WHERE id = $1', [paiId]);
       if (!pai) falha(404, 'Documento original não encontrado.');
       if (pai.documento_pai_id) falha(400, 'O adendo precisa apontar para o documento original, não para outro adendo.');
       clienteId = clienteId ?? pai.cliente_id;
       processoId = processoId ?? pai.processo_id;
+      if (pai.card_id && !(await cartaoDoAnexo(pai.card_id, u))) falha(404, 'Documento original não encontrado.');
+      cardId = pai.card_id ?? cardId;
     }
-    if (!clienteId && !processoId) falha(400, 'Vincule o documento a um cliente ou processo.');
+    let cartao = null;
+    if (cardId) {
+      cartao = await cartaoDoAnexo(cardId, u);
+      if (!cartao) falha(400, 'Cartão não encontrado.');
+      clienteId = clienteId ?? cartao.cliente_id;
+      processoId = processoId ?? cartao.processo_id;
+    }
+    if (!clienteId && !processoId && !cardId) falha(400, 'Vincule o documento a um cliente, processo ou cartão.');
     if (processoId && !ehJuridico(u)) falha(403, 'Seu acesso não permite anexar documentos a processos.');
     if (clienteId && !(await linha('SELECT 1 FROM clientes WHERE id = $1', [clienteId]))) falha(400, 'Cliente não encontrado.');
     if (processoId && !(await linha('SELECT 1 FROM processos WHERE id = $1', [processoId]))) falha(400, 'Processo não encontrado.');
@@ -103,11 +126,15 @@ export async function rotasDocumentos(req, caminho, corpo, u, params) {
     await fs.writeFile(path.join(pastaDocs(), caminhoRel), buf, { mode: 0o600 });
 
     const salvo = await linha(
-      `INSERT INTO documentos_arquivos (cliente_id, processo_id, documento_pai_id, titulo, nome_arquivo, mime, tamanho_bytes, sha256, caminho_disco, assinado, observacoes, criado_por)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
-       RETURNING id, cliente_id, processo_id, documento_pai_id, titulo, nome_arquivo, mime, tamanho_bytes, sha256, assinado, observacoes, criado_em`,
-      [clienteId, processoId, paiId, titulo, nomeArquivo, mimeReal, buf.length, sha256, caminhoRel, assinado, observacoes, u.id],
+      `INSERT INTO documentos_arquivos (cliente_id, processo_id, documento_pai_id, titulo, nome_arquivo, mime, tamanho_bytes, sha256, caminho_disco, assinado, observacoes, criado_por, card_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+       RETURNING id, cliente_id, processo_id, documento_pai_id, titulo, nome_arquivo, mime, tamanho_bytes, sha256, assinado, observacoes, card_id, criado_em`,
+      [clienteId, processoId, paiId, titulo, nomeArquivo, mimeReal, buf.length, sha256, caminhoRel, assinado, observacoes, u.id, cardId],
     );
+    if (cartao) {
+      await query(`INSERT INTO card_eventos (card_id, tipo, para, dados, usuario_id) VALUES ($1, 'arquivo', $2, $3, $4)`,
+        [cardId, titulo, JSON.stringify({ documento_id: salvo.id }), u.id]);
+    }
     await registrarAuditoria({
       usuario: u,
       acao: paiId ? 'documento.adendo' : 'documento.upload',
@@ -123,6 +150,7 @@ export async function rotasDocumentos(req, caminho, corpo, u, params) {
     const id = Number(r[1]);
     const doc = await linha('SELECT * FROM documentos_arquivos WHERE id = $1', [id]);
     if (!doc) falha(404, 'Documento não encontrado.');
+    if (doc.card_id && !(await cartaoDoAnexo(doc.card_id, u))) falha(404, 'Documento não encontrado.');
     if (doc.processo_id && !ehJuridico(u)) falha(403, 'Seu acesso não inclui documentos de processo.');
     const raiz = pastaDocs();
     const absoluto = path.resolve(raiz, doc.caminho_disco);

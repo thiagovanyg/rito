@@ -316,6 +316,12 @@ export async function rotasEscritorio(req, caminho, corpo, u, params) {
     if (r[2] && m === 'POST') {
       const nova = { concluir: 'concluida', cancelar: 'cancelada', reabrir: 'aberta' }[r[2]];
       const tarefa = await linha(`UPDATE tarefas SET situacao = $2, concluida_em = CASE WHEN $2 = 'concluida' THEN now() END WHERE id = $1 RETURNING *`, [id, nova]);
+      if (tarefa.card_id && nova !== t.situacao) {
+        // fica no histórico do cartão (a RLS só aceita se a pessoa enxerga o cartão)
+        await query(`INSERT INTO card_eventos (card_id, tipo, de, para, dados, usuario_id)
+          SELECT id, 'tarefa', $2, $3, $4, $5 FROM cards WHERE id = $1`,
+        [tarefa.card_id, t.situacao, nova, JSON.stringify({ tarefa_id: tarefa.id, titulo: tarefa.titulo }), u.id]);
+      }
       return [200, { tarefa, saiu_do_radar: nova !== 'aberta' }];
     }
   }

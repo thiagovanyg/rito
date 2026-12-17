@@ -8,6 +8,10 @@ import { registrarAuditoria } from './auditoria.js';
 import { caminhoArquivo } from './wa-midia.js';
 import fs from 'node:fs/promises';
 
+// cartões do titular: ligados ao cliente, aos leads dele ou às conversas dele
+const CARTOES_DO_TITULAR = `(c.cliente_id = $1 OR c.lead_id IN (SELECT id FROM leads WHERE cliente_id = $1)
+  OR c.conversa_id IN (SELECT id FROM wa_conversas WHERE cliente_id = $1 OR lead_id IN (SELECT id FROM leads WHERE cliente_id = $1)))`;
+
 export async function rotasLgpd(req, caminho, corpo, u) {
   let r;
 
@@ -53,6 +57,13 @@ export async function rotasLgpd(req, caminho, corpo, u) {
       `SELECT id, termo, ativo, ultima_data, criado_em FROM termos_monitorados WHERE cliente_id = $1 ORDER BY criado_em`,
       [id],
     );
+    // cartões dos quadros ligados ao titular, com comentários
+    const cartoes = await linhas(
+      `SELECT c.id, c.titulo, c.valores, c.tags, c.criado_em,
+         (SELECT json_agg(json_build_object('texto', m.texto, 'criado_em', m.criado_em) ORDER BY m.id) FROM card_comentarios m WHERE m.card_id = c.id) AS comentarios
+       FROM cards c WHERE ${CARTOES_DO_TITULAR} ORDER BY c.criado_em`,
+      [id],
+    );
 
     const pacote = {
       exportado_em: new Date().toISOString(),
@@ -66,6 +77,7 @@ export async function rotasLgpd(req, caminho, corpo, u) {
       conversas_whatsapp,
       leads,
       termos_monitorados,
+      cartoes,
     };
     await registrarAuditoria({
       usuario: u,
@@ -102,6 +114,13 @@ export async function rotasLgpd(req, caminho, corpo, u) {
         [id],
       );
       const convIds = convs.map((c) => c.id);
+      // cartões dos quadros (antes de mexer nos leads e conversas, que os identificam)
+      const cartoesIds = (await linhas(`SELECT c.id FROM cards c WHERE ${CARTOES_DO_TITULAR}`, [id])).map((c) => c.id);
+      if (cartoesIds.length) {
+        await query(`UPDATE cards SET titulo = $2, valores = '{}'::jsonb, tags = '{}', atualizado_em = now() WHERE id = ANY($1::int[])`, [cartoesIds, novoNome]);
+        await query(`UPDATE card_comentarios SET texto = '[anonimizado LGPD]' WHERE card_id = ANY($1::int[])`, [cartoesIds]);
+        await query(`UPDATE card_eventos SET de = NULL, para = NULL, dados = NULL WHERE card_id = ANY($1::int[]) AND tipo IN ('campo', 'tarefa', 'arquivo')`, [cartoesIds]);
+      }
       // leads do cliente e os que vieram pelas conversas dele (WhatsApp, Instagram, anúncio: ligados só pela conversa)
       const leadsUpd = await query(
         `UPDATE leads SET nome = $2, telefone = NULL, email = NULL, mensagem = '[anonimizado LGPD]', respostas = NULL
@@ -150,6 +169,7 @@ export async function rotasLgpd(req, caminho, corpo, u) {
           mensagens_whatsapp: msgsAnon,
           termos_monitorados: termosUpd.rowCount || 0,
           consultas_registro: consultasUpd.rowCount || 0,
+          cartoes: cartoesIds.length,
         },
         req,
         obrigatoria: true,
@@ -164,6 +184,7 @@ export async function rotasLgpd(req, caminho, corpo, u) {
           midias_whatsapp: midiasApagadas.length,
           termos_monitorados: termosUpd.rowCount || 0,
           consultas_registro: consultasUpd.rowCount || 0,
+          cartoes: cartoesIds.length,
         },
       };
     });
