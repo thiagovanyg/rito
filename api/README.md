@@ -176,6 +176,28 @@ concordar em receber pelo WhatsApp).
 | `GET /api/auditoria` | (só o dono) trilha somente-inclusão bloqueada contra UPDATE/DELETE no banco (#27) |
 | `GET /api/clientes/:id/exportar` · `POST /api/clientes/:id/anonimizar` | exportação JSON completa e anonimização com confirmação + auditoria (LGPD, #30) |
 
+### Quadros de trabalho (fluxos e cartões)
+
+Um cartão anda pelas fases de um quadro e pode ser enviado a outro (o mesmo cartão, com todos os valores). Os campos
+vêm de um catálogo do escritório; moeda é guardada em centavos e CPF/CNPJ/telefone só com dígitos. Quem vê cada quadro:
+`config.cargos` (vazio = todos com acesso a quadros). Cartão ligado a processo segue quem pode ver o processo.
+
+| Rota | O que faz |
+| --- | --- |
+| `GET /api/fluxos` · `GET /api/fluxos/:id` | quadros visíveis, com fases; um quadro com fases, passagens, formulários e campos |
+| `POST /api/fluxos` · `PATCH`/`DELETE /api/fluxos/:id` · `PUT /api/fluxos/ordem` | configurar quadros (advogado; só com login). Com cartões, não apaga: desative |
+| `POST /api/fluxos/:id/fases` · `PATCH`/`DELETE …/fases/:faseId` · `PUT …/fases/ordem` | fases (prazo em dias, conclusão, destino ao vencer) |
+| `PUT /api/fluxos/:id/transicoes` · `PUT …/formularios` | passagens permitidas (`{ transicoes: [{ de, para }] }`) e formulários (`{ fase_id \| null, itens }`, com obrigatório e condição) |
+| `GET`/`POST /api/fluxo-campos` · `PATCH`/`DELETE /api/fluxo-campos/:id` | catálogo de campos (chave e tipo não mudam) |
+| `GET /api/fluxos/:id/cards` · `POST` | listar (filtros `fase`, `responsavel`, `tags`, `texto`, `criado_de/ate`, `atualizado_de/ate`, `prazo_de/ate`, `campo.<chave>`, `arquivados`) e criar |
+| `GET`/`PATCH /api/cards/:id` | cartão com histórico, comentários, tarefas e anexos; editar |
+| `POST /api/cards/:id/mover` · `…/enviar` | mudar de fase (`{ fase_id, valores?, motivo_perda? }`) ou de quadro (`{ fluxo_id, valores? }`), cobrando os obrigatórios |
+| `POST /api/cards/:id/arquivar` · `…/desarquivar` · `…/comentarios` · `…/tarefas` | arquivar, comentar, criar tarefa |
+| `GET /api/fluxos/:id/duplicados` | mesmo título, telefone ou CPF/CNPJ |
+| `POST /api/fluxos/:id/importar` | planilha CSV (só o responsável; `simular: true` confere sem gravar; não dispara automações) |
+
+Anexos usam `POST /api/documentos` com `card_id`.
+
 ## Como o monitoramento funciona
 
 - O número CNJ diz o tribunal (`J` + `TR`): `8.26` → `tjsp`, `5.02` → `trt2`, `4.03` → `trf3`. STF e CNJ não estão
