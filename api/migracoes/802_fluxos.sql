@@ -110,6 +110,8 @@ CREATE TABLE IF NOT EXISTS cards (
   FOREIGN KEY (conta_id, cliente_id) REFERENCES clientes (conta_id, id) ON DELETE SET NULL (cliente_id),
   FOREIGN KEY (conta_id, caso_id) REFERENCES casos (conta_id, id) ON DELETE SET NULL (caso_id),
   FOREIGN KEY (conta_id, processo_id) REFERENCES processos (conta_id, id) ON DELETE SET NULL (processo_id),
+  FOREIGN KEY (conta_id, lead_id) REFERENCES leads (conta_id, id) ON DELETE SET NULL (lead_id),
+  FOREIGN KEY (conta_id, conversa_id) REFERENCES wa_conversas (conta_id, id) ON DELETE SET NULL (conversa_id),
   FOREIGN KEY (conta_id, responsavel_id) REFERENCES usuarios (conta_id, id) ON DELETE SET NULL (responsavel_id),
   FOREIGN KEY (conta_id, criado_por) REFERENCES usuarios (conta_id, id) ON DELETE SET NULL (criado_por)
 );
@@ -170,13 +172,14 @@ BEGIN
     END IF;
   END LOOP;
 
-  -- cartão ligado a processo segue a visibilidade do processo (mesma regra das tarefas)
+  -- cartão ligado a processo segue a visibilidade do processo; a secretaria (só a lista de processos, 046) não vê o
+  -- conteúdo de cartão ligado a processo
   ALTER TABLE cards ENABLE ROW LEVEL SECURITY;
   ALTER TABLE cards FORCE ROW LEVEL SECURITY;
   IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'cards' AND policyname = 'isolamento') THEN
     CREATE POLICY isolamento ON cards
-      USING (conta_id = conta_atual() AND (processo_id IS NULL OR EXISTS (SELECT 1 FROM processos p WHERE p.id = cards.processo_id)))
-      WITH CHECK (conta_id = conta_atual() AND (processo_id IS NULL OR EXISTS (SELECT 1 FROM processos p WHERE p.id = cards.processo_id)));
+      USING (conta_id = conta_atual() AND (processo_id IS NULL OR (NOT so_lista_processos() AND EXISTS (SELECT 1 FROM processos p WHERE p.id = cards.processo_id))))
+      WITH CHECK (conta_id = conta_atual() AND (processo_id IS NULL OR (NOT so_lista_processos() AND EXISTS (SELECT 1 FROM processos p WHERE p.id = cards.processo_id))));
   END IF;
 
   -- histórico e comentários seguem o cartão

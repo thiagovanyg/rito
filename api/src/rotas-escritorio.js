@@ -1,6 +1,7 @@
 // Rotas do dia a dia do escritório: clientes, prazos, tarefas, leads e documentos pendentes.
 // Toda rota roda dentro da conta do escritório (RLS). Prazos são conteúdo jurídico: a secretaria não mexe neles.
 import { linha, linhas, query, transacao, comConta, banco } from './db.js';
+import { podeVerFluxo } from './fluxos.js';
 import { falha, texto, inteiro, opcao, data, booleano } from './http.js';
 import { ehJuridico, ehAdvogado, exigirJuridico, exigirAdvogado, exigirMembro, excedeu, ipDe } from './auth.js';
 import { calcularVencimento, motivoNaoUtil, somarDias, hoje } from './datas.js';
@@ -65,6 +66,14 @@ const conflitoCpf = (e) => {
   if (e.code === '23505' && String(e.constraint || e.message).includes('cpf_cnpj')) falha(409, 'Já existe um cliente com este CPF/CNPJ.');
   throw e;
 };
+
+// tarefa criada a partir de um cartão só aparece para quem vê o quadro dele (ou é a responsável pela tarefa)
+async function soTarefasVisiveis(u, vals, t = 't') {
+  const quadros = (await linhas('SELECT id, config FROM fluxos')).filter((f) => podeVerFluxo(u, f.config)).map((f) => f.id);
+  vals.push(quadros, u.id);
+  return `(${t}.card_id IS NULL OR ${t}.responsavel_id = $${vals.length}
+    OR EXISTS (SELECT 1 FROM cards k WHERE k.id = ${t}.card_id AND k.fluxo_id = ANY($${vals.length - 1}::int[])))`;
+}
 
 export async function rotasEscritorio(req, caminho, corpo, u, params) {
   const m = req.method;
@@ -137,7 +146,9 @@ export async function rotasEscritorio(req, caminho, corpo, u, params) {
         FROM processo_clientes pc JOIN processos p ON p.id = pc.processo_id WHERE pc.cliente_id = $1 ORDER BY p.criado_em DESC`, [id]);
       const documentos = await linhas(`SELECT id, descricao, ate, situacao, pedido_em FROM documentos_pendentes
         WHERE cliente_id = $1 ORDER BY situacao = 'pendente' DESC, pedido_em DESC LIMIT 50`, [id]);
-      const tarefas = await linhas(`SELECT id, titulo, vencimento, situacao FROM tarefas WHERE cliente_id = $1 AND situacao = 'aberta' ORDER BY vencimento NULLS LAST`, [id]);
+      const valsT = [id];
+      const visT = await soTarefasVisiveis(u, valsT, 'tarefas');
+      const tarefas = await linhas(`SELECT id, titulo, vencimento, situacao FROM tarefas WHERE cliente_id = $1 AND situacao = 'aberta' AND ${visT} ORDER BY vencimento NULLS LAST`, valsT);
       return [200, { cliente: atual, processos, documentos_pendentes: documentos, tarefas }];
     }
     if (m === 'PATCH') {
@@ -276,6 +287,7 @@ export async function rotasEscritorio(req, caminho, corpo, u, params) {
     const f = [];
     if (situacao !== 'todas') { vals.push(situacao); f.push(`t.situacao = $${vals.length}`); }
     if (params.get('responsavel') === 'eu' || !ehJuridico(u)) { vals.push(u.id); f.push(`(t.responsavel_id = $${vals.length} OR t.responsavel_id IS NULL)`); }
+    f.push(await soTarefasVisiveis(u, vals));
     return [200, { tarefas: await linhas(`SELECT t.*, r.nome AS responsavel_nome, c.nome AS cliente_nome, p.numero_cnj
       FROM tarefas t LEFT JOIN usuarios r ON r.id = t.responsavel_id LEFT JOIN clientes c ON c.id = t.cliente_id
       LEFT JOIN processos p ON p.id = t.processo_id ${f.length ? `WHERE ${f.join(' AND ')}` : ''}
@@ -309,6 +321,10 @@ export async function rotasEscritorio(req, caminho, corpo, u, params) {
     const t = await linha('SELECT * FROM tarefas WHERE id = $1', [id]);
     if (!t) falha(404, 'Tarefa não encontrada.');
     if (!ehJuridico(u) && t.responsavel_id && t.responsavel_id !== u.id) falha(403, 'Esta tarefa é de outra pessoa da equipe.');
+    if (t.card_id && t.responsavel_id !== u.id) {
+      const q = await linha('SELECT f.config FROM cards k JOIN fluxos f ON f.id = k.fluxo_id WHERE k.id = $1', [t.card_id]);
+      if (!q || !podeVerFluxo(u, q.config)) falha(404, 'Tarefa não encontrada.');
+    }
     if (!r[2] && m === 'PATCH') {
       const [sql, vals] = montarUpdate('tarefas', id, await corpoTarefa(corpo, true));
       return [200, { tarefa: await linha(sql, vals) }];

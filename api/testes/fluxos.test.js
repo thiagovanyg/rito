@@ -169,7 +169,8 @@ test('criar cartão: formulário inicial, validação de CPF, telefone, moeda e 
   r = await criar({ titulo: 'Maria Exemplo', tags: ['indicação'], valores: { telefone: '(11) 98888-7777', cpf: CPF, honorarios_previstos: 'R$ 1.500,50', data_de_admissao: '2020-03-01' } });
   assert.equal(r.status, 201, JSON.stringify(r.corpo));
   ctx.card = r.corpo.card.id;
-  assert.deepEqual(r.corpo.card.valores, { telefone: '11988887777', cpf: '52998224725', honorarios_previstos: 150050, data_de_admissao: '2020-03-01' });
+  assert.deepEqual(r.corpo.card.valores, { telefone: '11988887777', cpf: '52998224725', data_de_admissao: '2020-03-01' }, 'sem permissão de valores, a moeda não volta');
+  assert.equal((await ok(A, 'GET', `/api/cards/${r.corpo.card.id}`)).card.valores.honorarios_previstos, 150050, 'mas foi gravada');
   assert.equal(r.corpo.card.fase_nome, 'Lead');
   assert.deepEqual(r.corpo.possiveis_duplicados, []);
 });
@@ -348,6 +349,36 @@ test('cartão ligado a processo segue quem pode ver o processo', async () => {
   await ok(A, 'PATCH', `/api/equipe/${ctx.estagiario}`, { acesso_processos: 'todos' });
 });
 
+test('revisão: secretaria sem conteúdo de processo, valores em R$ só com permissão, campo em uso', async () => {
+  const proc = (await ok(A, 'POST', '/api/fluxo-campos', { rotulo: 'Processo vinculado', tipo: 'vinculo_processo' })).campo;
+  // secretaria vê só a lista de processos: não lê cartão ligado a processo nem liga um
+  assert.equal((await SEC('GET', `/api/cards/${ctx.card2}`)).status, 404);
+  assert.ok(!(await SEC('GET', `/api/fluxos/${ctx.prod}/cards`)).corpo.cards.some((c) => c.id === ctx.card2));
+  assert.equal((await SEC('PATCH', `/api/cards/${ctx.card}`, { processo_id: ctx.processo })).status, 403);
+  assert.equal((await SEC('PATCH', `/api/cards/${ctx.card}`, { valores: { [proc.chave]: ctx.processo } })).status, 403);
+
+  // sem cargo, valores em R$ só para o responsável e para quem tem faturar/gerir cobrança (regra do financeiro)
+  for (const s of [EST, ADV]) {
+    assert.equal((await ok(s, 'GET', `/api/cards/${ctx.card}`)).card.valores.honorarios_previstos, undefined);
+    assert.equal((await s('GET', `/api/fluxos/${ctx.prod}/cards?campo.honorarios_previstos=1`)).status, 403);
+    assert.equal((await s('PATCH', `/api/cards/${ctx.card}`, { valores: { honorarios_previstos: 1 } })).status, 403, 'não sobrescreve às cegas');
+  }
+  assert.equal((await ok(A, 'GET', `/api/cards/${ctx.card}`)).card.valores.honorarios_previstos, 150050);
+
+  // campo em uso por cartão que quem apaga não enxerga: continua em uso
+  const nota = (await ok(A, 'POST', '/api/fluxo-campos', { rotulo: 'Nota interna', tipo: 'texto_curto' })).campo;
+  await ok(A, 'PATCH', `/api/cards/${ctx.card2}`, { valores: { [nota.chave]: 'x' } });
+  await ok(A, 'PATCH', `/api/equipe/${ctx.advogado}`, { acesso_processos: 'selecionados' });
+  assert.equal((await ADV('GET', `/api/cards/${ctx.card2}`)).status, 404, 'o advogado não enxerga este cartão');
+  assert.equal((await ADV('DELETE', `/api/fluxo-campos/${nota.id}`, {})).status, 409);
+  await ok(A, 'PATCH', `/api/equipe/${ctx.advogado}`, { acesso_processos: 'todos' });
+
+  // configuração com tipo errado é recusada
+  assert.equal((await A('PATCH', `/api/fluxos/${ctx.prod}`, { config: { campo_valor: ['x'] } })).status, 400);
+  assert.equal((await A('PATCH', `/api/fluxos/${ctx.prod}`, { config: { layout_card: [1] } })).status, 400);
+  assert.equal((await A('PATCH', `/api/fluxos/${ctx.prod}`, { config: { layout_card: null } })).status, 200);
+});
+
 test('quadro restrito a um cargo, e cargo sem valores', async () => {
   const perm = (modulos, especiais = []) => ({ modulos, especiais });
   const cargo = async (nome, papel, permissoes) => (await ok(A, 'POST', '/api/cargos', { nome, papel_base: papel, permissoes })).cargo.id;
@@ -361,13 +392,18 @@ test('quadro restrito a um cargo, e cargo sem valores', async () => {
   assert.equal(r.card.valores.cpf, '52998224725');
   assert.ok(r.eventos.filter((e) => e.dados?.chave === 'honorarios_previstos').every((e) => e.de === null && e.para === null));
   assert.equal((await SEC('GET', `/api/fluxos/${ctx.prod}/cards?campo.honorarios_previstos=1`)).status, 403);
+  assert.equal((await A('GET', `/api/fluxos/${ctx.prod}/cards?texto=150050`)).corpo.quantidade, 1, 'o responsável acha pelo valor');
   assert.equal((await SEC('GET', `/api/fluxos/${ctx.prod}/cards?texto=150050`)).corpo.quantidade, 0, 'a busca não entrega o valor');
   await ok(SEC, 'PATCH', `/api/cards/${ctx.card}`, { valores: { honorarios_previstos: null, empresa: 'Fictícia 3' } });
   assert.equal((await ok(A, 'GET', `/api/cards/${ctx.card}`)).card.valores.honorarios_previstos, 150050, 'não apaga o que não vê');
   assert.equal((await SEC('DELETE', `/api/fluxos/${ctx.prod}`, {})).status, 403);
 
   // quadro marcado só para outro cargo: some para a recepção e para quem não tem cargo (menos advogado)
+  await ok(A, 'POST', `/api/cards/${ctx.card}/tarefas`, { titulo: 'Tarefa interna do quadro', responsavel_id: ctx.advogado });
   await ok(A, 'PATCH', `/api/fluxos/${ctx.prod}`, { config: { cargos: [outro] } });
+  const tarefasDe = async (s) => (await ok(s, 'GET', '/api/tarefas?situacao=todas')).tarefas.map((t) => t.titulo);
+  assert.ok(!(await tarefasDe(EST)).includes('Tarefa interna do quadro'), 'tarefa de quadro que não vê');
+  assert.ok((await tarefasDe(ADV)).includes('Tarefa interna do quadro'));
   assert.equal((await SEC('GET', '/api/fluxos')).corpo.fluxos.length, 0);
   assert.equal((await SEC('GET', `/api/cards/${ctx.card}`)).status, 404);
   assert.equal((await SEC('GET', `/api/documentos?cartao=${ctx.card}`)).corpo.documentos.length, 0);
@@ -398,6 +434,7 @@ test('LGPD: exportar inclui os cartões e anonimizar limpa os dados', async () =
   assert.match(d.card.titulo, /anonimizado/);
   assert.ok(!JSON.stringify([d.eventos, d.comentarios]).includes('52998224725'));
   assert.ok(!JSON.stringify(d.comentarios).includes('carteira'));
+  assert.ok(d.tarefas.length >= 2 && d.tarefas.every((t) => t.titulo === '[anonimizado LGPD]'), 'tarefas do cartão anonimizadas');
 });
 
 test('chave de integração mexe em cartões, mas não configura nem importa', async () => {

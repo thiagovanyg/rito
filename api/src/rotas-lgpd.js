@@ -35,7 +35,9 @@ export async function rotasLgpd(req, caminho, corpo, u) {
     );
     const documentos_arquivos = await linhas(
       `SELECT id, titulo, nome_arquivo, mime, tamanho_bytes, sha256, assinado, documento_pai_id, criado_em
-       FROM documentos_arquivos WHERE cliente_id = $1 ORDER BY criado_em`,
+       FROM documentos_arquivos
+       WHERE cliente_id = $1 OR card_id IN (SELECT c.id FROM cards c WHERE ${CARTOES_DO_TITULAR})
+       ORDER BY criado_em`,
       [id],
     );
     const honorarios = u.papel === 'dono'
@@ -119,6 +121,7 @@ export async function rotasLgpd(req, caminho, corpo, u) {
       if (cartoesIds.length) {
         await query(`UPDATE cards SET titulo = $2, valores = '{}'::jsonb, tags = '{}', atualizado_em = now() WHERE id = ANY($1::int[])`, [cartoesIds, novoNome]);
         await query(`UPDATE card_comentarios SET texto = '[anonimizado LGPD]' WHERE card_id = ANY($1::int[])`, [cartoesIds]);
+        await query(`UPDATE tarefas SET titulo = '[anonimizado LGPD]', descricao = NULL WHERE card_id = ANY($1::int[])`, [cartoesIds]);
         await query(`UPDATE card_eventos SET de = NULL, para = NULL, dados = NULL WHERE card_id = ANY($1::int[]) AND tipo IN ('campo', 'tarefa', 'arquivo')`, [cartoesIds]);
       }
       // leads do cliente e os que vieram pelas conversas dele (WhatsApp, Instagram, anúncio: ligados só pela conversa)

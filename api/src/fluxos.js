@@ -194,7 +194,13 @@ export function podeVerFluxo(u, config) {
   return comCargo(u) ? cargos.includes(u.cargo.id) : u.papel === 'advogado';
 }
 
-export const escondeValores = (u) => comCargo(u) && !temEspecial(u.cargo.permissoes, 'ver_valores');
+/**
+ * Quem não vê valores em R$ (calculado uma vez por requisição, em src/rotas-fluxos.js): com cargo, vale "ver valores"
+ * do cargo; sem cargo, só o responsável e quem tem faturar ou gerir_cobranca (a mesma regra do financeiro).
+ */
+export const escondeValores = (u) => u.__semValores === true;
+export const calcularSemValores = (u, extras) => (comCargo(u) ? !temEspecial(u.cargo.permissoes, 'ver_valores')
+  : u.papel !== 'dono' && !extras.has('faturar') && !extras.has('gerir_cobranca'));
 
 /** Texto de um valor, para o histórico. */
 export function valorEmTexto(v) {

@@ -8,8 +8,9 @@ import { booleano, data, falha, inteiro, opcao, texto } from './http.js';
 import { ehAdvogado, ehJuridico, exigirAdvogado, exigirDono, exigirMembro } from './auth.js';
 import { registrarAuditoria } from './auditoria.js';
 import { conversaNoAlcance } from './cargos.js';
+import { permissoesDe } from './rotas-cobranca.js';
 import {
-  OPERADORES, SETORES, TIPOS_CAMPO, TIPOS_COM_LISTA, VINCULOS, aoMudarCard, chaveDe, chaveValida, escondeValores, faltando,
+  OPERADORES, SETORES, TIPOS_CAMPO, TIPOS_COM_LISTA, VINCULOS, aoMudarCard, calcularSemValores, chaveDe, chaveValida, escondeValores, faltando,
   lerCsv, normalizarOpcoes, podeVerFluxo, validarValor, valorEmTexto, vazio,
 } from './fluxos.js';
 
@@ -82,7 +83,7 @@ async function avisar(mudancas) {
 
 // ---------- valores dos campos ----------
 /** Confere os valores enviados. Devolve { chave: valor | null (apagar) }. */
-async function prepararValores(entrada, cat, u, cardId) {
+async function prepararValores(entrada, cat, u, cardId, atual = {}) {
   if (entrada === undefined || entrada === null) return {};
   if (typeof entrada !== 'object' || Array.isArray(entrada)) falha(400, 'Valores precisam ser um objeto (campo → valor).');
   const out = {};
@@ -90,7 +91,11 @@ async function prepararValores(entrada, cat, u, cardId) {
     const campo = cat.porChave.get(chave);
     if (!campo) falha(400, `Campo desconhecido: ${chave.slice(0, 60)}.`);
     // quem não vê valores recebe o cartão sem eles: um formulário salvo de volta não pode apagá-los
-    if (campo.tipo === 'moeda' && escondeValores(u) && (bruto === null || bruto === '')) continue;
+    if (campo.tipo === 'moeda' && escondeValores(u)) {
+      if (bruto === null || bruto === '') continue;
+      // preencher na criação pode; sobrescrever às cegas o que já existe (e a pessoa não vê), não
+      if (Object.hasOwn(atual, chave)) falha(403, `${campo.rotulo}: seu acesso não permite alterar valores em R$.`);
+    }
     const v = validarValor(campo, bruto);
     if (v !== null) {
       if (!campo.ativo) falha(400, `${campo.rotulo}: este campo está desativado.`);
@@ -103,6 +108,7 @@ async function prepararValores(entrada, cat, u, cardId) {
 
 async function conferirReferencia(campo, v, u, cardId) {
   if (campo.tipo === 'responsavel') await exigirMembro(v, u.conta_id);
+  if (campo.tipo === 'vinculo_processo' && !ehJuridico(u)) falha(403, `${campo.rotulo}: seu acesso não permite ligar a um processo.`);
   const coluna = COLUNAS_VINCULO.find(([c]) => c === VINCULOS[campo.tipo]);
   if (coluna && !(await linha(`SELECT 1 FROM ${coluna[2]} WHERE id = $1`, [v]))) falha(400, `${campo.rotulo}: ${coluna[3]}`);
   if (campo.tipo === 'arquivo') {
@@ -210,6 +216,7 @@ async function colunasDoCard(corpo, u) {
   for (const [coluna, campo, tabela, erro] of COLUNAS_VINCULO) {
     if (corpo[coluna] === undefined) continue;
     out[coluna] = inteiro(corpo[coluna], { campo });
+    if (out[coluna] && coluna === 'processo_id' && !ehJuridico(u)) falha(403, 'Seu acesso não permite ligar o cartão a um processo.');
     if (out[coluna] && !(await linha(`SELECT 1 FROM ${tabela} WHERE id = $1`, [out[coluna]]))) falha(400, erro);
   }
   if (corpo.conversa_id !== undefined) {
@@ -338,7 +345,7 @@ async function editarCard(id, corpo, u) {
   await transacao(async () => {
     const card = await buscarCard(id, u, { travar: true });
     exigirAtivo(card);
-    const novos = await prepararValores(corpo.valores, cat, u, id);
+    const novos = await prepararValores(corpo.valores, cat, u, id, card.valores);
     const colunas = { ...colunasDosVinculos(novos, cat), ...(await colunasDoCard(corpo, u)) };
     if (corpo.titulo !== undefined) colunas.titulo = texto(corpo.titulo, { campo: 'o título', max: 200, obrigatorio: true });
     if (!Object.keys(colunas).length && !Object.keys(novos).length) falha(400, 'Nada para alterar.');
@@ -369,7 +376,7 @@ async function moverCard(id, corpo, u) {
       && !(await linha('SELECT 1 FROM fluxo_transicoes WHERE fase_de = $1 AND fase_para = $2', [card.fase_id, destino.id]))) {
       falha(409, `Este quadro não permite passar de "${card.fase_nome}" para "${destino.nome}".`);
     }
-    const novos = await prepararValores(corpo.valores, cat, u, id);
+    const novos = await prepararValores(corpo.valores, cat, u, id, card.valores);
     const valores = juntar(card.valores, novos);
     await exigirSaida(card, fases, cat, valores, 'mudar de fase');
     let motivo = null;
@@ -396,7 +403,7 @@ async function enviarCard(id, corpo, u) {
     if (!destino.ativo) falha(409, 'O quadro de destino está desativado.');
     if (destino.id === card.fluxo_id) falha(400, 'O cartão já está neste quadro. Para trocar de fase, mova o cartão.');
     const fase = faseDeEntrada(await fasesDe(destino.id), corpo.fase_id, u);
-    const novos = await prepararValores(corpo.valores, cat, u, id);
+    const novos = await prepararValores(corpo.valores, cat, u, id, card.valores);
     const valores = juntar(card.valores, novos);
     await exigirSaida(card, await fasesDe(card.fluxo_id), cat, valores, 'enviar para outro quadro');
     exigirPreenchidos(faltando(await itensDoFormulario(destino.id, null), cat.porId, valores), `entrar em "${destino.nome}"`);
@@ -566,15 +573,17 @@ async function lerConfig(c, fluxoId) {
     if (out[k].some((id) => !ids.has(id))) falha(400, 'Fase não encontrada neste quadro.');
   }
   if (c.campo_valor !== undefined) {
+    if (c.campo_valor !== null && c.campo_valor !== '' && typeof c.campo_valor !== 'string') falha(400, 'O campo de valor precisa ser a chave de um campo.');
     out.campo_valor = c.campo_valor || null;
-    if (out.campo_valor && !(await linha(`SELECT 1 FROM fluxo_campos WHERE chave = $1 AND tipo IN ('moeda', 'numero')`, [String(out.campo_valor)]))) {
+    if (out.campo_valor && !(await linha(`SELECT 1 FROM fluxo_campos WHERE chave = $1 AND tipo IN ('moeda', 'numero')`, [out.campo_valor]))) {
       falha(400, 'O campo de valor precisa ser um campo de moeda ou número.');
     }
   }
   if (c.restringir_movimento !== undefined) out.restringir_movimento = booleano(c.restringir_movimento, false);
   if (c.layout_card !== undefined) {
-    if (typeof c.layout_card !== 'object' || JSON.stringify(c.layout_card).length > 10000) falha(400, 'Desenho do cartão inválido.');
-    out.layout_card = c.layout_card;
+    const l = c.layout_card ?? {};
+    if (typeof l !== 'object' || Array.isArray(l) || JSON.stringify(l).length > 10000) falha(400, 'Desenho do cartão inválido.');
+    out.layout_card = l;
   }
   return out;
 }
@@ -640,8 +649,16 @@ async function lerFase(corpo, parcial, fluxoId, faseId) {
   return out;
 }
 
+// Conferir se algo está em uso precisa enxergar TODOS os cartões do escritório, inclusive os de processos que a pessoa
+// não vê (sem isso, quem tem acesso só a alguns processos apagaria o que ainda está em uso). Só conta; nunca devolve dados.
+async function emUsoDeTodos(sql, vals) {
+  return transacao(async () => {
+    await query(`SELECT set_config('app.ve_todos', 'on', true), set_config('app.so_lista', 'off', true)`);
+    return linha(sql, vals);
+  });
+}
 async function cartoesNaFase(faseId) {
-  return (await linha('SELECT count(*)::int AS n FROM cards WHERE fase_id = $1', [faseId])).n;
+  return (await emUsoDeTodos('SELECT count(*)::int AS n FROM cards WHERE fase_id = $1', [faseId])).n;
 }
 const emUso = (mensagem) => (e) => { if (e.code === '23503') falha(409, mensagem); throw e; };
 
@@ -783,7 +800,7 @@ async function rotasCampos(m, caminho, corpo, u, req) {
   if (m === 'DELETE') {
     const emFormulario = await linha(`SELECT 1 FROM fluxo_formularios f, jsonb_array_elements(f.itens) i
       WHERE (i->>'campo_id')::int = $1 OR (i->'visivel_se'->>'campo_id')::int = $1 LIMIT 1`, [id]);
-    const comValor = await linha('SELECT 1 FROM cards WHERE valores -> $1 IS NOT NULL LIMIT 1', [atual.chave]);
+    const comValor = await emUsoDeTodos('SELECT 1 AS n FROM cards WHERE valores -> $1 IS NOT NULL LIMIT 1', [atual.chave]);
     if (emFormulario || comValor) falha(409, 'Este campo está em uso (formulário ou cartão). Desative-o em vez de apagar.');
     await query('DELETE FROM fluxo_campos WHERE id = $1', [id]);
     await auditar(u, req, 'campo.apagar', 'fluxo_campo', id, { chave: atual.chave });
@@ -797,6 +814,7 @@ export async function rotasFluxos(req, caminho, corpo, u, params) {
   if (!/^\/api\/(fluxos|fluxo-campos|cards)(\/|$)/.test(caminho)) return null;
   const m = req.method;
   let r;
+  u.__semValores = calcularSemValores(u, await permissoesDe(u));
 
   if (caminho.startsWith('/api/fluxo-campos')) return rotasCampos(m, caminho, corpo, u, req);
 
@@ -861,7 +879,7 @@ export async function rotasFluxos(req, caminho, corpo, u, params) {
   }
   if (!parte && m === 'DELETE') {
     const mensagem = 'Há cartões neste quadro (inclusive arquivados). Desative o quadro em vez de apagar.';
-    if (await linha('SELECT 1 FROM cards WHERE fluxo_id = $1 LIMIT 1', [fluxoId])) falha(409, mensagem);
+    if (await emUsoDeTodos('SELECT 1 AS n FROM cards WHERE fluxo_id = $1 LIMIT 1', [fluxoId])) falha(409, mensagem);
     await query('DELETE FROM fluxos WHERE id = $1', [fluxoId]).catch(emUso(mensagem));
     await auditar(u, req, 'fluxo.apagar', 'fluxo', fluxoId, { nome: fluxo.nome });
     return [200, { ok: true }];
