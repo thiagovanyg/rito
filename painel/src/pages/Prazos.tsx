@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { semaforoPorDias, type CorSemaforo } from '../lib/semaforo';
 import {
   AlertTriangle,
   CalendarClock,
@@ -60,36 +61,30 @@ const MESES_PT = [
 ];
 const DIAS_SEMANA_CURTO = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 
-function estiloCartaoPrazo(p: Prazo): { card: string; badge: string } {
-  if (p.situacao === 'cumprido') {
-    return {
-      card: 'bg-[#dff2ea] border-[#bde3d3] text-[#174f3d]',
-      badge: 'bg-emerald-600/15 text-emerald-800',
-    };
-  }
-  if (p.situacao === 'perdido') {
-    return {
-      card: 'bg-red-100/80 border-red-200 text-red-900',
-      badge: 'bg-red-600/15 text-red-800',
-    };
-  }
-  const diff = diffDiasIso(p.vencimento);
-  if (diff <= 0) {
-    return {
-      card: 'bg-[#f3f1ec] border-black/10 text-[#7c2916]',
-      badge: 'bg-[#1c2026]/20 text-[#9a3412]',
-    };
-  }
-  if (diff <= 2) {
-    return {
-      card: 'bg-[#fef0d7] border-[#f6d49b] text-[#78480a]',
-      badge: 'bg-amber-600/15 text-amber-800',
-    };
-  }
-  return {
+// Cores pelo semáforo único (lib/semaforo.ts): vermelho = atrasado/hoje/amanhã, amarelo = 2 a 5 dias, verde = cumprido ou folgado.
+const ESTILO_SEMAFORO: Record<CorSemaforo, { card: string; badge: string }> = {
+  vermelho: {
+    card: 'bg-[color-mix(in_srgb,var(--sem-vermelho)_12%,var(--sl-interno))] border-[color-mix(in_srgb,var(--sem-vermelho)_45%,transparent)] text-[var(--sl-tinta)]',
+    badge: 'bg-[var(--sem-vermelho)] text-white',
+  },
+  amarelo: {
+    card: 'bg-[color-mix(in_srgb,var(--sem-amarelo-vivo)_18%,var(--sl-interno))] border-[color-mix(in_srgb,var(--sem-amarelo-vivo)_55%,transparent)] text-[var(--sl-tinta)]',
+    badge: 'bg-[var(--sem-amarelo-vivo)] text-[#3b2a00]',
+  },
+  verde: {
+    card: 'bg-[color-mix(in_srgb,var(--sem-verde)_13%,var(--sl-interno))] border-[color-mix(in_srgb,var(--sem-verde)_45%,transparent)] text-[var(--sl-tinta)]',
+    badge: 'bg-[var(--sem-verde)] text-white',
+  },
+  neutro: {
     card: 'bg-[var(--r-sup-3)] border-[var(--r-borda-forte)] text-[var(--r-tinta)]',
-    badge: 'bg-blue-600/15 text-blue-800',
-  };
+    badge: 'bg-[var(--k-campo)] text-[var(--sl-tinta)]',
+  },
+};
+
+function estiloCartaoPrazo(p: Prazo): { card: string; badge: string } {
+  if (p.situacao === 'perdido') return ESTILO_SEMAFORO.vermelho;
+  const sem = semaforoPorDias(diffDiasIso(p.vencimento), { cumprido: p.situacao === 'cumprido' });
+  return ESTILO_SEMAFORO[sem.cor];
 }
 
 export function PaginaPrazos({ sessao, buscaGlobal, onAtualizarResumo, embutida }: Props & { embutida?: boolean }) {

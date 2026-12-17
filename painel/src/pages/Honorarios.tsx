@@ -338,12 +338,12 @@ export function PaginaHonorarios() {
                       <span
                         className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                           h.situacao === 'quitado'
-                            ? 'bg-[#dff2ea] text-[#1e6a52]'
+                            ? 'bg-[var(--sem-verde)] text-white'
                             : h.atrasado
-                              ? 'bg-red-100 text-red-700'
+                              ? 'bg-[var(--sem-vermelho)] text-white'
                               : h.situacao === 'cancelado'
                                 ? 'bg-neutral-100 text-neutral-500'
-                                : 'bg-[var(--r-sup-3)] text-[var(--r-tinta)]'
+                                : 'bg-[var(--sem-amarelo-vivo)] text-[#3b2a00]'
                         }`}
                       >
                         {h.situacao === 'quitado'

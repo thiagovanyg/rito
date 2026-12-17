@@ -1,4 +1,5 @@
 // Clientes: tabela com busca, filtros e paginação; cada cliente abre a própria página.
+import { semaforoPorDias } from '../lib/semaforo';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   Archive, ArrowLeft, ArrowRight, Briefcase, Building2, CalendarClock, Check, Download, FileText, FolderOpen,
@@ -9,7 +10,7 @@ import {
   type Cliente, type FichaCliente, type Honorario, type Lead, type Prazo, type SessaoRito,
 } from '../lib/api';
 import { documentoValido, emailValido, limparDocumento, mascaraCpfCnpj } from '../lib/documento';
-import { formatarCpfCnpj, hojeIso } from '../lib/format';
+import { diffDiasIso, formatarCpfCnpj, hojeIso } from '../lib/format';
 import { podeFaturar } from '../lib/api-faturamento';
 import { CasosDoCliente } from '../components/CasosDoCliente';
 import { CampanhasMeta } from '../components/CampanhasMeta';
@@ -392,12 +393,12 @@ function PaginaDoCliente({ id, sessao, onVoltar, onEditar, onAbrirCaso, recarreg
               {prazos.length ? (
                 <div className="k-lista">
                   {prazos.map((p) => {
-                    const atrasado = p.vencimento < hojeIso();
+                    const sem = semaforoPorDias(diffDiasIso(p.vencimento));
                     return (
                       <div key={p.id} className="k-linha">
                         <span className="sl-data">{dataBr(p.vencimento).slice(0, 5)}</span>
                         <span className="k-linha-corpo"><b>{p.descricao}</b><small>{p.numero_cnj || 'sem processo'}{p.responsavel_nome ? ` · ${p.responsavel_nome}` : ''}</small></span>
-                        {atrasado ? <Pilula tom="urgente">Atrasado</Pilula> : <Pilula>{dataBr(p.vencimento)}</Pilula>}
+                        <Pilula tom={sem.tom}>{sem.rotulo}</Pilula>
                       </div>
                     );
                   })}

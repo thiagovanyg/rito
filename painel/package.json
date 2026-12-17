@@ -10,6 +10,7 @@
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc --noEmit",
+    "test": "node --test src/lib/semaforo.test.ts",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview"
   },

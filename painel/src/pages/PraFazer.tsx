@@ -1,11 +1,12 @@
 // PRA FAZER — prazos abertos, intimações novas e petições a protocolar numa lista só.
 // O calendário de prazos é outra forma de ver a mesma coisa (botão Lista | Calendário).
+import { semaforoPorDias } from '../lib/semaforo';
 import { useEffect, useState } from 'react';
 import { AlertTriangle, ArrowRight, CalendarClock, Check, Gavel, ListChecks, Send } from 'lucide-react';
 import { ErroApi, prazosApi, type Prazo, type SessaoRito } from '../lib/api';
 import { intimacoesApi, type IntimacaoResumo } from '../lib/api-intimacoes';
 import { peticoesApi, type Peticao } from '../lib/api-peticoes';
-import { diffDiasIso, hojeIso, somarDiasIso } from '../lib/format';
+import { diffDiasIso, hojeIso } from '../lib/format';
 import { Busca, Chips, dataBr, Grupo, Pagina, Pilula, Tabela, Topo, Vazio, type Coluna } from '../ui/kit';
 import { PaginaPrazos } from './Prazos';
 
@@ -62,15 +63,13 @@ export function PaginaPraFazer({ sessao, onAtualizarResumo }: { sessao: SessaoRi
   }
 
   const hoje = hojeIso();
-  const em7 = somarDiasIso(hoje, 7);
   const itens: Item[] = [
     ...prazos.map((z): Item => {
-      const atrasado = z.vencimento < hoje;
-      const d = diffDiasIso(z.vencimento);
+      const sem = semaforoPorDias(diffDiasIso(z.vencimento));
       return {
         chave: `prazo-${z.id}`, tipo: 'prazo', id: z.id, processo_id: z.processo_id, data: z.vencimento, ordem: z.vencimento,
         titulo: z.descricao, sub: [z.numero_cnj, z.cliente_nome, z.responsavel_nome].filter(Boolean).join(' · '),
-        situacao: atrasado ? { rotulo: `Atrasado ${-d}d`, tom: 'urgente' } : z.vencimento <= em7 ? { rotulo: d === 0 ? 'Vence hoje' : d === 1 ? 'Amanhã' : `Em ${d} dias`, tom: 'alerta' } : { rotulo: `Em ${d} dias` },
+        situacao: { rotulo: sem.rotulo, tom: sem.tom },
       };
     }),
     ...intimacoes.map((i): Item => ({
