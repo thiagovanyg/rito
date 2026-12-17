@@ -116,6 +116,7 @@ const REGRAS = [
   [/^\/api\/site(\/|$)/, 'configuracoes'], // site do escritório (a escrita é só do responsável)
   [/^\/api\/(equipe|equipes)$/, null, ['GET']], // nomes da equipe para escolher responsável
   [/^\/api\/ajustes$/, null, ['GET']], // fuso e preferências do escritório
+  [/^\/api\/identidade$/, null, ['GET']], // logo e cores: o painel aplica para todos
   [/^\/api\/radar(\/|$)/, 'radar'],
   [/^\/api\/whatsapp\/numeros(\/|$)/, 'whatsapp'],
   [/^\/api\/whatsapp\/setores(\/|$)/, 'equipe'],
@@ -131,7 +132,7 @@ const REGRAS = [
   [/^\/api\/(relatorios|jurimetria)(\/|$)/, 'relatorios'],
   [/^\/api\/chat(\/|$)/, 'chat'],
   [/^\/api\/(equipe|equipes|auditoria|cargos)(\/|$)/, 'equipe'],
-  [/^\/api\/(ajustes|conexoes|integracoes|webhooks|tokens|meta)(\/|$)/, 'configuracoes'],
+  [/^\/api\/(ajustes|identidade|conexoes|integracoes|webhooks|tokens|meta)(\/|$)/, 'configuracoes'],
 ];
 // POST que só lê (perguntar aos autos, consultar a lei) e POST que é edição (puxar/soltar conversa, concluir)
 const POST_DE_LEITURA = [/^\/api\/whatsapp\/assistente\/simular$/, /^\/api\/processos\/\d+\/(perguntar|autos\/perguntar|sincronizar)$/, /^\/api\/legislacao\//, /^\/api\/consultas$/];

@@ -22,6 +22,7 @@ import { rotasRadar } from './src/radar.js';
 import { rotasJurimetria } from './src/jurimetria.js';
 import { rotasRelatorios } from './src/rotas-relatorios.js';
 import { rotasAjustes } from './src/ajustes.js';
+import { rotasIdentidade } from './src/identidade.js';
 import { iniciarMonitor, pararMonitor } from './src/monitor.js';
 import { rotasIntimacoes } from './src/rotas-intimacoes.js';
 import { iniciarRotinaDjen } from './src/intimacoes.js';
@@ -76,7 +77,7 @@ function enviarHud(res, arquivo = 'index.html') {
   fs.createReadStream(path.join(PASTA, 'hud', arquivo)).on('error', () => res.destroy()).pipe(res);
 }
 
-const ROTAS_LOGADO = [rotasCargos, rotasNumeros, rotasChat, rotasCronograma, rotasNotificacoes, rotasSite, rotasCerebro, rotasAutos, rotasAcervo, rotasPeticoes, rotasMeta, rotasConta, rotasIntegracoes, rotasRadar, rotasJurimetria, rotasRelatorios, rotasIntimacoes, rotasSecretaria, rotasConexoes, rotasTriagem, rotasAtendimentoWhatsapp, rotasWhatsapp, rotasConsultas, rotasWebhooks, rotasMni, rotasColetor, rotasHonorarios, rotasDocumentos, rotasAuditoria, rotasLgpd, rotasCasos, rotasCobranca, rotasApontamentos, rotasDespesas, rotasCatalogos, rotasFaturas, rotasPecas, rotasLegislacao, rotasEquipes, rotasProcessos, rotasEscritorio, rotasAjustes];
+const ROTAS_LOGADO = [rotasCargos, rotasNumeros, rotasChat, rotasCronograma, rotasNotificacoes, rotasSite, rotasCerebro, rotasAutos, rotasAcervo, rotasPeticoes, rotasMeta, rotasConta, rotasIntegracoes, rotasRadar, rotasJurimetria, rotasRelatorios, rotasIntimacoes, rotasSecretaria, rotasConexoes, rotasTriagem, rotasAtendimentoWhatsapp, rotasWhatsapp, rotasConsultas, rotasWebhooks, rotasMni, rotasColetor, rotasHonorarios, rotasDocumentos, rotasAuditoria, rotasLgpd, rotasCasos, rotasCobranca, rotasApontamentos, rotasDespesas, rotasCatalogos, rotasFaturas, rotasPecas, rotasLegislacao, rotasEquipes, rotasProcessos, rotasEscritorio, rotasAjustes, rotasIdentidade];
 
 const LIMITE_UPLOAD_JSON = 8 * 1024 * 1024;
 // petição com anexos: até 15 MB de PDF (≈ 20 MB em base64), ver src/rotas-peticoes.js
@@ -216,6 +217,7 @@ export async function tratar(req, res) {
       || (/^\/api\/pecas(\/\d+|\/modelos|\/modelos\/importar)?$/.test(caminho) && (req.method === 'POST' || req.method === 'PUT'))
       || (MIDIA_WA.test(caminho) && req.method === 'POST')
       || (caminho === '/api/acervo' && req.method === 'POST')
+      || (caminho === '/api/identidade' && req.method === 'PUT') // logos (até 300 KB cada)
       || (/^\/api\/site\/fotos\/[a-z0-9-]{1,20}$/.test(caminho) && req.method === 'PUT') // foto da landing (até 3 MB)
       || (PETICAO_NOVA.test(caminho) && req.method === 'POST')
       || (PETICAO_EDITAR.test(caminho) && req.method === 'PATCH')
@@ -278,7 +280,7 @@ export async function tratar(req, res) {
       // webhooks (destino de dados do escritório), IA (chave e conta), ajustes do escritório e LGPD (exportar ou
       // anonimizar um titular): um token vazado não pode desviar dados, trocar a IA nem apagar cliente
       || (caminho.startsWith('/api/webhooks') && req.method !== 'GET') || (caminho.startsWith('/api/whatsapp/ia') && req.method !== 'GET')
-      || (caminho === '/api/ajustes' && req.method !== 'GET') || /^\/api\/clientes\/\d+\/(exportar|anonimizar)$/.test(caminho)
+      || (caminho === '/api/ajustes' && req.method !== 'GET') || (caminho === '/api/identidade' && req.method !== 'GET') || /^\/api\/clientes\/\d+\/(exportar|anonimizar)$/.test(caminho)
       // cargos (quem vê o quê) e números de WhatsApp (credenciais): só com login
       || (caminho.startsWith('/api/cargos') && req.method !== 'GET') || (caminho.startsWith('/api/whatsapp/numeros') && req.method !== 'GET'))) {
       return enviar(res, 403, { erro: 'Faça isso com login, não com token de API.' });
