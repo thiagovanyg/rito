@@ -33,6 +33,8 @@ import { rotasSecretaria, iniciarSecretaria } from './src/secretaria.js';
 import { rotasIntegracao, rotasIntegracoes } from './src/integracao.js';
 import { rotasConsultas } from './src/rotas-consultas.js';
 import { rotasWebhooks, iniciarWebhooks } from './src/webhooks.js';
+import { rotasAutomacoes } from './src/rotas-automacoes.js';
+import { iniciarAutomacoes, receberEntrada } from './src/automacoes.js';
 import { rotasMni } from './src/rotas-mni.js';
 import { rotasColetor, encerrarColetasInterrompidas } from './src/coletor.js';
 import { rotasHonorarios } from './src/rotas-honorarios.js';
@@ -78,7 +80,7 @@ function enviarHud(res, arquivo = 'index.html') {
   fs.createReadStream(path.join(PASTA, 'hud', arquivo)).on('error', () => res.destroy()).pipe(res);
 }
 
-const ROTAS_LOGADO = [rotasCargos, rotasNumeros, rotasChat, rotasCronograma, rotasNotificacoes, rotasSite, rotasCerebro, rotasAutos, rotasAcervo, rotasPeticoes, rotasMeta, rotasConta, rotasIntegracoes, rotasRadar, rotasJurimetria, rotasRelatorios, rotasIntimacoes, rotasSecretaria, rotasConexoes, rotasTriagem, rotasAtendimentoWhatsapp, rotasWhatsapp, rotasConsultas, rotasWebhooks, rotasMni, rotasColetor, rotasHonorarios, rotasDocumentos, rotasAuditoria, rotasLgpd, rotasCasos, rotasCobranca, rotasApontamentos, rotasDespesas, rotasCatalogos, rotasFaturas, rotasPecas, rotasLegislacao, rotasEquipes, rotasProcessos, rotasEscritorio, rotasAjustes, rotasIdentidade, rotasFluxos];
+const ROTAS_LOGADO = [rotasCargos, rotasNumeros, rotasChat, rotasCronograma, rotasNotificacoes, rotasSite, rotasCerebro, rotasAutos, rotasAcervo, rotasPeticoes, rotasMeta, rotasConta, rotasIntegracoes, rotasRadar, rotasJurimetria, rotasRelatorios, rotasIntimacoes, rotasSecretaria, rotasConexoes, rotasTriagem, rotasAtendimentoWhatsapp, rotasWhatsapp, rotasConsultas, rotasWebhooks, rotasMni, rotasColetor, rotasHonorarios, rotasDocumentos, rotasAuditoria, rotasLgpd, rotasCasos, rotasCobranca, rotasApontamentos, rotasDespesas, rotasCatalogos, rotasFaturas, rotasPecas, rotasLegislacao, rotasEquipes, rotasProcessos, rotasEscritorio, rotasAjustes, rotasIdentidade, rotasFluxos, rotasAutomacoes];
 
 const LIMITE_UPLOAD_JSON = 8 * 1024 * 1024;
 // petição com anexos: até 15 MB de PDF (≈ 20 MB em base64), ver src/rotas-peticoes.js
@@ -170,6 +172,9 @@ function cors(req, res) {
   return false;
 }
 
+// o token do webhook de entrada vai no endereço: nunca para o registro
+const semToken = (c) => c.replace(/ent_[\w-]+/g, 'ent_…');
+
 export async function tratar(req, res) {
   let url, caminho;
   try {
@@ -231,6 +236,12 @@ export async function tratar(req, res) {
       // o Rito Coletor manda a resposta do tribunal (XML) de cada processo: o corpo maior só é lido DEPOIS de validar o
       // token (antes, bastava o formato do cabeçalho para mandar 8 MB sem autenticar)
       || (COLETOR_AGENTE.test(caminho) && req.method === 'POST');
+    // webhook de entrada das automações (sem login; o token no endereço diz para onde vai)
+    if (caminho.startsWith('/api/entrada/') && req.method === 'POST') {
+      verificarLimiteEscritaPublico(req, caminho);
+      const [status, resposta] = await receberEntrada(caminho.slice('/api/entrada/'.length), await lerJson(req, 64 * 1024));
+      return enviar(res, status, resposta);
+    }
     const corpo = ehUploadDoc ? null : await lerJson(req);
 
     // painel do escritório chamando com a chave de integração (sem cookie)
@@ -288,7 +299,7 @@ export async function tratar(req, res) {
       // anonimizar um titular): um token vazado não pode desviar dados, trocar a IA nem apagar cliente
       || (caminho.startsWith('/api/webhooks') && req.method !== 'GET') || (caminho.startsWith('/api/whatsapp/ia') && req.method !== 'GET')
       || (caminho === '/api/ajustes' && req.method !== 'GET') || (caminho === '/api/identidade' && req.method !== 'GET') || /^\/api\/clientes\/\d+\/(exportar|anonimizar)$/.test(caminho)
-      || (CONFIGURAR_QUADRO.test(caminho) && req.method !== 'GET')
+      || (CONFIGURAR_QUADRO.test(caminho) && req.method !== 'GET') || (caminho.startsWith('/api/automacoes') && req.method !== 'GET')
       // cargos (quem vê o quê) e números de WhatsApp (credenciais): só com login
       || (caminho.startsWith('/api/cargos') && req.method !== 'GET') || (caminho.startsWith('/api/whatsapp/numeros') && req.method !== 'GET'))) {
       return enviar(res, 403, { erro: 'Faça isso com login, não com token de API.' });
@@ -368,7 +379,7 @@ export async function tratar(req, res) {
     }
     return enviar(res, resposta[0], resposta[1]);
   } catch (e) {
-    if (res.headersSent) { console.error(`${req.method} ${caminho} (depois de responder):`, e); return res.destroy(); }
+    if (res.headersSent) { console.error(`${req.method} ${semToken(caminho)} (depois de responder):`, e); return res.destroy(); }
     // corpo grande demais: o resto do envio não foi lido, então a conexão não pode ser reaproveitada
     if (e instanceof ErroHttp && e.status === 413 && !res.headersSent) res.setHeader('Connection', 'close');
     if (e instanceof ErroHttp) return enviar(res, e.status, { erro: e.message, ...e.extra });
@@ -379,7 +390,7 @@ export async function tratar(req, res) {
     // é pedido torto, não erro do servidor; responde como "não existe" sem expor a mensagem do Postgres
     if (e.code === '22003' || e.code === '22P02') return enviar(res, e.code === '22003' ? 404 : 400, { erro: e.code === '22003' ? 'Não encontrado.' : 'Valor inválido.' });
     if (e.message?.startsWith('Data de início inválida') || e.message?.startsWith('Quantidade de dias')) return enviar(res, 400, { erro: e.message });
-    console.error(`${req.method} ${caminho}:`, e);
+    console.error(`${req.method} ${semToken(caminho)}:`, e);
     if (!res.headersSent) enviar(res, e.status || 500, { erro: e.status === 503 ? e.message : 'Erro interno. Tente de novo.' });
   }
 }
@@ -388,7 +399,7 @@ export function criarServidor() {
   const servidor = http.createServer((req, res) => {
     // nenhuma falha de uma requisição derruba o processo
     tratar(req, res).catch((e) => {
-      console.error(`${req.method} ${String(req.url).slice(0, 200)}:`, e);
+      console.error(`${req.method} ${semToken(String(req.url)).slice(0, 200)}:`, e);
       try { if (!res.headersSent) enviar(res, 500, { erro: 'Erro interno. Tente de novo.' }); else res.destroy(); } catch { res.destroy(); }
     });
   });
@@ -431,5 +442,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   iniciarWhatsapp(receber).catch((e) => console.error('WhatsApp:', e.message));
   iniciarSecretaria();
   iniciarWebhooks();
+  iniciarAutomacoes();
   encerrarColetasInterrompidas().catch((e) => console.error('Coletas:', e.message));
 }

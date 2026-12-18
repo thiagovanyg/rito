@@ -22,6 +22,12 @@ const ONDE = [
     gravar: (r, novos) => query('UPDATE webhooks SET segredo_cifrado = $1 WHERE id = $2', [novos.segredo_cifrado, r.id]),
   },
   {
+    nome: 'Segredo das automações',
+    ler: () => linhas('SELECT id, conta_id, segredo_cifrado FROM automacoes WHERE segredo_cifrado IS NOT NULL'),
+    campos: (r) => [['segredo_cifrado', r.segredo_cifrado, CONTEXTO.webhook(r.conta_id)]],
+    gravar: (r, novos) => query('UPDATE automacoes SET segredo_cifrado = $1 WHERE id = $2', [novos.segredo_cifrado, r.id]),
+  },
+  {
     // token/chave de cada provedor de WhatsApp (tela de Conexões). Valor gravado sem contexto ("geral", antes do contexto
     // por provedor) abre com o anterior e é regravado amarrado ao escritório e ao provedor.
     nome: 'Credenciais dos provedores de WhatsApp',

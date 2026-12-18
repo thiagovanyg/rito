@@ -48,7 +48,8 @@ async function gravar(itens, { oabId = null, marcarAntesDe = null } = {}) {
   const linhasNovas = validas
     .map((c) => ({ ...c, data_publicacao: dataPublicacao(c.data_disponibilizacao, feriados, calendarios.get(String(c.sigla_tribunal || '').toLowerCase()) || null), lida: (!!marcarAntesDe && c.data_disponibilizacao < marcarAntesDe) || INFORMATIVA.test(c.tipo_comunicacao || '') }));
   if (!linhasNovas.length) return { novas: 0, total: 0 };
-  return transacao(async () => {
+  let chegaram = [];
+  const resultado = await transacao(async () => {
     const inseridas = await linhas(`
       INSERT INTO intimacoes (djen_id, hash, numero_comunicacao, processo_id, oab_id, numero_limpo, numero_cnj, sigla_tribunal,
         tipo_comunicacao, tipo_documento, nome_orgao, nome_classe, meio, data_disponibilizacao, data_publicacao, texto, link,
@@ -75,8 +76,15 @@ async function gravar(itens, { oabId = null, marcarAntesDe = null } = {}) {
     const novas = novasLinhas.length;
     // aviso para outros sistemas: só identificadores, nunca o texto da publicação
     if (novas) await emitir('intimacao.nova', { intimacoes: novasLinhas.slice(0, 50) });
+    chegaram = novasLinhas;
     return { novas, total: linhasNovas.length };
   });
+  // automações dos quadros, depois de gravado: uma falha nelas não desfaz a captura
+  if (chegaram.length) {
+    await import('./automacoes.js').then((a) => a.aoChegarIntimacao(chegaram, { oabId }))
+      .catch((e) => console.error('Automações (intimação nova):', e.message));
+  }
+  return resultado;
 }
 
 // ---------- consulta de uma OAB ----------

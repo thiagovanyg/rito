@@ -160,7 +160,7 @@ export async function receber(contaId, { jid, numero = null, nome = null, texto,
         const c = await acharCliente(conv.numero);
         if (c) conv = await linha('UPDATE wa_conversas SET cliente_id = $2 WHERE id = $1 RETURNING *', [conv.id, c.id]);
       }
-      await query(`INSERT INTO wa_mensagens (conversa_id, direcao, autor, texto, wa_id) VALUES ($1, 'entrada', 'contato', $2, $3)`, [conv.id, texto, waId]);
+      const recebida = await linha(`INSERT INTO wa_mensagens (conversa_id, direcao, autor, texto, wa_id) VALUES ($1, 'entrada', 'contato', $2, $3) RETURNING id`, [conv.id, texto, waId]);
       // caixa de entrada: conta como não lida, reabre se estava resolvida e, sem setor, recebe a sugestão da triagem
       let setorId = conv.setor_id;
       // número de uma equipe só: a conversa nova já entra nela
@@ -178,10 +178,13 @@ export async function receber(contaId, { jid, numero = null, nome = null, texto,
         WHERE id = $1 RETURNING *`, [conv.id, setorId]);
       const cliente = conv.cliente_id ? await linha('SELECT id, nome, whatsapp_autorizado FROM clientes WHERE id = $1 AND ativo', [conv.cliente_id]) : null;
       const lead = cliente ? null : await registrarLead(conv, texto);
-      return { conv, cliente, lead };
+      return { conv, cliente, lead, mensagemId: recebida.id };
     });
     if (!reg) return { duplicada: true };
     const { conv, cliente } = reg;
+    // automações dos quadros (src/automacoes.js): só enfileira; uma falha aqui não derruba o atendimento
+    await import('./automacoes.js').then((a) => a.aoReceberMensagem({ conversa: conv, mensagemId: reg.mensagemId }))
+      .catch((e) => console.error('Automações (mensagem recebida):', e.message));
     const cfg = await lerConfig();
     if (!cliente) {
       const triagem = await assistenteDeAtendimento(contaId, conv, texto, { fetchFn });

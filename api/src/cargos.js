@@ -124,7 +124,7 @@ const REGRAS = [
   [/^\/api\/whatsapp\/(ia|equipe)(\/|$)/, 'configuracoes'],
   [/^\/api\/whatsapp(\/|$)/, 'whatsapp'],
   [/^\/api\/(compromissos|tarefas)(\/|$)/, 'agenda'],
-  [/^\/api\/(fluxos|fluxo-campos|cards)(\/|$)/, 'fluxos'],
+  [/^\/api\/(fluxos|fluxo-campos|cards|automacoes)(\/|$)/, 'fluxos'],
   [/^\/api\/(clientes|leads|casos|documentos-pendentes)(\/|$)/, 'clientes'],
   [/^\/api\/(documentos|acervo)(\/|$)/, 'documentos'],
   [/^\/api\/(processos|prazos|movimentacoes|compartilhamentos|tribunais|consultas|monitoramento|coletor|mni)(\/|$)/, 'processos'],
