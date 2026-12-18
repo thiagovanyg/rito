@@ -236,5 +236,8 @@ export function lerCsv(texto) {
   return { cabecalho: cheias[0].map((x) => x.trim()), linhas: cheias.slice(1) };
 }
 
-/** Gancho para as automações (E05): chamado depois de cada mudança num cartão. Por enquanto não faz nada. */
-export async function aoMudarCard(_evento) {}
+/** Gancho das automações: chamado depois de gravadas as mudanças de um pedido (lista de eventos dos cartões). */
+export async function aoMudarCard(mudancas) {
+  const motor = await import('./automacoes.js'); // importado aqui: o motor usa estas regras (evita ciclo)
+  await motor.aoMudarCard(mudancas);
+}

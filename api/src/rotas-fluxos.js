@@ -24,12 +24,12 @@ const DOCUMENTOS = ['cpf', 'cnpj', 'cpf_cnpj'];
 const LIMITE_IMPORTACAO = 5000;
 
 // ---------- leitura ----------
-async function catalogo() {
+export async function catalogo() {
   const campos = await linhas('SELECT id, chave, rotulo, tipo, opcoes, ajuda, ativo FROM fluxo_campos ORDER BY rotulo, id');
   return { campos, porId: new Map(campos.map((c) => [c.id, c])), porChave: new Map(campos.map((c) => [c.chave, c])) };
 }
 
-const fasesDe = (fluxoId) => linhas('SELECT * FROM fluxo_fases WHERE fluxo_id = $1 ORDER BY posicao, id', [fluxoId]);
+export const fasesDe = (fluxoId) => linhas('SELECT * FROM fluxo_fases WHERE fluxo_id = $1 ORDER BY posicao, id', [fluxoId]);
 
 async function buscarFluxo(id, u) {
   const f = await linha('SELECT * FROM fluxos WHERE id = $1', [id]);
@@ -76,9 +76,7 @@ async function evento(mudancas, cardId, tipo, u, { de = null, para = null, dados
 
 // avisa as automações só depois de gravado; uma falha nelas não desfaz o que a pessoa fez
 async function avisar(mudancas) {
-  for (const m of mudancas) {
-    try { await aoMudarCard(m); } catch (e) { console.error('[fluxos] automação:', e.message); }
-  }
+  try { await aoMudarCard(mudancas); } catch (e) { console.error('[fluxos] automação:', e.message); }
 }
 
 // ---------- valores dos campos ----------
@@ -229,14 +227,14 @@ async function colunasDoCard(corpo, u) {
   return out;
 }
 
-async function gravar(cardId, colunas, extra = []) {
+export async function gravar(cardId, colunas, extra = []) {
   const chaves = Object.keys(colunas);
   const sets = chaves.map((k, i) => `${k} = $${i + 2}`);
   const vals = chaves.map((k) => (k === 'valores' ? JSON.stringify(colunas[k]) : colunas[k]));
   await query(`UPDATE cards SET ${[...sets, ...extra, 'atualizado_em = now()'].join(', ')} WHERE id = $1`, [cardId, ...vals]);
 }
 
-async function inserirCard(c) {
+export async function inserirCard(c) {
   const chaves = Object.keys(c);
   return linha(`INSERT INTO cards (${chaves.join(', ')}) VALUES (${chaves.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING id`,
     chaves.map((k) => (k === 'valores' ? JSON.stringify(c[k]) : c[k])));
@@ -343,13 +341,17 @@ async function criarCard(fluxoId, corpo, u) {
 async function verCard(id, u) {
   const card = await buscarCard(id, u);
   const cat = await catalogo();
-  let eventos = await linhas(`SELECT e.id, e.tipo, e.de, e.para, e.dados, e.usuario_id, e.automacao_id, e.criado_em, us.nome AS usuario_nome
-    FROM card_eventos e LEFT JOIN usuarios us ON us.id = e.usuario_id WHERE e.card_id = $1 ORDER BY e.id`, [id]);
+  let eventos = await linhas(`SELECT e.id, e.tipo, e.de, e.para, e.dados, e.usuario_id, e.automacao_id, e.criado_em, us.nome AS usuario_nome,
+      au.nome AS automacao_nome
+    FROM card_eventos e LEFT JOIN usuarios us ON us.id = e.usuario_id LEFT JOIN automacoes au ON au.id = e.automacao_id
+    WHERE e.card_id = $1 ORDER BY e.id`, [id]);
   if (escondeValores(u)) {
     const moeda = new Set(chavesDeMoeda(cat));
     eventos = eventos.map((e) => (e.tipo === 'campo' && moeda.has(e.dados?.chave) ? { ...e, de: null, para: null } : e));
   }
-  const comentarios = await linhas(`SELECT m.id, m.texto, m.usuario_id, m.criado_em, us.nome AS usuario_nome
+  const comentarios = await linhas(`SELECT m.id, m.texto, m.usuario_id, m.criado_em, us.nome AS usuario_nome,
+      (SELECT au.nome FROM card_eventos e JOIN automacoes au ON au.id = e.automacao_id WHERE m.usuario_id IS NULL
+        AND e.card_id = m.card_id AND e.tipo = 'comentario' AND e.dados->>'comentario_id' = m.id::text LIMIT 1) AS automacao_nome
     FROM card_comentarios m LEFT JOIN usuarios us ON us.id = m.usuario_id WHERE m.card_id = $1 ORDER BY m.id`, [id]);
   const tarefas = await linhas(`SELECT t.id, t.titulo, t.descricao, t.vencimento, t.situacao, t.responsavel_id, us.nome AS responsavel_nome
     FROM tarefas t LEFT JOIN usuarios us ON us.id = t.responsavel_id WHERE t.card_id = $1 ORDER BY t.vencimento NULLS LAST, t.id`, [id]);

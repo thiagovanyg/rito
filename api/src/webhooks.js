@@ -65,7 +65,9 @@ const lookupSeguro = (host, opts, cb) => dns.lookup(host, { ...opts, all: true }
 });
 
 const PRAZO_TOTAL_MS = 15000;
-function postar(url, corpo, cabecalhos) {
+// lerResposta: devolve também o começo do corpo da resposta (até 64 KB), para a automação guardar um dado dela
+const MAX_RESPOSTA = 64 * 1024;
+export function postar(url, corpo, cabecalhos, { lerResposta = false } = {}) {
   return new Promise((ok) => {
     let feito = false;
     const fim = (r) => { if (!feito) { feito = true; clearTimeout(prazo); ok(r); } };
@@ -73,8 +75,11 @@ function postar(url, corpo, cabecalhos) {
     const mod = u.protocol === 'https:' ? https : http;
     const req = mod.request(u, { method: 'POST', lookup: lookupSeguro, timeout: 10000,
       headers: { 'Content-Type': 'application/json', 'User-Agent': 'Rito-Webhooks/1', 'Content-Length': Buffer.byteLength(corpo), ...cabecalhos } }, (res) => {
-      res.resume();
-      res.on('end', () => fim({ status: res.statusCode }));
+      const partes = [];
+      let lido = 0;
+      if (lerResposta) res.on('data', (p) => { if (lido < MAX_RESPOSTA) partes.push(p.subarray(0, MAX_RESPOSTA - lido)); lido += p.length; });
+      else res.resume();
+      res.on('end', () => fim({ status: res.statusCode, ...(lerResposta ? { corpo: Buffer.concat(partes).toString('utf8') } : {}) }));
       res.on('aborted', () => fim({ status: null, erro: 'Resposta interrompida.' }));
       res.on('error', (e) => fim({ status: null, erro: e.message.slice(0, 200) }));
     });
