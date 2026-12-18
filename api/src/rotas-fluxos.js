@@ -245,8 +245,17 @@ async function inserirCard(c) {
 const exigirAtivo = (card) => { if (card.arquivado) falha(409, 'Este cartão está arquivado. Desarquive antes de mexer.'); };
 
 // ---------- cartões ----------
+// "formulário pendente": falta obrigatório para o cartão sair da fase onde está (na primeira, também os anexos iniciais)
+async function marcadorDePendencia(fluxoId, cat) {
+  const formularios = new Map((await linhas('SELECT fase_id, itens FROM fluxo_formularios WHERE fluxo_id = $1', [fluxoId]))
+    .map((f) => [f.fase_id, f.itens]));
+  const primeira = (await fasesDe(fluxoId)).find((f) => f.ativo)?.id;
+  return (card) => faltando(formularios.get(card.fase_id), cat.porId, card.valores).length > 0
+    || (card.fase_id === primeira && faltando(formularios.get(null), cat.porId, card.valores, (c) => c.tipo === 'arquivo').length > 0);
+}
+
 async function listarCards(fluxoId, u, params) {
-  await buscarFluxo(fluxoId, u);
+  const fluxo = await buscarFluxo(fluxoId, u);
   const cat = await catalogo();
   const vals = [fluxoId];
   const where = ['c.fluxo_id = $1'];
@@ -296,8 +305,18 @@ async function listarCards(fluxoId, u, params) {
   const { total } = await linha(`SELECT count(*)::int AS total FROM cards c WHERE ${filtro}`, vals);
   const rows = await linhas(`${SELECT_CARD} WHERE ${filtro} ORDER BY c.entrou_na_fase_em DESC, c.id DESC
     LIMIT ${limite} OFFSET ${(pagina - 1) * limite}`, vals);
+  // soma do campo de valor do quadro (funil), sobre todos os cartões do filtro; só para quem vê valores
+  const campoValor = cat.porChave.get(fluxo.config.campo_valor);
+  let soma;
+  if (campoValor && !(campoValor.tipo === 'moeda' && escondeValores(u))) {
+    const k = `$${vals.length + 1}`;
+    soma = Number((await linha(`SELECT coalesce(sum(CASE WHEN jsonb_typeof(c.valores->${k}) = 'number'
+      THEN (c.valores->>${k})::numeric END), 0)::float8 AS n FROM cards c WHERE ${filtro}`, [...vals, campoValor.chave])).n);
+  }
+  const pendente = await marcadorDePendencia(fluxoId, cat);
   // "quantidade" e não "total": o filtro de cargo sem valores apaga campos total*
-  return [200, { cards: rows.map((c) => formatarCard(c, cat, u)), quantidade: total, pagina, limite }];
+  return [200, { cards: rows.map((c) => ({ ...formatarCard(c, cat, u), formulario_pendente: pendente(c) })),
+    quantidade: total, pagina, limite, ...(soma === undefined ? {} : { soma }) }];
 }
 
 async function criarCard(fluxoId, corpo, u) {

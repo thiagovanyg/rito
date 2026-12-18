@@ -463,3 +463,21 @@ test('regras puras: planilha e condições', async () => {
   assert.equal(visivel({ visivel_se: { campo_id: 1, operador: 'contem', valor: 'ab' } }, { x: 'CABO' }, campos), true);
   assert.equal(visivel({ visivel_se: { campo_id: 1, operador: 'vazio' } }, { x: 'a' }, campos), false);
 });
+
+test('lista de cartões: soma do campo de valor e marca de formulário pendente (telas da E04)', async () => {
+  const fluxo = (await ok(A, 'POST', '/api/fluxos', { nome: 'Somas', setor: 'comercial' })).fluxo.id;
+  const fase = (await ok(A, 'POST', `/api/fluxos/${fluxo}/fases`, { nome: 'Única' })).fase.id;
+  await ok(A, 'PUT', `/api/fluxos/${fluxo}/formularios`, { fase_id: fase, itens: [{ campo_id: ctx.f.empresa.id, obrigatorio: true }] });
+  await ok(A, 'PATCH', `/api/fluxos/${fluxo}`, { config: { campo_valor: 'honorarios_previstos' } });
+  await ok(A, 'POST', `/api/fluxos/${fluxo}/cards`, { titulo: 'Um', valores: { honorarios_previstos: '10,00', empresa: 'Fictícia' } });
+  await ok(A, 'POST', `/api/fluxos/${fluxo}/cards`, { titulo: 'Dois', valores: { honorarios_previstos: '5,50' } });
+
+  const r = await ok(A, 'GET', `/api/fluxos/${fluxo}/cards?fase=${fase}&limite=1`);
+  assert.equal(r.soma, 1550, 'soma todos do filtro, não só a página');
+  assert.equal(r.quantidade, 2);
+  const todos = (await ok(A, 'GET', `/api/fluxos/${fluxo}/cards`)).cards;
+  assert.deepEqual(Object.fromEntries(todos.map((c) => [c.titulo, c.formulario_pendente])), { Um: false, Dois: true });
+  const sec = await ok(SEC, 'GET', `/api/fluxos/${fluxo}/cards`);
+  assert.equal(sec.soma, undefined, 'quem não vê valores não recebe a soma');
+  assert.equal((await B('GET', `/api/fluxos/${fluxo}/cards`)).status, 404, 'o outro escritório não vê');
+});

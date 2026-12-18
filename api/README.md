@@ -189,7 +189,7 @@ vêm de um catálogo do escritório; moeda é guardada em centavos e CPF/CNPJ/te
 | `POST /api/fluxos/:id/fases` · `PATCH`/`DELETE …/fases/:faseId` · `PUT …/fases/ordem` | fases (prazo em dias, conclusão, destino ao vencer) |
 | `PUT /api/fluxos/:id/transicoes` · `PUT …/formularios` | passagens permitidas (`{ transicoes: [{ de, para }] }`) e formulários (`{ fase_id \| null, itens }`, com obrigatório e condição) |
 | `GET`/`POST /api/fluxo-campos` · `PATCH`/`DELETE /api/fluxo-campos/:id` | catálogo de campos (chave e tipo não mudam) |
-| `GET /api/fluxos/:id/cards` · `POST` | listar (filtros `fase`, `responsavel`, `tags`, `texto`, `criado_de/ate`, `atualizado_de/ate`, `prazo_de/ate`, `campo.<chave>`, `arquivados`) e criar |
+| `GET /api/fluxos/:id/cards` · `POST` | listar (filtros `fase`, `responsavel`, `tags`, `texto`, `criado_de/ate`, `atualizado_de/ate`, `prazo_de/ate`, `campo.<chave>`, `arquivados`) e criar; cada cartão traz `formulario_pendente` e, com campo de valor no quadro, `soma` |
 | `GET`/`PATCH /api/cards/:id` | cartão com histórico, comentários, tarefas e anexos; editar |
 | `POST /api/cards/:id/mover` · `…/enviar` | mudar de fase (`{ fase_id, valores?, motivo_perda? }`) ou de quadro (`{ fluxo_id, valores? }`), cobrando os obrigatórios |
 | `POST /api/cards/:id/arquivar` · `…/desarquivar` · `…/comentarios` · `…/tarefas` | arquivar, comentar, criar tarefa |
