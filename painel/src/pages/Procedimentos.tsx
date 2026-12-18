@@ -9,14 +9,15 @@ import { Botao, Campo, Chips, Modal, Pagina, Topo, Vazio } from '../ui/kit';
 import type { Opcao } from '../components/fluxos/CamposFormulario';
 import { mensagem } from '../components/fluxos/Modais';
 import { PaginaFluxo } from './Fluxo';
-import { PaginaFluxoConfig, SETORES } from './FluxoConfig';
+import { PaginaFluxoConfig, SETORES, type AbaConfig } from './FluxoConfig';
 import '../components/fluxos/fluxos.css';
 
 export function PaginaProcedimentos({ sessao }: { sessao: SessaoRito }) {
   const [fluxos, setFluxos] = useState<FluxoComFases[] | null>(null);
   const [pessoas, setPessoas] = useState<Opcao[]>([]);
   const [atual, setAtual] = useState(quadroDoEndereco);
-  const [configurando, setConfigurando] = useState(false);
+  /** aba (e fase) em que a configuração abre; null = vendo o quadro */
+  const [configurando, setConfigurando] = useState<{ aba: AbaConfig; fase?: number } | null>(null);
   const [novo, setNovo] = useState(false);
   const [erro, setErro] = useState('');
   const podeConfigurar = sessao.permissoes.advogado;
@@ -32,7 +33,7 @@ export function PaginaProcedimentos({ sessao }: { sessao: SessaoRito }) {
     const atender = () => {
       if (sessionStorage.getItem('rito-novo-quadro')) { sessionStorage.removeItem('rito-novo-quadro'); setNovo(true); }
       setAtual(quadroDoEndereco());
-      setConfigurando(false);
+      setConfigurando(null);
     };
     atender();
     window.addEventListener(EVENTO_QUADRO, atender);
@@ -56,10 +57,10 @@ export function PaginaProcedimentos({ sessao }: { sessao: SessaoRito }) {
       </Vazio>
     </>
   ) : configurando && podeConfigurar ? (
-    <PaginaFluxoConfig key={escolhido.id} id={escolhido.id} pessoas={pessoas} onVoltar={() => setConfigurando(false)} onMudouQuadros={carregar} />
+    <PaginaFluxoConfig key={escolhido.id} id={escolhido.id} pessoas={pessoas} abaInicial={configurando.aba} faseInicial={configurando.fase} onVoltar={() => setConfigurando(null)} onMudouQuadros={carregar} />
   ) : (
     <PaginaFluxo key={escolhido.id} id={escolhido.id} fluxos={fluxos} pessoas={pessoas} sessao={sessao}
-      onConfigurar={() => setConfigurando(true)} onMudouQuadros={carregar} />
+      onConfigurar={(aba = 'geral', fase) => setConfigurando({ aba, fase })} onMudouQuadros={carregar} />
   );
 
   return (
@@ -72,7 +73,7 @@ export function PaginaProcedimentos({ sessao }: { sessao: SessaoRito }) {
         </div>
       )}
       <div>{corpo}</div>
-      {novo && <NovoQuadro onFechar={() => setNovo(false)} onCriado={(id) => { setNovo(false); carregar(); irParaQuadro(id); setConfigurando(true); }} />}
+      {novo && <NovoQuadro onFechar={() => setNovo(false)} onCriado={(id) => { setNovo(false); carregar(); irParaQuadro(id); setConfigurando({ aba: 'fases' }); }} />}
     </Pagina>
   );
 }

@@ -1,6 +1,6 @@
 // O cartão aberto: formulário da fase, demais campos, ligações, tarefas, comentários, histórico e arquivos.
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Archive, ArrowRightLeft, MessageCircle, Paperclip, RotateCcw, Send } from 'lucide-react';
+import { useCallback, useEffect, useState, type CSSProperties, type FormEvent } from 'react';
+import { Archive, MessageCircle, Paperclip, RotateCcw, Send } from 'lucide-react';
 import type { SessaoRito } from '../../lib/api';
 import { fluxosApi, type DetalheCard, type DetalheFluxo, type EventoCard, type FluxoComFases, type Valores } from '../../lib/api-fluxos';
 import { mostrarValor, mudancas, prazoDoCard } from '../../lib/fluxos';
@@ -8,6 +8,7 @@ import { diffDiasIso } from '../../lib/format';
 import { semaforoPorDias } from '../../lib/semaforo';
 import { Abas, Botao, Campo, dataBr, Modal, Pilula, Vazio } from '../../ui/kit';
 import { arquivoEmBase64, CamposFormulario, paraRascunho, Vinculo, type Opcao } from './CamposFormulario';
+import { COR_PADRAO } from './FaseModal';
 import { EnviarCard, formularioDe, itensDeSaida, mensagem, MoverCard } from './Modais';
 
 type Aba = 'dados' | 'tarefas' | 'comentarios' | 'historico' | 'arquivos';
@@ -45,6 +46,7 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
   const [base, setBase] = useState({ titulo: '', responsavel_id: 0, prazo: '', tags: '', cliente_id: 0, processo_id: 0, caso_id: 0 });
   const [aba, setAba] = useState<Aba>('dados');
   const [janela, setJanela] = useState<'mover' | 'enviar' | null>(null);
+  const [destino, setDestino] = useState<number | undefined>(undefined);
   const [erro, setErro] = useState('');
   const [aviso, setAviso] = useState('');
   const [comentario, setComentario] = useState('');
@@ -80,7 +82,7 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
   const { card } = dados;
   const fechar = () => { setJanela(null); carregar(); };
   const depois = () => { setJanela(null); carregar(); onMudou(); };
-  if (janela === 'mover') return <MoverCard detalhe={detalhe} card={card} pessoas={pessoas} onFechar={fechar} onMovido={depois} />;
+  if (janela === 'mover') return <MoverCard detalhe={detalhe} card={card} faseInicial={destino} pessoas={pessoas} onFechar={fechar} onMovido={depois} />;
   if (janela === 'enviar') return <EnviarCard detalhe={detalhe} card={card} fluxos={fluxos} pessoas={pessoas} onFechar={fechar} onEnviado={depois} />;
 
   const juridico = sessao.permissoes.juridico;
@@ -99,6 +101,20 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
   const prazo = prazoDoCard(card);
   const sit = semaforoPorDias(prazo ? diffDiasIso(prazo) : null);
   const fase = detalhe.fases.find((f) => f.id === card.fase_id);
+
+  const { restringir_movimento, fases_perda } = detalhe.fluxo.config;
+  const permitida = (para: number) => !card.arquivado && para !== card.fase_id
+    && (!restringir_movimento || detalhe.transicoes.some((t) => t.de === card.fase_id && t.para === para));
+  /** clique na linha do tempo: move direto; se faltar algo (obrigatório ou motivo), abre o formulário */
+  async function irPara(para: number) {
+    if (!permitida(para) || !podeSair()) return;
+    const pedir = () => { setDestino(para); setJanela('mover'); };
+    if (fases_perda?.includes(para)) { pedir(); return; }
+    setErro(''); setAviso('');
+    try { await fluxosApi.mover(card.id, { fase_id: para }); await carregar(); onMudou(); setAviso('Cartão movido.'); } catch (x) {
+      if ((x as { dados?: { faltando?: string[] } }).dados?.faltando) pedir(); else setErro(mensagem(x));
+    }
+  }
 
   async function salvar(e: FormEvent) {
     e.preventDefault();
@@ -119,7 +135,20 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
   }
 
   return (
-    <Modal titulo={card.titulo} sub={`${card.fluxo_nome} · ${card.fase_nome}${card.motivo_perda ? ` · ${card.motivo_perda}` : ''}`} onFechar={() => { if (podeSair()) onFechar(); }} largura={820}>
+    <Modal titulo={card.titulo} sub={`${card.fluxo_nome} · ${card.fase_nome}${card.motivo_perda ? ` · ${card.motivo_perda}` : ''}`} onFechar={() => { if (podeSair()) onFechar(); }} largura={1040}>
+      <ol className="fx-trilha" aria-label="Fases do quadro">
+        {detalhe.fases.filter((f) => f.ativo || f.id === card.fase_id).map((f, n, todas) => {
+          const atual = f.id === card.fase_id;
+          return (
+            <li key={f.id} data-atual={atual} data-feita={n < todas.findIndex((x) => x.id === card.fase_id)} style={{ '--fase': f.cor || COR_PADRAO } as CSSProperties}>
+              <button type="button" disabled={!atual && !permitida(f.id)} aria-current={atual ? 'step' : undefined}
+                title={atual ? 'Fase atual' : permitida(f.id) ? `Mover para “${f.nome}”` : 'Passagem não permitida'} onClick={() => irPara(f.id)}>
+                <i>{n + 1}</i><span>{f.nome}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
       <div className="fx-linha" style={{ marginBottom: 14 }}>
         {prazo && <Pilula tom={sit.tom}>{sit.rotulo} · {dataBr(prazo)}</Pilula>}
         {card.arquivado && <Pilula tom="suave">Arquivado</Pilula>}
@@ -131,7 +160,6 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
             window.dispatchEvent(new CustomEvent('rito:abrir-conversa', { detail: card.conversa_id }));
           }}>WhatsApp</Botao>
         )}
-        {!card.arquivado && <Botao icone={ArrowRightLeft} onClick={() => { if (podeSair()) setJanela('mover'); }}>Mover</Botao>}
         {!card.arquivado && <Botao icone={Send} onClick={() => { if (podeSair()) setJanela('enviar'); }}>Enviar para outro quadro</Botao>}
         <Botao icone={card.arquivado ? RotateCcw : Archive}
           onClick={() => fazer(() => fluxosApi.arquivar(card.id, !card.arquivado))}>{card.arquivado ? 'Desarquivar' : 'Arquivar'}</Botao>

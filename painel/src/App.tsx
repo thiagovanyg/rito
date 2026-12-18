@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ComponentType } from 'react';
+import { useCallback, useEffect, useState, type ComponentType } from 'react';
 import {
   BookMarked,
   Send,
@@ -6,7 +6,6 @@ import {
   Calculator,
   CalendarClock,
   CalendarDays,
-  ChevronLeft,
   ChevronRight,
   FileSignature,
   FileText,
@@ -195,31 +194,9 @@ export function App() {
     }
   });
   const [areasFechadas, setAreasFechadas] = useState<Set<string>>(() => new Set());
-  const [sidebarCurta, setSidebarCurta] = useState<boolean>(() => {
-    try {
-      const salvo = window.localStorage.getItem('rito-sidebar');
-      return salvo ? salvo === 'curta' : true;
-    } catch {
-      return true;
-    }
-  });
-
-  useEffect(() => {
-    document.documentElement.classList.toggle('tema-escuro', temaEscuro);
-    try {
-      window.localStorage.setItem('rito-tema', temaEscuro ? 'escuro' : 'claro');
-    } catch {
-      // ignora armazenamento indisponível
-    }
-  }, [temaEscuro]);
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem('rito-sidebar', sidebarCurta ? 'curta' : 'expandida');
-    } catch {
-      // ignora armazenamento indisponível
-    }
-  }, [sidebarCurta]);
+  // a barra fica recolhida e se abre enquanto o mouse (ou o teclado) está nela
+  const [sobreBarra, setSobreBarra] = useState(false);
+  const sidebarCurta = !sobreBarra;
 
   useEffect(() => {
     const abrir = (e: Event) => {
@@ -268,14 +245,6 @@ export function App() {
 
   const busca = ''; // a busca agora é global (⌘K); as telas antigas recebem vazio
   const [menuAberto, setMenuAberto] = useState(false);
-  const [tooltipRail, setTooltipRail] = useState<{
-    rotulo: string;
-    subtitulo?: string;
-    badge?: number;
-    top: number;
-    area?: SecaoDestino;
-  } | null>(null);
-  const railRef = useRef<HTMLElement>(null);
   const [resumo, setResumo] = useState<{
     total: number;
     criticas: number;
@@ -524,64 +493,25 @@ export function App() {
     return id === 'radar' || id === 'whatsapp';
   }
 
-  function mostrarTooltip(
-    el: HTMLElement,
-    rotulo: string,
-    opcoes?: { subtitulo?: string; badge?: number; area?: SecaoDestino },
-  ) {
-    if (!sidebarCurta) return;
-    const railRect = railRef.current?.getBoundingClientRect();
-    const elRect = el.getBoundingClientRect();
-    if (!railRect) return;
-    setTooltipRail({
-      rotulo,
-      subtitulo: opcoes?.subtitulo,
-      badge: opcoes?.badge,
-      area: opcoes?.area,
-      top: elRect.top - railRect.top + elRect.height / 2,
-    });
-  }
-
   return (
     <div className="min-h-screen flex bg-[#f5f5f3] text-[#15181e] rito-shell transition-colors duration-200">
-      {/* Sidebar flutuante Apple retrátil (curta 74px <-> expandida 236px) */}
+      {/* Sidebar flutuante: curta (74px) e, com o mouse em cima, aberta (236px) por cima do conteúdo */}
+      <div className="hidden md:block relative shrink-0 w-[86px] h-screen sticky top-0 z-30">
       <aside
-        ref={railRef}
-        onMouseLeave={() => setTooltipRail(null)}
-        className={`hidden md:flex md:flex-col relative ml-3 my-3 h-[calc(100vh-24px)] sticky top-3 z-30 rounded-[26px] rito-sidebar shrink-0 py-3 transition-[width] duration-250 ease-out ${
-          sidebarCurta ? 'w-[74px] items-center' : 'w-[236px]'
+        data-aberta={!sidebarCurta}
+        onMouseEnter={() => setSobreBarra(true)}
+        onMouseLeave={() => setSobreBarra(false)}
+        onFocus={(e) => { if (e.target.matches(':focus-visible')) setSobreBarra(true); }}
+        onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setSobreBarra(false); }}
+        className={`flex flex-col absolute left-3 top-3 h-[calc(100vh-24px)] rounded-[26px] rito-sidebar py-3 transition-[width] duration-200 ease-out ${
+          sidebarCurta ? 'w-[74px] items-center' : 'w-[236px] shadow-[0_18px_44px_-16px_rgba(21,24,30,0.35)]'
         }`}
       >
-        {/* Alça flutuante na borda para expandir / recolher */}
-        <button
-          type="button"
-          onClick={() => {
-            setTooltipRail(null);
-            setSidebarCurta((v) => !v);
-          }}
-          title={sidebarCurta ? 'Expandir barra lateral' : 'Recolher barra lateral'}
-          aria-label={sidebarCurta ? 'Expandir barra lateral' : 'Recolher barra lateral'}
-          className="absolute top-1/2 -right-3 -translate-y-1/2 z-40 w-6 h-11 rounded-full bg-white rito-btn-circulo border border-black/[0.08] shadow-[0_4px_12px_-4px_rgba(21,24,30,0.22)] flex items-center justify-center text-neutral-400 hover:text-[#15181e] hover:scale-105 transition cursor-pointer"
-        >
-          {sidebarCurta ? (
-            <ChevronRight className="w-3.5 h-3.5" />
-          ) : (
-            <ChevronLeft className="w-3.5 h-3.5" />
-          )}
-        </button>
-
         {/* Identidade Rito no topo */}
         <div className={sidebarCurta ? 'mb-2' : 'px-3.5 mb-2.5'}>
           <button
             type="button"
             onClick={() => irPara('radar')}
-            onMouseEnter={(e) =>
-              mostrarTooltip(e.currentTarget, 'rito', { subtitulo: sessao.conta.nome })
-            }
-            onFocus={(e) =>
-              mostrarTooltip(e.currentTarget, 'rito', { subtitulo: sessao.conta.nome })
-            }
-            onBlur={() => setTooltipRail(null)}
             aria-label={`Rito — ${sessao.conta.nome}`}
             className={`flex items-center transition cursor-pointer ${
               sidebarCurta
@@ -663,18 +593,6 @@ export function App() {
                         key={item.id}
                         type="button"
                         onClick={() => irPara(item.id)}
-                        onMouseEnter={(e) =>
-                          mostrarTooltip(e.currentTarget, item.rotulo, {
-                            badge: badge > 0 ? badge : undefined,
-                            area: item.id,
-                          })
-                        }
-                        onFocus={(e) =>
-                          mostrarTooltip(e.currentTarget, item.rotulo, {
-                            badge: badge > 0 ? badge : undefined,
-                          })
-                        }
-                        onBlur={() => setTooltipRail(null)}
                         aria-label={item.rotulo}
                         aria-current={ativo ? 'page' : undefined}
                         className={`relative w-10 h-10 rounded-[14px] flex items-center justify-center transition-all duration-180 cursor-pointer shrink-0 ${
@@ -803,11 +721,6 @@ export function App() {
               <button
                 type="button"
                 onClick={abrirMinhaConta}
-                onMouseEnter={(e) =>
-                  mostrarTooltip(e.currentTarget, sessao.usuario.nome, {
-                    subtitulo: sessao.cargo?.nome || sessao.usuario.papel_rotulo,
-                  })
-                }
                 aria-label="Minha conta"
                 className="rounded-full ring-1 ring-black/[0.06] cursor-pointer"
               >
@@ -816,9 +729,6 @@ export function App() {
               <button
                 type="button"
                 onClick={() => void sair()}
-                onMouseEnter={(e) => mostrarTooltip(e.currentTarget, 'Sair da conta')}
-                onFocus={(e) => mostrarTooltip(e.currentTarget, 'Sair da conta')}
-                onBlur={() => setTooltipRail(null)}
                 aria-label="Sair da conta"
                 className="w-8 h-8 rounded-xl flex items-center justify-center text-neutral-400 hover:bg-red-500/10 hover:text-red-500 transition cursor-pointer shrink-0"
               >
@@ -851,51 +761,8 @@ export function App() {
           )}
         </div>
 
-        {/* Tooltip flutuante Apple no modo curto */}
-        {sidebarCurta && tooltipRail?.area && subDe(tooltipRail.area).length > (tooltipRail.area === 'procedimentos' ? 0 : 1) && (
-          <div style={{ top: `${tooltipRail.top}px` }} className="absolute left-full -translate-y-[22px] z-50 pl-[14px]">
-            <div className="w-[208px] rounded-2xl bg-[#15181e]/95 [html.tema-escuro_&]:bg-[#f3f2ee]/96 text-white [html.tema-escuro_&]:text-[#15181e] p-1.5 shadow-[0_12px_28px_-8px_rgba(0,0,0,0.45)] backdrop-blur-md border border-white/10 [html.tema-escuro_&]:border-black/10">
-              <div className="px-2.5 pt-1.5 pb-1 text-[11px] font-semibold opacity-60">{tooltipRail.rotulo}</div>
-              {subDe(tooltipRail.area).map((sb) => (
-                <button
-                  key={sb.chave}
-                  type="button"
-                  onClick={() => { setTooltipRail(null); sb.ir(); }}
-                  className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-[12.5px] text-left cursor-pointer transition ${
-                    sb.aqui ? 'bg-white/15 [html.tema-escuro_&]:bg-black/[0.07] font-medium' : 'opacity-85 hover:bg-white/10 [html.tema-escuro_&]:hover:bg-black/[0.05] hover:opacity-100'
-                  }`}
-                >
-                  <span className="truncate">{sb.rotulo}</span>
-                  {sb.qtd > 0 && (
-                    <span className={`min-w-[18px] text-center rounded-full px-1.5 text-[10px] font-semibold tabular-nums ${sb.urgente ? 'bg-[var(--r-acento)] text-white' : 'opacity-60'}`}>{sb.qtd}</span>
-                  )}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-        {sidebarCurta && tooltipRail && !(tooltipRail.area && subDe(tooltipRail.area).length > (tooltipRail.area === 'procedimentos' ? 0 : 1)) && (
-          <div
-            role="tooltip"
-            style={{ top: `${tooltipRail.top}px` }}
-            className="pointer-events-none absolute left-[calc(100%+14px)] -translate-y-1/2 z-50 whitespace-nowrap rounded-xl bg-[#15181e]/95 [html.tema-escuro_&]:bg-[#f3f2ee]/96 text-white [html.tema-escuro_&]:text-[#15181e] px-3 py-1.5 text-xs font-medium shadow-[0_12px_28px_-8px_rgba(0,0,0,0.45)] backdrop-blur-md flex items-center gap-2 border border-white/10 [html.tema-escuro_&]:border-black/10"
-          >
-            <div>
-              <div className="leading-tight font-semibold">{tooltipRail.rotulo}</div>
-              {tooltipRail.subtitulo && (
-                <div className="text-[10.5px] opacity-65 mt-0.5 leading-tight">
-                  {tooltipRail.subtitulo}
-                </div>
-              )}
-            </div>
-            {tooltipRail.badge !== undefined && (
-              <span className="rounded-full bg-[var(--r-acento)] text-white px-1.5 py-0.5 text-[10px] font-semibold tabular-nums">
-                {tooltipRail.badge}
-              </span>
-            )}
-          </div>
-        )}
       </aside>
+      </div>
 
       {/* Área principal */}
       <div className="flex-1 flex flex-col min-w-0">

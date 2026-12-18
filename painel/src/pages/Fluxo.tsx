@@ -1,8 +1,11 @@
 // Um quadro de trabalho: colunas por fase (arrastar ou "Mover") ou lista, com filtros e ações em massa.
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
-import { AlertCircle, Archive, Columns3, Copy, Download, FileUp, List, MessageCircle, Plus, Settings, SlidersHorizontal } from 'lucide-react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
+import {
+  AlertCircle, Archive, ArrowRightLeft, CalendarClock, CalendarDays, Columns3, Copy, Download, FileText, FileUp, Layers, List,
+  MessageCircle, MoreHorizontal, Plus, Settings, Tag, TextCursorInput, User, X,
+} from 'lucide-react';
 import type { SessaoRito } from '../lib/api';
-import { fluxosApi, type CampoFluxo, type Card, type DetalheFluxo, type FluxoComFases, type GrupoDuplicado } from '../lib/api-fluxos';
+import { fluxosApi, type CampoFluxo, type Card, type DetalheFluxo, type Fase, type FluxoComFases, type GrupoDuplicado } from '../lib/api-fluxos';
 import { mostrarValor, prazoDoCard, reaisDe } from '../lib/fluxos';
 import { diffDiasIso } from '../lib/format';
 import { semaforoPorDias } from '../lib/semaforo';
@@ -10,6 +13,9 @@ import { Avatar, baixarCsv, Botao, Busca, Campo, dataBr, Modal, Pilula, Tabela, 
 import { EntradaCampo, type Opcao } from '../components/fluxos/CamposFormulario';
 import { CardDetalhe } from '../components/fluxos/CardDetalhe';
 import { mensagem, MoverCard, NovoCard } from '../components/fluxos/Modais';
+import { MenuSuspenso } from '../components/fluxos/MenuSuspenso';
+import { COR_PADRAO, FaseModal } from '../components/fluxos/FaseModal';
+import type { AbaConfig } from './FluxoConfig';
 
 const POR_COLUNA = 30;
 const FILTROS_VAZIOS: Record<string, string> = {};
@@ -29,7 +35,7 @@ function somaEmTexto(soma: number | undefined, campo: CampoFluxo | undefined) {
 }
 
 export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudouQuadros }: {
-  id: number; fluxos: FluxoComFases[]; pessoas: Opcao[]; sessao: SessaoRito; onConfigurar: () => void; onMudouQuadros: () => void;
+  id: number; fluxos: FluxoComFases[]; pessoas: Opcao[]; sessao: SessaoRito; onConfigurar: (aba?: AbaConfig, fase?: number) => void; onMudouQuadros: () => void;
 }) {
   const [detalhe, setDetalhe] = useState<DetalheFluxo | null>(null);
   const [colunas, setColunas] = useState<Record<number, ColunaCards>>({});
@@ -37,7 +43,7 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
   const [visao, setVisao] = useState<'kanban' | 'lista'>('kanban');
   const [texto, setTexto] = useState('');
   const [filtros, setFiltros] = useState(FILTROS_VAZIOS);
-  const [mostrarFiltros, setMostrarFiltros] = useState(false);
+  const [editarFase, setEditarFase] = useState<Fase | 'nova' | null>(null);
   const [arquivados, setArquivados] = useState(false);
   const [erro, setErro] = useState('');
   const [aberto, setAberto] = useState<number | null>(null);
@@ -92,6 +98,16 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
 
   const campos = useMemo(() => new Map((detalhe?.campos || []).map((c) => [c.chave, c])), [detalhe]);
   const nomes = useMemo(() => new Map(pessoas.map((p) => [p.id, p.nome])), [pessoas]);
+
+  useLayoutEffect(() => {
+    const ajustar = () => {
+      const q = quadroRef.current;
+      if (q) q.style.height = `${Math.max(360, window.innerHeight - (q.getBoundingClientRect().top + window.scrollY) - 8)}px`;
+    };
+    ajustar();
+    window.addEventListener('resize', ajustar);
+    return () => window.removeEventListener('resize', ajustar);
+  });
 
   if (!detalhe) return erro ? <p className="k-modal-erro">{erro}</p> : <p>Carregando…</p>;
   const { fluxo } = detalhe;
@@ -231,70 +247,105 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
 
   const filtro = (chave: string, v: string) => setFiltros((f) => ({ ...f, [chave]: v }));
   const nFiltros = Object.values(filtros).filter(Boolean).length;
+  const datas = (chave: string, rotulo: string) => (
+    <Campo rotulo={rotulo}><input className="k-input" type="date" value={filtros[chave] || ''} onChange={(e) => filtro(chave, e.target.value)} /></Campo>
+  );
+  const periodo = (p: string) => [filtros[`${p}_de`] && `de ${dataBr(filtros[`${p}_de`])}`, filtros[`${p}_ate`] && `até ${dataBr(filtros[`${p}_ate`])}`]
+    .filter(Boolean).join(' ') || undefined;
   const campoFiltro = campos.get((Object.keys(filtros).find((k) => k.startsWith('campo.')) || '').slice(6));
 
   return (
     <>
       <Topo titulo={fluxo.nome} sub={fluxo.descricao || undefined} acoes={(
         <>
-          {podeConfigurar && <Botao icone={Settings} onClick={onConfigurar}>Configurar</Botao>}
           <Botao escuro icone={Plus} onClick={() => setNovo(true)} disabled={!fluxo.ativo || !fases.length}>Novo</Botao>
         </>
       )} />
 
-      <div className="fx-barra">
+      {/* tudo à vista: como ver e o que configurar */}
+      <nav className="fx-nav" aria-label="Visualização e configuração do quadro">
+        {([['kanban', 'Quadro', Columns3], ['lista', 'Lista', List], ['arquivados', 'Arquivados', Archive]] as const).map(([v, rotulo, Icone]) => {
+          const ativo = v === (arquivados ? 'arquivados' : visao);
+          return (
+            <button key={v} type="button" data-ativo={ativo} aria-pressed={ativo}
+              onClick={() => { setArquivados(v === 'arquivados'); if (v !== 'arquivados') setVisao(v); }}>
+              <Icone className="w-4 h-4" strokeWidth={1.8} />{rotulo}
+            </button>
+          );
+        })}
+        {podeConfigurar && (
+          <>
+            <i aria-hidden />
+            {([['formularios', 'Formulários', FileText], ['fases', 'Fases', Layers], ['movimentos', 'Movimentos', ArrowRightLeft],
+              ['campos', 'Campos', TextCursorInput], ['geral', 'Ajustes', Settings]] as const).map(([v, rotulo, Icone]) => (
+                <button key={v} type="button" onClick={() => onConfigurar(v)}><Icone className="w-4 h-4" strokeWidth={1.8} />{rotulo}</button>
+            ))}
+          </>
+        )}
+        <span className="fx-fim" />
+        <button type="button" onClick={() => fluxosApi.duplicados(id).then((r) => setDuplicados(r.grupos)).catch((e) => setErro(mensagem(e)))}>
+          <Copy className="w-4 h-4" strokeWidth={1.8} />Duplicados
+        </button>
+        {sessao.usuario.papel === 'dono' && <button type="button" onClick={() => setImportar(true)}><FileUp className="w-4 h-4" strokeWidth={1.8} />Importar</button>}
+        {emLista && <button type="button" onClick={exportar} disabled={!lista.cards.length}><Download className="w-4 h-4" strokeWidth={1.8} />Exportar</button>}
+      </nav>
+
+      <div className="fx-filtros" role="group" aria-label="Busca e filtros">
         <Busca valor={texto} onChange={setTexto} placeholder="Buscar neste quadro…" />
-        <Botao icone={SlidersHorizontal} data-ativo={mostrarFiltros} onClick={() => setMostrarFiltros((v) => !v)}>Filtros{nFiltros ? ` (${nFiltros})` : ''}</Botao>
-        <div className="fx-visoes" role="group" aria-label="Forma de visualização">
-          {([['kanban', 'Quadro', Columns3], ['lista', 'Lista', List], ['arquivados', 'Arquivados', Archive]] as const).map(([v, rotulo, Icone]) => {
-            const ativo = v === (arquivados ? 'arquivados' : visao);
-            return (
-              <button key={v} type="button" data-ativo={ativo} aria-pressed={ativo}
-                onClick={() => { setArquivados(v === 'arquivados'); if (v !== 'arquivados') setVisao(v); }}>
-                <Icone className="w-4 h-4" strokeWidth={1.8} />{rotulo}
-              </button>
-            );
-          })}
-        </div>
-        <Botao icone={Copy} onClick={() => fluxosApi.duplicados(id).then((r) => setDuplicados(r.grupos)).catch((e) => setErro(mensagem(e)))}>Duplicados</Botao>
-        {sessao.usuario.papel === 'dono' && <Botao icone={FileUp} onClick={() => setImportar(true)}>Importar</Botao>}
-        {emLista && <Botao icone={Download} onClick={exportar} disabled={!lista.cards.length}>Exportar</Botao>}
+        <MenuSuspenso rotulo="Responsável" icone={User} valor={pessoas.find((p) => String(p.id) === filtros.responsavel)?.nome}>
+          {(fechar) => [{ id: '', nome: 'Todos' }, ...pessoas].map((p) => (
+            <button key={p.id} type="button" className="fx-opcao" data-ativo={(filtros.responsavel || '') === String(p.id)}
+              onClick={() => { filtro('responsavel', String(p.id)); fechar(); }}>{p.nome}</button>
+          ))}
+        </MenuSuspenso>
+        <MenuSuspenso rotulo="Prazo" icone={CalendarClock} valor={periodo('prazo')}>
+          {() => (
+            <>
+              {datas('prazo_de', 'Prazo do cartão a partir de')}
+              {datas('prazo_ate', 'Até')}
+            </>
+          )}
+        </MenuSuspenso>
+        <MenuSuspenso rotulo="Data" icone={CalendarDays} valor={periodo('criado') || periodo('atualizado')}>
+          {() => (
+            <>
+              {datas('criado_de', 'Criado a partir de')}
+              {datas('criado_ate', 'Criado até')}
+              {datas('atualizado_de', 'Atualizado a partir de')}
+              {datas('atualizado_ate', 'Atualizado até')}
+            </>
+          )}
+        </MenuSuspenso>
+        <MenuSuspenso rotulo="Etiquetas" icone={Tag} valor={filtros.tags}>
+          {() => <Campo rotulo="Etiquetas (separe por vírgula)"><input className="k-input" autoFocus value={filtros.tags || ''} onChange={(e) => filtro('tags', e.target.value)} /></Campo>}
+        </MenuSuspenso>
+        <MenuSuspenso rotulo="Campos" icone={TextCursorInput} valor={campoFiltro?.rotulo}>
+          {() => (
+            <>
+              <Campo rotulo="Campo">
+                <select value={campoFiltro?.chave || ''} onChange={(e) => setFiltros((f) => ({
+                  ...Object.fromEntries(Object.entries(f).filter(([k]) => !k.startsWith('campo.'))), ...(e.target.value ? { [`campo.${e.target.value}`]: '' } : {}),
+                }))}>
+                  <option value="">—</option>
+                  {detalhe.campos.filter((c) => c.ativo && c.tipo !== 'arquivo').map((c) => <option key={c.id} value={c.chave}>{c.rotulo}</option>)}
+                </select>
+              </Campo>
+              {campoFiltro && (
+                <div className="k-campo"><span>Igual a</span>
+                  {campoFiltro.tipo === 'declaracao'
+                    ? <select className="k-input" value={filtros[`campo.${campoFiltro.chave}`] || ''} onChange={(e) => filtro(`campo.${campoFiltro.chave}`, e.target.value)}><option value="">—</option><option value="true">Sim</option><option value="false">Não</option></select>
+                    : <EntradaCampo key={campoFiltro.chave} campo={['lista_verificacao', 'checklist_horizontal'].includes(campoFiltro.tipo) ? { ...campoFiltro, tipo: 'selecao' } : campoFiltro.tipo === 'tag' ? { ...campoFiltro, tipo: 'texto_curto' } : campoFiltro}
+                        valor={filtros[`campo.${campoFiltro.chave}`] || ''} pessoas={pessoas} onChange={(v) => filtro(`campo.${campoFiltro.chave}`, v === null ? '' : String(v))} />}
+                </div>
+              )}
+            </>
+          )}
+        </MenuSuspenso>
+        {nFiltros > 0 && <button type="button" className="fx-limpar" onClick={() => setFiltros(FILTROS_VAZIOS)}><X className="w-3.5 h-3.5" />Limpar filtros</button>}
       </div>
 
-      {mostrarFiltros && (
-        <div className="fx-filtros">
-          <Campo rotulo="Responsável">
-            <select value={filtros.responsavel || ''} onChange={(e) => filtro('responsavel', e.target.value)}>
-              <option value="">Todos</option>{pessoas.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
-            </select>
-          </Campo>
-          <Campo rotulo="Etiquetas (vírgula)"><input className="k-input" value={filtros.tags || ''} onChange={(e) => filtro('tags', e.target.value)} /></Campo>
-          {[['prazo_de', 'Prazo a partir de'], ['prazo_ate', 'Prazo até'], ['criado_de', 'Criado a partir de'], ['criado_ate', 'Criado até'],
-            ['atualizado_de', 'Atualizado a partir de'], ['atualizado_ate', 'Atualizado até']].map(([k, r]) => (
-              <Campo key={k} rotulo={r}><input className="k-input" type="date" value={filtros[k] || ''} onChange={(e) => filtro(k, e.target.value)} /></Campo>
-          ))}
-          <Campo rotulo="Campo">
-            <select value={campoFiltro?.chave || ''} onChange={(e) => setFiltros((f) => ({
-              ...Object.fromEntries(Object.entries(f).filter(([k]) => !k.startsWith('campo.'))), ...(e.target.value ? { [`campo.${e.target.value}`]: '' } : {}),
-            }))}>
-              <option value="">—</option>
-              {detalhe.campos.filter((c) => c.ativo && c.tipo !== 'arquivo').map((c) => <option key={c.id} value={c.chave}>{c.rotulo}</option>)}
-            </select>
-          </Campo>
-          {campoFiltro && (
-            <div className="k-campo"><span>Igual a</span>
-              {campoFiltro.tipo === 'declaracao'
-                ? <select className="k-input" value={filtros[`campo.${campoFiltro.chave}`] || ''} onChange={(e) => filtro(`campo.${campoFiltro.chave}`, e.target.value)}><option value="">—</option><option value="true">Sim</option><option value="false">Não</option></select>
-                : <EntradaCampo key={campoFiltro.chave} campo={['lista_verificacao', 'checklist_horizontal'].includes(campoFiltro.tipo) ? { ...campoFiltro, tipo: 'selecao' } : campoFiltro.tipo === 'tag' ? { ...campoFiltro, tipo: 'texto_curto' } : campoFiltro}
-                    valor={filtros[`campo.${campoFiltro.chave}`] || ''} pessoas={pessoas} onChange={(v) => filtro(`campo.${campoFiltro.chave}`, v === null ? '' : String(v))} />}
-            </div>
-          )}
-          <div className="k-campo"><span>&nbsp;</span><Botao onClick={() => setFiltros(FILTROS_VAZIOS)}>Limpar filtros</Botao></div>
-        </div>
-      )}
-
       {erro && <div className="k-modal-erro" role="alert">{erro}</div>}
-      {!fases.length && <Vazio titulo="Este quadro ainda não tem fases">{podeConfigurar && <Botao onClick={onConfigurar}>Criar as fases</Botao>}</Vazio>}
+      {!fases.length && <Vazio titulo="Este quadro ainda não tem fases">{podeConfigurar && <Botao onClick={() => onConfigurar('fases')}>Criar as fases</Botao>}</Vazio>}
 
       {emLista ? (
         <>
@@ -333,12 +384,22 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
           {fases.map((f) => {
             const col = colunas[f.id];
             return (
-              <section key={f.id} className="fx-coluna" data-alvo={alvo === f.id} aria-label={f.nome} data-fase={f.id}>
+              <section key={f.id} className="fx-coluna" data-alvo={alvo === f.id} aria-label={f.nome} data-fase={f.id}
+                style={{ '--fase': f.cor || COR_PADRAO } as CSSProperties}>
                 <div className="fx-coluna-cab">
-                  <i style={f.cor ? { background: f.cor } : undefined} />
-                  <span className="truncate">{f.nome}</span>
-                  <small>{col?.quantidade ?? 0}{col?.soma !== undefined && ` · ${somaEmTexto(col.soma, campoValor)}`}</small>
+                  <i />
+                  <span className="truncate" title={f.descricao || f.nome}>{f.nome}</span>
+                  <small>{col?.quantidade ?? 0}</small>
+                  {podeConfigurar && (
+                    <>
+                      <button type="button" title="Configurar o formulário desta fase" aria-label={`Formulário da fase ${f.nome}`}
+                        onClick={() => onConfigurar('formularios', f.id)}><Settings className="w-4 h-4" /></button>
+                      <button type="button" title="Editar a fase" aria-label={`Editar a fase ${f.nome}`}
+                        onClick={() => setEditarFase(f)}><MoreHorizontal className="w-4 h-4" /></button>
+                    </>
+                  )}
                 </div>
+                {col?.soma !== undefined && campoValor && <div className="fx-soma">{somaEmTexto(col.soma, campoValor)}</div>}
                 <div className="fx-coluna-corpo">
                   {col?.cards.map((c) => (
                     <div key={c.id} className="fx-card" role="button" tabIndex={0} draggable={false}
@@ -369,9 +430,12 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
               </section>
             );
           })}
+          {podeConfigurar && fases.length > 0 && <button type="button" className="fx-nova-fase" onClick={() => setEditarFase('nova')}><Plus className="w-4 h-4" />Nova fase</button>}
         </div>
       )}
 
+      {editarFase && <FaseModal detalhe={detalhe} fase={editarFase === 'nova' ? null : editarFase} onFechar={() => setEditarFase(null)}
+        onSalva={() => { setEditarFase(null); atualizar(); }} />}
       {novo && <NovoCard detalhe={detalhe} pessoas={pessoas} onFechar={() => setNovo(false)} onCriado={() => { setNovo(false); atualizar(); }} />}
       {mover && <MoverCard detalhe={detalhe} card={mover.card} faseInicial={mover.fase} pessoas={pessoas}
         onFechar={() => setMover(null)} onMovido={() => { setMover(null); atualizar(); }} />}

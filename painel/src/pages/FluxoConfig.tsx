@@ -11,10 +11,10 @@ import { NOMES_TIPOS, TIPOS_COM_LISTA } from '../lib/fluxos';
 import { Abas, Botao, Campo, Migalha, Modal, Pilula, Topo, Vazio } from '../ui/kit';
 import { CamposFormulario, type Opcao } from '../components/fluxos/CamposFormulario';
 import { mensagem } from '../components/fluxos/Modais';
+import { COR_PADRAO, FaseModal } from '../components/fluxos/FaseModal';
 
-type Aba = 'geral' | 'fases' | 'movimentos' | 'formularios' | 'campos';
+export type AbaConfig = 'geral' | 'fases' | 'movimentos' | 'formularios' | 'campos';
 export const SETORES: Array<[Setor, string]> = [['comercial', 'Comercial'], ['operacional', 'Operacional'], ['juridico', 'Jurídico'], ['controladoria', 'Controladoria']];
-const COR_PADRAO = '#8a8d94';
 
 interface Parte {
   detalhe: DetalheFluxo;
@@ -23,11 +23,11 @@ interface Parte {
   sujar: (v: boolean) => void;
 }
 
-export function PaginaFluxoConfig({ id, pessoas, onVoltar, onMudouQuadros }: {
-  id: number; pessoas: Opcao[]; onVoltar: () => void; onMudouQuadros: () => void;
+export function PaginaFluxoConfig({ id, pessoas, abaInicial = 'geral', faseInicial, onVoltar, onMudouQuadros }: {
+  id: number; pessoas: Opcao[]; abaInicial?: AbaConfig; faseInicial?: number; onVoltar: () => void; onMudouQuadros: () => void;
 }) {
   const [detalhe, setDetalhe] = useState<DetalheFluxo | null>(null);
-  const [aba, setAba] = useState<Aba>('geral');
+  const [aba, setAba] = useState<AbaConfig>(abaInicial);
   const [sujo, sujar] = useState(false);
   const [erro, setErro] = useState('');
   const recarregar = useCallback(async () => {
@@ -42,7 +42,7 @@ export function PaginaFluxoConfig({ id, pessoas, onVoltar, onMudouQuadros }: {
     <>
       <Topo linha={<Migalha rotulo="Voltar ao quadro" onClick={() => sair() && onVoltar()} />} titulo={`Configurar: ${detalhe.fluxo.nome}`} />
       <div style={{ marginBottom: 16 }}>
-        <Abas<Aba> valor={aba} onChange={(a) => { if (a !== aba && sair()) { sujar(false); setAba(a); } }} opcoes={[
+        <Abas<AbaConfig> valor={aba} onChange={(a) => { if (a !== aba && sair()) { sujar(false); setAba(a); } }} opcoes={[
           { id: 'geral', rotulo: 'Geral' }, { id: 'fases', rotulo: 'Fases' }, { id: 'movimentos', rotulo: 'Movimentos' },
           { id: 'formularios', rotulo: 'Formulários' }, { id: 'campos', rotulo: 'Campos' },
         ]} />
@@ -51,7 +51,7 @@ export function PaginaFluxoConfig({ id, pessoas, onVoltar, onMudouQuadros }: {
       {aba === 'geral' && <Geral {...parte} onApagado={() => { onMudouQuadros(); onVoltar(); }} />}
       {aba === 'fases' && <Fases {...parte} />}
       {aba === 'movimentos' && <Movimentos {...parte} />}
-      {aba === 'formularios' && <Formularios {...parte} pessoas={pessoas} />}
+      {aba === 'formularios' && <Formularios {...parte} pessoas={pessoas} faseInicial={faseInicial} />}
       {aba === 'campos' && <Campos {...parte} />}
     </>
   );
@@ -206,51 +206,6 @@ function Fases({ detalhe, recarregar, sujar }: Parte) {
   );
 }
 
-function FaseModal({ detalhe, fase, onFechar, onSalva }: { detalhe: DetalheFluxo; fase: Fase | null; onFechar: () => void; onSalva: () => void }) {
-  const [d, setD] = useState({
-    nome: fase?.nome || '', descricao: fase?.descricao || '', cor: fase?.cor || '', conclusao: !!fase?.conclusao,
-    prazo_dias: fase?.prazo_dias ? String(fase.prazo_dias) : '', mover_ao_vencer_para: fase?.mover_ao_vencer_para || 0, ativo: fase?.ativo ?? true,
-  });
-  const { salvar, avisos } = useSalvar();
-  const id = detalhe.fluxo.id;
-  async function enviar(e: FormEvent) {
-    e.preventDefault();
-    const { ativo, ...resto } = d;
-    const dados = { ...resto, cor: d.cor || null, prazo_dias: d.prazo_dias ? Number(d.prazo_dias) : null, mover_ao_vencer_para: d.mover_ao_vencer_para || null };
-    if (await salvar(() => (fase ? fluxosApi.atualizarFase(id, fase.id, { ...dados, ativo }) : fluxosApi.criarFase(id, dados)))) onSalva();
-  }
-  return (
-    <Modal titulo={fase ? 'Editar fase' : 'Nova fase'} onFechar={onFechar}>
-      <form className="k-form" onSubmit={enviar}>
-        <Campo rotulo="Nome"><input className="k-input" value={d.nome} required maxLength={80} autoFocus onChange={(e) => setD({ ...d, nome: e.target.value })} /></Campo>
-        <Campo rotulo="Texto de ajuda (aparece no cartão aberto)"><textarea className="k-textarea" value={d.descricao} maxLength={2000} onChange={(e) => setD({ ...d, descricao: e.target.value })} /></Campo>
-        <div className="fx-duas">
-          <Campo rotulo="Cor"><input type="color" value={d.cor || COR_PADRAO} onChange={(e) => setD({ ...d, cor: e.target.value })} /></Campo>
-          <Campo rotulo="Prazo na fase (dias)"><input className="k-input" type="number" min={1} max={3650} value={d.prazo_dias} onChange={(e) => setD({ ...d, prazo_dias: e.target.value })} /></Campo>
-        </div>
-        <Campo rotulo="Quando o prazo vencer, mover para">
-          <select value={d.mover_ao_vencer_para} onChange={(e) => setD({ ...d, mover_ao_vencer_para: Number(e.target.value) })}>
-            <option value={0}>— não mover —</option>
-            {detalhe.fases.filter((f) => f.id !== fase?.id).map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}
-          </select>
-          <span className="k-campo-dica">A mudança automática passa a valer quando as automações forem ligadas (próxima etapa).</span>
-        </Campo>
-        <div className="fx-opcoes">
-          <label><input type="checkbox" checked={d.conclusao} onChange={(e) => setD({ ...d, conclusao: e.target.checked })} />Fase de conclusão</label>
-          {fase && <label><input type="checkbox" checked={d.ativo} onChange={(e) => setD({ ...d, ativo: e.target.checked })} />Fase ativa</label>}
-        </div>
-        {avisos}
-        <div className="k-modal-rodape" style={{ justifyContent: 'space-between' }}>
-          {fase ? <Botao icone={Trash2} onClick={async () => {
-            if (window.confirm(`Apagar a fase “${fase.nome}”?`) && await salvar(() => fluxosApi.apagarFase(id, fase.id))) onSalva();
-          }}>Apagar</Botao> : <span />}
-          <Botao escuro type="submit">Salvar</Botao>
-        </div>
-      </form>
-    </Modal>
-  );
-}
-
 // ---------- movimentos ----------
 function Movimentos({ detalhe, recarregar, sujar }: Parte) {
   const [restringir, setRestringir] = useState(!!detalhe.fluxo.config.restringir_movimento);
@@ -297,10 +252,10 @@ function Movimentos({ detalhe, recarregar, sujar }: Parte) {
 // ---------- construtor de formulário ----------
 const NOMES_OPERADOR: Array<[Operador, string]> = [['igual', 'é igual a'], ['diferente', 'é diferente de'], ['contem', 'contém'], ['preenchido', 'está preenchido'], ['vazio', 'está vazio']];
 
-function Formularios({ detalhe, recarregar, sujar, pessoas }: Parte & { pessoas: Opcao[] }) {
-  const [fase, setFase] = useState<number | null>(null);
+function Formularios({ detalhe, recarregar, sujar, pessoas, faseInicial }: Parte & { pessoas: Opcao[]; faseInicial?: number }) {
+  const [fase, setFase] = useState<number | null>(faseInicial ?? null);
   const salvos = useCallback((f: number | null) => detalhe.formularios.find((x) => x.fase_id === f)?.itens || [], [detalhe]);
-  const [itens, setItens] = useState<ItemFormulario[]>(() => salvos(null));
+  const [itens, setItens] = useState<ItemFormulario[]>(() => salvos(faseInicial ?? null));
   const [mudou, setMudou] = useState(false);
   const [previa, setPrevia] = useState<Valores>({});
   const [novoTipo, setNovoTipo] = useState<TipoCampo | null>(null);

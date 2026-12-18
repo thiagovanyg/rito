@@ -1714,3 +1714,7 @@ html.tema-escuro main .bg-\[\#1c2026\] .text-white\/60 { color: rgba(22, 24, 29,
 html.tema-escuro main .bg-\[\#1c2026\] .text-white,
 html.tema-escuro main .bg-\[\#17191e\] .text-white { color: inherit; }
 html.tema-escuro main .hover\:bg-neutral-800:hover { background-color: #ffffff; }
+
+/* barra lateral aberta por cima do conteúdo: fundo quase opaco para o texto de trás não atrapalhar */
+html:not(.tema-escuro) .rito-sidebar[data-aberta='true'] { background: rgba(255, 255, 255, 0.97); }
+html.tema-escuro .rito-sidebar[data-aberta='true'] { background: rgba(18, 22, 31, 0.97); }
