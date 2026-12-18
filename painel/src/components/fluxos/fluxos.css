@@ -1,0 +1,39 @@
+/* Quadros de trabalho (E04). Cores e formas do kit; nada de cor nova. */
+.fx-colunas { display: flex; gap: 14px; overflow-x: auto; padding-bottom: 12px; align-items: flex-start; scroll-snap-type: x proximity; }
+.fx-coluna { flex: 0 0 min(290px, 84vw); scroll-snap-align: start; background: var(--sl-grupo); border-radius: 20px; padding: 10px; display: flex; flex-direction: column; gap: 8px; max-height: calc(100vh - 300px); min-height: 220px; }
+.fx-coluna[data-alvo='true'] { outline: 2px dashed var(--sl-tinta); outline-offset: -2px; }
+.fx-coluna-cab { display: flex; align-items: center; gap: 8px; padding: 2px 6px; font-weight: 500; font-size: 14px; }
+.fx-coluna-cab i { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--sl-suave); }
+.fx-coluna-cab small { margin-left: auto; color: var(--sl-suave); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fx-coluna-corpo { overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.fx-card { background: var(--sl-interno); border-radius: 14px; padding: 12px; text-align: left; cursor: pointer; display: flex; flex-direction: column; gap: 6px; box-shadow: 0 1px 2px rgba(0,0,0,.05); border: 1px solid var(--sl-linha); flex: none; }
+.fx-card:hover, .fx-card:focus-visible { border-color: color-mix(in srgb, var(--sl-tinta) 25%, transparent); }
+.fx-card b { font-weight: 500; font-size: 14px; overflow-wrap: anywhere; }
+.fx-card dl { font-size: 12px; color: var(--sl-suave); margin: 0; }
+.fx-card dl div { display: flex; gap: 4px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.fx-card dd { margin: 0; color: var(--sl-tinta); overflow: hidden; text-overflow: ellipsis; }
+.fx-linha { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.fx-fim { margin-left: auto; }
+.fx-barra { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; }
+.fx-barra .k-busca { flex: 1 1 220px; }
+.fx-filtros { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.fx-duas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.fx-campo-largo { grid-column: 1 / -1; }
+.fx-opcoes { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 14px; }
+.fx-opcoes[data-vertical='true'] { flex-direction: column; gap: 6px; }
+.fx-opcoes label { display: inline-flex; gap: 8px; align-items: center; cursor: pointer; }
+.fx-secao { margin-top: 18px; }
+.fx-secao h3 { font-size: 15px; font-weight: 500; margin-bottom: 10px; }
+.fx-item { display: flex; align-items: flex-start; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--sl-linha); font-size: 14px; }
+.fx-item > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.fx-item small { display: block; color: var(--sl-suave); font-size: 12px; }
+.fx-texto { white-space: pre-wrap; }
+.fx-construtor { display: grid; grid-template-columns: 220px minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.fx-bloco { background: var(--sl-grupo); border-radius: 20px; padding: 12px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.fx-bloco h3 { font-size: 14px; font-weight: 500; }
+.fx-bloco .fx-card { cursor: default; }
+.fx-grade-mov { border-collapse: collapse; font-size: 13px; }
+.fx-grade-mov th, .fx-grade-mov td { padding: 6px 10px; border-bottom: 1px solid var(--sl-linha); text-align: center; }
+.fx-grade-mov th:first-child { text-align: left; }
+@media (max-width: 1100px) { .fx-construtor { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { .fx-duas { grid-template-columns: 1fr; } .fx-coluna { max-height: 70vh; } }

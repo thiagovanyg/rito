@@ -35,6 +35,7 @@ import {
   UserPlus,
   BadgeCheck,
   MessagesSquare,
+  Workflow,
   HeartHandshake,
 } from 'lucide-react';
 import { authApi, radarApi, type Notificacao, type SessaoRito } from './lib/api';
@@ -46,6 +47,7 @@ import { Avatar } from './components/Avatar';
 import { RadarInicio, type SecaoDestino } from './components/RadarInicio';
 import { AREA_DE, areaDe } from './components/AbasDaArea';
 import { PaginaJurimetria } from './pages/Jurimetria';
+import { PaginaProcedimentos } from './pages/Procedimentos';
 import { SeletorEquipe } from './components/SeletorEquipe';
 import { EVENTO_EQUIPE } from './lib/api-equipes';
 import { PaginaClientes } from './pages/Clientes';
@@ -102,6 +104,7 @@ const MENU: ItemMenu[] = [
   { id: 'whatsapp', rotulo: 'WhatsApp', grupo: 'atendimento', icone: MessageCircle, visivel: () => true },
   { id: 'assistente', rotulo: 'Assistente', grupo: 'atendimento', icone: Bot, visivel: () => true },
   { id: 'agenda', rotulo: 'Agenda', grupo: 'atendimento', icone: CalendarDays, visivel: () => true },
+  { id: 'procedimentos', rotulo: 'Procedimentos', grupo: 'atendimento', icone: Workflow, visivel: () => true },
   { id: 'clientes', rotulo: 'Clientes', grupo: 'atendimento', icone: Users, visivel: () => true },
   { id: 'contatos', rotulo: 'Contatos', grupo: 'atendimento', icone: UserPlus, visivel: () => true },
   { id: 'documentos', rotulo: 'Documentos', grupo: 'atendimento', icone: FileText, visivel: () => true },
@@ -135,7 +138,7 @@ const MENU: ItemMenu[] = [
 // cargo (Recepcionista, Estagiário...): cada tela pertence a um módulo; sem "ver" no módulo, a tela some do menu e
 // da busca ⌘K (a API recusa de qualquer jeito: api/src/cargos.js). Configurações fica sempre (tem "Minha conta").
 const MODULO_DA_TELA: Partial<Record<SecaoDestino, ModuloCargo>> = {
-  radar: 'radar', whatsapp: 'whatsapp', assistente: 'whatsapp', 'atendimento-whatsapp': 'whatsapp', agenda: 'agenda',
+  radar: 'radar', procedimentos: 'fluxos', whatsapp: 'whatsapp', assistente: 'whatsapp', 'atendimento-whatsapp': 'whatsapp', agenda: 'agenda',
   clientes: 'clientes', contatos: 'clientes', campanhas: 'clientes', documentos: 'documentos',
   processos: 'processos', prazos: 'processos', intimacoes: 'intimacoes', pecas: 'pecas', peticoes: 'pecas', jurisprudencia: 'pecas',
   financeiro: 'financeiro', honorarios: 'financeiro', horas: 'financeiro', despesas: 'financeiro', faturamento: 'financeiro',
@@ -1035,6 +1038,7 @@ export function App() {
               )}
               {(secao === 'pecas' || secao === 'peticoes') && <Pagina><PaginaPecas key={secao} sessao={sessao} buscaGlobal={busca} inicial={secao === 'peticoes' ? 'peticoes' : 'pecas'} /></Pagina>}
               {secao === 'intimacoes' && <Pagina><PaginaIntimacoes sessao={sessao} buscaGlobal={busca} /></Pagina>}
+              {secao === 'procedimentos' && <PaginaProcedimentos sessao={sessao} />}
               {secao === 'agenda' && <PaginaAgenda sessao={sessao} buscaGlobal={busca} />}
               {secao === 'jurisprudencia' && sessao.permissoes.juridico && <Pagina><PaginaJurisprudencia sessao={sessao} /></Pagina>}
               
