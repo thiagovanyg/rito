@@ -199,6 +199,15 @@ export function App() {
   const sidebarCurta = !sobreBarra;
 
   useEffect(() => {
+    document.documentElement.classList.toggle('tema-escuro', temaEscuro);
+    try {
+      window.localStorage.setItem('rito-tema', temaEscuro ? 'escuro' : 'claro');
+    } catch {
+      // ignora armazenamento indisponível
+    }
+  }, [temaEscuro]);
+
+  useEffect(() => {
     const abrir = (e: Event) => {
       const id = Number((e as CustomEvent<number>).detail);
       if (!id) return;

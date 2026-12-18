@@ -48,7 +48,7 @@
 
 /* quadro: colunas até o pé da janela (a barra de rolagem lateral fica lá) */
 .fx-colunas { display: flex; gap: 14px; overflow-x: auto; padding-bottom: 8px; align-items: stretch; scroll-snap-type: x proximity; }
-.fx-coluna { position: relative; flex: 0 0 min(290px, 84vw); min-height: 0; scroll-snap-align: start; border-radius: 16px; padding: 16px 10px 10px; display: flex; flex-direction: column; gap: 8px; overflow: hidden;
+.fx-coluna { position: relative; flex: 1 0 min(290px, 84vw); min-height: 0; scroll-snap-align: start; border-radius: 16px; padding: 16px 10px 10px; display: flex; flex-direction: column; gap: 8px; overflow: hidden;
   background: color-mix(in srgb, var(--fase) 6%, var(--sl-grupo)); transition: background-color .12s; }
 .fx-coluna::before { content: ''; position: absolute; inset: 0 0 auto; height: 5px; background: var(--fase); }
 .fx-coluna[data-alvo='true'] { background: color-mix(in srgb, var(--fase) 16%, var(--sl-grupo)); outline: 2px dashed var(--fase); outline-offset: -2px; }
@@ -110,3 +110,5 @@
 
 /* sem folga embaixo do quadro: a barra de rolagem fica no pé da janela, sem rolar a página */
 main:has(.fx-colunas), .k-pagina:has(.fx-colunas) { padding-bottom: 0; }
+/* o quadro usa a largura toda da tela (as outras telas continuam com a largura máxima do sistema) */
+main:has(.fx-colunas) { max-width: none; padding-left: 14px; padding-right: 14px; }
