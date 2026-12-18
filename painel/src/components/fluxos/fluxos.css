@@ -37,3 +37,27 @@
 .fx-grade-mov th:first-child { text-align: left; }
 @media (max-width: 1100px) { .fx-construtor { grid-template-columns: 1fr; } }
 @media (max-width: 640px) { .fx-duas { grid-template-columns: 1fr; } .fx-coluna { max-height: 70vh; } }
+
+/* arrastar cartão */
+.fx-card { user-select: none; transition: border-color .12s, box-shadow .12s, opacity .12s; }
+.fx-fantasma { position: fixed; z-index: 90; margin: 0; pointer-events: none; transition: none; box-shadow: 0 18px 40px -12px rgba(0,0,0,.35); cursor: grabbing; }
+.fx-origem { opacity: .3; }
+.fx-arrastando, .fx-arrastando * { cursor: grabbing !important; user-select: none; }
+.fx-arrastando .fx-colunas { scroll-snap-type: none; }
+.fx-coluna { transition: background-color .12s, outline-color .12s; }
+.fx-coluna[data-alvo='true'] { background: color-mix(in srgb, var(--sl-tinta) 9%, var(--sl-grupo)); }
+/* quadro / lista / arquivados */
+.fx-visoes { display: inline-flex; gap: 2px; padding: 4px; border-radius: 999px; background: var(--sl-grupo); }
+.fx-visoes button { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 14px; border-radius: 999px; font-size: 13px; color: var(--sl-suave); cursor: pointer; }
+.fx-visoes button[data-ativo='true'] { background: var(--sl-tinta); color: var(--sl-interno); font-weight: 500; }
+
+/* paleta de tipos de campo */
+.fx-tipos { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.fx-tipos button { min-height: 40px; padding: 6px 8px; border-radius: 12px; background: var(--sl-interno); border: 1px solid var(--sl-linha); font-size: 12px; line-height: 1.2; cursor: grab; }
+.fx-tipos button:hover { border-color: color-mix(in srgb, var(--sl-tinta) 30%, transparent); }
+.fx-bloco[data-alvo='true'] { outline: 2px dashed var(--sl-tinta); outline-offset: -2px; }
+.fx-construtor { grid-template-columns: 250px minmax(0, 1fr) minmax(0, 1fr); }
+.fx-construtor > .fx-bloco:first-child { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; }
+@media (max-width: 1100px) { .fx-construtor { grid-template-columns: 250px minmax(0, 1fr); } .fx-construtor > .fx-bloco:last-child { grid-column: 2; } }
+@media (max-width: 700px) { .fx-construtor { grid-template-columns: 1fr; } .fx-construtor > .fx-bloco:first-child { position: static; max-height: none; } .fx-construtor > .fx-bloco:last-child { grid-column: auto; } }
+.fx-bloco > * { flex: none; }

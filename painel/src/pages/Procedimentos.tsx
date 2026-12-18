@@ -1,17 +1,16 @@
 // Procedimentos: os quadros de trabalho do escritório, um por item no menu lateral da área.
 // O quadro escolhido fica no endereço (?quadro=3#procedimentos), para voltar, recarregar e mandar o link.
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Plus, SquareKanban, Workflow } from 'lucide-react';
+import { Plus, Workflow } from 'lucide-react';
 import { equipeApi, type SessaoRito } from '../lib/api';
 import { fluxosApi, type FluxoComFases, type Setor } from '../lib/api-fluxos';
-import { Botao, Campo, Modal, Pagina, Submodulos, Topo, Vazio } from '../ui/kit';
+import { EVENTO_QUADRO, EVENTO_QUADROS_MUDOU, irParaQuadro, quadroDoEndereco } from '../lib/quadros';
+import { Botao, Campo, Chips, Modal, Pagina, Topo, Vazio } from '../ui/kit';
 import type { Opcao } from '../components/fluxos/CamposFormulario';
 import { mensagem } from '../components/fluxos/Modais';
 import { PaginaFluxo } from './Fluxo';
 import { PaginaFluxoConfig, SETORES } from './FluxoConfig';
 import '../components/fluxos/fluxos.css';
-
-const quadroDoEndereco = () => Number(new URLSearchParams(window.location.search).get('quadro')) || 0;
 
 export function PaginaProcedimentos({ sessao }: { sessao: SessaoRito }) {
   const [fluxos, setFluxos] = useState<FluxoComFases[] | null>(null);
@@ -22,23 +21,28 @@ export function PaginaProcedimentos({ sessao }: { sessao: SessaoRito }) {
   const [erro, setErro] = useState('');
   const podeConfigurar = sessao.permissoes.advogado;
 
-  const carregar = useCallback(() => {
+  const listar = useCallback(() => {
     fluxosApi.listar().then((r) => { setFluxos(r.fluxos); setErro(''); }).catch((e) => setErro(mensagem(e)));
   }, []);
-  useEffect(carregar, [carregar]);
+  useEffect(listar, [listar]);
+  // depois de mudar algo, a lista daqui e a do menu lateral se atualizam
+  const carregar = useCallback(() => { listar(); window.dispatchEvent(new Event(EVENTO_QUADROS_MUDOU)); }, [listar]);
+  // escolha feita no menu lateral
+  useEffect(() => {
+    const atender = () => {
+      if (sessionStorage.getItem('rito-novo-quadro')) { sessionStorage.removeItem('rito-novo-quadro'); setNovo(true); }
+      setAtual(quadroDoEndereco());
+      setConfigurando(false);
+    };
+    atender();
+    window.addEventListener(EVENTO_QUADRO, atender);
+    return () => window.removeEventListener(EVENTO_QUADRO, atender);
+  }, []);
   useEffect(() => {
     // sem acesso à equipe: a própria pessoa continua podendo ser escolhida
     equipeApi.listar().then((r) => setPessoas(r.equipe.filter((m) => m.ativo).map((m) => ({ id: m.id, nome: m.nome }))))
       .catch(() => setPessoas([{ id: sessao.usuario.id, nome: sessao.usuario.nome }]));
   }, [sessao]);
-
-  function escolher(id: number) {
-    const url = new URL(window.location.href);
-    url.searchParams.set('quadro', String(id));
-    window.history.replaceState(null, '', url);
-    setAtual(id);
-    setConfigurando(false);
-  }
 
   if (!fluxos) return <Pagina>{erro ? <p className="k-modal-erro">{erro}</p> : <p>Carregando…</p>}</Pagina>;
   const escolhido = fluxos.find((f) => f.id === atual) || fluxos[0];
@@ -60,17 +64,15 @@ export function PaginaProcedimentos({ sessao }: { sessao: SessaoRito }) {
 
   return (
     <Pagina>
-      {fluxos.length === 0 ? <div>{corpo}</div> : (
-        <Submodulos titulo="Procedimentos" icone={Workflow} atual={String(escolhido.id)} onTrocar={(id) => (id === 'novo' ? setNovo(true) : escolher(Number(id)))}
-          itens={[
-            ...fluxos.map((f) => ({ id: String(f.id), rotulo: f.ativo ? f.nome : `${f.nome} (desativado)`, icone: SquareKanban,
-              qtd: f.fases.reduce((n, x) => n + (x.cartoes || 0), 0) })),
-            ...(podeConfigurar ? [{ id: 'novo', rotulo: 'Novo quadro', icone: Plus, separar: true }] : []),
-          ]}>
-          {corpo}
-        </Submodulos>
+      {/* no computador os quadros ficam no menu da esquerda; no celular, aqui */}
+      {escolhido && (
+        <div className="md:hidden" style={{ marginBottom: 12 }}>
+          <Chips valor={String(escolhido.id)} onChange={(id) => irParaQuadro(Number(id))}
+            opcoes={fluxos.map((f) => ({ id: String(f.id), rotulo: f.nome }))} />
+        </div>
       )}
-      {novo && <NovoQuadro onFechar={() => setNovo(false)} onCriado={(id) => { setNovo(false); carregar(); escolher(id); setConfigurando(true); }} />}
+      <div>{corpo}</div>
+      {novo && <NovoQuadro onFechar={() => setNovo(false)} onCriado={(id) => { setNovo(false); carregar(); irParaQuadro(id); setConfigurando(true); }} />}
     </Pagina>
   );
 }

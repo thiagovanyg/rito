@@ -305,11 +305,24 @@ function Formularios({ detalhe, recarregar, sujar, pessoas }: Parte & { pessoas:
   const [previa, setPrevia] = useState<Valores>({});
   const [novoTipo, setNovoTipo] = useState<TipoCampo | null>(null);
   const [arrastado, setArrastado] = useState<number | null>(null);
+  const [tipoArrastado, setTipoArrastado] = useState<TipoCampo | null>(null);
+  /** onde o campo novo entra (quando o tipo foi arrastado até um ponto do formulário) */
+  const [posicaoNova, setPosicaoNova] = useState<number | null>(null);
   const { salvar, avisos } = useSalvar();
   const porId = new Map(detalhe.campos.map((c) => [c.id, c]));
 
   const alterar = (n: ItemFormulario[]) => { setItens(n); setMudou(true); sujar(true); };
-  const incluir = (campo_id: number) => alterar([...itens, { campo_id, obrigatorio: false, visivel_se: null, posicao: itens.length }]);
+  function incluir(campo_id: number, onde: number | null = null) {
+    const n = [...itens];
+    n.splice(onde ?? n.length, 0, { campo_id, obrigatorio: false, visivel_se: null, posicao: 0 });
+    alterar(n);
+  }
+  const criar = (t: TipoCampo, onde: number | null = null) => { setPosicaoNova(onde); setNovoTipo(t); };
+  function soltarNoFormulario(onde: number) {
+    if (tipoArrastado) criar(tipoArrastado, onde);
+    else if (arrastado !== null) colocar(arrastado, Math.min(onde, itens.length - 1));
+    setArrastado(null); setTipoArrastado(null);
+  }
   const mudarItem = (n: number, x: Partial<ItemFormulario>) => alterar(itens.map((i, k) => (k === n ? { ...i, ...x } : i)));
   function colocar(de: number, para: number) {
     if (para < 0 || para >= itens.length) return;
@@ -343,13 +356,21 @@ function Formularios({ detalhe, recarregar, sujar, pessoas }: Parte & { pessoas:
               {fora.map((c) => <option key={c.id} value={c.id}>{c.rotulo}</option>)}
             </select>
           )}
-          <span className="k-campo-dica">Ou crie um campo novo:</span>
-          {(Object.keys(NOMES_TIPOS) as TipoCampo[]).map((t) => <Botao key={t} icone={Plus} onClick={() => setNovoTipo(t)}>{NOMES_TIPOS[t]}</Botao>)}
+          <span className="k-campo-dica">Ou crie um campo novo: clique no tipo, ou arraste-o para o formulário.</span>
+          <div className="fx-tipos">
+            {(Object.keys(NOMES_TIPOS) as TipoCampo[]).map((t) => (
+              <button key={t} type="button" draggable onClick={() => criar(t)}
+                onDragStart={(e) => { e.dataTransfer.setData('text/plain', t); setTipoArrastado(t); }} onDragEnd={() => setTipoArrastado(null)}>
+                {NOMES_TIPOS[t]}
+              </button>
+            ))}
+          </div>
         </div>
 
-        <div className="fx-bloco">
-          <h3>Formulário</h3>
-          {!itens.length && <p className="k-campo-dica">Nenhum campo. Acrescente pela coluna ao lado.</p>}
+        <div className="fx-bloco" data-alvo={!!tipoArrastado} onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => { e.preventDefault(); soltarNoFormulario(itens.length); }}>
+          <h3>Formulário {mudou && <Pilula tom="alerta">não salvo</Pilula>}</h3>
+          {!itens.length && <p className="k-campo-dica">Nenhum campo ainda. Clique num tipo de campo, ou arraste-o para cá.</p>}
           {itens.map((item, n) => {
             const campo = porId.get(item.campo_id);
             if (!campo) return null;
@@ -357,8 +378,8 @@ function Formularios({ detalhe, recarregar, sujar, pessoas }: Parte & { pessoas:
             const outro = c ? porId.get(c.campo_id) : undefined;
             const outros = itens.map((i) => porId.get(i.campo_id)).filter((x): x is CampoFluxo => !!x && x.id !== campo.id);
             return (
-              <div key={item.campo_id} className="fx-card" draggable onDragStart={() => setArrastado(n)} onDragOver={(e) => e.preventDefault()}
-                onDrop={() => { if (arrastado !== null) colocar(arrastado, n); setArrastado(null); }}>
+              <div key={item.campo_id} className="fx-card" draggable onDragStart={(e) => { e.dataTransfer.setData('text/plain', 'item'); setArrastado(n); }}
+                onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); e.stopPropagation(); soltarNoFormulario(n); }}>
                 <div className="fx-linha">
                   <GripVertical className="w-4 h-4" aria-hidden />
                   <b>{campo.rotulo}</b>
@@ -405,7 +426,7 @@ function Formularios({ detalhe, recarregar, sujar, pessoas }: Parte & { pessoas:
         </div>
       </div>
       {novoTipo && <CampoModal tipo={novoTipo} onFechar={() => setNovoTipo(null)}
-        onSalvo={async (c) => { setNovoTipo(null); await recarregar(); incluir(c.id); }} />}
+        onSalvo={async (c) => { setNovoTipo(null); await recarregar(); incluir(c.id, posicaoNova); }} />}
     </>
   );
 }
@@ -445,10 +466,16 @@ function CampoModal({ tipo, campo, onFechar, onSalvo }: { tipo: TipoCampo; campo
 
 function Campos({ detalhe, recarregar }: Parte) {
   const [editando, setEditando] = useState<CampoFluxo | null>(null);
+  const [tipo, setTipo] = useState<TipoCampo | null>(null);
   const { salvar, avisos } = useSalvar();
   return (
     <div style={{ maxWidth: 820 }}>
-      <p className="k-campo-dica">Os campos valem para todos os quadros. O tipo não muda depois de criado; campos novos nascem na aba “Formulários”.</p>
+      <p className="k-campo-dica">Os campos valem para todos os quadros. O tipo não muda depois de criado. Para o campo aparecer num cartão, inclua-o num formulário.</p>
+      <select className="k-select" value="" aria-label="Novo campo" style={{ margin: '10px 0' }} onChange={(e) => setTipo((e.target.value || null) as TipoCampo | null)}>
+        <option value="">+ Novo campo…</option>
+        {(Object.keys(NOMES_TIPOS) as TipoCampo[]).map((t) => <option key={t} value={t}>{NOMES_TIPOS[t]}</option>)}
+      </select>
+      {tipo && <CampoModal tipo={tipo} onFechar={() => setTipo(null)} onSalvo={async () => { setTipo(null); await recarregar(); }} />}
       {!detalhe.campos.length && <Vazio titulo="Nenhum campo ainda" />}
       {detalhe.campos.map((c) => (
         <div key={c.id} className="fx-item">

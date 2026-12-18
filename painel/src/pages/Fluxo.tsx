@@ -1,5 +1,5 @@
 // Um quadro de trabalho: colunas por fase (arrastar ou "Mover") ou lista, com filtros e ações em massa.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { AlertCircle, Archive, Columns3, Copy, Download, FileUp, List, MessageCircle, Plus, Settings, SlidersHorizontal } from 'lucide-react';
 import type { SessaoRito } from '../lib/api';
 import { fluxosApi, type CampoFluxo, type Card, type DetalheFluxo, type FluxoComFases, type GrupoDuplicado } from '../lib/api-fluxos';
@@ -47,7 +47,8 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
   const [marcados, setMarcados] = useState<Set<number>>(new Set());
   const [duplicados, setDuplicados] = useState<GrupoDuplicado[] | null>(null);
   const [importar, setImportar] = useState(false);
-  const arrastado = useRef<Card | null>(null);
+  const quadroRef = useRef<HTMLDivElement>(null);
+  const arrastou = useRef(false);
   const pedido = useRef(0);
   const podeConfigurar = sessao.permissoes.advogado;
 
@@ -100,21 +101,100 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
   const emLista = visao === 'lista' || arquivados;
   const valorDe = (card: Card, campo: CampoFluxo) => mostrarValor(campo, card.valores[campo.chave], { pessoas: nomes, cliente: card.cliente_nome });
 
-  /** arrastar e soltar: tenta mover direto; se a API pedir algo (obrigatório ou motivo), abre o formulário */
-  async function soltar(faseId: number) {
-    setAlvo(null);
-    const card = arrastado.current;
-    arrastado.current = null;
-    if (!card || card.fase_id === faseId) return;
+  /** muda o cartão de coluna na tela na hora; a gravação vem depois */
+  function moverNaTela(card: Card, para: number) {
+    setColunas((cols) => {
+      const origem = cols[card.fase_id];
+      const destino = cols[para];
+      if (!origem || !destino) return cols;
+      const valor = typeof card.valores[fluxo.config.campo_valor || ''] === 'number' ? Number(card.valores[fluxo.config.campo_valor || '']) : 0;
+      const somar = (c: ColunaCards, n: number) => (c.soma === undefined ? undefined : c.soma + n);
+      return {
+        ...cols,
+        [card.fase_id]: { cards: origem.cards.filter((c) => c.id !== card.id), quantidade: origem.quantidade - 1, soma: somar(origem, -valor) },
+        [para]: { cards: [{ ...card, fase_id: para, vence_na_fase_em: null, formulario_pendente: false }, ...destino.cards], quantidade: destino.quantidade + 1, soma: somar(destino, valor) },
+      };
+    });
+  }
+
+  /** soltar numa fase: move direto; se a API pedir algo (obrigatório ou motivo), o cartão volta e abre o formulário */
+  async function soltar(card: Card, faseId: number) {
+    if (card.fase_id === faseId) return;
     if (fluxo.config.fases_perda?.includes(faseId)) { setMover({ card, fase: faseId }); return; }
+    pedido.current += 1; // uma carga antiga não pode desfazer o que está na tela
+    moverNaTela(card, faseId);
+    setErro('');
     try {
       await fluxosApi.mover(card.id, { fase_id: faseId });
       atualizar();
     } catch (e) {
-      const d = (e as { dados?: { faltando?: string[] } }).dados;
-      if (d?.faltando) setMover({ card, fase: faseId });
+      await carregar();
+      if ((e as { dados?: { faltando?: string[] } }).dados?.faltando) setMover({ card, fase: faseId });
       else setErro(mensagem(e));
     }
+  }
+
+  /** o cartão acompanha o mouse (no celular o toque rola a tela: lá se usa o botão "Mover") */
+  function segurar(e: PointerEvent<HTMLDivElement>, card: Card) {
+    arrastou.current = false;
+    if (e.button !== 0 || e.pointerType === 'touch' || (e.target as HTMLElement).closest('button')) return;
+    const el = e.currentTarget;
+    const r = el.getBoundingClientRect();
+    const inicio = { x: e.clientX, y: e.clientY };
+    const ponto = { ...inicio };
+    let copia: HTMLElement | null = null;
+    let alvoAtual: number | null = null;
+    let quadro = 0;
+    const posicionar = () => {
+      if (!copia) return;
+      copia.style.transform = `translate(${ponto.x - inicio.x}px, ${ponto.y - inicio.y}px) rotate(2deg)`;
+      const coluna = document.elementFromPoint(ponto.x, ponto.y)?.closest<HTMLElement>('[data-fase]');
+      alvoAtual = coluna ? Number(coluna.dataset.fase) : null;
+      setAlvo(alvoAtual);
+    };
+    // perto da borda, o quadro rola sozinho
+    const rolar = () => {
+      const q = quadroRef.current;
+      if (q) {
+        const b = q.getBoundingClientRect();
+        const passo = ponto.x > b.right - 70 ? 14 : ponto.x < b.left + 70 ? -14 : 0;
+        if (passo) { const antes = q.scrollLeft; q.scrollLeft += passo; if (q.scrollLeft !== antes) posicionar(); }
+      }
+      quadro = requestAnimationFrame(rolar);
+    };
+    const andar = (ev: globalThis.PointerEvent) => {
+      ponto.x = ev.clientX; ponto.y = ev.clientY;
+      if (!copia) {
+        if (Math.hypot(ponto.x - inicio.x, ponto.y - inicio.y) < 5) return;
+        arrastou.current = true;
+        copia = el.cloneNode(true) as HTMLElement;
+        copia.classList.add('fx-fantasma');
+        Object.assign(copia.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px` });
+        el.parentElement!.appendChild(copia); // no mesmo lugar, para manter as cores das etiquetas
+        el.classList.add('fx-origem');
+        document.body.classList.add('fx-arrastando');
+        quadro = requestAnimationFrame(rolar);
+      }
+      posicionar();
+    };
+    const terminar = (ev: Event) => {
+      window.removeEventListener('pointermove', andar);
+      window.removeEventListener('pointerup', terminar);
+      window.removeEventListener('pointercancel', terminar);
+      window.removeEventListener('keydown', tecla);
+      cancelAnimationFrame(quadro);
+      const moveu = !!copia;
+      copia?.remove();
+      el.classList.remove('fx-origem');
+      document.body.classList.remove('fx-arrastando');
+      setAlvo(null);
+      if (moveu && ev.type === 'pointerup' && alvoAtual) soltar(card, alvoAtual);
+    };
+    const tecla = (ev: KeyboardEvent) => { if (ev.key === 'Escape') terminar(ev); };
+    window.addEventListener('pointermove', andar);
+    window.addEventListener('pointerup', terminar);
+    window.addEventListener('pointercancel', terminar);
+    window.addEventListener('keydown', tecla);
   }
 
   async function emMassa(rotulo: string, f: (cardId: number) => Promise<unknown>) {
@@ -165,8 +245,17 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
       <div className="fx-barra">
         <Busca valor={texto} onChange={setTexto} placeholder="Buscar neste quadro…" />
         <Botao icone={SlidersHorizontal} data-ativo={mostrarFiltros} onClick={() => setMostrarFiltros((v) => !v)}>Filtros{nFiltros ? ` (${nFiltros})` : ''}</Botao>
-        <Botao icone={emLista ? Columns3 : List} disabled={arquivados} onClick={() => setVisao(visao === 'kanban' ? 'lista' : 'kanban')}>{emLista ? 'Quadro' : 'Lista'}</Botao>
-        <Botao icone={Archive} data-ativo={arquivados} onClick={() => setArquivados((v) => !v)}>Arquivados</Botao>
+        <div className="fx-visoes" role="group" aria-label="Forma de visualização">
+          {([['kanban', 'Quadro', Columns3], ['lista', 'Lista', List], ['arquivados', 'Arquivados', Archive]] as const).map(([v, rotulo, Icone]) => {
+            const ativo = v === (arquivados ? 'arquivados' : visao);
+            return (
+              <button key={v} type="button" data-ativo={ativo} aria-pressed={ativo}
+                onClick={() => { setArquivados(v === 'arquivados'); if (v !== 'arquivados') setVisao(v); }}>
+                <Icone className="w-4 h-4" strokeWidth={1.8} />{rotulo}
+              </button>
+            );
+          })}
+        </div>
         <Botao icone={Copy} onClick={() => fluxosApi.duplicados(id).then((r) => setDuplicados(r.grupos)).catch((e) => setErro(mensagem(e)))}>Duplicados</Botao>
         {sessao.usuario.papel === 'dono' && <Botao icone={FileUp} onClick={() => setImportar(true)}>Importar</Botao>}
         {emLista && <Botao icone={Download} onClick={exportar} disabled={!lista.cards.length}>Exportar</Botao>}
@@ -240,14 +329,11 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
             reiniciarCom={`${texto}|${arquivados}|${JSON.stringify(filtros)}`} rotulo="cartões" />
         </>
       ) : (
-        <div className="fx-colunas">
+        <div className="fx-colunas" ref={quadroRef}>
           {fases.map((f) => {
             const col = colunas[f.id];
             return (
-              <section key={f.id} className="fx-coluna" data-alvo={alvo === f.id} aria-label={f.nome}
-                onDragOver={(e) => { if (arrastado.current) { e.preventDefault(); setAlvo(f.id); } }}
-                onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setAlvo(null); }}
-                onDrop={(e) => { e.preventDefault(); soltar(f.id); }}>
+              <section key={f.id} className="fx-coluna" data-alvo={alvo === f.id} aria-label={f.nome} data-fase={f.id}>
                 <div className="fx-coluna-cab">
                   <i style={f.cor ? { background: f.cor } : undefined} />
                   <span className="truncate">{f.nome}</span>
@@ -255,10 +341,9 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
                 </div>
                 <div className="fx-coluna-corpo">
                   {col?.cards.map((c) => (
-                    <div key={c.id} className="fx-card" role="button" tabIndex={0} draggable
-                      onDragStart={(e) => { arrastado.current = c; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(c.id)); }}
-                      onDragEnd={() => { arrastado.current = null; setAlvo(null); }}
-                      onClick={() => setAberto(c.id)} onKeyDown={(e) => { if (e.key === 'Enter') setAberto(c.id); }}>
+                    <div key={c.id} className="fx-card" role="button" tabIndex={0} draggable={false}
+                      onPointerDown={(e) => segurar(e, c)}
+                      onClick={() => { if (!arrastou.current) setAberto(c.id); }} onKeyDown={(e) => { if (e.key === 'Enter') setAberto(c.id); }}>
                       <b>{c.titulo}</b>
                       {noLayout.length > 0 && (
                         <dl>{noLayout.filter((x) => c.valores[x.chave] !== undefined).map((x) => <div key={x.chave}><dt>{x.rotulo}:</dt><dd>{valorDe(c, x)}</dd></div>)}</dl>

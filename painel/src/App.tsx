@@ -48,6 +48,8 @@ import { RadarInicio, type SecaoDestino } from './components/RadarInicio';
 import { AREA_DE, areaDe } from './components/AbasDaArea';
 import { PaginaJurimetria } from './pages/Jurimetria';
 import { PaginaProcedimentos } from './pages/Procedimentos';
+import { EVENTO_QUADRO, EVENTO_QUADROS_MUDOU, irParaQuadro, quadroDoEndereco } from './lib/quadros';
+import { fluxosApi, type FluxoComFases } from './lib/api-fluxos';
 import { SeletorEquipe } from './components/SeletorEquipe';
 import { EVENTO_EQUIPE } from './lib/api-equipes';
 import { PaginaClientes } from './pages/Clientes';
@@ -175,6 +177,8 @@ const secaoDoEndereco = (): SecaoDestino | null => {
   const h = window.location.hash.replace(/^#\/?/, '').split(/[?/]/)[0];
   return SECOES.has(h) ? (h as SecaoDestino) : null;
 };
+
+interface SubItem { chave: string; rotulo: string; qtd: number; urgente: boolean; aqui: boolean; ir: () => void }
 
 export function App() {
   const [sessao, setSessao] = useState<SessaoRito | null>(null);
@@ -358,6 +362,22 @@ export function App() {
     setSecao('financeiro');
   }
 
+  // quadros do escritório (subopções de Procedimentos): carregam ao entrar e quando a tela deles avisa que mudou
+  const [quadros, setQuadros] = useState<FluxoComFases[]>([]);
+  const [quadroAtual, setQuadroAtual] = useState(quadroDoEndereco);
+  useEffect(() => {
+    if (!sessao || !cargoPode(sessao, 'fluxos')) { setQuadros([]); return undefined; }
+    const carregar = () => { fluxosApi.listar().then((r) => setQuadros(r.fluxos)).catch(() => null); };
+    const escolheu = () => setQuadroAtual(quadroDoEndereco());
+    carregar();
+    window.addEventListener(EVENTO_QUADROS_MUDOU, carregar);
+    window.addEventListener(EVENTO_QUADRO, escolheu);
+    return () => {
+      window.removeEventListener(EVENTO_QUADROS_MUDOU, carregar);
+      window.removeEventListener(EVENTO_QUADRO, escolheu);
+    };
+  }, [sessao]);
+
   // mensagens não lidas do chat da equipe (no menu): a cada 20 s
   const [chatNaoLidas, setChatNaoLidas] = useState(0);
   const atualizarChat = useCallback(() => { chatApi.salas().then((r) => setChatNaoLidas(r.nao_lidas)).catch(() => null); }, []);
@@ -474,13 +494,24 @@ export function App() {
   })).filter((g) => g.itens.length > 0);
 
   // submódulos de uma área, já filtrados pela permissão (aparecem no menu da esquerda)
-  const subDe = (area: SecaoDestino) => (SUBMODULOS[area] || [])
+  // em Procedimentos, as subopções são os quadros do escritório
+  const subDe = (area: SecaoDestino): SubItem[] => (area === 'procedimentos' ? [
+    ...quadros.map((q) => ({
+      chave: `quadro-${q.id}`, rotulo: q.nome, qtd: 0, urgente: false,
+      aqui: secao === 'procedimentos' && (quadroAtual || quadros[0]?.id) === q.id,
+      ir: () => { irParaQuadro(q.id); irPara('procedimentos'); },
+    })),
+    ...(sessao?.permissoes.advogado ? [{ chave: 'quadro-novo', rotulo: '+ Novo quadro', qtd: 0, urgente: false, aqui: false,
+      ir: () => { irPara('procedimentos'); irParaQuadro('novo'); } }] : []),
+  ] : (SUBMODULOS[area] || [])
     .map((x) => ({ x, m: MENU.find((i) => i.id === x.id) }))
     .filter((y): y is { x: { id: SecaoDestino; rotulo?: string; separar?: boolean }; m: ItemMenu } => !!y.m && !!sessao && y.m.visivel(sessao))
-    .map(({ x, m }) => ({
-      id: m.id, rotulo: x.rotulo || m.rotulo,
+    .map(({ x, m }, _n, todos) => ({
+      chave: m.id as string, rotulo: x.rotulo || m.rotulo,
       qtd: m.id === 'prazos' ? resumo.prazos : m.id === 'contatos' ? resumo.leads : 0, urgente: m.id === 'prazos',
-    }));
+      aqui: secao === m.id || (m.id === area && !todos.some((o) => o.m.id === secao)),
+      ir: () => irPara(m.id),
+    })));
 
   // os números da barra saem das notificações não lidas (o mesmo estado do sino)
   function badgePara(id: SecaoDestino): number {
@@ -668,7 +699,7 @@ export function App() {
                   }
 
                   const subs = subDe(item.id);
-                  const temSubs = subs.length > 1;
+                  const temSubs = subs.length > (item.id === 'procedimentos' ? 0 : 1);
                   const aberto = temSubs && ativo && !areasFechadas.has(item.id);
                   return (
                     <div key={item.id}>
@@ -723,12 +754,12 @@ export function App() {
                       <div className="overflow-hidden">
                       <div className="relative ml-[19px] mt-1 mb-1.5 space-y-0.5 before:absolute before:left-0 before:top-1 before:bottom-1 before:w-px before:bg-black/[0.12] [html.tema-escuro_&]:before:bg-white/15">
                         {subs.map((sb) => {
-                          const aqui = secao === sb.id || (sb.id === item.id && !subs.some((o) => o.id === secao));
+                          const aqui = sb.aqui;
                           return (
                           <button
-                            key={sb.id}
+                            key={sb.chave}
                             type="button"
-                            onClick={() => irPara(sb.id)}
+                            onClick={sb.ir}
                             tabIndex={aberto ? 0 : -1}
                             aria-current={aqui ? 'page' : undefined}
                             className={`relative w-full flex items-center justify-between gap-2 pl-4 pr-2.5 py-[5px] rounded-lg text-[12.5px] transition cursor-pointer ${
@@ -821,17 +852,17 @@ export function App() {
         </div>
 
         {/* Tooltip flutuante Apple no modo curto */}
-        {sidebarCurta && tooltipRail?.area && subDe(tooltipRail.area).length > 1 && (
+        {sidebarCurta && tooltipRail?.area && subDe(tooltipRail.area).length > (tooltipRail.area === 'procedimentos' ? 0 : 1) && (
           <div style={{ top: `${tooltipRail.top}px` }} className="absolute left-full -translate-y-[22px] z-50 pl-[14px]">
             <div className="w-[208px] rounded-2xl bg-[#15181e]/95 [html.tema-escuro_&]:bg-[#f3f2ee]/96 text-white [html.tema-escuro_&]:text-[#15181e] p-1.5 shadow-[0_12px_28px_-8px_rgba(0,0,0,0.45)] backdrop-blur-md border border-white/10 [html.tema-escuro_&]:border-black/10">
               <div className="px-2.5 pt-1.5 pb-1 text-[11px] font-semibold opacity-60">{tooltipRail.rotulo}</div>
               {subDe(tooltipRail.area).map((sb) => (
                 <button
-                  key={sb.id}
+                  key={sb.chave}
                   type="button"
-                  onClick={() => { setTooltipRail(null); irPara(sb.id); }}
+                  onClick={() => { setTooltipRail(null); sb.ir(); }}
                   className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-[12.5px] text-left cursor-pointer transition ${
-                    secao === sb.id ? 'bg-white/15 [html.tema-escuro_&]:bg-black/[0.07] font-medium' : 'opacity-85 hover:bg-white/10 [html.tema-escuro_&]:hover:bg-black/[0.05] hover:opacity-100'
+                    sb.aqui ? 'bg-white/15 [html.tema-escuro_&]:bg-black/[0.07] font-medium' : 'opacity-85 hover:bg-white/10 [html.tema-escuro_&]:hover:bg-black/[0.05] hover:opacity-100'
                   }`}
                 >
                   <span className="truncate">{sb.rotulo}</span>
@@ -843,7 +874,7 @@ export function App() {
             </div>
           </div>
         )}
-        {sidebarCurta && tooltipRail && !(tooltipRail.area && subDe(tooltipRail.area).length > 1) && (
+        {sidebarCurta && tooltipRail && !(tooltipRail.area && subDe(tooltipRail.area).length > (tooltipRail.area === 'procedimentos' ? 0 : 1)) && (
           <div
             role="tooltip"
             style={{ top: `${tooltipRail.top}px` }}
