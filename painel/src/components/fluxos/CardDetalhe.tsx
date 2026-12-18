@@ -248,7 +248,7 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
       {aba === 'comentarios' && (
         <div className="fx-secao">
           {dados.comentarios.map((c) => (
-            <div key={c.id} className="fx-item"><div><small>{c.usuario_nome || 'Alguém'} · {quando(c.criado_em)}</small><span className="fx-texto">{c.texto}</span></div></div>
+            <div key={c.id} className="fx-item"><div><small>{c.usuario_nome || (c.automacao_nome ? `Automação “${c.automacao_nome}”` : 'Alguém')} · {quando(c.criado_em)}</small><span className="fx-texto">{c.texto}</span></div></div>
           ))}
           <form className="k-form fx-secao" onSubmit={(e) => {
             e.preventDefault();
@@ -263,7 +263,7 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
       {aba === 'historico' && (
         <div className="fx-secao">
           {[...dados.eventos].reverse().map((e) => (
-            <div key={e.id} className="fx-item"><div>{descrever(e)}<small>{e.usuario_nome || (e.automacao_id ? 'Automação' : 'Sistema')} · {quando(e.criado_em)}</small></div></div>
+            <div key={e.id} className="fx-item"><div>{descrever(e)}<small>{e.usuario_nome || (e.automacao_nome ? `Automação “${e.automacao_nome}”` : e.automacao_id ? 'Automação' : e.dados?.vencimento ? 'Prazo da fase' : 'Sistema')} · {quando(e.criado_em)}</small></div></div>
           ))}
         </div>
       )}

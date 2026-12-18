@@ -12,8 +12,9 @@ import { Abas, Botao, Campo, Migalha, Modal, Pilula, Topo, Vazio } from '../ui/k
 import { CamposFormulario, type Opcao } from '../components/fluxos/CamposFormulario';
 import { mensagem } from '../components/fluxos/Modais';
 import { COR_PADRAO, FaseModal } from '../components/fluxos/FaseModal';
+import { AbaAutomacoes } from './Automacoes';
 
-export type AbaConfig = 'geral' | 'fases' | 'movimentos' | 'formularios' | 'campos';
+export type AbaConfig = 'geral' | 'fases' | 'movimentos' | 'formularios' | 'campos' | 'automacoes';
 export const SETORES: Array<[Setor, string]> = [['comercial', 'Comercial'], ['operacional', 'Operacional'], ['juridico', 'Jurídico'], ['controladoria', 'Controladoria']];
 
 interface Parte {
@@ -44,7 +45,7 @@ export function PaginaFluxoConfig({ id, pessoas, abaInicial = 'geral', faseInici
       <div style={{ marginBottom: 16 }}>
         <Abas<AbaConfig> valor={aba} onChange={(a) => { if (a !== aba && sair()) { sujar(false); setAba(a); } }} opcoes={[
           { id: 'geral', rotulo: 'Geral' }, { id: 'fases', rotulo: 'Fases' }, { id: 'movimentos', rotulo: 'Movimentos' },
-          { id: 'formularios', rotulo: 'Formulários' }, { id: 'campos', rotulo: 'Campos' },
+          { id: 'formularios', rotulo: 'Formulários' }, { id: 'campos', rotulo: 'Campos' }, { id: 'automacoes', rotulo: 'Automações' },
         ]} />
       </div>
       {erro && <div className="k-modal-erro" role="alert">{erro}</div>}
@@ -53,6 +54,7 @@ export function PaginaFluxoConfig({ id, pessoas, abaInicial = 'geral', faseInici
       {aba === 'movimentos' && <Movimentos {...parte} />}
       {aba === 'formularios' && <Formularios {...parte} pessoas={pessoas} faseInicial={faseInicial} />}
       {aba === 'campos' && <Campos {...parte} />}
+      {aba === 'automacoes' && <AbaAutomacoes detalhe={detalhe} />}
     </>
   );
 }

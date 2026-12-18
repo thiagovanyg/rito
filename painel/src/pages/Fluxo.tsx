@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import {
   AlertCircle, Archive, ArrowRightLeft, CalendarClock, CalendarDays, Columns3, Copy, Download, FileText, FileUp, Layers, List,
-  MessageCircle, MoreHorizontal, Plus, Settings, Tag, TextCursorInput, User, X,
+  MessageCircle, MoreHorizontal, Plus, Settings, Tag, TextCursorInput, User, X, Zap,
 } from 'lucide-react';
 import type { SessaoRito } from '../lib/api';
 import { fluxosApi, type CampoFluxo, type Card, type DetalheFluxo, type Fase, type FluxoComFases, type GrupoDuplicado } from '../lib/api-fluxos';
@@ -277,7 +277,7 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
           <>
             <i aria-hidden />
             {([['formularios', 'Formulários', FileText], ['fases', 'Fases', Layers], ['movimentos', 'Movimentos', ArrowRightLeft],
-              ['campos', 'Campos', TextCursorInput], ['geral', 'Ajustes', Settings]] as const).map(([v, rotulo, Icone]) => (
+              ['campos', 'Campos', TextCursorInput], ['automacoes', 'Automações', Zap], ['geral', 'Ajustes', Settings]] as const).map(([v, rotulo, Icone]) => (
                 <button key={v} type="button" onClick={() => onConfigurar(v)}><Icone className="w-4 h-4" strokeWidth={1.8} />{rotulo}</button>
             ))}
           </>

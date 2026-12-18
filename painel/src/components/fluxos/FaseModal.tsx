@@ -87,7 +87,7 @@ export function FaseModal({ detalhe, fase, onFechar, onSalva }: { detalhe: Detal
               </select>
             </Campo>
           </div>
-          <span className="k-campo-dica">A mudança automática passa a valer quando as automações forem ligadas (próxima etapa).</span>
+          <span className="k-campo-dica">Passado o prazo, o cartão muda de fase sozinho.</span>
           <div className="fx-opcoes">
             <label><input type="checkbox" checked={d.conclusao} onChange={(e) => setD({ ...d, conclusao: e.target.checked })} />Fase de conclusão</label>
             {fase && <label><input type="checkbox" checked={d.ativo} onChange={(e) => setD({ ...d, ativo: e.target.checked })} />Fase ativa</label>}

@@ -107,6 +107,7 @@ export interface EventoCard {
   dados: Record<string, unknown> | null;
   usuario_nome: string | null;
   automacao_id: number | null;
+  automacao_nome?: string | null;
   criado_em: string;
 }
 export interface TarefaCard {
@@ -122,7 +123,7 @@ export interface AnexoCard { id: number; titulo: string; nome_arquivo: string; m
 export interface DetalheCard {
   card: Card;
   eventos: EventoCard[];
-  comentarios: Array<{ id: number; texto: string; usuario_nome: string | null; criado_em: string }>;
+  comentarios: Array<{ id: number; texto: string; usuario_nome: string | null; automacao_nome?: string | null; criado_em: string }>;
   tarefas: TarefaCard[];
   anexos: AnexoCard[];
 }
