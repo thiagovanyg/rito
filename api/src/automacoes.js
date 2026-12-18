@@ -3,7 +3,10 @@
 // A fila é a própria tabela automacao_execucoes: quem percebe o acontecimento só ENFILEIRA (rápido, dentro do pedido) e
 // a execução roda depois, um passo por vez, gravando o que fez. Falha numa automação não desfaz o que a pessoa fez nem
 // atrapalha as outras. Travas contra repetição sem fim: a mesma automação roda no mesmo cartão no máximo 3 vezes em
-// 10 minutos, e uma cadeia (automação que dispara automação) tem no máximo 5 níveis.
+// 10 minutos e 20 vezes em 24 horas (laço que passa por fora do Rito), e uma cadeia (automação que dispara automação)
+// tem no máximo 5 níveis.
+// O motor enxerga o escritório inteiro: por isso só configura quem vê todos os processos (src/rotas-automacoes.js), e o
+// que ele cria a partir de um processo fica ligado ao processo (mesma restrição de acesso).
 // O que sai para fora (WhatsApp, webhook) é marcado como feito ANTES de sair: se o sistema cair no meio, não repete.
 import crypto from 'node:crypto';
 import { FUSO, banco, comConta, ctx, foraDoContexto, linha, linhas, query, transacao } from './db.js';
@@ -14,11 +17,11 @@ import { decifrar, CONTEXTO } from './segredos.js';
 import { assinar, postar, validarUrl } from './webhooks.js';
 import { validarValor, valorEmTexto, VINCULOS } from './fluxos.js';
 import { catalogo, fasesDe, gravar, inserirCard } from './rotas-fluxos.js';
-import { chaveTelefone, responder } from './atendimento.js';
+import { automaticasNaHora, chaveTelefone, limiteAutomaticasHora, responder } from './atendimento.js';
 import { condicoesAtendidas, preencher, UNIDADES, valorDoModelo } from './automacoes-regras.js';
 
 export const NIVEL_MAX = 5;
-export const REPETICAO = { vezes: 3, minutos: 10 };
+export const REPETICAO = { vezes: 3, minutos: 10, porDia: 20 };
 const LOTE = 200;
 const intervaloWhatsapp = () => { const n = Number(process.env.AUTOMACAO_WA_INTERVALO_S); return Number.isFinite(n) && n >= 0 && process.env.AUTOMACAO_WA_INTERVALO_S !== undefined ? n : 30; };
 const PEDIU_PARA_SAIR = '^\\s*(sair|parar|pare|stop|descadastrar|n[aã]o quero (mais )?receber)\\y';
@@ -34,11 +37,15 @@ async function enfileirar(a, { cardId = null, alvo = null, evento, nivel = 1, ch
     situacao = 'ignorada';
     erro = `Parada para não entrar em repetição: já eram ${NIVEL_MAX} automações em sequência, uma disparando a outra.`;
   } else if (quem !== 'geral') {
-    const { n } = await linha(`SELECT count(*)::int AS n FROM automacao_execucoes WHERE automacao_id = $1 AND alvo = $2
-      AND situacao <> 'ignorada' AND criado_em > now() - make_interval(mins => $3)`, [a.id, quem, REPETICAO.minutos]);
+    const { n, dia } = await linha(`SELECT count(*) FILTER (WHERE criado_em > now() - make_interval(mins => $3))::int AS n, count(*)::int AS dia
+      FROM automacao_execucoes WHERE automacao_id = $1 AND alvo = $2 AND situacao <> 'ignorada' AND criado_em > now() - interval '24 hours'`,
+    [a.id, quem, REPETICAO.minutos]);
     if (n >= REPETICAO.vezes) {
       situacao = 'ignorada';
       erro = `Parada para não entrar em repetição: já rodou ${REPETICAO.vezes} vezes neste caso nos últimos ${REPETICAO.minutos} minutos.`;
+    } else if (dia >= REPETICAO.porDia) {
+      situacao = 'ignorada';
+      erro = `Parada para não entrar em repetição: já rodou ${REPETICAO.porDia} vezes neste caso nas últimas 24 horas.`;
     }
   }
   const r = await linha(`INSERT INTO automacao_execucoes (automacao_id, card_id, evento, acoes, alvo, chave, nivel, situacao, erro, terminou_em)
@@ -326,8 +333,19 @@ const PASSOS = {
   },
 
   async criar_card(a, amb, au) {
-    if (a.so_sem_cartao && amb.card) return { texto: 'Já havia um cartão: não criou outro.' };
+    const x = amb.extra;
+    const vinculo = (k) => amb.card?.[k] || x[k] || null;
     const fluxo = await fluxoAtivo(a.fluxo_id);
+    if (a.so_sem_cartao) {
+      if (amb.card?.fluxo_id === fluxo.id) return { texto: 'Já havia um cartão: não criou outro.' };
+      const [processo, conversa, cliente] = [vinculo('processo_id'), vinculo('conversa_id'), vinculo('cliente_id')];
+      // do mesmo processo (ou, sem processo, do mesmo contato); ou um que esta automação já criou a partir deste cartão
+      const achado = await linha(`SELECT id FROM cards WHERE fluxo_id = $1 AND NOT arquivado AND (
+          CASE WHEN $2::int IS NOT NULL THEN processo_id = $2 ELSE conversa_id = $3::int OR cliente_id = $4::int END
+          OR id IN (SELECT card_id FROM card_eventos WHERE automacao_id = $5 AND tipo = 'criado' AND dados->>'origem_card_id' = $6))
+        ORDER BY id DESC LIMIT 1`, [fluxo.id, processo, conversa, cliente, au.id, amb.card ? String(amb.card.id) : null]);
+      if (achado) return { texto: 'O quadro de destino já tinha um cartão deste caso ou contato: não criou outro.', cardId: achado.id };
+    }
     const fase = await faseAtiva(fluxo.id, a.fase_id);
     const titulo = preencher(a.titulo, amb.resolver).trim().slice(0, 200) || 'Novo cartão';
     const valores = {};
@@ -338,12 +356,10 @@ const PASSOS = {
       const v = valorParaCampo(campo, valorDoModelo(item.valor, amb.resolver));
       if (v !== null) valores[campo.chave] = v;
     }
-    const x = amb.extra;
-    if (x.conversa_id) Object.assign(colunas, { conversa_id: x.conversa_id, cliente_id: x.cliente_id || null, lead_id: x.lead_id || null });
-    if (x.processo_id) colunas.processo_id = x.processo_id;
+    for (const k of ['processo_id', 'conversa_id', 'cliente_id', 'lead_id']) if (vinculo(k)) colunas[k] = vinculo(k);
     const novo = await inserirCard({ ...colunas, fluxo_id: fluxo.id, fase_id: fase.id, titulo, valores });
     const mudancas = [];
-    await registrar(mudancas, { id: novo.id, fluxo_id: fluxo.id }, 'criado', au.id, { para: fase.nome, dados: { fluxo_id: fluxo.id, fase_id: fase.id, origem: 'automacao' } });
+    await registrar(mudancas, { id: novo.id, fluxo_id: fluxo.id }, 'criado', au.id, { para: fase.nome, dados: { fluxo_id: fluxo.id, fase_id: fase.id, origem: 'automacao', origem_card_id: amb.card?.id || null } });
     return { texto: `Criou um cartão no quadro "${fluxo.nome}", fase "${fase.nome}".`, mudancas, cardId: novo.id };
   },
 
@@ -356,7 +372,7 @@ const PASSOS = {
     const descricao = a.descricao ? preencher(a.descricao, amb.resolver).slice(0, 5000) : null;
     const t = await linha(`INSERT INTO tarefas (titulo, descricao, vencimento, responsavel_id, cliente_id, processo_id, card_id)
       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
-    [titulo, descricao, vencimento, responsavel, card?.cliente_id || null, card?.processo_id || null, card?.id || null]);
+    [titulo, descricao, vencimento, responsavel, card?.cliente_id || null, card?.processo_id || amb.extra.processo_id || null, card?.id || null]);
     const mudancas = [];
     if (card) await registrar(mudancas, card, 'tarefa', au.id, { para: 'aberta', dados: { tarefa_id: t.id, titulo } });
     return { texto: `Criou uma tarefa${responsavel ? ` para ${amb.membros.get(responsavel)}` : ' sem responsável'}${vencimento ? `, vencendo em ${vencimento.split('-').reverse().join('/')}` : ''}.`, mudancas };
@@ -377,7 +393,7 @@ const PASSOS = {
     let responsavel = a.responsavel_id || amb.card?.responsavel_id || null;
     if (responsavel && !amb.membros.has(responsavel)) responsavel = null;
     await query(`INSERT INTO compromissos (tipo, titulo, inicio, responsavel_id, processo_id) VALUES ($1, $2, $3::timestamp, $4, $5)`,
-      [a.tipo_compromisso, preencher(a.titulo, amb.resolver).trim().slice(0, 200) || 'Compromisso', `${dia} ${a.hora}`, responsavel, amb.card?.processo_id || null]);
+      [a.tipo_compromisso, preencher(a.titulo, amb.resolver).trim().slice(0, 200) || 'Compromisso', `${dia} ${a.hora}`, responsavel, amb.card?.processo_id || amb.extra.processo_id || null]);
     return { texto: `Marcou na agenda para ${dia.split('-').reverse().join('/')} às ${a.hora}.` };
   },
 
@@ -387,7 +403,7 @@ const PASSOS = {
   },
 
   // só pelos números liberados e só para quem já escreveu para aquele número
-  async whatsapp(a, amb, au, contaId) {
+  async whatsapp(a, amb, au, contaId, { e, i }) {
     const numero = await linha('SELECT id, nome, provedor, ativo, envia_automacao FROM wa_numeros WHERE id = $1', [a.numero_id]);
     if (!numero?.ativo || !numero.envia_automacao) falha(409, 'O número escolhido está desligado ou não está liberado para envio automático.');
     let conversa = null;
@@ -420,6 +436,18 @@ const PASSOS = {
     }
     const texto = preencher(a.texto, amb.resolver).trim();
     if (!texto) falha(400, 'A mensagem ficou vazia.');
+    // o mesmo contato não recebe duas vezes: pelo mesmo acontecimento (cliente com vários cartões) nem o mesmo texto em 1 h
+    const marca = crypto.createHash('sha256').update(texto).digest('hex').slice(0, 16);
+    const origem = e.evento.mensagem_id ? `mensagem:${e.evento.mensagem_id}` : e.evento.intimacao_id ? `intimacao:${e.evento.intimacao_id}` : null;
+    const enviada = (extra) => JSON.stringify([{ passo: i, ok: true, conversa_id: conversa.id, ...extra }]);
+    if (await linha(`SELECT 1 FROM automacao_execucoes WHERE automacao_id = $1 AND id <> $2 AND criado_em > now() - interval '1 day'
+        AND (($3::jsonb IS NOT NULL AND passos @> $3::jsonb) OR (passos @> $4::jsonb AND criado_em > now() - interval '1 hour')) LIMIT 1`,
+    [au.id, e.id, origem ? enviada({ origem }) : null, enviada({ marca })])) {
+      return { texto: 'Não enviou de novo: este contato já recebeu esta mensagem desta automação.' };
+    }
+    if ((await automaticasNaHora(conversa.id)).todas >= limiteAutomaticasHora()) {
+      falha(409, 'Nada foi enviado: este contato já recebeu o máximo de mensagens automáticas por hora.');
+    }
     // intervalo entre envios do mesmo número (nada de rajada)
     const intervalo = intervaloWhatsapp();
     if (!(await linha(`UPDATE wa_numeros SET ultimo_envio_auto = now() WHERE id = $1
@@ -428,7 +456,8 @@ const PASSOS = {
     }
     const m = await responder(contaId, conversa, texto.slice(0, 2000), { autor: 'sistema', resumoProcesso: !!amb.card?.processo_id });
     if (m.erro) falha(409, `A mensagem não saiu: ${m.erro}`);
-    return { texto: `Mensagem enviada pelo número "${numero.nome}" para o contato de final ${String(conversa.numero || '').slice(-4)}.` };
+    return { texto: `Mensagem enviada pelo número "${numero.nome}" para o contato de final ${String(conversa.numero || '').slice(-4)}.`,
+      extra: { conversa_id: conversa.id, marca, ...(origem ? { origem } : {}) } };
   },
 };
 
@@ -487,7 +516,7 @@ const salvar = (e) => query(`UPDATE automacao_execucoes SET situacao = $2, erro 
     rodar_em = now() + make_interval(secs => $7), terminou_em = CASE WHEN $2 IN ('ok', 'erro', 'ignorada') THEN now() END WHERE id = $1`,
 [e.id, e.situacao, e.erro, JSON.stringify(e.passos), e.proximo_passo, e.card_id, e.adiarSegundos || 0]);
 
-const anotar = (e, i, ok, texto) => { e.passos = [...e.passos, { passo: i, tipo: e.acoes[i]?.tipo || null, ok, texto, em: new Date().toISOString() }].slice(-60); };
+const anotar = (e, i, ok, texto, extra = {}) => { e.passos = [...e.passos, { passo: i, tipo: e.acoes[i]?.tipo || null, ok, texto, em: new Date().toISOString(), ...extra }].slice(-60); };
 
 async function executar(contaId, e) {
   e.adiarSegundos = 0;
@@ -514,7 +543,7 @@ async function executar(contaId, e) {
     const concluir = async (r) => {
       if (r.cardId && !e.card_id) e.card_id = r.cardId;
       e.proximo_passo = i + 1;
-      anotar(e, i, true, r.texto);
+      anotar(e, i, true, r.texto, r.extra);
       e.adiarSegundos = r.esperarSegundos || 0;
       e.situacao = r.esperarSegundos ? 'aguardando' : i + 1 >= e.acoes.length ? 'ok' : 'rodando';
       e.erro = null;
@@ -524,7 +553,7 @@ async function executar(contaId, e) {
     const passo = async () => {
       const amb = await ambiente(e.evento, e.card_id ? await lerCard(e.card_id) : null);
       if (!PASSOS[acao.tipo]) falha(409, 'Esta ação ainda não está disponível.');
-      return PASSOS[acao.tipo](acao, amb, au, contaId);
+      return PASSOS[acao.tipo](acao, amb, au, contaId, { e, i });
     };
     let enviado = false;
     try {
@@ -598,10 +627,12 @@ export async function rotinaTemporal(agora = new Date()) {
   const vence = `coalesce(c.prazo, (c.entrou_na_fase_em AT TIME ZONE $1)::date + fa.prazo_dias)`;
   let n = 0;
 
-  const vencidos = await linhas(`SELECT c.id, c.fase_id FROM cards c JOIN fluxos f ON f.id = c.fluxo_id JOIN fluxo_fases fa ON fa.id = c.fase_id
+  const emHorario = minutos(hora) >= minutos(HORA_DOS_PRAZOS);
+  const vencidos = !emHorario ? [] : await linhas(`SELECT c.id, c.fase_id FROM cards c JOIN fluxos f ON f.id = c.fluxo_id JOIN fluxo_fases fa ON fa.id = c.fase_id
     JOIN fluxo_fases d ON d.id = fa.mover_ao_vencer_para AND d.ativo
     WHERE NOT c.arquivado AND f.ativo AND fa.prazo_dias IS NOT NULL AND (c.entrou_na_fase_em AT TIME ZONE $1)::date + fa.prazo_dias < $2::date
-    ORDER BY c.id LIMIT 200`, [FUSO, dia]);
+      AND (c.entrou_na_fase_em AT TIME ZONE $1)::date + fa.prazo_dias >= $2::date - $3::int
+    ORDER BY c.id LIMIT 200`, [FUSO, dia, DIAS_DE_ATRASO]);
   for (const v of vencidos) {
     await transacao(async () => {
       const card = await lerCard(v.id, { travar: true });
@@ -628,12 +659,16 @@ export async function rotinaTemporal(agora = new Date()) {
       const semana = new Date(`${dia}T12:00:00Z`).getUTCDay();
       const desde = minutos(hora) - minutos(g.hora);
       if (!g.dias_semana.includes(semana) || desde < 0 || desde >= 60) continue;
-      cards = await linhas(`${base} ORDER BY c.id LIMIT 500`, params);
+      cards = await linhas(`${base} AND NOT EXISTS (SELECT 1 FROM automacao_execucoes x WHERE x.automacao_id = $4 AND x.chave = $5::text || c.id)
+        ORDER BY c.id LIMIT 500`, [...params, a.id, `agenda:${dia}:${g.hora}:`]);
     } else {
-      if (minutos(hora) < minutos(HORA_DOS_PRAZOS)) continue;
+      if (!emHorario) continue;
+      const novos = `AND NOT EXISTS (SELECT 1 FROM automacao_execucoes x WHERE x.automacao_id = $4
+        AND x.chave = $5::text || c.id || ':' || (${vence})::text || $6::text)`;
+      const chaves = [...params, a.id, `${g.tipo}:`, `:${g.dias ?? ''}`];
       cards = g.tipo === 'prazo_vence'
-        ? await linhas(`${base} AND ${vence} = $4::date + $5::int ORDER BY c.id LIMIT 500`, [...params, dia, g.dias])
-        : await linhas(`${base} AND ${vence} < $4::date AND ${vence} >= $4::date - $5::int ORDER BY c.id LIMIT 500`, [...params, dia, DIAS_DE_ATRASO]);
+        ? await linhas(`${base} ${novos} AND ${vence} = $7::date + $8::int ORDER BY c.id LIMIT 500`, [...chaves, dia, g.dias])
+        : await linhas(`${base} ${novos} AND ${vence} < $7::date AND ${vence} >= $7::date - $8::int ORDER BY c.id LIMIT 500`, [...chaves, dia, DIAS_DE_ATRASO]);
     }
     for (const c of cards) {
       const chave = g.tipo === 'agendado' ? `agenda:${dia}:${g.hora}:${c.id}` : `${g.tipo}:${c.id}:${c.vence}:${g.dias ?? ''}`;
@@ -674,26 +709,30 @@ export function iniciarAutomacoes() {
 export const hashDaEntrada = (token) => crypto.createHash('sha256').update(token).digest('hex');
 export const novoTokenDeEntrada = () => `ent_${crypto.randomBytes(32).toString('base64url')}`;
 
-const usos = new Map(); // por endereço: no máximo 60 chamadas por minuto
-function limitar(chave) {
+const usos = new Map(); // por endereço: no máximo 60 chamadas por minuto e 2.000 por dia
+function contar(chave, janela, teto) {
   const agora = Date.now();
   const u = usos.get(chave);
-  if (!u || agora - u.inicio >= 60000) {
+  if (!u || agora - u.inicio >= janela) {
     if (usos.size > 5000) usos.clear();
     usos.set(chave, { inicio: agora, n: 1 });
-    return;
-  }
-  if (++u.n > 60) falha(429, 'Muitos envios para este endereço. Aguarde um minuto.');
+  } else if (++u.n > teto) falha(429, 'Muitos envios para este endereço. Aguarde antes de mandar de novo.');
 }
 
-/** POST /api/entrada/<token>: sem login; o token (só o hash fica no banco) diz o escritório e a automação. */
-export async function receberEntrada(token, corpo) {
+/** Confere o token do endereço (só o hash fica no banco) ANTES de ler o que foi enviado. */
+export async function acharEntrada(token) {
   if (!/^ent_[A-Za-z0-9_-]{30,80}$/.test(token)) falha(404, 'Endereço não encontrado.');
   const hash = hashDaEntrada(token);
   const rota = (await banco().query(`SELECT e.conta_id, e.automacao_id FROM automacao_entradas e JOIN contas c ON c.id = e.conta_id
     WHERE e.token_hash = $1 AND c.ativo`, [hash])).rows[0];
   if (!rota) falha(404, 'Endereço não encontrado.');
-  limitar(hash);
+  contar(`m:${hash}`, 60000, 60);
+  contar(`d:${hash}`, 86400000, 2000);
+  return rota;
+}
+
+/** POST /api/entrada/<token>: sem login; a rota (de acharEntrada) diz o escritório e a automação. */
+export async function receberEntrada(rota, corpo) {
   const resposta = await comConta(rota.conta_id, async () => {
     const a = await linha('SELECT id, fluxo_id, ativa, gatilho, acoes FROM automacoes WHERE id = $1', [rota.automacao_id]);
     if (!a?.ativa || a.gatilho.tipo !== 'webhook') falha(404, 'Endereço desativado.');

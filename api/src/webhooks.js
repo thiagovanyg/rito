@@ -27,7 +27,7 @@ const permitirLocal = () => process.env.WEBHOOK_PERMITIR_LOCAL === '1'; // só p
 const BLOQUEADOS = new net.BlockList();
 for (const [rede, bits] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12],
   ['192.0.0.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['224.0.0.0', 3]]) BLOQUEADOS.addSubnet(rede, bits, 'ipv4');
-for (const [rede, bits] of [['::', 128], ['::1', 128], ['fc00::', 7], ['fe80::', 10], ['64:ff9b::', 96], ['2002::', 16], ['ff00::', 8]]) BLOQUEADOS.addSubnet(rede, bits, 'ipv6');
+for (const [rede, bits] of [['::', 128], ['::1', 128], ['fc00::', 7], ['fe80::', 10], ['64:ff9b::', 96], ['64:ff9b:1::', 48], ['::', 96], ['2002::', 16], ['ff00::', 8]]) BLOQUEADOS.addSubnet(rede, bits, 'ipv6');
 function ipInterno(bruto) {
   const ip = String(bruto || '').replace(/^\[|\]$/g, '').toLowerCase();
   if (net.isIPv4(ip)) return BLOQUEADOS.check(ip, 'ipv4');

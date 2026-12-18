@@ -1,11 +1,11 @@
-// Rotas das automações dos quadros. Configurar: responsável e advogado, só em quadros que a pessoa vê. O que manda ou
+// Rotas das automações dos quadros. Configurar: responsável e advogado que veem todos os processos, só em quadros que veem. O que manda ou
 // recebe dados de outro sistema (webhook) e a liberação de um número de WhatsApp para envio automático: só o
 // responsável. Quem não vê valores em R$ não mexe em automação que cite campo de moeda.
 // O motor está em src/automacoes.js e as regras em src/automacoes-regras.js.
 import crypto from 'node:crypto';
 import { linha, linhas, query, transacao, ctx } from './db.js';
 import { booleano, falha, inteiro, opcao, texto } from './http.js';
-import { exigirAdvogado, exigirDono } from './auth.js';
+import { exigirAdvogado, exigirDono, veTodosProcessos } from './auth.js';
 import { registrarAuditoria } from './auditoria.js';
 import { cifrar, CONTEXTO } from './segredos.js';
 import { validarUrl } from './webhooks.js';
@@ -106,7 +106,8 @@ function descrever(a, amb, c) {
     case 'enviar': return `Enviaria o cartão para o quadro "${nomeFluxo(a.fluxo_id)}".`;
     case 'atualizar_campo': return `Preencheria "${rotulo(a.campo)}" com "${String(valorDoModelo(a.valor, amb.resolver)).slice(0, 200)}".`;
     case 'atribuir': return a.usuarios.length === 1 ? `Definiria o responsável: ${pessoa(a.usuarios[0])}.` : `Dividiria o responsável entre: ${a.usuarios.map(pessoa).join(', ')}.`;
-    case 'criar_card': return a.so_sem_cartao && amb.card ? 'Não criaria outro cartão (já existe um).' : `Criaria o cartão "${t(a.titulo)}" no quadro "${nomeFluxo(a.fluxo_id)}".`;
+    case 'criar_card': return a.so_sem_cartao && amb.card?.fluxo_id === a.fluxo_id ? 'Não criaria outro cartão (já existe um).'
+      : `Criaria o cartão "${t(a.titulo)}" no quadro "${nomeFluxo(a.fluxo_id)}"${a.so_sem_cartao ? ' (se ainda não houver um deste caso ou contato)' : ''}.`;
     case 'criar_tarefa': return `Criaria a tarefa "${t(a.titulo)}"${a.prazo_dias_uteis === null ? '' : `, com prazo de ${a.prazo_dias_uteis} dia(s) útil(eis)`}.`;
     case 'comentar': return `Escreveria o comentário: "${t(a.texto).slice(0, 500)}".`;
     case 'criar_compromisso': return `Marcaria na agenda "${t(a.titulo)}" às ${a.hora}, daqui a ${a.em_dias_uteis} dia(s) útil(eis).`;
@@ -130,6 +131,8 @@ async function simular(corpo, c, u) {
 export async function rotasAutomacoes(req, caminho, corpo, u, params) {
   if (!/^\/api\/automacoes(\/|$)/.test(caminho)) return null;
   exigirAdvogado(u);
+  // a automação roda enxergando o escritório inteiro: quem só vê alguns processos não pode escrever (nem ler) as regras
+  if (!veTodosProcessos(u)) falha(403, 'Seu acesso é só a alguns processos. Como as automações enxergam o escritório inteiro, só quem vê todos os processos pode usá-las.');
   u.__semValores = calcularSemValores(u, await permissoesDe(u));
   const m = req.method;
   const c = await contexto(u);

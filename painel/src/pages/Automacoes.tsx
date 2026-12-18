@@ -173,7 +173,7 @@ function Editor({ detalhe, opcoes, automacao, onFechar, onSalva }: {
   const fases = detalhe.fases.filter((f) => f.ativo);
   const [d, setD] = useState<Definicao>(() => (automacao
     ? { nome: automacao.nome, descricao: automacao.descricao || '', ativa: automacao.ativa, gatilho: automacao.gatilho, condicoes: automacao.condicoes, acoes: automacao.acoes }
-    : { nome: '', descricao: '', ativa: true, gatilho: { tipo: 'entrou_fase', fase_id: fases[0]?.id ?? null }, condicoes: { modo: 'todas', itens: [] }, acoes: [acaoNova('criar_tarefa')] }));
+    : { nome: '', descricao: '', ativa: false, gatilho: { tipo: 'entrou_fase', fase_id: fases[0]?.id ?? null }, condicoes: { modo: 'todas', itens: [] }, acoes: [acaoNova('criar_tarefa')] }));
   const [erro, setErro] = useState('');
   const [salvando, setSalvando] = useState(false);
   const [extra, setExtra] = useState<{ endereco?: string; segredo?: string }>({});
@@ -396,7 +396,7 @@ function Editor({ detalhe, opcoes, automacao, onFechar, onSalva }: {
                     </div>
                   ))}
                   <div><Botao icone={Plus} onClick={() => acao(i, { valores: [...(a.valores || []), { campo: '', valor: '' }] })}>Preencher um campo</Botao></div>
-                  <div className="fx-opcoes"><label><input type="checkbox" checked={a.so_sem_cartao ?? true} onChange={(e) => acao(i, { so_sem_cartao: e.target.checked })} />Só criar quando ainda não houver cartão</label></div>
+                  <div className="fx-opcoes"><label><input type="checkbox" checked={a.so_sem_cartao ?? true} onChange={(e) => acao(i, { so_sem_cartao: e.target.checked })} />Não criar se o quadro de destino já tiver cartão deste caso ou contato</label></div>
                 </>
               )}
               {a.tipo === 'atualizar_campo' && (

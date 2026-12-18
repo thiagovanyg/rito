@@ -482,3 +482,77 @@ test('quem não vê valores não mexe em automação com campo de moeda; auditor
   const acoes = (await sql("SELECT DISTINCT acao FROM auditoria WHERE entidade = 'automacao'")).map((x) => x.acao);
   for (const x of ['automacao.criar', 'automacao.editar', 'automacao.apagar']) assert.ok(acoes.includes(x), x);
 });
+
+test('quem vê só alguns processos não usa; o que nasce de um processo restrito continua restrito', async () => {
+  await sql("UPDATE usuarios SET acesso_processos = 'selecionados' WHERE id = $1", [ctx.advogado]);
+  try {
+    assert.equal((await ADV('GET', '/api/automacoes/opcoes')).status, 403);
+    assert.equal((await ADV('GET', '/api/automacoes/execucoes')).status, 403);
+  } finally { await sql("UPDATE usuarios SET acesso_processos = 'todos' WHERE id = $1", [ctx.advogado]); }
+
+  const [p] = await sql(`INSERT INTO processos (numero_cnj, numero_limpo, tribunal, segmento)
+    VALUES ('0000009-00.2026.8.04.0001', '00000090020268040001', 'tjam', 8) RETURNING id`);
+  const { automacao: a } = await automacao({
+    gatilho: { tipo: 'intimacao_nova' },
+    acoes: [{ tipo: 'criar_tarefa', titulo: 'Restrita', prazo_dias_uteis: null }, { tipo: 'criar_compromisso', titulo: 'Restrito', em_dias_uteis: 1, hora: '10:00' }],
+  });
+  const [i] = await sql(`INSERT INTO intimacoes (djen_id, processo_id, numero_limpo, numero_cnj, sigla_tribunal, data_disponibilizacao, data_publicacao, texto)
+    VALUES (992, $1, '00000090020268040001', '0000009-00.2026.8.04.0001', 'TJAM', current_date, current_date, 'texto fictício') RETURNING id`, [p.id]);
+  await db.comConta(ctx.conta, () => motor.aoChegarIntimacao([{ id: i.id, processo_id: p.id }]));
+  await rodar();
+  assert.equal((await sql("SELECT processo_id FROM tarefas WHERE titulo = 'Restrita'"))[0].processo_id, p.id);
+  assert.equal((await sql("SELECT processo_id FROM compromissos WHERE titulo = 'Restrito'"))[0].processo_id, p.id);
+  await desligar(a.id);
+
+  // cartão copiado para outro quadro leva o processo junto, uma vez só
+  const copia = (await automacao({ gatilho: { tipo: 'entrou_fase', fase_id: ctx.contato }, acoes: [{ tipo: 'criar_card', fluxo_id: ctx.outro, titulo: 'Cópia de {{card.titulo}}' }] })).automacao;
+  const c = await novoCard({ titulo: 'Sigiloso' });
+  await sql('UPDATE cards SET processo_id = $2 WHERE id = $1', [c.id, p.id]);
+  for (const fase of [ctx.contato, ctx.novo, ctx.contato]) {
+    await ok(A, 'POST', `/api/cards/${c.id}/mover`, { fase_id: fase }, 200);
+    await rodar();
+  }
+  const copias = await sql("SELECT processo_id FROM cards WHERE titulo = 'Cópia de Sigiloso'");
+  assert.equal(copias.length, 1);
+  assert.equal(copias[0].processo_id, p.id);
+  await desligar(copia.id);
+});
+
+test('o mesmo contato não recebe duas vezes; teto de 20 por dia; vencido há muito tempo não é movido', async () => {
+  const [numero] = await sql("SELECT id FROM wa_numeros WHERE nome = 'Campanhas'");
+  const { receber } = await import('../src/atendimento.js');
+  const chegar = (texto) => receber(ctx.conta, { jid: '5592933332222@s.whatsapp.net', numero: '5592933332222', nome: 'Duda', texto }, { numeroId: numero.id });
+  await chegar('Oi');
+  const [conversa] = await sql("SELECT id FROM wa_conversas WHERE numero = '5592933332222'");
+  for (const titulo of ['Caso 1', 'Caso 2', 'Caso 3']) {
+    const c = await novoCard({ titulo });
+    await sql('UPDATE cards SET conversa_id = $2 WHERE id = $1', [c.id, conversa.id]);
+  }
+  const { automacao: a } = await automacao({
+    gatilho: { tipo: 'whatsapp_recebida', numero_id: numero.id },
+    acoes: [{ tipo: 'whatsapp', numero_id: numero.id, texto: 'Recebemos sua mensagem.' }],
+  });
+  await chegar('Tem novidade?');
+  await rodar();
+  await chegar('Alô?');
+  await rodar();
+  const [{ n }] = await sql("SELECT count(*)::int AS n FROM wa_mensagens WHERE conversa_id = $1 AND texto = 'Recebemos sua mensagem.'", [conversa.id]);
+  assert.equal(n, 1, 'três cartões e duas mensagens: uma resposta só');
+  await desligar(a.id);
+
+  const diaria = (await automacao({ gatilho: { tipo: 'entrou_fase', fase_id: ctx.contato }, acoes: [{ tipo: 'comentar', texto: 'mais uma' }] })).automacao;
+  const c = await novoCard({ titulo: 'Vai e volta' });
+  await sql(`INSERT INTO automacao_execucoes (automacao_id, card_id, alvo, situacao, criado_em)
+    SELECT $1, $2::int, 'card:' || $2::int, 'ok', now() - interval '2 hours' FROM generate_series(1, 20)`, [diaria.id, c.id]);
+  await ok(A, 'POST', `/api/cards/${c.id}/mover`, { fase_id: ctx.contato }, 200);
+  await rodar();
+  assert.match((await execucoes(diaria.id))[0].erro, /24 horas/);
+  await desligar(diaria.id);
+
+  const curta = (await ok(A, 'POST', `/api/fluxos/${ctx.fluxo}/fases`, { nome: 'Curta', prazo_dias: 1, mover_ao_vencer_para: ctx.contato })).fase.id;
+  const antigo = await novoCard({ titulo: 'Antigo', fase_id: curta });
+  await sql("UPDATE cards SET entrou_na_fase_em = now() - interval '30 days' WHERE id = $1", [antigo.id]);
+  const hoje = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+  await motor.rodadaAutomacoes({ agora: new Date(`${hoje}T09:00:00-03:00`) });
+  assert.equal((await verCard(antigo.id)).card.fase_id, curta);
+});

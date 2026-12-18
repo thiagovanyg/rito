@@ -128,8 +128,8 @@ export function classificarSetorPorTexto(txt, setores) {
 // Respostas automáticas por conversa e por hora: mensagem forjada ou em laço não vira enxurrada para o cliente nem gasta
 // a IA. Resumo (IA/modelo) tem o teto menor; o teto geral conta também os textos fixos (menu, agenda, lembretes).
 const limiteResumosHora = () => Math.max(1, Number(process.env.WA_RESUMOS_HORA) || 6);
-const limiteAutomaticasHora = () => Math.max(1, Number(process.env.WA_RESPOSTAS_AUTO_HORA) || 30);
-const automaticasNaHora = (conversaId) => linha(`SELECT count(*) FILTER (WHERE autor IN ('ia', 'modelo'))::int AS resumos, count(*)::int AS todas
+export const limiteAutomaticasHora = () => Math.max(1, Number(process.env.WA_RESPOSTAS_AUTO_HORA) || 30);
+export const automaticasNaHora = (conversaId) => linha(`SELECT count(*) FILTER (WHERE autor IN ('ia', 'modelo'))::int AS resumos, count(*)::int AS todas
   FROM wa_mensagens WHERE conversa_id = $1 AND direcao = 'saida' AND autor IN ('ia', 'modelo', 'sistema') AND criado_em > now() - interval '1 hour'`, [conversaId]);
 
 // Ponto de entrada: mensagem recebida (do WhatsApp real ou do simulador). Roda fora de requisição: usa comConta.

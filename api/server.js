@@ -34,7 +34,7 @@ import { rotasIntegracao, rotasIntegracoes } from './src/integracao.js';
 import { rotasConsultas } from './src/rotas-consultas.js';
 import { rotasWebhooks, iniciarWebhooks } from './src/webhooks.js';
 import { rotasAutomacoes } from './src/rotas-automacoes.js';
-import { iniciarAutomacoes, receberEntrada } from './src/automacoes.js';
+import { acharEntrada, iniciarAutomacoes, receberEntrada } from './src/automacoes.js';
 import { rotasMni } from './src/rotas-mni.js';
 import { rotasColetor, encerrarColetasInterrompidas } from './src/coletor.js';
 import { rotasHonorarios } from './src/rotas-honorarios.js';
@@ -239,7 +239,8 @@ export async function tratar(req, res) {
     // webhook de entrada das automações (sem login; o token no endereço diz para onde vai)
     if (caminho.startsWith('/api/entrada/') && req.method === 'POST') {
       verificarLimiteEscritaPublico(req, caminho);
-      const [status, resposta] = await receberEntrada(caminho.slice('/api/entrada/'.length), await lerJson(req, 64 * 1024));
+      const rota = await acharEntrada(caminho.slice('/api/entrada/'.length)); // sem token válido, nem lê o que veio
+      const [status, resposta] = await receberEntrada(rota, await lerJson(req, 64 * 1024));
       return enviar(res, status, resposta);
     }
     const corpo = ehUploadDoc ? null : await lerJson(req);
