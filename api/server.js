@@ -53,6 +53,7 @@ import { rotasAtendimentoWhatsapp } from './src/rotas-atendimento-whatsapp.js';
 import { rotasPecas, ARQUIVO } from './src/pecas.js';
 import { rotasLegislacao } from './src/legislacao.js';
 import { rotasCasos } from './src/rotas-casos.js';
+import { rotasModeloQuadros } from './src/rotas-modelo-quadros.js';
 import { rotasFluxos } from './src/rotas-fluxos.js';
 import { rotasCobranca } from './src/rotas-cobranca.js';
 import { rotasApontamentos } from './src/rotas-apontamentos.js';
@@ -80,7 +81,7 @@ function enviarHud(res, arquivo = 'index.html') {
   fs.createReadStream(path.join(PASTA, 'hud', arquivo)).on('error', () => res.destroy()).pipe(res);
 }
 
-const ROTAS_LOGADO = [rotasCargos, rotasNumeros, rotasChat, rotasCronograma, rotasNotificacoes, rotasSite, rotasCerebro, rotasAutos, rotasAcervo, rotasPeticoes, rotasMeta, rotasConta, rotasIntegracoes, rotasRadar, rotasJurimetria, rotasRelatorios, rotasIntimacoes, rotasSecretaria, rotasConexoes, rotasTriagem, rotasAtendimentoWhatsapp, rotasWhatsapp, rotasConsultas, rotasWebhooks, rotasMni, rotasColetor, rotasHonorarios, rotasDocumentos, rotasAuditoria, rotasLgpd, rotasCasos, rotasCobranca, rotasApontamentos, rotasDespesas, rotasCatalogos, rotasFaturas, rotasPecas, rotasLegislacao, rotasEquipes, rotasProcessos, rotasEscritorio, rotasAjustes, rotasIdentidade, rotasFluxos, rotasAutomacoes];
+const ROTAS_LOGADO = [rotasCargos, rotasNumeros, rotasChat, rotasCronograma, rotasNotificacoes, rotasSite, rotasCerebro, rotasAutos, rotasAcervo, rotasPeticoes, rotasMeta, rotasConta, rotasIntegracoes, rotasRadar, rotasJurimetria, rotasRelatorios, rotasIntimacoes, rotasSecretaria, rotasConexoes, rotasTriagem, rotasAtendimentoWhatsapp, rotasWhatsapp, rotasConsultas, rotasWebhooks, rotasMni, rotasColetor, rotasHonorarios, rotasDocumentos, rotasAuditoria, rotasLgpd, rotasCasos, rotasCobranca, rotasApontamentos, rotasDespesas, rotasCatalogos, rotasFaturas, rotasPecas, rotasLegislacao, rotasEquipes, rotasProcessos, rotasEscritorio, rotasAjustes, rotasIdentidade, rotasModeloQuadros, rotasFluxos, rotasAutomacoes];
 
 const LIMITE_UPLOAD_JSON = 8 * 1024 * 1024;
 // petição com anexos: até 15 MB de PDF (≈ 20 MB em base64), ver src/rotas-peticoes.js
@@ -90,7 +91,7 @@ const MIDIA_WA = /^\/api\/whatsapp\/conversas\/\d+\/midia$/;
 const COLETOR_AGENTE = /^\/api\/coletor\/agente\//;
 const IMPORTAR_QUADRO = /^\/api\/fluxos\/\d+\/importar$/;
 // configuração de quadros (fases, campos, formulários): como a importação, só com login, não com token de API
-const CONFIGURAR_QUADRO = /^\/api\/(fluxo-campos(\/|$)|fluxos(\/ordem|\/\d+(\/(importar|transicoes|formularios|fases(\/(\d+|ordem))?))?)?$)/;
+const CONFIGURAR_QUADRO = /^\/api\/(fluxo-campos(\/|$)|fluxos(\/ordem|\/modelo|\/\d+(\/(importar|transicoes|formularios|fases(\/(\d+|ordem))?))?)?$)/;
 
 async function enviarArquivo(req, res, status, { __arquivo, contentType, filename, inline }) {
   let tam;

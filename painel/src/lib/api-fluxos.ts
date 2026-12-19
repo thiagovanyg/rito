@@ -158,7 +158,16 @@ const patch = <T>(c: string, body: unknown) => api<T>(c, { method: 'PATCH', body
 const put = <T>(c: string, body: unknown) => api<T>(c, { method: 'PUT', body });
 const apagar = <T>(c: string) => api<T>(c, { method: 'DELETE' });
 
+export interface ResumoModelo {
+  quadros: Array<{ nome: string; fases: number; automacoes: number }>;
+  campos_novos: number;
+  campos_reaproveitados: number;
+  cargos_criados: string[];
+  avisos: string[];
+}
+
 export const fluxosApi = {
+  importarModelo: (modelo: unknown, simular: boolean) => post<ResumoModelo>('/api/fluxos/modelo', { modelo, simular }),
   listar: () => api<{ fluxos: FluxoComFases[] }>('/api/fluxos'),
   detalhe: (id: number) => api<DetalheFluxo>(`/api/fluxos/${id}`),
   criar: (dados: { nome: string; setor: Setor; cor?: string | null; descricao?: string }) => post<{ fluxo: Fluxo }>('/api/fluxos', dados),

@@ -195,6 +195,7 @@ vêm de um catálogo do escritório; moeda é guardada em centavos e CPF/CNPJ/te
 | `POST /api/cards/:id/arquivar` · `…/desarquivar` · `…/comentarios` · `…/tarefas` | arquivar, comentar, criar tarefa |
 | `GET /api/fluxos/:id/duplicados` | mesmo título, telefone ou CPF/CNPJ |
 | `POST /api/fluxos/:id/importar` | planilha CSV (só o responsável; `simular: true` confere sem gravar; não dispara automações) |
+| `POST /api/fluxos/modelo` | importar um modelo de quadros `{ modelo, simular }` (só o responsável, só com login; tudo ou nada; automações desligadas). Exemplo: `modelos/exemplo-quadros.json` |
 
 Anexos usam `POST /api/documentos` com `card_id`.
 

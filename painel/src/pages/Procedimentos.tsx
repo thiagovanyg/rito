@@ -8,6 +8,7 @@ import { EVENTO_QUADRO, EVENTO_QUADROS_MUDOU, irParaQuadro, quadroDoEndereco } f
 import { Botao, Campo, Chips, Modal, Pagina, Topo, Vazio } from '../ui/kit';
 import type { Opcao } from '../components/fluxos/CamposFormulario';
 import { mensagem } from '../components/fluxos/Modais';
+import { ImportarModelo } from '../components/fluxos/ImportarModelo';
 import { PaginaFluxo } from './Fluxo';
 import { PaginaFluxoConfig, SETORES, type AbaConfig } from './FluxoConfig';
 import '../components/fluxos/fluxos.css';
@@ -21,6 +22,8 @@ export function PaginaProcedimentos({ sessao }: { sessao: SessaoRito }) {
   const [novo, setNovo] = useState(false);
   const [erro, setErro] = useState('');
   const podeConfigurar = sessao.permissoes.advogado;
+  const ehDono = sessao.usuario.papel === 'dono';
+  const [importando, setImportando] = useState(false);
 
   const listar = useCallback(() => {
     fluxosApi.listar().then((r) => { setFluxos(r.fluxos); setErro(''); }).catch((e) => setErro(mensagem(e)));
@@ -54,6 +57,7 @@ export function PaginaProcedimentos({ sessao }: { sessao: SessaoRito }) {
       <Vazio icone={Workflow} titulo="Nenhum quadro ainda">
         {podeConfigurar ? <Botao escuro icone={Plus} onClick={() => setNovo(true)}>Criar o primeiro quadro</Botao>
           : <p>Peça ao responsável pelo escritório para criar um quadro ou liberar o seu cargo.</p>}
+        {ehDono && <Botao onClick={() => setImportando(true)}>Importar modelo</Botao>}
       </Vazio>
     </>
   ) : configurando && podeConfigurar ? (
@@ -73,12 +77,14 @@ export function PaginaProcedimentos({ sessao }: { sessao: SessaoRito }) {
         </div>
       )}
       <div>{corpo}</div>
-      {novo && <NovoQuadro onFechar={() => setNovo(false)} onCriado={(id) => { setNovo(false); carregar(); irParaQuadro(id); setConfigurando({ aba: 'fases' }); }} />}
+      {novo && <NovoQuadro onFechar={() => setNovo(false)} onCriado={(id) => { setNovo(false); carregar(); irParaQuadro(id); setConfigurando({ aba: 'fases' }); }}
+        onImportar={ehDono ? () => { setNovo(false); setImportando(true); } : undefined} />}
+      {importando && <ImportarModelo onFechar={() => setImportando(false)} onImportado={carregar} />}
     </Pagina>
   );
 }
 
-function NovoQuadro({ onFechar, onCriado }: { onFechar: () => void; onCriado: (id: number) => void }) {
+function NovoQuadro({ onFechar, onCriado, onImportar }: { onFechar: () => void; onCriado: (id: number) => void; onImportar?: () => void }) {
   const [nome, setNome] = useState('');
   const [setor, setSetor] = useState<Setor>('operacional');
   const [erro, setErro] = useState('');
@@ -92,7 +98,7 @@ function NovoQuadro({ onFechar, onCriado }: { onFechar: () => void; onCriado: (i
         <Campo rotulo="Nome"><input className="k-input" value={nome} required maxLength={80} autoFocus onChange={(e) => setNome(e.target.value)} /></Campo>
         <Campo rotulo="Setor"><select value={setor} onChange={(e) => setSetor(e.target.value as Setor)}>{SETORES.map(([v, r]) => <option key={v} value={v}>{r}</option>)}</select></Campo>
         {erro && <div className="k-modal-erro" role="alert">{erro}</div>}
-        <div className="k-modal-rodape"><Botao onClick={onFechar}>Cancelar</Botao><Botao escuro type="submit">Criar</Botao></div>
+        <div className="k-modal-rodape">{onImportar && <Botao onClick={onImportar}>Importar modelo de arquivo</Botao>}<Botao onClick={onFechar}>Cancelar</Botao><Botao escuro type="submit">Criar</Botao></div>
       </form>
     </Modal>
   );

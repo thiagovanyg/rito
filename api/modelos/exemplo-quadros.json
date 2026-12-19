@@ -1,0 +1,42 @@
+{
+  "formato": "rito-modelo-quadros",
+  "versao": 1,
+  "campos": [
+    { "chave": "cliente", "rotulo": "Cliente", "tipo": "vinculo_cliente" },
+    { "chave": "telefone", "rotulo": "Telefone", "tipo": "telefone" },
+    { "chave": "honorarios_estimados", "rotulo": "Honorários estimados", "tipo": "moeda" },
+    { "chave": "resultado", "rotulo": "Resultado", "tipo": "selecao", "opcoes": ["Em análise", "Viável", "Inviável"] },
+    { "chave": "motivo_inviavel", "rotulo": "Por que é inviável", "tipo": "texto_longo" }
+  ],
+  "quadros": [
+    {
+      "nome": "Atendimento (exemplo)",
+      "descricao": "Modelo genérico: entrada e análise de um novo atendimento.",
+      "setor": "comercial",
+      "campo_valor": "honorarios_estimados",
+      "motivos_de_perda": ["Desistiu", "Fora da área de atuação"],
+      "formulario_inicial": [{ "campo": "telefone", "obrigatorio": true }],
+      "fases": [
+        { "nome": "Entrada", "descricao": "Todo atendimento novo começa aqui.", "formulario": ["telefone", "honorarios_estimados"] },
+        { "nome": "Análise", "formulario": ["resultado", { "campo": "motivo_inviavel", "visivel_se": { "campo": "resultado", "operador": "igual", "valor": "Inviável" } }] },
+        { "nome": "Contratado", "conclusao": true, "ganho": true },
+        { "nome": "Encerrado sem contrato", "conclusao": true, "perda": true }
+      ],
+      "automacoes": [
+        {
+          "nome": "Contratado: passar para a Execução",
+          "gatilho": { "tipo": "entrou_fase", "fase": "Contratado" },
+          "acoes": [{ "tipo": "enviar", "quadro": "Execução (exemplo)", "fase": "A fazer" }]
+        }
+      ]
+    },
+    {
+      "nome": "Execução (exemplo)",
+      "setor": "juridico",
+      "fases": [
+        { "nome": "A fazer", "formulario": [{ "campo": "cliente", "obrigatorio": true }] },
+        { "nome": "Feito", "conclusao": true }
+      ]
+    }
+  ]
+}
