@@ -4,7 +4,7 @@ import { falha, texto, inteiro, booleano, data } from './http.js';
 import { exigirJuridico, exigirAdvogado, exigirMembro } from './auth.js';
 import { soDigitos, lerNumeroCnj } from './cnj.js';
 import { sugerirPrazo } from './movimentos.js';
-import { calcularVencimento } from './datas.js';
+import { calcularVencimento, diasEntre } from './datas.js';
 import { calendarioDoTribunal, anosDoPrazo, avisosDoCalendario } from './calendarios.js';
 import { lerAjustes } from './ajustes.js';
 import { hoje as hojeLocal } from './datas.js';
@@ -62,6 +62,16 @@ export async function republicacaoDa(i) {
     primeira_publicacao: republicada ? p.data_publicacao : i.data_publicacao,
     aviso_republicacao: republicada ? AVISO_REPUBLICACAO : null,
   };
+}
+
+// Linha do tempo (Monitoramento): período obrigatório e de no máximo 1 ano (366 dias contando as duas pontas).
+export const MAXIMO_DIAS_LINHA_DO_TEMPO = 366;
+export function intervaloDaLinhaDoTempo(desde, ate, hoje = hojeLocal()) {
+  if (!desde) falha(400, 'Informe a data inicial (De) do período.');
+  const fim = ate || hoje;
+  if (fim < desde) falha(400, ate ? 'A data final (Até) não pode vir antes da inicial (De).' : 'A data inicial (De) não pode ser no futuro.');
+  if (diasEntre(desde, fim) + 1 > MAXIMO_DIAS_LINHA_DO_TEMPO) falha(400, 'O período pode ter no máximo 1 ano. Escolha datas mais próximas.');
+  return { desde, ate: ate || null };
 }
 
 const exigirDono = (u) => { if (u.papel !== 'dono') falha(403, 'Só o responsável pelo escritório muda isto.'); };
@@ -127,11 +137,12 @@ export async function rotasIntimacoes(req, caminho, corpo, u, params) {
     const desde = data(params.get('desde'), { campo: 'desde' });
     // linha do tempo (Monitoramento): tudo do período, sem cortar pelo limite, e o resumo do que ficou para trás
     if (booleano(params.get('tudo'), false)) {
-      const antes = desde ? await linha(`SELECT count(*)::int AS total, count(*) FILTER (WHERE i.lida_em IS NULL)::int AS novas,
+      const { ate } = intervaloDaLinhaDoTempo(desde, data(params.get('ate'), { campo: 'ate' }));
+      const antes = await linha(`SELECT count(*)::int AS total, count(*) FILTER (WHERE i.lida_em IS NULL)::int AS novas,
           max(i.data_disponibilizacao) AS ultima, min(i.data_disponibilizacao) FILTER (WHERE i.lida_em IS NULL) AS nova_mais_antiga
-        FROM intimacoes i WHERE ${[...f, `i.data_disponibilizacao < $${vals.length + 1}`].join(' AND ')}`, [...vals, desde])
-        : { total: 0, novas: 0, ultima: null, nova_mais_antiga: null };
-      if (desde) { vals.push(desde); f.push(`i.data_disponibilizacao >= $${vals.length}`); }
+        FROM intimacoes i WHERE ${[...f, `i.data_disponibilizacao < $${vals.length + 1}`].join(' AND ')}`, [...vals, desde]);
+      vals.push(desde); f.push(`i.data_disponibilizacao >= $${vals.length}`);
+      if (ate) { vals.push(ate); f.push(`i.data_disponibilizacao <= $${vals.length}`); }
       return [200, { hoje: hojeLocal(), antes, intimacoes: await linhas(`SELECT ${RESUMO} FROM intimacoes i WHERE ${f.join(' AND ')}
         ORDER BY i.data_disponibilizacao DESC, i.id DESC`, vals) }];
     }

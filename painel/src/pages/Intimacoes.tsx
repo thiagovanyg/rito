@@ -21,6 +21,7 @@ import {
   clientesApi,
   equipeApi,
   ErroApi,
+  cargoPode,
   processosApi,
   type Cliente,
   type MembroEquipe,
@@ -47,6 +48,7 @@ import { Abas, Botao, Busca, Chips, Grupo, Tabela, Topo } from '../ui/kit';
 import { PainelConferencia, PainelFontes } from './Conferencia';
 import { ConfigPje } from './ConfigPje';
 import { ConsultarAgora, RelatorioDasConsultas } from './Monitoramento';
+import { AbaJurimetria } from './JurimetriaJuridica';
 // ---------------------------------------------------------------- estilos (mesmos das outras páginas)
 const campoCls =
   'w-full rounded-2xl border border-black/10 bg-[#faf9f7] px-3 py-2 text-sm focus:outline-none focus:border-black/30';
@@ -74,13 +76,15 @@ const rotuloFontes = (fontes: string[] | undefined, nomes: Record<string, string
   (fontes || ['djen']).map((f) => (f === 'djen' ? 'DJEN' : nomes[f] || f)).join(' + ');
 
 // ---------------------------------------------------------------- página
-type AbaMonitoramento = 'publicacoes' | 'consultar' | 'relatorio' | 'configuracoes';
+type AbaMonitoramento = 'publicacoes' | 'jurimetria' | 'consultar' | 'relatorio' | 'configuracoes';
 
 export function PaginaIntimacoes({ sessao, buscaGlobal }: { sessao: SessaoRito; buscaGlobal: string }) {
   const [aviso, setAviso] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const podeAdvogar = sessao.permissoes.advogado;
   const ehDono = sessao.usuario.papel === 'dono';
+  // a mesma regra da API (jurimetria-juridica.js)
+  const veJurimetria = podeAdvogar && cargoPode(sessao, 'relatorios') && cargoPode(sessao, 'processos');
   const [aba, setAba] = useState<AbaMonitoramento>('publicacoes');
   const [visao, setVisao] = useState<'linha' | 'conferencia' | 'nomes'>('linha');
 
@@ -105,6 +109,7 @@ export function PaginaIntimacoes({ sessao, buscaGlobal }: { sessao: SessaoRito; 
       <Abas
         opcoes={[
           { id: 'publicacoes' as const, rotulo: 'Publicações' },
+          ...(veJurimetria ? [{ id: 'jurimetria' as const, rotulo: 'Jurimetria' }] : []),
           ...(podeAdvogar ? [{ id: 'consultar' as const, rotulo: 'Consultar agora' }, { id: 'relatorio' as const, rotulo: 'Relatório das Consultas' }] : []),
           ...(ehDono ? [{ id: 'configuracoes' as const, rotulo: 'Configurações' }] : []),
         ]}
@@ -131,6 +136,7 @@ export function PaginaIntimacoes({ sessao, buscaGlobal }: { sessao: SessaoRito; 
           {visao === 'nomes' && <AbaTermos gestao={false} podeAdvogar={podeAdvogar} buscaGlobal={buscaGlobal} setAviso={setAviso} setErro={setErro} />}
         </>
       )}
+      {aba === 'jurimetria' && veJurimetria && <AbaJurimetria setErro={setErro} />}
       {aba === 'consultar' && podeAdvogar && (
         <>
           <ConsultarAgora setAviso={setAviso} setErro={setErro} />
@@ -193,16 +199,16 @@ function Vazio({ icone, titulo, texto }: { icone: ReactNode; titulo: string; tex
 
 // ---------------------------------------------------------------- linha do tempo
 const partesDe = (i: IntimacaoResumo) => (i.destinatarios || []).map((d) => d.nome).filter(Boolean).join(', ');
+const MAXIMO_DIAS = 366; // o mesmo limite da API (rotas-intimacoes.js)
 const diasEntreIso = (de: string, ate: string) => Math.round((Date.parse(ate) - Date.parse(de)) / 86400000);
 const nomeDoDia = (dia: string, hoje: string) => {
   const n = diasEntreIso(dia, hoje);
   return n === 0 ? 'Hoje' : n === 1 ? 'Ontem' : n > 1 ? `${n} dias atrás` : 'Data à frente';
 };
-/** um grupo por dia, do mais recente ao mais antigo; dia sem publicação aparece (até 90 dias atrás) */
-function porDia(itens: IntimacaoResumo[], hoje: string, desde: string): Array<[string, IntimacaoResumo[]]> {
+/** um grupo por dia, do mais recente ao mais antigo; dia sem publicação aparece (até 90 dias a partir do fim) */
+function porDia(itens: IntimacaoResumo[], ate: string, desde: string): Array<[string, IntimacaoResumo[]]> {
   const mapa = new Map<string, IntimacaoResumo[]>();
-  const primeiro = desde || itens.at(-1)?.data_disponibilizacao.slice(0, 10) || hoje;
-  for (let d = hoje, n = 0; d >= primeiro && n < 90; d = somarDiasIso(d, -1), n++) mapa.set(d, []);
+  for (let d = ate, n = 0; d >= desde && n < 90; d = somarDiasIso(d, -1), n++) mapa.set(d, []);
   for (const i of itens) {
     const d = i.data_disponibilizacao.slice(0, 10);
     mapa.set(d, [...(mapa.get(d) || []), i]);
@@ -239,8 +245,9 @@ function AbaIntimacoes({
   const [lista, setLista] = useState<IntimacaoResumo[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [soNovas, setSoNovas] = useState(false);
-  // 0 = tudo; número = últimos N dias
+  // últimos N dias (atalhos) ou um intervalo De/Até escolhido, sempre de no máximo 1 ano
   const [dias, setDias] = useState(14);
+  const [datas, setDatas] = useState<{ de: string; ate: string } | null>(null);
   const [hoje, setHoje] = useState(hojeIso());
   const [antes, setAntes] = useState<AntesDoPeriodo>({ total: 0, novas: 0, ultima: null, nova_mais_antiga: null });
   const [modo, setModo] = useState<'cartoes' | 'tabela'>('cartoes');
@@ -249,7 +256,16 @@ function AbaIntimacoes({
   const [copias, setCopias] = useState(false);
   const [processoId, setProcessoId] = useState('');
   const [oabId, setOabId] = useState('');
-  const desde = dias ? somarDiasIso(hoje, 1 - dias) : '';
+  const desde = datas ? datas.de : somarDiasIso(hoje, 1 - dias);
+  const ate = datas?.ate || hoje;
+  const problemaDoPeriodo = !desde ? 'Informe a data inicial (De).'
+    : ate < desde ? 'A data final (Até) não pode vir antes da inicial (De).'
+    : diasEntreIso(desde, ate) + 1 > MAXIMO_DIAS ? 'O período pode ter no máximo 1 ano.' : '';
+  /** mostra a partir de `dia`; se ficar a mais de 1 ano de hoje, abre o ano que começa nele */
+  const irAte = (dia: string) => {
+    const n = diasEntreIso(dia, hoje) + 1;
+    if (n <= MAXIMO_DIAS) { setDatas(null); setDias(n); } else setDatas({ de: dia, ate: somarDiasIso(dia, MAXIMO_DIAS - 1) });
+  };
   const [processos, setProcessos] = useState<ProcessoResumo[]>([]);
   const [oabs, setOabs] = useState<OabMonitorada[]>([]);
   const [equipe, setEquipe] = useState<MembroEquipe[]>([]);
@@ -264,6 +280,7 @@ function AbaIntimacoes({
   const [modalCadastro, setModalCadastro] = useState(false);
 
   async function carregar() {
+    if (problemaDoPeriodo) return; // o aviso aparece junto das datas
     setCarregando(true);
     try {
       const r = await intimacoesApi.linhaDoTempo({
@@ -272,7 +289,8 @@ function AbaIntimacoes({
         copias,
         processo: processoId ? Number(processoId) : undefined,
         oab: oabId ? Number(oabId) : undefined,
-        desde: desde || undefined,
+        desde,
+        ate: datas?.ate || undefined,
       });
       setLista(r.intimacoes);
       setAntes(r.antes);
@@ -289,7 +307,7 @@ function AbaIntimacoes({
   useEffect(() => {
     void carregar();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [soNovas, semProcesso, copias, processoId, oabId, dias]);
+  }, [soNovas, semProcesso, copias, processoId, oabId, dias, datas]);
 
   useEffect(() => {
     processosApi.listar().then((r) => setProcessos(r.processos)).catch(() => setProcessos([]));
@@ -396,28 +414,46 @@ function AbaIntimacoes({
           </label>
           <label className="k-campo">
             <span>Período</span>
-            <select value={dias} onChange={(e) => setDias(Number(e.target.value))} className="w-full">
-              {![0, 14, 30, 90].includes(dias) && <option value={dias}>Últimos {dias} dias</option>}
+            <select value={datas ? 'datas' : dias} className="w-full"
+              onChange={(e) => {
+                if (e.target.value === 'datas') setDatas({ de: desde, ate });
+                else { setDatas(null); setDias(Number(e.target.value)); }
+              }}>
+              {!datas && ![14, 30, 90].includes(dias) && <option value={dias}>Últimos {dias} dias</option>}
               <option value={14}>Últimos 14 dias</option>
               <option value={30}>Últimos 30 dias</option>
               <option value={90}>Últimos 90 dias</option>
-              <option value={0}>Tudo</option>
+              <option value="datas">Escolher datas (De / Até)</option>
             </select>
           </label>
         </div>
+        {datas && (
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="k-campo">
+              <span>De</span>
+              <input type="date" value={datas.de} max={datas.ate || hoje} onChange={(e) => setDatas({ ...datas, de: e.target.value })} />
+            </label>
+            <label className="k-campo">
+              <span>Até</span>
+              <input type="date" value={datas.ate} min={datas.de} onChange={(e) => setDatas({ ...datas, ate: e.target.value })} />
+            </label>
+            <p className="text-xs text-neutral-500 pb-2">Até 1 ano por vez.</p>
+          </div>
+        )}
+        {problemaDoPeriodo && <div className="k-aviso" data-tom="urgente">{problemaDoPeriodo}</div>}
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
         <Chips opcoes={[{ id: 'cartoes', rotulo: 'Cartões' }, { id: 'tabela', rotulo: 'Tabela' }]} valor={modo} onChange={setModo} />
         <span className="text-xs text-neutral-500">
-          {filtrada.length} {filtrada.length === 1 ? 'publicação' : 'publicações'}{dias ? ` nos últimos ${dias} dias` : ''}
+          {filtrada.length} {filtrada.length === 1 ? 'publicação' : 'publicações'}{datas ? ` de ${formatarDataCurta(desde)} a ${formatarDataCurta(ate)}` : ` nos últimos ${dias} dias`}
           {filtrada.length !== lista.length ? ` (de ${lista.length})` : ''}
         </span>
       </div>
       {antes.novas > 0 && antes.nova_mais_antiga && (
         <div className="k-aviso flex flex-wrap items-center gap-2" data-tom="urgente">
           <span>Há {antes.novas} {antes.novas === 1 ? 'publicação não lida' : 'publicações não lidas'} antes deste período.</span>
-          <Botao onClick={() => setDias(diasEntreIso(antes.nova_mais_antiga!, hoje) + 1)}>Mostrar</Botao>
+          <Botao onClick={() => irAte(antes.nova_mais_antiga!.slice(0, 10))}>Mostrar</Botao>
         </div>
       )}
 
@@ -429,7 +465,7 @@ function AbaIntimacoes({
             </div>
           ) : (
             <div className={modo === 'cartoes' ? 'space-y-3 max-h-[75vh] overflow-y-auto pr-1' : 'space-y-3'}>
-              {porDia(filtrada, hoje, desde).map(([dia, itens]) => (
+              {porDia(filtrada, ate, desde).map(([dia, itens]) => (
                 <div key={dia}>
                   <h3 className="text-[13px] font-medium px-3 py-1">
                     {nomeDoDia(dia, hoje)} <span className="k-suave font-normal">· {formatarDataCurta(dia)} · {itens.length === 0 ? 'sem publicação' : `${itens.length} ${itens.length === 1 ? 'publicação' : 'publicações'}`}</span>
@@ -483,7 +519,13 @@ function AbaIntimacoes({
               ))}
               {antes.total > 0 && antes.ultima && (
                 <div className="px-3 py-2">
-                  <Botao onClick={() => setDias(Math.max(dias + 14, diasEntreIso(antes.ultima!, hoje) + 1))}>Ver dias mais antigos ({antes.total})</Botao>
+                  <Botao onClick={() => {
+                    // mais antigas: aumenta a janela até a publicação anterior; passando de 1 ano, abre o ano que termina nela
+                    const ultima = antes.ultima!.slice(0, 10);
+                    const n = Math.max(dias + 14, diasEntreIso(ultima, hoje) + 1);
+                    if (!datas && n <= MAXIMO_DIAS) setDias(n);
+                    else setDatas({ de: somarDiasIso(ultima, 1 - MAXIMO_DIAS), ate: ultima });
+                  }}>Ver dias mais antigos ({antes.total})</Botao>
                 </div>
               )}
               {lista.length === 0 && antes.total === 0 && (

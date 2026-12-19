@@ -90,6 +90,8 @@ export interface FiltrosIntimacoes {
   sem_processo?: boolean;
   /** AAAA-MM-DD (data de disponibilização) */
   desde?: string;
+  /** AAAA-MM-DD; só na linha do tempo (período de no máximo 1 ano) */
+  ate?: string;
   copias?: boolean;
   /** até 500; padrão 100 */
   limite?: number;

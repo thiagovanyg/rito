@@ -107,6 +107,8 @@ cliente, processo, responsavel, acoes }`. O front **não** reordena. A regra est
 | `DELETE /api/oabs/:id` · `POST /api/oabs/:id/consultar` | parar de monitorar (só o dono) · consultar agora (`202`) |
 | `POST /api/publicacoes/consultar-agora` · `GET /api/publicacoes/relatorio?erros=1` | advogado: consulta todas as OABs e nomes no DJEN · situação e histórico das consultas |
 | `GET /api/intimacoes?novas=1&processo=&oab=&sem_processo=1&desde=` | lista com resumo do texto |
+| `GET /api/intimacoes?tudo=1&desde=&ate=` | linha do tempo do Monitoramento: tudo do período (`desde` obrigatório, no máximo 1 ano) e o resumo do que ficou antes |
+| `GET /api/jurimetria/juridica?oab=` | advogado com Relatórios, Processos e Intimações: "atenção agora" e gráficos jurídicos (nomes nunca de processos em sigilo) |
 | `GET /api/intimacoes/:id` | texto completo, link oficial, `prazo_sugerido` (com `inicio` = data de publicação) e `tem_certidao` |
 | `GET /api/intimacoes/:id/certidao` | baixa a **certidão oficial em PDF** da comunicação (CNJ) e a arquiva; depois serve o arquivo |
 | `POST /api/intimacoes/:id/lida` · `POST /api/intimacoes/lidas` `{ ids? }` | marcar como lida |

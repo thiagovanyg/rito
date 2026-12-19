@@ -1,0 +1,169 @@
+// Sub-aba "Jurimetria" do Monitoramento: o que pede atenção agora e os gráficos jurídicos (cada um também em tabela).
+// Os números vêm de GET /api/jurimetria/juridica; a API já conta só o que a pessoa pode ver.
+import { useEffect, useState, type ReactNode } from 'react';
+import { AlertTriangle, Bell, CalendarClock, CheckCheck, Clock, Sparkles } from 'lucide-react';
+import { ErroApi, jurimetriaApi, type JurimetriaJuridica } from '../lib/api';
+import { semaforoPorDias } from '../lib/semaforo';
+import { Chips, GraficoHastes, Grupo, Kpi, Legenda, Ranking, Tabela } from '../ui/kit';
+
+const numero = new Intl.NumberFormat('pt-BR');
+const nomeMes = (mes: string) => {
+  const [a, m] = mes.split('-').map(Number);
+  return `${['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'][m - 1]}/${String(a).slice(2)}`;
+};
+/** com menos processos que isto, os percentuais e rankings ainda dizem pouco */
+const POUCOS_PROCESSOS = 30;
+const NO_GRAFICO = 10;
+const COR: Record<string, string> = { vermelho: 'var(--sem-vermelho)', amarelo: 'var(--sem-amarelo-vivo)', verde: 'var(--sem-verde)' };
+
+type Item = { nome: string; n: number; cor?: string };
+
+/** quadro com o gráfico e o botão "Ver como tabela" */
+function Quadro({ titulo, colunas, linhas, nota, extra, children }: {
+  titulo: string; colunas: string[]; linhas: Array<Array<string | number>>; nota?: ReactNode; extra?: ReactNode; children: ReactNode;
+}) {
+  const [tabela, setTabela] = useState(false);
+  const vazio = linhas.every((l) => l.slice(1).every((v) => !v));
+  return (
+    <Grupo cartao titulo={titulo} extra={
+      <div className="flex flex-wrap items-center gap-2">
+        {extra}
+        {!vazio && <button type="button" className="k-chip" aria-pressed={tabela} data-ativo={tabela} onClick={() => setTabela((v) => !v)}>Ver como tabela</button>}
+      </div>
+    }>
+      <div className="mt-3">
+        {vazio ? <p className="text-[13px] k-suave">Sem dados ainda.</p> : tabela ? (
+          <Tabela linhas={linhas} chave={(l) => String(l[0])} rotulo="linhas" porPagina={15}
+            colunas={colunas.map((c, i) => ({ id: c, titulo: c, celula: (l: Array<string | number>) => (typeof l[i] === 'number' ? numero.format(l[i] as number) : l[i]) }))} />
+        ) : children}
+      </div>
+      {nota && <p className="text-[11px] k-suave mt-3">{nota}</p>}
+    </Grupo>
+  );
+}
+
+/** barras horizontais; `cor` segue a régua do semáforo */
+function Barras({ itens }: { itens: Item[] }) {
+  const max = Math.max(1, ...itens.map((i) => i.n));
+  return (
+    <div className="k-rank">
+      {itens.map((i) => (
+        <div key={i.nome} className="k-rank-linha">
+          <span className="truncate">{i.nome}</span>
+          <span className="tabular-nums">{numero.format(i.n)}</span>
+          <div className="k-rank-trilho"><i style={{ width: `${(i.n / max) * 100}%`, ...(i.cor ? { background: i.cor } : {}) }} /></div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Lista({ titulo, coluna, itens, nota }: { titulo: string; coluna: string; itens: Item[]; nota?: ReactNode }) {
+  const resto = itens.length - NO_GRAFICO;
+  return (
+    <Quadro titulo={titulo} colunas={[coluna, 'Quantidade']} linhas={itens.map((i) => [i.nome, i.n])}
+      nota={<>{resto > 0 && `O gráfico mostra os ${NO_GRAFICO} maiores; os outros ${resto} estão na tabela. `}{nota}</>}>
+      <Ranking itens={itens.slice(0, NO_GRAFICO).map((i) => ({ nome: i.nome, valor: i.n }))} formatar={(n) => numero.format(n)} />
+    </Quadro>
+  );
+}
+
+export function AbaJurimetria({ setErro }: { setErro: (m: string | null) => void }) {
+  const [dados, setDados] = useState<JurimetriaJuridica | null>(null);
+  const [oab, setOab] = useState('');
+  const [meses, setMeses] = useState<'3' | '6' | '12'>('6');
+
+  useEffect(() => {
+    let valeu = true;
+    jurimetriaApi.juridica(oab ? Number(oab) : undefined)
+      .then((r) => { if (valeu) setDados(r); })
+      .catch((e) => { if (valeu) setErro(e instanceof ErroApi ? e.message : 'Erro ao carregar a jurimetria.'); });
+    return () => { valeu = false; };
+  }, [oab, setErro]);
+
+  if (!dados) return <div className="text-sm text-neutral-500">Calculando a jurimetria...</div>;
+
+  const { atencao, processos, publicacoes, prazos, audiencias } = dados;
+  const periodo = publicacoes.por_mes.slice(-Number(meses));
+  const { urgencia, contagem, origem } = prazos;
+  // um representante de cada faixa na régua do semáforo (lib/semaforo.ts) dá a cor
+  const faixas: Item[] = [
+    { nome: 'Vencidos', n: urgencia.vencidos, cor: COR[semaforoPorDias(-1).cor] },
+    { nome: 'Hoje e amanhã', n: urgencia.hoje_amanha, cor: COR[semaforoPorDias(0).cor] },
+    { nome: 'De 2 a 5 dias', n: urgencia.ate_5, cor: COR[semaforoPorDias(2).cor] },
+    { nome: 'Mais de 5 dias', n: urgencia.mais_de_5, cor: COR[semaforoPorDias(6).cor] },
+  ];
+  const origens: Item[] = [
+    { nome: 'Sugerido pela IA e conferido por pessoa', n: origem.ia_conferida },
+    { nome: 'Lançado por pessoa a partir de publicação', n: origem.publicacao },
+    { nome: 'Lançado a partir de andamento', n: origem.andamento },
+    { nome: 'Lançado à mão', n: origem.manual },
+    { nome: 'Só da IA, falta conferir', n: origem.so_ia, cor: COR.amarelo },
+  ];
+  const uteis: Item[] = [{ nome: 'Dias úteis', n: contagem.uteis }, { nome: 'Dias corridos', n: contagem.corridos }];
+  const simples = (titulo: string, coluna: string, itens: Item[], nota?: string) => (
+    <Quadro titulo={titulo} colunas={[coluna, 'Quantidade']} linhas={itens.map((i) => [i.nome, i.n])} nota={nota}>
+      <Barras itens={itens} />
+    </Quadro>
+  );
+
+  return (
+    <div className="space-y-5">
+      {processos.n < POUCOS_PROCESSOS && (
+        <div className="k-aviso" data-tom="alerta">
+          Há só {numero.format(processos.n)} {processos.n === 1 ? 'processo cadastrado' : 'processos cadastrados'} que você pode ver. Os gráficos mostram apenas
+          o que já está no Rito; a carteira completa depende da importação dos processos.
+        </div>
+      )}
+
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-end gap-3">
+          <h2 className="text-[17px] font-medium mr-auto">Atenção agora</h2>
+          <label className="k-campo">
+            <span>Advogado / OAB (só neste bloco)</span>
+            <select value={oab} onChange={(e) => setOab(e.target.value)}>
+              <option value="">Todas</option>
+              {dados.oabs.map((o) => <option key={o.id} value={o.id}>{o.numero}/{o.uf}{o.usuario_nome ? ` · ${o.usuario_nome}` : ''}</option>)}
+            </select>
+          </label>
+        </div>
+        <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
+          <Kpi icone={Clock} rotulo="Prazos em aberto" valor={numero.format(atencao.prazos_abertos)} />
+          <Kpi icone={CalendarClock} rotulo="Vencem em até 2 dias" valor={numero.format(atencao.vencem_2_dias)} tom={atencao.vencem_2_dias ? 'alerta' : undefined} />
+          <Kpi icone={AlertTriangle} rotulo="Prazos vencidos" valor={numero.format(atencao.vencidos)} tom={atencao.vencidos ? 'urgente' : undefined} />
+          <Kpi icone={CheckCheck} rotulo="Conferidos por pessoa" valor={numero.format(atencao.conferidos)} nota="prazos em aberto lançados pela equipe" />
+          <Kpi icone={Sparkles} rotulo="Só da IA" valor={numero.format(atencao.so_ia)} tom={atencao.so_ia ? 'alerta' : undefined} nota="sugestões que ninguém conferiu" />
+          <Kpi icone={Bell} rotulo="Intimações não lidas" valor={numero.format(atencao.nao_lidas)} />
+        </div>
+      </section>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-xs k-suave">Período dos gráficos por mês:</span>
+        <Chips opcoes={[{ id: '3', rotulo: '3 meses' }, { id: '6', rotulo: '6 meses' }, { id: '12', rotulo: '12 meses' }]} valor={meses} onChange={setMeses} />
+      </div>
+
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
+        <Quadro titulo="Publicações por mês" colunas={['Mês', 'Publicações']} linhas={periodo.map((m) => [nomeMes(m.mes), m.publicacoes])}>
+          <GraficoHastes dados={periodo.map((m) => ({ rotulo: nomeMes(m.mes), valores: [m.publicacoes] }))} series={[{ nome: 'Publicações' }]} />
+        </Quadro>
+        <Quadro titulo="Intimações por mês" colunas={['Mês', 'Intimações']} linhas={periodo.map((m) => [nomeMes(m.mes), m.intimacoes])}>
+          <GraficoHastes dados={periodo.map((m) => ({ rotulo: nomeMes(m.mes), valores: [m.intimacoes] }))} series={[{ nome: 'Intimações' }]} />
+        </Quadro>
+        <Lista titulo="Publicações por tipo" coluna="Tipo" itens={publicacoes.por_tipo} nota="Todas as captadas, sem as cópias repetidas." />
+        {simples('Urgência dos prazos', 'Faixa', faixas, 'Só os prazos em aberto. Cores do semáforo do Rito.')}
+        {simples('Contagem do prazo', 'Contagem', uteis, 'Todos os prazos lançados com número de dias.')}
+        {simples('Origem do prazo', 'Origem', origens, 'Todos os prazos lançados; "Só da IA" são sugestões que ainda não viraram prazo.')}
+        <Lista titulo="Processos por tribunal" coluna="Tribunal" itens={processos.por_tribunal} />
+        <Lista titulo="Processos por classe" coluna="Classe" itens={processos.por_classe} />
+        <Quadro titulo="Audiências por mês" colunas={['Mês', 'Audiências']} linhas={audiencias.map((m) => [nomeMes(m.mes), m.n])}
+          nota="6 meses para trás, o mês atual e 6 para a frente, pela Agenda. Canceladas não contam.">
+          <GraficoHastes dados={audiencias.map((m) => ({ rotulo: nomeMes(m.mes), valores: [m.n] }))} series={[{ nome: 'Audiências' }]} atual={nomeMes(dados.hoje.slice(0, 7))} />
+          <Legenda series={[{ nome: 'Audiências (mês atual em destaque)' }]} />
+        </Quadro>
+        <Lista titulo="Órgãos (varas e câmaras)" coluna="Órgão" itens={processos.orgaos} />
+        <Lista titulo="Autores que mais aparecem" coluna="Autor" itens={dados.autores} nota="Nº de processos. Processos em segredo de justiça ficam de fora." />
+        <Lista titulo="Réus que mais aparecem" coluna="Réu" itens={dados.reus} nota="Nº de processos. Processos em segredo de justiça ficam de fora." />
+      </div>
+    </div>
+  );
+}

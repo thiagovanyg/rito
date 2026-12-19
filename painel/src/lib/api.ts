@@ -559,8 +559,27 @@ export const radarApi = {
     }>('/api/radar/resumo?de=todos', { porEquipe: true }),
 };
 
+export interface ContagemNome { nome: string; n: number }
+/** Jurimetria jurídica (Monitoramento): api/src/jurimetria-juridica.js */
+export interface JurimetriaJuridica {
+  hoje: string;
+  oabs: Array<{ id: number; numero: string; uf: string; usuario_nome: string | null }>;
+  atencao: { prazos_abertos: number; vencem_2_dias: number; vencidos: number; conferidos: number; so_ia: number; nao_lidas: number };
+  processos: { n: number; sigilosos: number; por_tribunal: ContagemNome[]; por_classe: ContagemNome[]; orgaos: ContagemNome[] };
+  publicacoes: { por_tipo: ContagemNome[]; por_mes: Array<{ mes: string; publicacoes: number; intimacoes: number }> };
+  prazos: {
+    urgencia: { vencidos: number; hoje_amanha: number; ate_5: number; mais_de_5: number };
+    contagem: { uteis: number; corridos: number };
+    origem: { ia_conferida: number; publicacao: number; andamento: number; manual: number; so_ia: number };
+  };
+  audiencias: Array<{ mes: string; n: number }>;
+  autores: ContagemNome[];
+  reus: ContagemNome[];
+}
+
 export const jurimetriaApi = {
   carregar: () => api<Jurimetria>('/api/jurimetria'),
+  juridica: (oab?: number) => api<JurimetriaJuridica>(`/api/jurimetria/juridica${oab ? `?oab=${oab}` : ''}`),
 };
 
 export const clientesApi = {

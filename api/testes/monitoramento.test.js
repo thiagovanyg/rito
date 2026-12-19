@@ -142,7 +142,25 @@ test('linha do tempo: o período mostra tudo e diz o que ficou para trás', asyn
   assert.equal(r.corpo.antes.total, 1);
   assert.equal(r.corpo.antes.ultima, dia(-40));
   assert.equal(r.corpo.intimacoes[0].destinatarios[0].nome, 'Parte Exemplo');
-  assert.equal((await ADV('GET', '/api/intimacoes?tudo=1')).corpo.intimacoes.length, 2);
+  assert.equal((await ADV('GET', `/api/intimacoes?tudo=1&desde=${dia(-60)}`)).corpo.intimacoes.length, 2);
+});
+
+test('linha do tempo: período De/Até obrigatório, na ordem e de no máximo 1 ano', async () => {
+  const pedir = (q) => ADV('GET', `/api/intimacoes?tudo=1${q}`);
+  for (const [q, texto] of [['', /data inicial/], [`&ate=${dia(0)}`, /data inicial/], [`&desde=${dia(-5)}&ate=${dia(-6)}`, /antes da inicial/],
+    [`&desde=${dia(3)}`, /futuro/], ['&desde=2025-01-01&ate=2026-01-02', /1 ano/], [`&desde=${dia(-400)}`, /1 ano/]]) {
+    const r = await pedir(q);
+    assert.equal(r.status, 400, q);
+    assert.match(r.corpo.erro, texto, q);
+  }
+  assert.equal((await pedir('&desde=2025-01-01&ate=2026-01-01')).status, 200); // 366 dias exatos
+  assert.equal((await pedir(`&desde=${dia(-365)}`)).status, 200);
+  // o Até corta o que é mais novo; o que ficou antes do De continua contado
+  const r = await pedir(`&desde=${dia(-60)}&ate=${dia(-20)}`);
+  assert.equal(r.corpo.intimacoes.length, 1);
+  assert.equal(r.corpo.intimacoes[0].data_disponibilizacao.slice(0, 10), dia(-40));
+  assert.equal(r.corpo.antes.total, 0);
+  assert.equal((await pedir(`&desde=${dia(-13)}`)).corpo.antes.total, 1);
 });
 
 test('relatório das consultas: registra acerto e erro, só advogado, cada escritório o seu', async () => {
