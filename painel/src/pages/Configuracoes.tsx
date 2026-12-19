@@ -1,14 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Avatar, prepararFoto } from '../components/Avatar';
 import { ConfigWhatsApp, type AbaWhatsApp } from './WhatsApp';
-import { ConfigPje } from './ConfigPje';
 import { AbaIdentidade } from './IdentidadeVisual';
-import { ConfigIntimacoes } from './Intimacoes';
 import { ConfigMeta } from '../components/ConfigMeta';
 import { Pagina, Topo } from '../ui/kit';
 import { FaturamentoConfig } from '../components/FaturamentoConfig';
 import { podeGerirCobranca } from '../lib/api-faturamento';
-import { Camera, ChevronDown, ExternalLink, Gavel, Globe, ImagePlus, Wallet } from 'lucide-react';
+import { Camera, ChevronDown, ExternalLink, Globe, ImagePlus, Wallet } from 'lucide-react';
 import {
   AlertTriangle,
   Check,
@@ -18,7 +16,6 @@ import {
   KeyRound,
   Megaphone,
   Palette,
-  Landmark,
   MessageCircle,
   Pencil,
   Plug,
@@ -51,9 +48,9 @@ import {
 
 // ---------------------------------------------------------------- utilidades e peças visuais
 
-type Aba = 'conta' | 'radar' | 'whatsapp' | 'meta' | 'site' | 'pje' | 'tokens' | 'webhooks' | 'integracoes' | 'cobranca' | 'djen' | 'identidade';
+type Aba = 'conta' | 'radar' | 'whatsapp' | 'meta' | 'site' | 'tokens' | 'webhooks' | 'integracoes' | 'cobranca' | 'identidade';
 const CURTO: Record<Aba, string> = {
-  conta: 'Minha conta', cobranca: 'Cobrança', radar: 'Radar', djen: 'Intimações', pje: 'Tribunais',
+  conta: 'Minha conta', cobranca: 'Cobrança', radar: 'Radar',
   whatsapp: 'WhatsApp', meta: 'Instagram', site: 'Site', tokens: 'Tokens', webhooks: 'Webhooks', integracoes: 'Integrações', identidade: 'Identidade',
 };
 
@@ -245,8 +242,6 @@ export function PaginaConfiguracoes({
       ...(ehDono ? [{ id: 'identidade' as Aba, rotulo: 'Identidade visual', icone: <Palette className="w-4 h-4" />, ajuda: 'Logo, nome e cor do escritório no painel.' }] : []),
       ...(podeGerirCobranca(sessao) ? [{ id: 'cobranca' as Aba, rotulo: 'Cobrança e valor-hora', icone: <Wallet className="w-4 h-4" />, ajuda: 'Categorias profissionais, tabelas de honorários e arredondamento das horas.' }] : []),
       { id: 'radar' as Aba, rotulo: 'Radar e urgência', icone: <Gauge className="w-4 h-4" />, ajuda: 'Quando cada coisa vira média, alta ou crítica no Radar.' },
-      ...(sessao.permissoes.juridico ? [{ id: 'djen' as Aba, rotulo: 'Intimações (DJEN)', icone: <Gavel className="w-4 h-4" />, ajuda: 'OABs e nomes monitorados no Diário de Justiça, e consulta avulsa.' }] : []),
-      ...(sessao.permissoes.juridico ? [{ id: 'pje' as Aba, rotulo: 'Tribunais (PJe)', icone: <Landmark className="w-4 h-4" />, ajuda: 'Acesso aos tribunais para intimações e protocolo.' }] : []),
     ] },
     { titulo: 'Canais', itens: [
       { id: 'whatsapp' as Aba, rotulo: 'WhatsApp', icone: <MessageCircle className="w-4 h-4" />, ajuda: 'Número do escritório, setores, respostas e lembretes.' },
@@ -302,8 +297,6 @@ export function PaginaConfiguracoes({
             {aba === 'conta' && <AbaConta sessao={sessao} onSessao={onSessao} />}
             {aba === 'radar' && <AbaRadar podeEditar={ehDono} />}
             {aba === 'meta' && ehDono && <ConfigMeta sessao={sessao} />}
-            {aba === 'pje' && sessao.permissoes.juridico && <ConfigPje sessao={sessao} />}
-            {aba === 'djen' && sessao.permissoes.juridico && <ConfigIntimacoes sessao={sessao} />}
             {aba === 'whatsapp' && <ConfigWhatsApp sessao={sessao} abaInicial={destinoWhatsapp?.wa ?? 'conexao'} />}
             {aba === 'site' && <AbaSite />}
             {aba === 'identidade' && ehDono && <AbaIdentidade />}

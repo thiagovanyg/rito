@@ -219,7 +219,7 @@ function Importar({ onFim }: { onFim: () => void }) {
             {rodando ? ` · faltam ${placar.restantes}` : placar.restantes ? ` · ${placar.restantes} ficaram para depois` : ' · nada mais a importar'}
           </p>
           {placar.sem_lista > 0 && (
-            <p className="text-[11px] text-[#8a5a00]">{placar.sem_lista} processo(s) ainda sem a lista de documentos: rode a coleta em Configurações › Tribunais (PJe) e importe de novo.</p>
+            <p className="text-[11px] text-[#8a5a00]">{placar.sem_lista} processo(s) ainda sem a lista de documentos: rode a coleta em Monitoramento › Configurações e importe de novo.</p>
           )}
           {placar.erros.slice(0, 5).map((e, i) => <p key={i} className="text-[11px] text-red-700">{e.documento || 'Documento'}: {e.erro}</p>)}
         </div>

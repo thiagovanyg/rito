@@ -325,7 +325,7 @@ export function Peticionar({ processoId, advogado }: { processoId: number; advog
         <h2 className="flex items-center gap-2 text-base font-semibold text-[#1c2026]"><Send className="h-4 w-4 text-neutral-500" /> Peticionar</h2>
         {!editor && <button type="button" onClick={() => { setEditor('nova'); setAviso(null); }} className={botaoSec}><Plus className="h-3.5 w-3.5" /> Nova petição</button>}
       </div>
-      <p className="text-[11px] text-neutral-500">Petição intermediária direto no PJe, assinada com o seu certificado A1 (o mesmo cadastrado em Configurações › Tribunais).</p>
+      <p className="text-[11px] text-neutral-500">Petição intermediária direto no PJe, assinada com o seu certificado A1 (o mesmo cadastrado em Monitoramento › Configurações).</p>
       {editor && (
         <EditorPeticao key={editor === 'nova' ? 'nova' : editor.id} processoId={processoId} peticao={editor === 'nova' ? undefined : editor}
           onFechar={() => setEditor(null)} onSalva={(p) => { setEditor(null); trocar(p); }} />

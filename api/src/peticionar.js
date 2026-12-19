@@ -1,5 +1,5 @@
 // Protocolo de petição intermediária pelo MNI 2.2.2 (operação entregarManifestacaoProcessual), assinada com o
-// certificado A1 do advogado: o mesmo .pfx que ele já cadastrou em Configurações › Tribunais (PJe) para consultar.
+// certificado A1 do advogado: o mesmo .pfx que ele já cadastrou em Monitoramento › Configurações (só o responsável pelo escritório) para consultar.
 //
 // Assinatura: CMS/PKCS#7 destacada (SignedData sem o conteúdo), SHA-256 com RSA, com os atributos assinados
 // contentType, messageDigest e signingTime, e a cadeia do certificado dentro dela. Feita com node-forge (dependência
@@ -184,7 +184,7 @@ export function lerRespostaEntrega(xml, anexos = new Map(), { fuso = '-03:00' } 
 // Erro com `incerto` = o pedido saiu inteiro e a resposta não chegou: pode ter entrado. Recusa do tribunal (Fault,
 // sucesso=false, HTTP 4xx) e falha antes de enviar não são incertas.
 export async function protocolarPeticao({ endpoint, cpf, senha, pfx, pfxSenha, numero, arquivos, fuso = '-03:00', agora = new Date() }) {
-  if (!pfx) throw new ErroMni('Para protocolar, cadastre o certificado A1 em Configurações › Tribunais (PJe): a petição é assinada com ele.', { recusado: true });
+  if (!pfx) throw new ErroMni('Para protocolar, cadastre o certificado A1 em Monitoramento › Configurações (só o responsável pelo escritório): a petição é assinada com ele.', { recusado: true });
   const cert = await abrirPfx(pfx, pfxSenha);
   const data = dataHoraBrasilia(agora);
   const cadeia = await cadeiaPkiPath(cert.cadeia);

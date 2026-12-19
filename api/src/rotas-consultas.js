@@ -14,6 +14,8 @@ import { cadastrarComClientes } from './rotas-processos.js';
 
 const JANELA_MAX_DIAS = 366;
 
+const exigirDono = (u) => { if (u.papel !== 'dono') falha(403, 'Só o responsável pelo escritório muda isto.'); };
+
 export async function rotasConsultas(req, caminho, corpo, u, params) {
   const m = req.method;
   let r;
@@ -91,7 +93,7 @@ export async function rotasConsultas(req, caminho, corpo, u, params) {
     return [200, { termos: lista.map((t) => ({ ...t, consultando: consultandoDjen(`termo:${u.conta_id}:${t.id}`) })) }];
   }
   if (caminho === '/api/termos' && m === 'POST') {
-    exigirAdvogado(u);
+    exigirDono(u);
     const clienteId = inteiro(corpo.cliente_id, { campo: 'o cliente', obrigatorio: true });
     const c = await linha('SELECT id, nome FROM clientes WHERE id = $1 AND ativo', [clienteId]);
     if (!c) falha(404, 'Cliente não encontrado.');
@@ -104,7 +106,7 @@ export async function rotasConsultas(req, caminho, corpo, u, params) {
     return [201, { termo: { ...t, cliente_nome: c.nome }, consultando }];
   }
   if ((r = caminho.match(/^\/api\/termos\/(\d+)$/)) && m === 'DELETE') {
-    exigirAdvogado(u);
+    exigirDono(u);
     if (!(await query('UPDATE termos_monitorados SET ativo = false WHERE id = $1 AND ativo', [Number(r[1])])).rowCount) falha(404, 'Monitoramento não encontrado.');
     return [200, { ok: true }];
   }

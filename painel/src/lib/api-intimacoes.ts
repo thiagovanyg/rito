@@ -19,6 +19,7 @@ export interface IntimacaoResumo {
   oab_id: number | null;
   cancelada: boolean;
   nova: boolean;
+  destinatarios: Array<{ nome?: string; polo?: string }>;
   link: string | null;
   resumo: string;
   tem_prazo: boolean;
@@ -92,6 +93,7 @@ export interface FiltrosIntimacoes {
   copias?: boolean;
   /** até 500; padrão 100 */
   limite?: number;
+  tudo?: boolean;
 }
 
 function montarQuery(params: Record<string, string | number | boolean | undefined | null>): string {
@@ -104,7 +106,12 @@ function montarQuery(params: Record<string, string | number | boolean | undefine
   return s ? `?${s}` : '';
 }
 
+/** publicações de antes do período pedido: nada fica escondido sem a tela avisar */
+export interface AntesDoPeriodo { total: number; novas: number; ultima: string | null; nova_mais_antiga: string | null }
+
 export const intimacoesApi = {
+  linhaDoTempo: (f: FiltrosIntimacoes = {}) =>
+    api<{ hoje: string; antes: AntesDoPeriodo; intimacoes: IntimacaoResumo[] }>(`/api/intimacoes${montarQuery({ ...f, tudo: true })}`),
   listar: (f: FiltrosIntimacoes = {}) =>
     api<{ intimacoes: IntimacaoResumo[] }>(`/api/intimacoes${montarQuery({ ...f })}`),
   detalhe: (id: number) => api<DetalheIntimacao>(`/api/intimacoes/${id}`),
@@ -337,4 +344,20 @@ export const publicacoesApi = {
   separar: (id: number) => api<{ id: number }>(`/api/intimacoes/${id}/separar`, { method: 'POST', body: {} }),
   conferirData: (id: number, data?: string) => api<{ id: number }>(`/api/intimacoes/${id}/data-conferida`, { method: 'POST', body: data ? { data } : {} }),
   naoRepetida: (id: number) => api<{ id: number }>(`/api/intimacoes/${id}/nao-repetida`, { method: 'POST', body: {} }),
+};
+
+// ---------------------------------------------------------------- monitoramento (E07b)
+export interface ConsultaFeita { id: number; tipo: 'oab' | 'termo' | 'processo'; rotulo: string; manual: boolean; ok: boolean; novas: number | null; erro: string | null; criado_em: string }
+export interface SituacaoAlvo { id: number; consultado_em: string | null; ultimo_erro: string | null; proxima_consulta: string | null; consultando: boolean }
+export interface RelatorioConsultas {
+  rotina: { ligada: boolean; rodando: boolean; ultima_rodada: string | null };
+  oabs: Array<SituacaoAlvo & { numero: string; uf: string }>;
+  termos: Array<SituacaoAlvo & { termo: string }>;
+  processos: { monitorados: number; ultima_consulta: string | null; com_erro: number };
+  fontes: Array<{ id: number; nome: string; ativa: boolean; ultimo_envio: string | null; com_falhas: number }>;
+  historico: ConsultaFeita[];
+}
+export const monitoramentoApi = {
+  consultarAgora: () => api<{ iniciadas: number; em_andamento: number; recentes: number }>('/api/publicacoes/consultar-agora', { method: 'POST', body: {} }),
+  relatorio: (erros = false) => api<RelatorioConsultas>(`/api/publicacoes/relatorio${erros ? '?erros=1' : ''}`),
 };

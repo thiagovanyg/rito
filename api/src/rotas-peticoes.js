@@ -224,8 +224,8 @@ export async function rotasPeticoes(req, caminho, corpo, u, params) {
     const impedimentos = [];
     const avisos = [];
     const cert = cred?.certificado || null;
-    if (!cred) impedimentos.push(`Cadastre a sua credencial do PJe do ${String(p.tribunal).toUpperCase()} com o certificado A1 em Configurações › Tribunais (PJe).`);
-    else if (!cred.tem_a1) impedimentos.push('A sua credencial deste tribunal está sem o certificado A1: envie o .pfx em Configurações › Tribunais (PJe).');
+    if (!cred) impedimentos.push(`Cadastre a sua credencial do PJe do ${String(p.tribunal).toUpperCase()} com o certificado A1 em Monitoramento › Configurações (só o responsável pelo escritório).`);
+    else if (!cred.tem_a1) impedimentos.push('A sua credencial deste tribunal está sem o certificado A1: envie o .pfx em Monitoramento › Configurações (só o responsável pelo escritório).');
     if (cert?.valido_ate) {
       const dias = Math.floor((new Date(cert.valido_ate).getTime() - Date.now()) / 86_400_000);
       if (dias < 0) impedimentos.push(`O seu certificado A1 venceu em ${new Date(cert.valido_ate).toLocaleDateString('pt-BR')}: renove e envie o novo.`);
@@ -255,10 +255,10 @@ export async function rotasPeticoes(req, caminho, corpo, u, params) {
     if (String(corpo.confirmar || '') !== conferencia(p, arqs)) falha(409, 'A petição mudou desde que você conferiu. Abra de novo e confira antes de protocolar.');
     const proc = await linha('SELECT id, tribunal, numero_limpo FROM processos WHERE id = $1', [p.processo_id]);
     if (!(await linha('SELECT 1 FROM credenciais_mni WHERE usuario_id = $1 AND tribunal = $2', [u.id, proc.tribunal]))) {
-      falha(409, `Para protocolar, cadastre a sua credencial do PJe do ${String(proc.tribunal).toUpperCase()} com o certificado A1 em Configurações › Tribunais (PJe).`);
+      falha(409, `Para protocolar, cadastre a sua credencial do PJe do ${String(proc.tribunal).toUpperCase()} com o certificado A1 em Monitoramento › Configurações (só o responsável pelo escritório).`);
     }
     const cred = await credencialDe(u, proc.tribunal);
-    if (!cred.pfx) falha(409, 'Para protocolar, cadastre o seu certificado A1 em Configurações › Tribunais (PJe): a petição é assinada com ele.');
+    if (!cred.pfx) falha(409, 'Para protocolar, cadastre o seu certificado A1 em Monitoramento › Configurações (só o responsável pelo escritório): a petição é assinada com ele.');
 
     // trava: só um envio por vez (a segunda tentativa simultânea não acha a linha na situação de antes)
     const trava = await query(`UPDATE peticoes SET situacao = 'enviando', enviado_em = now(), protocolado_por = $2, tentativas = tentativas + 1, atualizado_em = now()

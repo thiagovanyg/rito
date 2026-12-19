@@ -96,10 +96,26 @@ async function gravar(itens, { oabId = null, marcarAntesDe = null } = {}) {
   return resultado;
 }
 
+// ---------- histórico das consultas (Relatório das Consultas) ----------
+// Guarda o resultado de cada consulta ao DJEN, inclusive o erro inesperado. Falha ao anotar não derruba a consulta.
+export async function anotandoConsulta(contaId, { tipo, alvoId, rotulo, manual }, fn) {
+  const anotar = (ok, novas, erro) => comConta(contaId, () => query(`INSERT INTO consultas_publicacao (tipo, alvo_id, rotulo, manual, ok, novas, erro)
+    VALUES ($1, $2, $3, $4, $5, $6, $7)`, [tipo, alvoId, rotulo, !!manual, ok, novas, erro ? String(erro).slice(0, 300) : null]))
+    .catch((e) => console.error('Histórico de consultas:', e.message));
+  let r;
+  try { r = await fn(); } catch (e) { await anotar(false, null, e.message); throw e; }
+  await anotar(r.ok, r.ok ? (r.novas ?? 0) : null, r.ok ? (r.completo === false ? 'Veio só em parte.' : null) : r.erro);
+  return r;
+}
+
 // ---------- consulta de uma OAB ----------
 export async function consultarOab(contaId, oabId, { fetchFn, manual = false } = {}) {
   const o = await comConta(contaId, () => linha('SELECT * FROM oabs_monitoradas WHERE id = $1 AND ativo', [oabId]));
   if (!o) return { ok: false, erro: 'OAB não encontrada.' };
+  return anotandoConsulta(contaId, { tipo: 'oab', alvoId: o.id, rotulo: `OAB ${o.numero}/${o.uf}`, manual }, () => consultarOabNoDjen(contaId, o, { fetchFn, manual }));
+}
+
+async function consultarOabNoDjen(contaId, o, { fetchFn, manual }) {
   const hoje = hojeLocal();
   const primeira = !o.ultima_data;
   const inicio = primeira ? somarDias(hoje, -DIAS_PRIMEIRA_OAB) : somarDias(o.ultima_data, -1); // 1 dia de folga
@@ -127,9 +143,13 @@ export async function consultarOab(contaId, oabId, { fetchFn, manual = false } =
 }
 
 // ---------- consulta de um processo ----------
-export async function consultarProcessoDjen(contaId, processoId, { fetchFn } = {}) {
-  const p = await comConta(contaId, () => linha('SELECT id, numero_limpo, djen_ultima_data FROM processos WHERE id = $1', [processoId]));
+export async function consultarProcessoDjen(contaId, processoId, { fetchFn, manual = false } = {}) {
+  const p = await comConta(contaId, () => linha('SELECT id, numero_limpo, numero_cnj, djen_ultima_data FROM processos WHERE id = $1', [processoId]));
   if (!p) return { ok: false, erro: 'Processo não encontrado.' };
+  return anotandoConsulta(contaId, { tipo: 'processo', alvoId: p.id, rotulo: `Processo ${p.numero_cnj}`, manual }, () => consultarProcessoNoDjen(contaId, p, { fetchFn }));
+}
+
+async function consultarProcessoNoDjen(contaId, p, { fetchFn }) {
   const hoje = hojeLocal();
   const primeira = !p.djen_ultima_data;
   let r;
@@ -200,6 +220,35 @@ export function emSegundoPlano(chave, fn) {
     fn().catch((e) => console.error(`DJEN (${chave}):`, e.message)).finally(() => emAndamento.delete(chave));
   }));
   return true;
+}
+
+// "Consultar agora": todas as OABs e nomes, um de cada vez, em segundo plano. Quem já está sendo consultado (pela
+// rotina ou por outro clique) ou foi consultado há menos de 5 minutos fica de fora: nunca há duas consultas iguais juntas.
+export function consultarAgora(contaId, alvos, { fetchFn } = {}) {
+  const fila = [];
+  let emCurso = 0, recentes = 0;
+  for (const a of alvos) {
+    const chave = `${a.tipo}:${contaId}:${a.id}`;
+    if (emAndamento.has(chave)) emCurso++;
+    else if (a.recente) recentes++;
+    else { emAndamento.add(chave); fila.push({ ...a, chave }); }
+  }
+  if (fila.length) {
+    foraDoContexto(() => setImmediate(async () => {
+      let parar = false;
+      for (const a of fila) {
+        try {
+          if (parar) continue;
+          const consultar = a.tipo === 'oab' ? consultarOab : consultarTermo;
+          const r = await consultar(contaId, a.id, { fetchFn, manual: true });
+          parar = r.ok === false && /esperar|limite/i.test(r.erro || ''); // o DJEN pediu para esperar
+        } catch (e) {
+          console.error(`DJEN (${a.chave}):`, e.message);
+        } finally { emAndamento.delete(a.chave); }
+      }
+    }));
+  }
+  return { iniciadas: fila.length, em_andamento: emCurso, recentes };
 }
 
 const estado = { rodando: false, ultima_rodada: null, processadas: 0 };

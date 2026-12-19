@@ -45,6 +45,7 @@ export async function rotasMni(req, caminho, corpo, u) {
   }
   if (caminho === '/api/mni/credenciais' && m === 'POST') {
     exigirAdvogado(u);
+    if (u.papel !== 'dono') falha(403, 'Só o responsável pelo escritório cadastra certificado e senha do PJe.');
     if (u.via_token) falha(403, 'Cadastre credenciais com login, não com token.');
     const tribunal = String(corpo.tribunal || '').toLowerCase().trim();
     if (!/^[a-z0-9-]{2,12}$/.test(tribunal)) falha(400, 'tribunal: índice como tjmt, trt1, trf1.');

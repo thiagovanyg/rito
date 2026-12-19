@@ -1,7 +1,6 @@
-// Conferência entre fontes de publicação (E07): o que o DJEN trouxe e a outra fonte não (e o contrário), envios que
-// não deram para ler, o endereço de cada fonte e onde nascem os cartões da Controladoria.
+// Conferência entre fontes de publicação (E07): o que o DJEN trouxe e a outra fonte não (e o contrário) e os envios que
+// não deram para ler. O cadastro das fontes e da Controladoria fica em Monitoramento > Configurações.
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import type { SessaoRito } from '../lib/api';
 import {
   publicacoesApi, type ConferenciaFonte, type ConfigControladoria, type EnvioNaoLido, type FontePublicacao, type PublicacaoConferida,
 } from '../lib/api-intimacoes';
@@ -28,36 +27,24 @@ function ListaSo({ titulo, itens }: { titulo: string; itens: PublicacaoConferida
   );
 }
 
-export function PainelConferencia({ sessao, setAviso, setErro }: { sessao: SessaoRito; setAviso: (m: string | null) => void; setErro: (m: string | null) => void }) {
-  const dono = sessao.usuario.papel === 'dono';
-  const [fontes, setFontes] = useState<FontePublicacao[]>([]);
+type Avisos = { setAviso: (m: string | null) => void; setErro: (m: string | null) => void };
+
+export function PainelConferencia({ setAviso, setErro }: Avisos) {
   const [conf, setConf] = useState<ConferenciaFonte[]>([]);
   const [naoLidos, setNaoLidos] = useState<EnvioNaoLido[]>([]);
   const [datas, setDatas] = useState<PublicacaoConferida[]>([]);
-  const [config, setConfig] = useState<ConfigControladoria | null>(null);
-  const [quadros, setQuadros] = useState<FluxoComFases[]>([]);
-  const [nome, setNome] = useState('');
-  const [endereco, setEndereco] = useState<{ nome: string; url: string } | null>(null);
 
   const carregar = useCallback(async () => {
     try {
-      const [f, c, n, k] = await Promise.all([publicacoesApi.fontes(), publicacoesApi.conferencia(), publicacoesApi.naoLidos(), publicacoesApi.config()]);
-      setFontes(f.fontes); setConf(c.fontes); setDatas(c.datas_a_conferir); setNaoLidos(n.recebidas); setConfig(k.config);
+      const [c, n] = await Promise.all([publicacoesApi.conferencia(), publicacoesApi.naoLidos()]);
+      setConf(c.fontes); setDatas(c.datas_a_conferir); setNaoLidos(n.recebidas);
     } catch (e) { setErro(falhou(e)); }
   }, [setErro]);
   useEffect(() => { void carregar(); }, [carregar]);
-  useEffect(() => { fluxosApi.listar().then((r) => setQuadros(r.fluxos.filter((q) => q.ativo))).catch(() => setQuadros([])); }, []);
 
   const fazer = async (acao: () => Promise<unknown>, ok?: string) => {
     try { await acao(); if (ok) setAviso(ok); await carregar(); } catch (e) { setErro(falhou(e)); }
   };
-
-  const criar = (e: FormEvent) => {
-    e.preventDefault();
-    void fazer(async () => { const r = await publicacoesApi.criarFonte(nome); setEndereco({ nome: r.fonte.nome, url: r.endereco }); setNome(''); });
-  };
-
-  const fases = quadros.find((q) => q.id === config?.fluxo_id)?.fases.filter((f) => f.ativo) || [];
 
   return (
     <div className="space-y-4">
@@ -112,7 +99,40 @@ export function PainelConferencia({ sessao, setAviso, setErro }: { sessao: Sessa
           />
         </Grupo>
       ))}
+    </div>
+  );
+}
 
+/** Só o responsável pelo escritório chega aqui (a API também confere). */
+export function PainelFontes({ setAviso, setErro }: Avisos) {
+  const [fontes, setFontes] = useState<FontePublicacao[]>([]);
+  const [config, setConfig] = useState<ConfigControladoria | null>(null);
+  const [quadros, setQuadros] = useState<FluxoComFases[]>([]);
+  const [nome, setNome] = useState('');
+  const [endereco, setEndereco] = useState<{ nome: string; url: string } | null>(null);
+
+  const carregar = useCallback(async () => {
+    try {
+      const [f, k] = await Promise.all([publicacoesApi.fontes(), publicacoesApi.config()]);
+      setFontes(f.fontes); setConfig(k.config);
+    } catch (e) { setErro(falhou(e)); }
+  }, [setErro]);
+  useEffect(() => { void carregar(); }, [carregar]);
+  useEffect(() => { fluxosApi.listar().then((r) => setQuadros(r.fluxos.filter((q) => q.ativo))).catch(() => setQuadros([])); }, []);
+
+  const fazer = async (acao: () => Promise<unknown>, ok?: string) => {
+    try { await acao(); if (ok) setAviso(ok); await carregar(); } catch (e) { setErro(falhou(e)); }
+  };
+
+  const criar = (e: FormEvent) => {
+    e.preventDefault();
+    void fazer(async () => { const r = await publicacoesApi.criarFonte(nome); setEndereco({ nome: r.fonte.nome, url: r.endereco }); setNome(''); });
+  };
+
+  const fases = quadros.find((q) => q.id === config?.fluxo_id)?.fases.filter((f) => f.ativo) || [];
+
+  return (
+    <div className="space-y-4">
       <Grupo titulo="Fontes de publicação além do DJEN">
         <ul className="space-y-2 text-xs">
           {fontes.map((f) => (
@@ -120,7 +140,7 @@ export function PainelConferencia({ sessao, setAviso, setErro }: { sessao: Sessa
               <strong>{f.nome}</strong>
               <span>{f.ultimo_envio ? `último envio em ${new Date(f.ultimo_envio).toLocaleString('pt-BR')}` : 'ainda não enviou nada'}</span>
               {!f.ativa && <Pilula tom="suave">desligada</Pilula>}
-              {dono && (
+              {(
                 <span className="ml-auto flex gap-2">
                   <Botao onClick={() => { if (window.confirm('Gerar endereço novo? O antigo para de receber na hora.')) void fazer(async () => { const r = await publicacoesApi.novoEndereco(f.id); setEndereco({ nome: f.nome, url: r.endereco }); }); }}>Endereço novo</Botao>
                   <Botao onClick={() => void fazer(() => publicacoesApi.editarFonte(f.id, !f.ativa))}>{f.ativa ? 'Desligar' : 'Ligar'}</Botao>
@@ -136,7 +156,7 @@ export function PainelConferencia({ sessao, setAviso, setErro }: { sessao: Sessa
             <Botao onClick={() => void navigator.clipboard.writeText(endereco.url).then(() => setAviso('Endereço copiado.'))}>Copiar</Botao>
           </div>
         )}
-        {dono && (
+        {(
           <form onSubmit={criar} className="flex flex-wrap items-end gap-2 mt-3">
             <Campo rotulo="Nome do novo sistema de captação"><input className="k-input" required maxLength={60} value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Publijus" /></Campo>
             <Botao escuro type="submit">Cadastrar e gerar endereço</Botao>
@@ -149,25 +169,25 @@ export function PainelConferencia({ sessao, setAviso, setErro }: { sessao: Sessa
           <p className="text-xs mb-2">Cada publicação nova vira um cartão no quadro escolhido. O que chegou antes de ligar fica de fora.</p>
           <div className="flex flex-wrap items-end gap-3">
             <Campo rotulo="Quadro">
-              <select className="k-input" disabled={!dono} value={config.fluxo_id ?? ''} onChange={(e) => void fazer(() => publicacoesApi.salvarConfig({ fluxo_id: e.target.value ? Number(e.target.value) : null }), 'Salvo.')}>
+              <select className="k-input" value={config.fluxo_id ?? ''} onChange={(e) => void fazer(() => publicacoesApi.salvarConfig({ fluxo_id: e.target.value ? Number(e.target.value) : null }), 'Salvo.')}>
                 <option value="">(não criar cartões)</option>
                 {quadros.map((q) => <option key={q.id} value={q.id}>{q.nome}</option>)}
               </select>
             </Campo>
             {config.fluxo_id && (
               <Campo rotulo="Fase de entrada">
-                <select className="k-input" disabled={!dono} value={config.fase_id ?? ''} onChange={(e) => void fazer(() => publicacoesApi.salvarConfig({ fase_id: Number(e.target.value) }), 'Salvo.')}>
+                <select className="k-input" value={config.fase_id ?? ''} onChange={(e) => void fazer(() => publicacoesApi.salvarConfig({ fase_id: Number(e.target.value) }), 'Salvo.')}>
                   {fases.map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}
                 </select>
               </Campo>
             )}
           </div>
           <label className="flex items-center gap-2 text-xs mt-2">
-            <input type="checkbox" disabled={!dono} checked={config.criar_processo} onChange={(e) => void fazer(() => publicacoesApi.salvarConfig({ criar_processo: e.target.checked }), 'Salvo.')} />
+            <input type="checkbox" checked={config.criar_processo} onChange={(e) => void fazer(() => publicacoesApi.salvarConfig({ criar_processo: e.target.checked }), 'Salvo.')} />
             Cadastrar o processo que ainda não existir
           </label>
           <label className="flex items-center gap-2 text-xs mt-1">
-            <input type="checkbox" disabled={!dono} checked={config.usar_ia} onChange={(e) => void fazer(() => publicacoesApi.salvarConfig({ usar_ia: e.target.checked }), 'Salvo.')} />
+            <input type="checkbox" checked={config.usar_ia} onChange={(e) => void fazer(() => publicacoesApi.salvarConfig({ usar_ia: e.target.checked }), 'Salvo.')} />
             Pedir à IA do escritório resumo e prazo sugerido (usa a IA já configurada e autorizada; dados pessoais vão escondidos)
           </label>
         </Grupo>

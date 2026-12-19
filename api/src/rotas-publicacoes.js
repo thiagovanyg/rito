@@ -11,6 +11,7 @@ import { fasesDe } from './rotas-fluxos.js';
 import { hashDoToken, novoToken, processarRecebida, juntar, separar, confirmarData } from './publicacoes.js';
 import { CAMPOS_DO_MAPA } from './publicacoes-regras.js';
 import { conferencia, datasAConferir, lerConfig } from './controladoria.js';
+import { consultarAgora, consultandoDjen, estadoDjen } from './intimacoes.js';
 
 const exigirDono = (u) => { if (u.papel !== 'dono') falha(403, 'Só o responsável pelo escritório muda isto.'); };
 
@@ -127,6 +128,37 @@ export async function rotasPublicacoes(req, caminho, corpo, u, params) {
     const ate = data(params.get('ate'), { campo: 'até' }) ?? hojeLocal();
     const de = data(params.get('de'), { campo: 'desde' }) ?? somarDias(ate, -180);
     return [200, { de, ate, fontes: await conferencia({ de, ate }), datas_a_conferir: await datasAConferir() }];
+  }
+
+  if (caminho === '/api/publicacoes/consultar-agora' && m === 'POST') {
+    exigirAdvogado(u);
+    const alvos = await linhas(`
+      SELECT 'oab' AS tipo, id, coalesce(consultado_em > now() - interval '5 minutes', false) AS recente FROM oabs_monitoradas WHERE ativo
+      UNION ALL
+      SELECT 'termo', id, coalesce(consultado_em > now() - interval '5 minutes', false) FROM termos_monitorados WHERE ativo`);
+    const resposta = consultarAgora(u.conta_id, alvos);
+    await registrarAuditoria({ usuario: u, acao: 'publicacao.consultar_agora', entidade: 'consulta_publicacao', depois: resposta, req });
+    return [202, resposta];
+  }
+
+  // Relatório das Consultas: como foi a última consulta de cada OAB e nome, o último envio de cada fonte e o histórico
+  if (caminho === '/api/publicacoes/relatorio' && m === 'GET') {
+    exigirAdvogado(u);
+    const oabs = await linhas(`SELECT id, numero, uf, consultado_em, ultimo_erro, proxima_consulta FROM oabs_monitoradas WHERE ativo ORDER BY uf, numero`);
+    const termos = await linhas(`SELECT id, termo, consultado_em, ultimo_erro, proxima_consulta FROM termos_monitorados WHERE ativo ORDER BY termo`);
+    const processos = await linha(`SELECT count(*) FILTER (WHERE monitorar)::int AS monitorados, max(djen_consultado_em) AS ultima_consulta,
+        count(*) FILTER (WHERE monitorar AND djen_erro IS NOT NULL)::int AS com_erro FROM processos WHERE arquivado_em IS NULL`);
+    const fontes = await linhas(`SELECT f.id, f.nome, f.ativa,
+        (SELECT max(r.recebido_em) FROM publicacoes_recebidas r WHERE r.fonte_id = f.id) AS ultimo_envio,
+        (SELECT count(*)::int FROM publicacoes_recebidas r WHERE r.fonte_id = f.id AND r.situacao IN ('pendente', 'com_falhas')) AS com_falhas
+      FROM fontes_publicacao f ORDER BY f.id`);
+    const soErros = booleano(params.get('erros'), false);
+    const historico = await linhas(`SELECT c.id, c.tipo, coalesce('Nome: ' || t.termo, c.rotulo) AS rotulo, c.manual, c.ok, c.novas, c.erro, c.criado_em
+      FROM consultas_publicacao c LEFT JOIN termos_monitorados t ON c.tipo = 'termo' AND t.id = c.alvo_id
+      ${soErros ? 'WHERE NOT c.ok OR c.erro IS NOT NULL' : ''} ORDER BY c.id DESC LIMIT 200`);
+    const chaveAtiva = (tipo) => (x) => ({ ...x, consultando: consultandoDjen(`${tipo}:${u.conta_id}:${x.id}`) });
+    return [200, { rotina: { ...estadoDjen(), ligada: process.env.MONITOR !== '0' }, oabs: oabs.map(chaveAtiva('oab')),
+      termos: termos.map(chaveAtiva('termo')), processos, fontes, historico }];
   }
 
   if (caminho === '/api/controladoria' && m === 'GET') {

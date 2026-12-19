@@ -7,6 +7,7 @@ import { consultarComunicacoes, ErroDjen } from './djen.js';
 import { somarDias, hoje as hojeLocal } from './datas.js';
 import { proximaAposFalha } from './monitor.js';
 import { emitir } from './webhooks.js';
+import { anotandoConsulta } from './intimacoes.js';
 
 const DIAS_PRIMEIRA = 30;
 const HORAS_ENTRE = 12;
@@ -38,6 +39,10 @@ export function agruparPorProcesso(itens, termo) {
 export async function consultarTermo(contaId, termoId, { fetchFn, manual = false } = {}) {
   const t = await comConta(contaId, () => linha('SELECT * FROM termos_monitorados WHERE id = $1 AND ativo', [termoId]));
   if (!t) return { ok: false, erro: 'Monitoramento não encontrado.' };
+  return anotandoConsulta(contaId, { tipo: 'termo', alvoId: t.id, rotulo: 'Nome monitorado', manual }, () => consultarTermoNoDjen(contaId, t, { fetchFn, manual }));
+}
+
+async function consultarTermoNoDjen(contaId, t, { fetchFn, manual }) {
   const hoje = hojeLocal();
   const inicio = t.ultima_data ? somarDias(String(t.ultima_data).slice(0, 10), -1) : somarDias(hoje, -DIAS_PRIMEIRA);
   let r;

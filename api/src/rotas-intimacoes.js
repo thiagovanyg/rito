@@ -7,6 +7,7 @@ import { sugerirPrazo } from './movimentos.js';
 import { calcularVencimento } from './datas.js';
 import { calendarioDoTribunal, anosDoPrazo, avisosDoCalendario } from './calendarios.js';
 import { lerAjustes } from './ajustes.js';
+import { hoje as hojeLocal } from './datas.js';
 import { consultarOab, emSegundoPlano, consultandoDjen, estadoDjen, certidaoDaIntimacao } from './intimacoes.js';
 
 const UFS = new Set(['AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI',
@@ -36,7 +37,7 @@ export function sugerirPrazoIntimacao(i) {
 const AVISO_REPUBLICACAO = 'Publicação anterior localizada neste processo — confira nos autos se o prazo fatal já começou a correr desde a 1ª disponibilização.';
 const AVISO_REPUBLICACAO_SQL = AVISO_REPUBLICACAO.replace(/'/g, "''");
 const RESUMO = `i.id, i.numero_cnj, i.sigla_tribunal, i.tipo_comunicacao, i.tipo_documento, i.nome_orgao, i.nome_classe,
-  i.data_disponibilizacao, i.data_publicacao, i.processo_id, i.oab_id, i.cancelada, i.fontes, i.possivel_repetida_de, i.juntada_por, i.data_a_conferir, i.lida_em IS NULL AS nova, i.link,
+  i.data_disponibilizacao, i.data_publicacao, i.processo_id, i.oab_id, i.cancelada, i.fontes, i.possivel_repetida_de, i.juntada_por, i.data_a_conferir, i.lida_em IS NULL AS nova, i.link, i.destinatarios,
   left(regexp_replace(coalesce(i.texto, ''), '\\s+', ' ', 'g'), 300) AS resumo,
   EXISTS (SELECT 1 FROM prazos z WHERE z.intimacao_id = i.id) AS tem_prazo, i.certidao IS NOT NULL AS tem_certidao, i.principal_id,
   (SELECT count(*) FROM intimacoes c WHERE c.principal_id = i.id)::int AS copias,
@@ -63,6 +64,8 @@ export async function republicacaoDa(i) {
   };
 }
 
+const exigirDono = (u) => { if (u.papel !== 'dono') falha(403, 'Só o responsável pelo escritório muda isto.'); };
+
 export async function rotasIntimacoes(req, caminho, corpo, u, params) {
   const m = req.method;
   let r;
@@ -76,8 +79,11 @@ export async function rotasIntimacoes(req, caminho, corpo, u, params) {
       FROM oabs_monitoradas o LEFT JOIN usuarios us ON us.id = o.usuario_id WHERE o.ativo ORDER BY o.uf, o.numero`);
     return [200, { oabs: oabs.map((o) => ({ ...o, consultando: consultandoDjen(`oab:${u.conta_id}:${o.id}`) })) }];
   }
-  // OABs: atos de advogado (estagiário só lê as intimações dos processos liberados)
-  if (caminho.startsWith('/api/oabs') && m !== 'GET') exigirAdvogado(u);
+  // OABs: cadastrar e remover é do responsável pelo escritório (Monitoramento > Configurações); consultar, de advogado
+  if (caminho.startsWith('/api/oabs') && m !== 'GET') {
+    exigirAdvogado(u);
+    if (!caminho.endsWith('/consultar')) exigirDono(u);
+  }
   if (caminho === '/api/oabs' && m === 'POST') {
     // aceita "123456/SP", "SP123456" ou { numero, uf }
     const bruto = String(corpo.oab || '').toUpperCase();
@@ -85,7 +91,6 @@ export async function rotasIntimacoes(req, caminho, corpo, u, params) {
     const uf = String(corpo.uf || bruto.replace(/[^A-Z]/g, '')).toUpperCase();
     if (!numero || numero.length > 7 || !UFS.has(uf)) falha(400, 'Informe a OAB como número e UF (ex.: 123456/SP).');
     let usuarioId = inteiro(corpo.usuario_id, { campo: 'advogado(a)' }) ?? u.id;
-    if (u.papel !== 'dono' && usuarioId !== u.id) falha(403, 'Você só pode cadastrar a sua própria OAB.');
     usuarioId = await exigirMembro(usuarioId, u.conta_id);
     const o = await linha(`INSERT INTO oabs_monitoradas (numero, uf, usuario_id) VALUES ($1, $2, $3)
       ON CONFLICT (conta_id, numero, uf) DO UPDATE SET ativo = true, usuario_id = EXCLUDED.usuario_id, proxima_consulta = now()
@@ -95,8 +100,7 @@ export async function rotasIntimacoes(req, caminho, corpo, u, params) {
     return [201, { oab: o, consultando }];
   }
   if ((r = caminho.match(/^\/api\/oabs\/(\d+)$/)) && m === 'DELETE') {
-    // só o responsável pelo escritório ou o titular da OAB desliga o monitoramento
-    const o = await linha('UPDATE oabs_monitoradas SET ativo = false WHERE id = $1 AND ($2::boolean OR usuario_id = $3) RETURNING id', [Number(r[1]), u.papel === 'dono', u.id]);
+    const o = await linha('UPDATE oabs_monitoradas SET ativo = false WHERE id = $1 RETURNING id', [Number(r[1])]);
     if (!o) falha(404, 'OAB não encontrada.');
     return [200, { ok: true }];
   }
@@ -121,6 +125,16 @@ export async function rotasIntimacoes(req, caminho, corpo, u, params) {
     if (oab) { vals.push(oab); f.push(`i.oab_id = $${vals.length}`); }
     if (booleano(params.get('sem_processo'), false)) f.push('i.processo_id IS NULL');
     const desde = data(params.get('desde'), { campo: 'desde' });
+    // linha do tempo (Monitoramento): tudo do período, sem cortar pelo limite, e o resumo do que ficou para trás
+    if (booleano(params.get('tudo'), false)) {
+      const antes = desde ? await linha(`SELECT count(*)::int AS total, count(*) FILTER (WHERE i.lida_em IS NULL)::int AS novas,
+          max(i.data_disponibilizacao) AS ultima, min(i.data_disponibilizacao) FILTER (WHERE i.lida_em IS NULL) AS nova_mais_antiga
+        FROM intimacoes i WHERE ${[...f, `i.data_disponibilizacao < $${vals.length + 1}`].join(' AND ')}`, [...vals, desde])
+        : { total: 0, novas: 0, ultima: null, nova_mais_antiga: null };
+      if (desde) { vals.push(desde); f.push(`i.data_disponibilizacao >= $${vals.length}`); }
+      return [200, { hoje: hojeLocal(), antes, intimacoes: await linhas(`SELECT ${RESUMO} FROM intimacoes i WHERE ${f.join(' AND ')}
+        ORDER BY i.data_disponibilizacao DESC, i.id DESC`, vals) }];
+    }
     if (desde) { vals.push(desde); f.push(`i.data_disponibilizacao >= $${vals.length}`); }
     const limite = inteiro(params.get('limite'), { campo: 'limite', max: 500 }) || 100;
     return [200, { intimacoes: await linhas(`SELECT ${RESUMO} FROM intimacoes i WHERE ${f.join(' AND ')}

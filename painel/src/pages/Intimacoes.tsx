@@ -16,7 +16,6 @@ import {
   Trash2,
   UserSearch,
   X,
-  Settings2,
 } from 'lucide-react';
 import {
   clientesApi,
@@ -31,6 +30,7 @@ import {
 import {
   consultasApi,
   intimacoesApi,
+  type AntesDoPeriodo,
   oabsApi,
   publicacoesApi,
   termosApi,
@@ -43,8 +43,10 @@ import {
 } from '../lib/api-intimacoes';
 import { formatarDataCurta, hojeIso, somarDiasIso } from '../lib/format';
 
-import { Botao, Busca, Chips, Paginado, Topo } from '../ui/kit';
-import { PainelConferencia } from './Conferencia';
+import { Abas, Botao, Busca, Chips, Grupo, Tabela, Topo } from '../ui/kit';
+import { PainelConferencia, PainelFontes } from './Conferencia';
+import { ConfigPje } from './ConfigPje';
+import { ConsultarAgora, RelatorioDasConsultas } from './Monitoramento';
 // ---------------------------------------------------------------- estilos (mesmos das outras páginas)
 const campoCls =
   'w-full rounded-2xl border border-black/10 bg-[#faf9f7] px-3 py-2 text-sm focus:outline-none focus:border-black/30';
@@ -72,21 +74,25 @@ const rotuloFontes = (fontes: string[] | undefined, nomes: Record<string, string
   (fontes || ['djen']).map((f) => (f === 'djen' ? 'DJEN' : nomes[f] || f)).join(' + ');
 
 // ---------------------------------------------------------------- página
+type AbaMonitoramento = 'publicacoes' | 'consultar' | 'relatorio' | 'configuracoes';
+
 export function PaginaIntimacoes({ sessao, buscaGlobal }: { sessao: SessaoRito; buscaGlobal: string }) {
   const [aviso, setAviso] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const podeAdvogar = sessao.permissoes.advogado;
-  const [aba, setAba] = useState<'publicacoes' | 'conferencia'>('publicacoes');
+  const ehDono = sessao.usuario.papel === 'dono';
+  const [aba, setAba] = useState<AbaMonitoramento>('publicacoes');
+  const [visao, setVisao] = useState<'linha' | 'conferencia' | 'nomes'>('linha');
 
   if (!sessao.permissoes.juridico) {
     return (
       <div className="space-y-5">
-        <Topo titulo="Intimações" />
+        <Topo titulo="Monitoramento" />
         <div className="card-superficie rounded-[26px] p-10 text-center">
           <Lock className="w-8 h-8 mx-auto text-neutral-500 mb-2" />
           <p className="text-sm font-semibold text-[#1c2026]">Seu acesso não inclui o conteúdo jurídico</p>
           <p className="text-xs text-neutral-500 mt-1">
-            Intimações trazem o texto das publicações oficiais. Peça a um advogado da equipe.
+            O monitoramento traz o texto das publicações oficiais. Peça a um advogado da equipe.
           </p>
         </div>
       </div>
@@ -95,35 +101,66 @@ export function PaginaIntimacoes({ sessao, buscaGlobal }: { sessao: SessaoRito; 
 
   return (
     <div className="space-y-5">
-      <Topo
-        titulo="Intimações"
-        acoes={<Botao icone={Settings2} onClick={() => { sessionStorage.setItem('rito-config-aba', 'djen'); window.dispatchEvent(new CustomEvent('rito:ir', { detail: 'configuracoes' })); }}>OABs e nomes monitorados</Botao>}
+      <Topo titulo="Monitoramento" />
+      <Abas
+        opcoes={[
+          { id: 'publicacoes' as const, rotulo: 'Publicações' },
+          ...(podeAdvogar ? [{ id: 'consultar' as const, rotulo: 'Consultar agora' }, { id: 'relatorio' as const, rotulo: 'Relatório das Consultas' }] : []),
+          ...(ehDono ? [{ id: 'configuracoes' as const, rotulo: 'Configurações' }] : []),
+        ]}
+        valor={aba}
+        onChange={(v) => { setAba(v); setAviso(null); setErro(null); }}
       />
 
-      {aviso && (
-        <div className="flex items-center justify-between rounded-2xl bg-[#dff2ea] border border-[#bde3d3] px-4 py-3 text-xs font-medium text-[#174f3d]">
-          <span>{aviso}</span>
-          <button type="button" onClick={() => setAviso(null)} className="cursor-pointer" aria-label="Fechar aviso">
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
-      {erro && (
-        <div className="flex items-start gap-2.5 rounded-2xl bg-red-50 border border-red-200 p-3.5 text-sm text-red-800">
-          <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
-          <span className="flex-1">{erro}</span>
-          <button type="button" onClick={() => setErro(null)} className="cursor-pointer" aria-label="Fechar erro">
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
+      {aviso && <div className="k-aviso" data-tom="ok">{aviso}</div>}
+      {erro && <div className="k-aviso" data-tom="urgente">{erro}</div>}
 
-      {podeAdvogar && (
-        <Chips opcoes={[{ id: 'publicacoes', rotulo: 'Publicações' }, { id: 'conferencia', rotulo: 'Conferência entre fontes' }]} valor={aba} onChange={setAba} />
+      {aba === 'publicacoes' && (
+        <>
+          <Chips
+            opcoes={[
+              { id: 'linha', rotulo: 'Dia a dia' },
+              ...(podeAdvogar ? [{ id: 'conferencia' as const, rotulo: 'Conferência entre fontes' }] : []),
+              { id: 'nomes', rotulo: 'Nomes de clientes' },
+            ]}
+            valor={visao}
+            onChange={setVisao}
+          />
+          {visao === 'linha' && <AbaIntimacoes podeAdvogar={podeAdvogar} buscaGlobal={buscaGlobal} setAviso={setAviso} setErro={setErro} />}
+          {visao === 'conferencia' && podeAdvogar && <PainelConferencia setAviso={setAviso} setErro={setErro} />}
+          {visao === 'nomes' && <AbaTermos gestao={false} podeAdvogar={podeAdvogar} buscaGlobal={buscaGlobal} setAviso={setAviso} setErro={setErro} />}
+        </>
       )}
-      {aba === 'conferencia' && podeAdvogar
-        ? <PainelConferencia sessao={sessao} setAviso={setAviso} setErro={setErro} />
-        : <AbaIntimacoes podeAdvogar={podeAdvogar} buscaGlobal={buscaGlobal} setAviso={setAviso} setErro={setErro} />}
+      {aba === 'consultar' && podeAdvogar && (
+        <>
+          <ConsultarAgora setAviso={setAviso} setErro={setErro} />
+          <Grupo titulo="Consulta avulsa no DJEN">
+            <AbaConsulta buscaGlobal={buscaGlobal} setErro={setErro} />
+          </Grupo>
+        </>
+      )}
+      {aba === 'relatorio' && podeAdvogar && <RelatorioDasConsultas setErro={setErro} />}
+      {aba === 'configuracoes' && ehDono && <Configuracoes sessao={sessao} setAviso={setAviso} setErro={setErro} />}
+    </div>
+  );
+}
+
+function Configuracoes({ sessao, setAviso, setErro }: { sessao: SessaoRito; setAviso: Avisar; setErro: Avisar }) {
+  const [aba, setAba] = useState<'oabs' | 'termos' | 'pje' | 'fontes'>('oabs');
+  return (
+    <div className="space-y-4">
+      <Chips
+        opcoes={[
+          { id: 'oabs', rotulo: 'OABs' }, { id: 'termos', rotulo: 'Nomes monitorados' },
+          { id: 'pje', rotulo: 'Certificado e PJe' }, { id: 'fontes', rotulo: 'Fontes e Controladoria' },
+        ]}
+        valor={aba}
+        onChange={(v) => { setAba(v); setAviso(null); setErro(null); }}
+      />
+      {aba === 'oabs' && <AbaOabs sessao={sessao} buscaGlobal="" setAviso={setAviso} setErro={setErro} />}
+      {aba === 'termos' && <AbaTermos gestao podeAdvogar={sessao.permissoes.advogado} buscaGlobal="" setAviso={setAviso} setErro={setErro} />}
+      {aba === 'pje' && <ConfigPje sessao={sessao} />}
+      {aba === 'fontes' && <PainelFontes setAviso={setAviso} setErro={setErro} />}
     </div>
   );
 }
@@ -154,6 +191,39 @@ function Vazio({ icone, titulo, texto }: { icone: ReactNode; titulo: string; tex
   );
 }
 
+// ---------------------------------------------------------------- linha do tempo
+const partesDe = (i: IntimacaoResumo) => (i.destinatarios || []).map((d) => d.nome).filter(Boolean).join(', ');
+const diasEntreIso = (de: string, ate: string) => Math.round((Date.parse(ate) - Date.parse(de)) / 86400000);
+const nomeDoDia = (dia: string, hoje: string) => {
+  const n = diasEntreIso(dia, hoje);
+  return n === 0 ? 'Hoje' : n === 1 ? 'Ontem' : n > 1 ? `${n} dias atrás` : 'Data à frente';
+};
+/** um grupo por dia, do mais recente ao mais antigo; dia sem publicação aparece (até 90 dias atrás) */
+function porDia(itens: IntimacaoResumo[], hoje: string, desde: string): Array<[string, IntimacaoResumo[]]> {
+  const mapa = new Map<string, IntimacaoResumo[]>();
+  const primeiro = desde || itens.at(-1)?.data_disponibilizacao.slice(0, 10) || hoje;
+  for (let d = hoje, n = 0; d >= primeiro && n < 90; d = somarDiasIso(d, -1), n++) mapa.set(d, []);
+  for (const i of itens) {
+    const d = i.data_disponibilizacao.slice(0, 10);
+    mapa.set(d, [...(mapa.get(d) || []), i]);
+  }
+  return [...mapa].sort((a, b) => b[0].localeCompare(a[0]));
+}
+
+function Selos({ i }: { i: IntimacaoResumo }) {
+  return (
+    <>
+      {i.data_a_conferir && <span className={`${selo} bg-[var(--k-campo)] text-[var(--sl-tinta)] font-semibold`}>data a conferir</span>}
+      {i.possivel_repetida_de && <span className={`${selo} bg-[var(--k-campo)] text-[var(--sl-tinta)]`}>possível repetida</span>}
+      {i.republicada && <span className={`${selo} bg-[var(--k-campo)] text-[var(--sl-suave)]`}><Repeat className="w-3 h-3" /> republicada</span>}
+      {i.copias > 0 && <span className={`${selo} bg-[var(--k-campo)] text-[var(--sl-suave)]`} title="Outras publicações com o mesmo texto"><Copy className="w-3 h-3" /> +{i.copias}</span>}
+      {i.principal_id && <span className={`${selo} bg-[var(--k-campo)] text-[var(--sl-suave)]`}>cópia</span>}
+      {i.tem_prazo && <span className={`${selo} bg-[var(--k-campo)] text-[var(--sl-ok)]`}>com prazo</span>}
+      {!i.processo_id && <span className={`${selo} bg-[var(--k-campo)] text-[var(--sl-tinta)]`}>sem processo</span>}
+    </>
+  );
+}
+
 // ---------------------------------------------------------------- aba: intimações
 function AbaIntimacoes({
   podeAdvogar,
@@ -168,13 +238,18 @@ function AbaIntimacoes({
 }) {
   const [lista, setLista] = useState<IntimacaoResumo[]>([]);
   const [carregando, setCarregando] = useState(true);
-  const [soNovas, setSoNovas] = useState(true);
+  const [soNovas, setSoNovas] = useState(false);
+  // 0 = tudo; número = últimos N dias
+  const [dias, setDias] = useState(14);
+  const [hoje, setHoje] = useState(hojeIso());
+  const [antes, setAntes] = useState<AntesDoPeriodo>({ total: 0, novas: 0, ultima: null, nova_mais_antiga: null });
+  const [modo, setModo] = useState<'cartoes' | 'tabela'>('cartoes');
   const [buscaLocal, setBuscaLocal] = useState('');
   const [semProcesso, setSemProcesso] = useState(false);
   const [copias, setCopias] = useState(false);
   const [processoId, setProcessoId] = useState('');
   const [oabId, setOabId] = useState('');
-  const [desde, setDesde] = useState('');
+  const desde = dias ? somarDiasIso(hoje, 1 - dias) : '';
   const [processos, setProcessos] = useState<ProcessoResumo[]>([]);
   const [oabs, setOabs] = useState<OabMonitorada[]>([]);
   const [equipe, setEquipe] = useState<MembroEquipe[]>([]);
@@ -191,7 +266,7 @@ function AbaIntimacoes({
   async function carregar() {
     setCarregando(true);
     try {
-      const r = await intimacoesApi.listar({
+      const r = await intimacoesApi.linhaDoTempo({
         novas: soNovas,
         sem_processo: semProcesso,
         copias,
@@ -200,6 +275,8 @@ function AbaIntimacoes({
         desde: desde || undefined,
       });
       setLista(r.intimacoes);
+      setAntes(r.antes);
+      setHoje(r.hoje);
     } catch (e) {
       setErro(mensagemDe(e, 'Erro ao carregar as intimações.'));
     } finally {
@@ -212,7 +289,7 @@ function AbaIntimacoes({
   useEffect(() => {
     void carregar();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [soNovas, semProcesso, copias, processoId, oabId, desde]);
+  }, [soNovas, semProcesso, copias, processoId, oabId, dias]);
 
   useEffect(() => {
     processosApi.listar().then((r) => setProcessos(r.processos)).catch(() => setProcessos([]));
@@ -271,7 +348,7 @@ function AbaIntimacoes({
     if (!q) return lista;
     return lista.filter((i) =>
       normalizar(
-        [i.numero_cnj, i.sigla_tribunal, i.tipo_comunicacao, i.tipo_documento, i.nome_orgao, i.nome_classe, i.resumo]
+        [i.numero_cnj, i.sigla_tribunal, i.tipo_comunicacao, i.tipo_documento, i.nome_orgao, i.nome_classe, i.resumo, partesDe(i)]
           .filter(Boolean)
           .join(' '),
       ).includes(q),
@@ -317,75 +394,105 @@ function AbaIntimacoes({
             </select>
           </label>
           <label className="k-campo">
-            <span>Publicadas desde</span>
-            <input type="date" value={desde} onChange={(e) => setDesde(e.target.value)} className="w-full" />
+            <span>Período</span>
+            <select value={dias} onChange={(e) => setDias(Number(e.target.value))} className="w-full">
+              {![0, 14, 30, 90].includes(dias) && <option value={dias}>Últimos {dias} dias</option>}
+              <option value={14}>Últimos 14 dias</option>
+              <option value={30}>Últimos 30 dias</option>
+              <option value={90}>Últimos 90 dias</option>
+              <option value={0}>Tudo</option>
+            </select>
           </label>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <section className="lg:col-span-5 rounded-[22px] bg-[var(--sl-interno)] p-3">
-          <h2 className="text-[13px] font-medium k-suave px-3 pt-1 pb-2">
-            {soNovas ? 'Novas' : 'Intimações'} ({filtrada.length}
-            {filtrada.length !== lista.length ? ` de ${lista.length}` : ''})
-          </h2>
+      <div className="flex flex-wrap items-center gap-2">
+        <Chips opcoes={[{ id: 'cartoes', rotulo: 'Cartões' }, { id: 'tabela', rotulo: 'Tabela' }]} valor={modo} onChange={setModo} />
+        <span className="text-xs text-neutral-500">
+          {filtrada.length} {filtrada.length === 1 ? 'publicação' : 'publicações'}{dias ? ` nos últimos ${dias} dias` : ''}
+          {filtrada.length !== lista.length ? ` (de ${lista.length})` : ''}
+        </span>
+      </div>
+      {antes.novas > 0 && antes.nova_mais_antiga && (
+        <div className="k-aviso flex flex-wrap items-center gap-2" data-tom="urgente">
+          <span>Há {antes.novas} {antes.novas === 1 ? 'publicação não lida' : 'publicações não lidas'} antes deste período.</span>
+          <Botao onClick={() => setDias(diasEntreIso(antes.nova_mais_antiga!, hoje) + 1)}>Mostrar</Botao>
+        </div>
+      )}
+
+      <div className={modo === 'cartoes' ? 'grid grid-cols-1 lg:grid-cols-12 gap-4' : 'space-y-4'}>
+        <section className={`rounded-[22px] bg-[var(--sl-interno)] p-3 ${modo === 'cartoes' ? 'lg:col-span-5' : ''}`}>
           {carregando && lista.length === 0 ? (
             <div className="py-12 flex justify-center text-neutral-400">
               <Loader2 className="w-5 h-5 animate-spin" />
             </div>
-          ) : filtrada.length === 0 ? (
-            <Vazio
-              icone={<Bell className="w-8 h-8" />}
-              titulo={soNovas ? 'Nenhuma intimação nova' : 'Nenhuma intimação encontrada'}
-              texto="Cadastre a OAB da equipe na aba “OABs monitoradas” para receber as publicações do DJEN."
-            />
           ) : (
-            <ul className="space-y-0.5 max-h-[70vh] overflow-y-auto pr-1">
-              <Paginado itens={filtrada} rotulo="intimações">{(visFiltrada) => visFiltrada.map((i) => (
-                <li key={i.id}>
-                  <button
-                    type="button"
-                    onClick={() => void abrir(i.id)}
-                    className={`w-full text-left rounded-2xl px-3 py-3 transition cursor-pointer ${
-                      selecionada === i.id ? 'bg-[var(--k-hover)] shadow-[0_0_0_1px_var(--sl-linha)]' : 'hover:bg-[var(--k-hover)]'
-                    }`}
-                  >
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      {i.nova && <span className="w-2 h-2 rounded-full bg-[var(--sl-acento)]" aria-label="nova" />}
-                      <span className="text-xs font-semibold text-[var(--sl-tinta)]">{i.sigla_tribunal || '—'}</span>
-                      <span className="text-[11px] text-neutral-500">
-                        publ. {formatarDataCurta(i.data_publicacao || i.data_disponibilizacao)}
-                      </span>
-                      <span className="ml-auto flex gap-1 flex-wrap">
-                        <span className={`${selo} bg-[var(--k-campo)] text-[var(--sl-suave)]`} title="Quem captou esta publicação">{rotuloFontes(i.fontes, nomesFontes)}</span>
-                        {i.data_a_conferir && <span className={`${selo} bg-[var(--k-campo)] text-[var(--sl-tinta)] font-semibold`}>data a conferir</span>}
-                        {i.possivel_repetida_de && <span className={`${selo} bg-[var(--k-campo)] text-[var(--sl-tinta)]`}>possível repetida</span>}
-                        {i.republicada && <span className={`${selo} bg-[var(--k-campo)] text-[var(--sl-suave)]`}>
-                          <Repeat className="w-3 h-3" /> republicada
-                        </span>}
-                        {i.copias > 0 && (
-                          <span className={`${selo} bg-[var(--k-campo)] text-[var(--sl-suave)]`} title="Outras publicações com o mesmo texto">
-                            <Copy className="w-3 h-3" /> +{i.copias}
-                          </span>
-                        )}
-                        {i.principal_id && <span className={`${selo} bg-[var(--k-campo)] text-[var(--sl-suave)]`}>cópia</span>}
-                        {i.tem_prazo && <span className={`${selo} bg-[var(--k-campo)] text-[var(--sl-ok)]`}>com prazo</span>}
-                        {!i.processo_id && <span className={`${selo} bg-[var(--k-campo)] text-[var(--sl-tinta)]`}>sem processo</span>}
-                      </span>
-                    </div>
-                    <div className="text-xs font-medium text-[var(--sl-tinta)] mt-1">
-                      {[i.tipo_comunicacao, i.tipo_documento].filter(Boolean).join(' · ') || 'Comunicação'}
-                      {i.numero_cnj ? <span className="text-neutral-500 font-normal"> · {i.numero_cnj}</span> : null}
-                    </div>
-                    <p className="text-[11px] text-neutral-500 mt-1 line-clamp-2">{i.resumo}</p>
-                  </button>
-                </li>
-              ))}</Paginado>
-            </ul>
+            <div className={modo === 'cartoes' ? 'space-y-3 max-h-[75vh] overflow-y-auto pr-1' : 'space-y-3'}>
+              {porDia(filtrada, hoje, desde).map(([dia, itens]) => (
+                <div key={dia}>
+                  <h3 className="text-[13px] font-medium px-3 py-1">
+                    {nomeDoDia(dia, hoje)} <span className="k-suave font-normal">· {formatarDataCurta(dia)} · {itens.length === 0 ? 'sem publicação' : `${itens.length} ${itens.length === 1 ? 'publicação' : 'publicações'}`}</span>
+                  </h3>
+                  {itens.length > 0 && modo === 'tabela' && (
+                    <Tabela
+                      linhas={itens} chave={(i) => i.id} rotulo="publicações" ativo={selecionada} onLinha={(i) => void abrir(i.id)} porPagina={50}
+                      colunas={[
+                        { id: 'trib', titulo: 'Tribunal', celula: (i) => <>{i.nova && <span className="inline-block w-2 h-2 mr-1 rounded-full bg-[var(--sl-acento)]" aria-label="nova" />}{i.sigla_tribunal || '—'}</> },
+                        { id: 'num', titulo: 'Processo', celula: (i) => i.numero_cnj || '—' },
+                        { id: 'partes', titulo: 'Partes', celula: (i) => partesDe(i) || '—' },
+                        { id: 'tipo', titulo: 'Tipo', celula: (i) => [i.tipo_comunicacao, i.tipo_documento].filter(Boolean).join(' · ') || 'Comunicação' },
+                        { id: 'orgao', titulo: 'Órgão e classe', celula: (i) => [i.nome_orgao, i.nome_classe].filter(Boolean).join(' · ') || '—' },
+                        { id: 'fonte', titulo: 'Fonte', celula: (i) => <>{rotuloFontes(i.fontes, nomesFontes)} <Selos i={i} /></> },
+                      ]}
+                    />
+                  )}
+                  {itens.length > 0 && modo === 'cartoes' && (
+                    <ul className="space-y-0.5">
+                      {itens.map((i) => (
+                        <li key={i.id}>
+                          <button
+                            type="button"
+                            onClick={() => void abrir(i.id)}
+                            className={`w-full text-left rounded-2xl px-3 py-3 transition cursor-pointer ${
+                              selecionada === i.id ? 'bg-[var(--k-hover)] shadow-[0_0_0_1px_var(--sl-linha)]' : 'hover:bg-[var(--k-hover)]'
+                            }`}
+                          >
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              {i.nova && <span className="w-2 h-2 rounded-full bg-[var(--sl-acento)]" aria-label="nova" />}
+                              <span className="text-xs font-semibold text-[var(--sl-tinta)]">{i.sigla_tribunal || '—'}</span>
+                              <span className="text-[11px] text-neutral-500">publ. {formatarDataCurta(i.data_publicacao || i.data_disponibilizacao)}</span>
+                              <span className="ml-auto flex gap-1 flex-wrap">
+                                <span className={`${selo} bg-[var(--k-campo)] text-[var(--sl-suave)]`} title="Quem captou esta publicação">{rotuloFontes(i.fontes, nomesFontes)}</span>
+                                <Selos i={i} />
+                              </span>
+                            </div>
+                            <div className="text-xs font-medium text-[var(--sl-tinta)] mt-1">
+                              {[i.tipo_comunicacao, i.tipo_documento].filter(Boolean).join(' · ') || 'Comunicação'}
+                              {i.numero_cnj ? <span className="text-neutral-500 font-normal"> · {i.numero_cnj}</span> : null}
+                            </div>
+                            {partesDe(i) && <p className="text-[11px] text-[var(--sl-tinta)] mt-0.5 line-clamp-1">{partesDe(i)}</p>}
+                            <p className="text-[11px] text-neutral-500 mt-0.5 line-clamp-1">{[i.nome_orgao, i.nome_classe].filter(Boolean).join(' · ')}</p>
+                            <p className="text-[11px] text-neutral-500 mt-1 line-clamp-2">{i.resumo}</p>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              ))}
+              {antes.total > 0 && antes.ultima && (
+                <div className="px-3 py-2">
+                  <Botao onClick={() => setDias(Math.max(dias + 14, diasEntreIso(antes.ultima!, hoje) + 1))}>Ver dias mais antigos ({antes.total})</Botao>
+                </div>
+              )}
+              {lista.length === 0 && antes.total === 0 && (
+                <p className="text-xs text-neutral-500 px-3 pb-2">Nada captado ainda. As OABs monitoradas ficam em Configurações (responsável pelo escritório).</p>
+              )}
+            </div>
           )}
         </section>
 
-        <section className="lg:col-span-7 rounded-[22px] bg-[var(--sl-interno)] p-6 min-h-[300px]">
+        <section className={`rounded-[22px] bg-[var(--sl-interno)] p-6 min-h-[300px] ${modo === 'cartoes' ? 'lg:col-span-7' : selecionada ? '' : 'hidden'}`}>
           {!selecionada ? (
             <Vazio
               icone={<Bell className="w-8 h-8" />}
@@ -1269,11 +1376,14 @@ function AbaConsulta({ buscaGlobal, setErro }: { buscaGlobal: string; setErro: A
 
 // ---------------------------------------------------------------- aba: nomes de cliente monitorados
 function AbaTermos({
+  gestao,
   podeAdvogar,
   buscaGlobal,
   setAviso,
   setErro,
 }: {
+  /** true em Configurações (cadastrar e remover nomes); false em Publicações (onde o nome apareceu) */
+  gestao: boolean;
   podeAdvogar: boolean;
   buscaGlobal: string;
   setAviso: Avisar;
@@ -1351,7 +1461,7 @@ function AbaTermos({
 
   return (
     <div className="space-y-5">
-      {podeAdvogar && (
+      {gestao && (
         <section className="card-superficie rounded-[26px] p-5">
           <form onSubmit={adicionar} className="flex flex-wrap items-end gap-3">
             <div className="min-w-[220px]">
@@ -1387,8 +1497,8 @@ function AbaTermos({
         </section>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <section className="lg:col-span-5 card-superficie rounded-[26px] p-6">
+      <div>
+        {gestao && <section className="card-superficie rounded-[26px] p-6">
           <h2 className="text-sm font-semibold text-[#1c2026] mb-4">Nomes monitorados ({termosF.length})</h2>
           {carregando && termos.length === 0 ? (
             <div className="py-12 flex justify-center text-neutral-400">
@@ -1413,7 +1523,7 @@ function AbaTermos({
                     </div>
                     {t.ultimo_erro && <div className="text-[11px] text-red-700 mt-0.5">{t.ultimo_erro}</div>}
                   </div>
-                  {podeAdvogar && (
+                  {gestao && (
                     <div className="flex gap-1.5 shrink-0">
                       <button
                         type="button"
@@ -1452,9 +1562,9 @@ function AbaTermos({
               ))}
             </ul>
           )}
-        </section>
+        </section>}
 
-        <section className="lg:col-span-7 card-superficie rounded-[26px] p-6">
+        {!gestao && <section className="card-superficie rounded-[26px] p-6">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
             <h2 className="text-sm font-semibold text-[#1c2026]">Onde o nome apareceu ({aparicoesF.length})</h2>
             <label className="inline-flex items-center gap-2 text-xs font-medium text-neutral-700 cursor-pointer">
@@ -1540,30 +1650,8 @@ function AbaTermos({
               })}
             </ul>
           )}
-        </section>
+        </section>}
       </div>
-    </div>
-  );
-}
-
-/** OABs monitoradas, nomes monitorados e consulta avulsa no DJEN: ficam nas Configurações. */
-export function ConfigIntimacoes({ sessao }: { sessao: SessaoRito }) {
-  const [aba, setAba] = useState<'oabs' | 'termos' | 'consulta'>('oabs');
-  const [aviso, setAviso] = useState<string | null>(null);
-  const [erro, setErro] = useState<string | null>(null);
-  const podeAdvogar = sessao.permissoes.advogado;
-  return (
-    <div className="space-y-4">
-      <nav className="k-abas" aria-label="Intimações">
-        <button type="button" data-ativo={aba === 'oabs'} onClick={() => setAba('oabs')}>OABs monitoradas</button>
-        <button type="button" data-ativo={aba === 'termos'} onClick={() => setAba('termos')}>Nomes monitorados</button>
-        {podeAdvogar && <button type="button" data-ativo={aba === 'consulta'} onClick={() => setAba('consulta')}>Consulta no DJEN</button>}
-      </nav>
-      {aviso && <div className="k-aviso" data-tom="ok">{aviso}</div>}
-      {erro && <div className="k-aviso" data-tom="urgente">{erro}</div>}
-      {aba === 'oabs' && <AbaOabs sessao={sessao} buscaGlobal="" setAviso={setAviso} setErro={setErro} />}
-      {aba === 'termos' && <AbaTermos podeAdvogar={podeAdvogar} buscaGlobal="" setAviso={setAviso} setErro={setErro} />}
-      {aba === 'consulta' && podeAdvogar && <AbaConsulta buscaGlobal="" setErro={setErro} />}
     </div>
   );
 }

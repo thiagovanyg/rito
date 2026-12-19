@@ -1,4 +1,4 @@
-// Configurações > Tribunais (PJe): o advogado envia aqui o certificado A1 (.pfx) e/ou a senha do PJe de cada tribunal
+// Monitoramento > Configurações > Certificado e PJe: o responsável pelo escritório envia aqui o certificado A1 (.pfx) e/ou a senha do PJe de cada tribunal
 // e roda o teste e a coleta direto no servidor, sem instalar o Rito Coletor. Token A3 (USB ou cartão) não tem como sair
 // do computador: para ele continua valendo o Rito Coletor.
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';

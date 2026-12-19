@@ -113,7 +113,7 @@ const MENU: ItemMenu[] = [
 
   { id: 'processos', rotulo: 'Processos', grupo: 'juridico', icone: Briefcase, visivel: (s) => s.permissoes.juridico },
   { id: 'prazos', rotulo: 'Pra fazer', grupo: 'juridico', icone: CalendarClock, visivel: (s) => s.permissoes.juridico },
-  { id: 'intimacoes', rotulo: 'Intimações', grupo: 'juridico', icone: Gavel, visivel: (s) => s.permissoes.juridico },
+  { id: 'intimacoes', rotulo: 'Monitoramento', grupo: 'juridico', icone: Gavel, visivel: (s) => s.permissoes.juridico },
   { id: 'pecas', rotulo: 'Peças', grupo: 'juridico', icone: FileSignature, visivel: (s) => s.permissoes.juridico },
   { id: 'peticoes', rotulo: 'Petições', grupo: 'juridico', icone: Send, visivel: (s) => s.permissoes.juridico },
   { id: 'jurisprudencia', rotulo: 'Jurisprudência', grupo: 'juridico', icone: BookMarked, visivel: (s) => s.permissoes.juridico },
