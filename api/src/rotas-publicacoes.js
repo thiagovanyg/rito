@@ -133,9 +133,9 @@ export async function rotasPublicacoes(req, caminho, corpo, u, params) {
   if (caminho === '/api/publicacoes/consultar-agora' && m === 'POST') {
     exigirAdvogado(u);
     const alvos = await linhas(`
-      SELECT 'oab' AS tipo, id, coalesce(consultado_em > now() - interval '5 minutes', false) AS recente FROM oabs_monitoradas WHERE ativo
+      SELECT 'oab' AS tipo, id, 'OAB ' || numero || '/' || uf AS rotulo, coalesce(consultado_em > now() - interval '5 minutes', false) AS recente FROM oabs_monitoradas WHERE ativo
       UNION ALL
-      SELECT 'termo', id, coalesce(consultado_em > now() - interval '5 minutes', false) FROM termos_monitorados WHERE ativo`);
+      SELECT 'termo', id, 'Nome monitorado', coalesce(consultado_em > now() - interval '5 minutes', false) FROM termos_monitorados WHERE ativo`);
     const resposta = consultarAgora(u.conta_id, alvos);
     await registrarAuditoria({ usuario: u, acao: 'publicacao.consultar_agora', entidade: 'consulta_publicacao', depois: resposta, req });
     return [202, resposta];

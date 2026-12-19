@@ -103,8 +103,9 @@ cliente, processo, responsavel, acoes }`. O front **não** reordena. A regra est
 ### Intimações (DJEN)
 | | |
 |---|---|
-| `GET/POST /api/oabs` | `{ oab: "123456/SP" }` (ou `numero` + `uf`). 1ª consulta: últimos 30 dias, em segundo plano; só as dos últimos 5 dias entram como novas |
-| `DELETE /api/oabs/:id` · `POST /api/oabs/:id/consultar` | parar de monitorar · consultar agora (`202`) |
+| `GET/POST /api/oabs` | `{ oab: "123456/SP" }` (ou `numero` + `uf`). 1ª consulta: últimos 30 dias, em segundo plano; só as dos últimos 5 dias entram como novas. Cadastrar é só do dono |
+| `DELETE /api/oabs/:id` · `POST /api/oabs/:id/consultar` | parar de monitorar (só o dono) · consultar agora (`202`) |
+| `POST /api/publicacoes/consultar-agora` · `GET /api/publicacoes/relatorio?erros=1` | advogado: consulta todas as OABs e nomes no DJEN · situação e histórico das consultas |
 | `GET /api/intimacoes?novas=1&processo=&oab=&sem_processo=1&desde=` | lista com resumo do texto |
 | `GET /api/intimacoes/:id` | texto completo, link oficial, `prazo_sugerido` (com `inicio` = data de publicação) e `tem_certidao` |
 | `GET /api/intimacoes/:id/certidao` | baixa a **certidão oficial em PDF** da comunicação (CNJ) e a arquiva; depois serve o arquivo |
@@ -406,8 +407,8 @@ ainda não contou). Só nome de cliente cadastrado, e só o essencial da apariç
 
 | | |
 |---|---|
-| `GET/POST /api/termos` | `{ cliente_id, termo? }` (padrão: o nome do cliente; nome completo). Consulta o DJEN a cada 12 h |
-| `DELETE /api/termos/:id` · `POST /api/termos/:id/consultar` | parar · consultar agora (`202`) |
+| `GET/POST /api/termos` | `{ cliente_id, termo? }` (padrão: o nome do cliente; nome completo). Consulta o DJEN a cada 12 h. Cadastrar é só do dono |
+| `DELETE /api/termos/:id` · `POST /api/termos/:id/consultar` | parar · consultar agora (`202`) (parar é só do dono) |
 | `GET /api/termos/aparicoes?novas=1` | onde o nome apareceu: processo, tribunal, polo, datas |
 | `POST /api/termos/aparicoes/:id/cadastrar` · `.../ignorar` | cadastra e monitora o processo (ligado ao cliente, no polo certo) · tira do Radar |
 
@@ -454,7 +455,7 @@ com CPF/CNPJ e os documentos dos autos**. Cliente sem dependências em `src/mni.
 
 | | |
 |---|---|
-| `GET/POST /api/mni/credenciais` · `DELETE /api/mni/credenciais/:id` | `{ tribunal: "tjmt", endpoint: "https://...jus.br/.../intercomunicacao", cpf, senha?, pfx_base64?, pfx_senha? }`. Pessoal: só quem cadastrou vê e usa. Senha do PJe e/ou certificado A1 (.pfx), cifrados; o certificado é conferido (senha, validade, CPF do titular) |
+| `GET/POST /api/mni/credenciais` · `DELETE /api/mni/credenciais/:id` | `{ tribunal: "tjmt", endpoint: "https://...jus.br/.../intercomunicacao", cpf, senha?, pfx_base64?, pfx_senha? }`. Pessoal: só quem cadastrou vê e usa. Senha do PJe e/ou certificado A1 (.pfx), cifrados; o certificado é conferido (senha, validade, CPF do titular). Cadastrar é só do dono |
 | `POST /api/processos/:id/mni` | consulta o processo no tribunal com a sua credencial e guarda valor da causa, competência, partes e a lista de documentos |
 | `GET /api/processos/:id/mni` | o que foi guardado (a secretaria não vê: tem CPF/CNPJ) |
 | `GET /api/processos/:id/mni/documentos/:idDocumento` | baixa o documento na hora (`conteudo_base64`); não fica guardado no Rito. Só advogado (usa a credencial pessoal do PJe): estagiário recebe 403 |

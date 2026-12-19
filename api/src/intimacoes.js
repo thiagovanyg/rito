@@ -238,7 +238,11 @@ export function consultarAgora(contaId, alvos, { fetchFn } = {}) {
       let parar = false;
       for (const a of fila) {
         try {
-          if (parar) continue;
+          if (parar) {
+            await anotandoConsulta(contaId, { tipo: a.tipo, alvoId: a.id, rotulo: a.rotulo, manual: true },
+              async () => ({ ok: false, erro: 'Não consultado agora: o DJEN pediu para esperar. A consulta automática tenta depois.' }));
+            continue;
+          }
           const consultar = a.tipo === 'oab' ? consultarOab : consultarTermo;
           const r = await consultar(contaId, a.id, { fetchFn, manual: true });
           parar = r.ok === false && /esperar|limite/i.test(r.erro || ''); // o DJEN pediu para esperar

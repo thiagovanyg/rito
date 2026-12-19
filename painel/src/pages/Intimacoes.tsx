@@ -329,7 +329,8 @@ function AbaIntimacoes({
   }
 
   async function marcarTodas() {
-    if (!window.confirm('Marcar todas as intimações novas como lidas? Elas saem do Radar.')) return;
+    const fora = antes.novas ? ` Isso inclui ${antes.novas} de antes do período, que não estão na tela.` : '';
+    if (!window.confirm(`Marcar todas as intimações novas como lidas? Elas saem do Radar.${fora}`)) return;
     setOcupado(true);
     try {
       const r = await intimacoesApi.marcarLidas();
@@ -420,7 +421,7 @@ function AbaIntimacoes({
         </div>
       )}
 
-      <div className={modo === 'cartoes' ? 'grid grid-cols-1 lg:grid-cols-12 gap-4' : 'space-y-4'}>
+      <div className={modo === 'cartoes' ? 'grid grid-cols-1 lg:grid-cols-12 gap-4' : 'flex flex-col gap-4'}>
         <section className={`rounded-[22px] bg-[var(--sl-interno)] p-3 ${modo === 'cartoes' ? 'lg:col-span-5' : ''}`}>
           {carregando && lista.length === 0 ? (
             <div className="py-12 flex justify-center text-neutral-400">
@@ -492,7 +493,7 @@ function AbaIntimacoes({
           )}
         </section>
 
-        <section className={`rounded-[22px] bg-[var(--sl-interno)] p-6 min-h-[300px] ${modo === 'cartoes' ? 'lg:col-span-7' : selecionada ? '' : 'hidden'}`}>
+        <section className={`rounded-[22px] bg-[var(--sl-interno)] p-6 min-h-[300px] ${modo === 'cartoes' ? 'lg:col-span-7' : selecionada ? 'order-first' : 'hidden'}`}>
           {!selecionada ? (
             <Vazio
               icone={<Bell className="w-8 h-8" />}

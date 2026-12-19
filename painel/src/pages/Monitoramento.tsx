@@ -63,7 +63,7 @@ export function RelatorioDasConsultas({ setErro }: { setErro: Aviso }) {
         />
         <p className="text-xs mt-2">
           Processos acompanhados um a um: {r.processos.monitorados}; última consulta {quando(r.processos.ultima_consulta)}
-          {r.processos.com_erro ? `; ${r.processos.com_erro} com erro (veja no histórico)` : ''}.
+          {r.processos.com_erro ? `; ${r.processos.com_erro} com erro (abra o processo para ver)` : ''}.
         </p>
       </Grupo>
 
