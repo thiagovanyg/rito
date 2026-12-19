@@ -349,12 +349,18 @@ function AbaIntimacoes({
   }
 
   async function marcarTodas() {
-    const fora = antes.novas ? ` Isso inclui ${antes.novas} de antes do período, que não estão na tela.` : '';
-    if (!window.confirm(`Marcar todas as intimações novas como lidas? Elas saem do Radar.${fora}`)) return;
+    // só as que estão na tela (período, filtros e busca): ninguém marca como lida o que não viu
+    const ids = filtrada.filter((i) => i.nova).map((i) => i.id);
+    if (!ids.length) return;
+    const fora = antes.novas + depois.novas;
+    const aviso = fora ? ` Há ${fora} não ${fora === 1 ? 'lida' : 'lidas'} fora deste período, que continuam como novas.` : '';
+    const quais = ids.length === 1 ? 'a publicação nova que está na tela como lida' : `as ${ids.length} publicações novas que estão na tela como lidas`;
+    if (!window.confirm(`Marcar ${quais}? ${ids.length === 1 ? 'Ela sai' : 'Elas saem'} do Radar.${aviso}`)) return;
     setOcupado(true);
     try {
-      const r = await intimacoesApi.marcarLidas();
-      setAviso(r.marcadas === 1 ? '1 intimação marcada como lida.' : `${r.marcadas} intimações marcadas como lidas.`);
+      let marcadas = 0;
+      for (let i = 0; i < ids.length; i += 500) marcadas += (await intimacoesApi.marcarLidas(ids.slice(i, i + 500))).marcadas; // a API aceita 500 por vez
+      setAviso(marcadas === 1 ? '1 intimação marcada como lida.' : `${marcadas} intimações marcadas como lidas.`);
       await carregar();
       if (selecionada) await abrir(selecionada);
     } catch (e) {
@@ -376,7 +382,7 @@ function AbaIntimacoes({
     );
   }, [lista, buscaGlobal, buscaLocal]);
 
-  const novasNaLista = lista.filter((i) => i.nova).length;
+  const novasNaTela = filtrada.filter((i) => i.nova).length;
   const nomeOab = (id: number | null) => {
     const o = oabs.find((x) => x.id === id);
     return o ? `OAB ${o.numero}/${o.uf}` : null;
@@ -396,7 +402,7 @@ function AbaIntimacoes({
           <div className="k-cab-meio"><Busca valor={buscaLocal} onChange={setBuscaLocal} placeholder="Processo, tribunal, órgão ou texto" /></div>
           <div className="k-barra-fim">
             <Botao icone={RefreshCw} onClick={() => void carregar()} disabled={carregando} className={carregando ? '[&_svg]:animate-spin' : ''}>Atualizar</Botao>
-            <Botao escuro icone={CheckCheck} onClick={() => void marcarTodas()} disabled={ocupado || novasNaLista === 0}>Marcar todas como lidas</Botao>
+            <Botao escuro icone={CheckCheck} onClick={() => void marcarTodas()} disabled={ocupado || !!problemaDoPeriodo || novasNaTela === 0}>Marcar todas como lidas</Botao>
           </div>
         </div>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">

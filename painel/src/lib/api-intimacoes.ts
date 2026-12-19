@@ -119,11 +119,11 @@ export const intimacoesApi = {
   detalhe: (id: number) => api<DetalheIntimacao>(`/api/intimacoes/${id}`),
   marcarLida: (id: number) =>
     api<{ id: number; saiu_do_radar: boolean }>(`/api/intimacoes/${id}/lida`, { method: 'POST', body: {} }),
-  /** sem `ids`: marca todas as não lidas */
-  marcarLidas: (ids?: number[]) =>
+  /** até 500 por vez; a API recusa sem a lista */
+  marcarLidas: (ids: number[]) =>
     api<{ marcadas: number; saiu_do_radar: boolean }>('/api/intimacoes/lidas', {
       method: 'POST',
-      body: ids ? { ids } : {},
+      body: { ids },
     }),
   /** advogado. Tudo opcional: o servidor usa o prazo sugerido e a data de publicação. */
   criarPrazo: (
