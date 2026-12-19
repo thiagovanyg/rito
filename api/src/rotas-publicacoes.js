@@ -1,0 +1,155 @@
+// Rotas da conferência de publicações (E07): fontes cadastradas, envios recebidos, números da conferência, decisão de
+// uma pessoa sobre "possível repetida" e a configuração da Controladoria.
+import { linha, linhas, query, transacao } from './db.js';
+import { falha, texto, inteiro, booleano, data } from './http.js';
+import { exigirJuridico, exigirAdvogado } from './auth.js';
+import { registrarAuditoria } from './auditoria.js';
+import { hoje as hojeLocal, somarDias } from './datas.js';
+import { chaveDe } from './fluxos.js';
+import { origemPublica } from './rotas-conexoes.js';
+import { fasesDe } from './rotas-fluxos.js';
+import { hashDoToken, novoToken, processarRecebida, juntar, separar } from './publicacoes.js';
+import { CAMPOS_DO_MAPA } from './publicacoes-regras.js';
+import { conferencia, lerConfig } from './controladoria.js';
+
+const exigirDono = (u) => { if (u.papel !== 'dono') falha(403, 'Só o responsável pelo escritório muda isto.'); };
+
+function lerMapa(v) {
+  if (v === undefined) return undefined;
+  if (!v || typeof v !== 'object' || Array.isArray(v)) falha(400, 'mapa precisa ser um objeto.');
+  const mapa = {};
+  for (const [k, caminho] of Object.entries(v)) {
+    if (!CAMPOS_DO_MAPA.includes(k)) falha(400, `Campo desconhecido no mapa: ${k.slice(0, 40)}.`);
+    const c = texto(caminho, { campo: k, max: 200 });
+    if (c) mapa[k] = c;
+  }
+  return mapa;
+}
+
+async function novoEndereco(req, u, fonteId) {
+  const token = novoToken();
+  await query(`INSERT INTO publicacao_entradas (token_hash, conta_id, fonte_id) VALUES ($1, $2, $3)
+    ON CONFLICT (conta_id, fonte_id) DO UPDATE SET token_hash = EXCLUDED.token_hash`, [hashDoToken(token), u.conta_id, fonteId]);
+  return `${origemPublica(req)}/api/entrada/publicacoes/${token}`;
+}
+
+export async function rotasPublicacoes(req, caminho, corpo, u, params) {
+  const m = req.method;
+  let r;
+  const decisao = caminho.match(/^\/api\/intimacoes\/(\d+)\/(juntar|separar|nao-repetida)$/);
+  if (!decisao && !/^\/api\/(publicacoes|controladoria)(\/|$)/.test(caminho)) return null;
+  exigirJuridico(u);
+
+  if (decisao && m === 'POST') {
+    exigirAdvogado(u);
+    const id = Number(decisao[1]);
+    if (!(await linha('SELECT 1 FROM intimacoes WHERE id = $1', [id]))) falha(404, 'Publicação não encontrada.');
+    let resposta;
+    if (decisao[2] === 'juntar') {
+      const outra = inteiro(corpo.com, { campo: 'com', obrigatorio: true });
+      if (!(await linha('SELECT 1 FROM intimacoes WHERE id = $1', [outra]))) falha(404, 'Publicação não encontrada.');
+      resposta = await juntar(id, outra, u.id);
+    } else if (decisao[2] === 'separar') resposta = await separar(id);
+    else {
+      await query('UPDATE intimacoes SET possivel_repetida_de = NULL WHERE id = $1 AND juntada_por IS NULL', [id]);
+      resposta = { id, repetida: false };
+    }
+    await registrarAuditoria({ usuario: u, acao: `publicacao.${decisao[2]}`, entidade: 'intimacao', entidadeId: id, depois: resposta, req });
+    return [200, resposta];
+  }
+
+  if (caminho === '/api/publicacoes/fontes' && m === 'GET') {
+    return [200, { fontes: await linhas(`SELECT f.id, f.nome, f.chave, f.mapa, f.ativa, f.criado_em,
+        (SELECT max(r.recebido_em) FROM publicacoes_recebidas r WHERE r.fonte_id = f.id) AS ultimo_envio,
+        (SELECT count(*)::int FROM publicacoes_recebidas r WHERE r.fonte_id = f.id AND r.situacao IN ('pendente', 'com_falhas')) AS com_falhas
+      FROM fontes_publicacao f ORDER BY f.id`) }];
+  }
+  if (caminho === '/api/publicacoes/fontes' && m === 'POST') {
+    exigirDono(u);
+    const nome = texto(corpo.nome, { campo: 'nome', max: 60, obrigatorio: true });
+    const chave = chaveDe(nome).slice(0, 40);
+    if (!chave || chave === 'djen') falha(400, 'Escolha outro nome para a fonte.');
+    if (await linha('SELECT 1 FROM fontes_publicacao WHERE chave = $1', [chave])) falha(409, 'Já existe uma fonte com este nome.');
+    const resposta = await transacao(async () => {
+      const f = await linha('INSERT INTO fontes_publicacao (nome, chave, mapa) VALUES ($1, $2, $3) RETURNING id, nome, chave',
+        [nome, chave, JSON.stringify(lerMapa(corpo.mapa) || {})]);
+      return { fonte: f, endereco: await novoEndereco(req, u, f.id) };
+    });
+    await registrarAuditoria({ usuario: u, acao: 'publicacao.fonte_criar', entidade: 'fonte_publicacao', entidadeId: resposta.fonte.id, depois: { nome }, req });
+    return [201, resposta];
+  }
+  if ((r = caminho.match(/^\/api\/publicacoes\/fontes\/(\d+)(\/endereco)?$/))) {
+    exigirDono(u);
+    const id = Number(r[1]);
+    if (!(await linha('SELECT 1 FROM fontes_publicacao WHERE id = $1', [id]))) falha(404, 'Fonte não encontrada.');
+    if (r[2] && m === 'POST') { // endereço novo (o antigo para de funcionar)
+      const endereco = await novoEndereco(req, u, id);
+      await registrarAuditoria({ usuario: u, acao: 'publicacao.fonte_endereco', entidade: 'fonte_publicacao', entidadeId: id, req });
+      return [200, { endereco }];
+    }
+    if (!r[2] && m === 'PATCH') {
+      const mapa = lerMapa(corpo.mapa);
+      await query('UPDATE fontes_publicacao SET ativa = coalesce($2, ativa), mapa = coalesce($3::jsonb, mapa) WHERE id = $1',
+        [id, booleano(corpo.ativa), mapa ? JSON.stringify(mapa) : null]);
+      await registrarAuditoria({ usuario: u, acao: 'publicacao.fonte_editar', entidade: 'fonte_publicacao', entidadeId: id, req });
+      return [200, { id }];
+    }
+  }
+
+  // envios recebidos que não deram para ler: o conteúdo traz nomes de partes, só advogado
+  if (caminho === '/api/publicacoes/recebidas' && m === 'GET') {
+    exigirAdvogado(u);
+    return [200, { recebidas: await linhas(`SELECT r.id, f.nome AS fonte, r.recebido_em, r.situacao, r.itens, r.problemas, left(r.corpo, 4000) AS corpo
+      FROM publicacoes_recebidas r JOIN fontes_publicacao f ON f.id = r.fonte_id
+      WHERE r.situacao IN ('pendente', 'com_falhas') ORDER BY r.id DESC LIMIT 100`) }];
+  }
+  if ((r = caminho.match(/^\/api\/publicacoes\/recebidas\/(\d+)\/(reprocessar|resolver)$/)) && m === 'POST') {
+    exigirAdvogado(u);
+    const id = Number(r[1]);
+    if (!(await linha('SELECT 1 FROM publicacoes_recebidas WHERE id = $1', [id]))) falha(404, 'Envio não encontrado.');
+    let resposta;
+    if (r[2] === 'reprocessar') {
+      const x = await processarRecebida(u.conta_id, id);
+      resposta = { id, novas: x?.chegaram.length || 0, problemas: x?.problemas || [] };
+    } else {
+      await query(`UPDATE publicacoes_recebidas SET situacao = 'resolvida' WHERE id = $1`, [id]);
+      resposta = { id, resolvida: true };
+    }
+    await registrarAuditoria({ usuario: u, acao: `publicacao.envio_${r[2]}`, entidade: 'publicacao_recebida', entidadeId: id, req });
+    return [200, resposta];
+  }
+
+  if (caminho === '/api/publicacoes/conferencia' && m === 'GET') {
+    exigirAdvogado(u);
+    const ate = data(params.get('ate'), { campo: 'até' }) ?? hojeLocal();
+    const de = data(params.get('de'), { campo: 'desde' }) ?? somarDias(ate, -180);
+    return [200, { de, ate, fontes: await conferencia({ de, ate }) }];
+  }
+
+  if (caminho === '/api/controladoria' && m === 'GET') {
+    return [200, { config: (await lerConfig()) || { fluxo_id: null, fase_id: null, criar_processo: true, usar_ia: false } }];
+  }
+  if (caminho === '/api/controladoria' && m === 'PUT') {
+    exigirDono(u);
+    const atual = await lerConfig();
+    const fluxoId = corpo.fluxo_id === null ? null : inteiro(corpo.fluxo_id, { campo: 'quadro' }) ?? atual?.fluxo_id ?? null;
+    let faseId = null;
+    if (fluxoId) {
+      if (!(await linha('SELECT 1 FROM fluxos WHERE id = $1 AND ativo', [fluxoId]))) falha(400, 'Quadro não encontrado.');
+      const fases = (await fasesDe(fluxoId)).filter((f) => f.ativo);
+      faseId = inteiro(corpo.fase_id, { campo: 'fase' }) ?? (atual?.fluxo_id === fluxoId ? atual.fase_id : null) ?? fases[0]?.id ?? null;
+      if (!fases.some((f) => f.id === faseId)) falha(400, 'Fase não encontrada neste quadro.');
+    }
+    const criarProcesso = booleano(corpo.criar_processo) ?? atual?.criar_processo ?? true;
+    const usarIa = booleano(corpo.usar_ia) ?? atual?.usar_ia ?? false;
+    // ligar agora não cria cartões do que chegou antes
+    await query(`INSERT INTO controladoria (fluxo_id, fase_id, criar_processo, usar_ia, ativada_em)
+      VALUES ($1, $2, $3, $4, CASE WHEN $1::int IS NOT NULL THEN now() END)
+      ON CONFLICT (conta_id) DO UPDATE SET fluxo_id = $1, fase_id = $2, criar_processo = $3, usar_ia = $4,
+        ativada_em = CASE WHEN $1::int IS NULL THEN NULL ELSE coalesce(controladoria.ativada_em, now()) END`,
+    [fluxoId, faseId, criarProcesso, usarIa]);
+    await registrarAuditoria({ usuario: u, acao: 'controladoria.configurar', entidade: 'controladoria', depois: { fluxo_id: fluxoId, usar_ia: usarIa }, req });
+    return [200, { config: await lerConfig() }];
+  }
+  return null;
+}

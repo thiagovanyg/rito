@@ -29,6 +29,8 @@ export interface Acao {
   descricao?: string | null;
   responsavel_id?: number | null;
   prazo_dias_uteis?: number | string | null;
+  data_do_campo?: string;
+  dias_antes?: number | string;
   texto?: string;
   tipo_compromisso?: string;
   em_dias_uteis?: number | string;

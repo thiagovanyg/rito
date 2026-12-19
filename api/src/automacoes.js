@@ -11,7 +11,7 @@
 import crypto from 'node:crypto';
 import { FUSO, banco, comConta, ctx, foraDoContexto, linha, linhas, query, transacao } from './db.js';
 import { data, falha } from './http.js';
-import { calcularVencimento, hoje } from './datas.js';
+import { calcularVencimento, hoje, dataValida, somarDias, diaUtil } from './datas.js';
 import { lerAjustes } from './ajustes.js';
 import { decifrar, CONTEXTO } from './segredos.js';
 import { assinar, postar, validarUrl } from './webhooks.js';
@@ -365,10 +365,27 @@ const PASSOS = {
 
   async criar_tarefa(a, amb, au) {
     const card = amb.card;
-    const vencimento = a.prazo_dias_uteis === null ? null : await diaUtilDaqui(a.prazo_dias_uteis);
+    let vencimento = a.prazo_dias_uteis === null ? null : await diaUtilDaqui(a.prazo_dias_uteis);
+    let semData = false;
+    if (a.data_do_campo) {
+      const atual = card && await lerCard(card.id);
+      const base = a.data_do_campo === 'prazo' ? atual?.prazo : atual?.valores?.[a.data_do_campo] || atual?.prazo;
+      semData = !dataValida(String(base || ''));
+      if (semData) vencimento = hoje();
+      else {
+        // dias corridos para trás; caindo em dia sem expediente, antecipa (nunca depois do combinado)
+        const feriados = new Set((await lerAjustes()).feriados);
+        vencimento = somarDias(base, -a.dias_antes);
+        while (!diaUtil(vencimento, feriados)) vencimento = somarDias(vencimento, -1);
+        if (vencimento < hoje()) vencimento = hoje();
+      }
+    }
     let responsavel = a.responsavel_id || card?.responsavel_id || null;
     if (responsavel && !amb.membros.has(responsavel)) responsavel = null;
-    const titulo = preencher(a.titulo, amb.resolver).trim().slice(0, 200) || 'Tarefa';
+    if (!responsavel && a.sempre_com_responsavel) {
+      responsavel = (await linha(`SELECT id FROM usuarios WHERE conta_id = conta_atual() AND papel = 'dono' AND ativo ORDER BY id LIMIT 1`))?.id ?? null;
+    }
+    const titulo = `${preencher(a.titulo, amb.resolver).trim() || 'Tarefa'}${semData ? ' (SEM DATA DO PRAZO: conferir)' : ''}`.slice(0, 200);
     const descricao = a.descricao ? preencher(a.descricao, amb.resolver).slice(0, 5000) : null;
     const t = await linha(`INSERT INTO tarefas (titulo, descricao, vencimento, responsavel_id, cliente_id, processo_id, card_id)
       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,

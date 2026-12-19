@@ -32,6 +32,7 @@ import {
   consultasApi,
   intimacoesApi,
   oabsApi,
+  publicacoesApi,
   termosApi,
   type AparicaoTermo,
   type DetalheIntimacao,
@@ -42,7 +43,8 @@ import {
 } from '../lib/api-intimacoes';
 import { formatarDataCurta, hojeIso, somarDiasIso } from '../lib/format';
 
-import { Botao, Busca, Paginado, Topo } from '../ui/kit';
+import { Botao, Busca, Chips, Paginado, Topo } from '../ui/kit';
+import { PainelConferencia } from './Conferencia';
 // ---------------------------------------------------------------- estilos (mesmos das outras páginas)
 const campoCls =
   'w-full rounded-2xl border border-black/10 bg-[#faf9f7] px-3 py-2 text-sm focus:outline-none focus:border-black/30';
@@ -66,12 +68,15 @@ const normalizar = (s: string) =>
 
 type Avisar = (msg: string | null) => void;
 
+const rotuloFontes = (fontes: string[] | undefined, nomes: Record<string, string>) =>
+  (fontes || ['djen']).map((f) => (f === 'djen' ? 'DJEN' : nomes[f] || f)).join(' + ');
+
 // ---------------------------------------------------------------- página
 export function PaginaIntimacoes({ sessao, buscaGlobal }: { sessao: SessaoRito; buscaGlobal: string }) {
   const [aviso, setAviso] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const podeAdvogar = sessao.permissoes.advogado;
-
+  const [aba, setAba] = useState<'publicacoes' | 'conferencia'>('publicacoes');
 
   if (!sessao.permissoes.juridico) {
     return (
@@ -113,7 +118,12 @@ export function PaginaIntimacoes({ sessao, buscaGlobal }: { sessao: SessaoRito; 
         </div>
       )}
 
-      <AbaIntimacoes podeAdvogar={podeAdvogar} buscaGlobal={buscaGlobal} setAviso={setAviso} setErro={setErro} />
+      {podeAdvogar && (
+        <Chips opcoes={[{ id: 'publicacoes', rotulo: 'Publicações' }, { id: 'conferencia', rotulo: 'Conferência entre fontes' }]} valor={aba} onChange={setAba} />
+      )}
+      {aba === 'conferencia' && podeAdvogar
+        ? <PainelConferencia sessao={sessao} setAviso={setAviso} setErro={setErro} />
+        : <AbaIntimacoes podeAdvogar={podeAdvogar} buscaGlobal={buscaGlobal} setAviso={setAviso} setErro={setErro} />}
     </div>
   );
 }
@@ -197,6 +207,8 @@ function AbaIntimacoes({
     }
   }
 
+  const [nomesFontes, setNomesFontes] = useState<Record<string, string>>({});
+
   useEffect(() => {
     void carregar();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -205,6 +217,7 @@ function AbaIntimacoes({
   useEffect(() => {
     processosApi.listar().then((r) => setProcessos(r.processos)).catch(() => setProcessos([]));
     oabsApi.listar().then((r) => setOabs(r.oabs)).catch(() => setOabs([]));
+    publicacoesApi.fontes().then((r) => setNomesFontes(Object.fromEntries(r.fontes.map((f) => [f.chave, f.nome])))).catch(() => undefined);
     if (podeAdvogar) {
       equipeApi.listar().then((r) => setEquipe(r.equipe.filter((m) => m.ativo))).catch(() => setEquipe([]));
       clientesApi.listar().then((r) => setClientes(r.clientes.filter((c) => c.ativo))).catch(() => setClientes([]));
@@ -344,6 +357,8 @@ function AbaIntimacoes({
                         publ. {formatarDataCurta(i.data_publicacao || i.data_disponibilizacao)}
                       </span>
                       <span className="ml-auto flex gap-1 flex-wrap">
+                        <span className={`${selo} bg-[var(--k-campo)] text-[var(--sl-suave)]`} title="Quem captou esta publicação">{rotuloFontes(i.fontes, nomesFontes)}</span>
+                        {i.possivel_repetida_de && <span className={`${selo} bg-[var(--k-campo)] text-[var(--sl-tinta)]`}>possível repetida</span>}
                         {i.republicada && <span className={`${selo} bg-[var(--k-campo)] text-[var(--sl-suave)]`}>
                           <Repeat className="w-3 h-3" /> republicada
                         </span>}
@@ -386,6 +401,21 @@ function AbaIntimacoes({
               nomeOab={nomeOab(detalhe.intimacao.oab_id)}
               podeAdvogar={podeAdvogar}
               ocupado={ocupado}
+              nomesFontes={nomesFontes}
+              aoAbrir={(id) => void abrir(id)}
+              aoDecidir={async (decisao) => {
+                const x = detalhe.intimacao;
+                try {
+                  if (decisao === 'juntar') await publicacoesApi.juntar(x.id, x.possivel_repetida_de!);
+                  else if (decisao === 'separar') await publicacoesApi.separar(x.id);
+                  else await publicacoesApi.naoRepetida(x.id);
+                  setAviso(decisao === 'juntar' ? 'Publicações juntadas. Dá para separar depois, mostrando as cópias repetidas.' : 'Feito.');
+                  await carregar();
+                  await abrir(x.id);
+                } catch (e) {
+                  setErro(mensagemDe(e, 'Não foi possível.'));
+                }
+              }}
               aoMarcarLida={() => void marcarLida(detalhe.intimacao.id)}
               aoCriarPrazo={() => setModalPrazo(true)}
               aoCadastrar={() => setModalCadastro(true)}
@@ -433,10 +463,16 @@ function DetalheView({
   nomeOab,
   podeAdvogar,
   ocupado,
+  nomesFontes,
+  aoAbrir,
+  aoDecidir,
   aoMarcarLida,
   aoCriarPrazo,
   aoCadastrar,
 }: {
+  nomesFontes: Record<string, string>;
+  aoAbrir: (id: number) => void;
+  aoDecidir: (decisao: 'juntar' | 'separar' | 'nao') => void;
   d: DetalheIntimacao;
   nomeOab: string | null;
   podeAdvogar: boolean;
@@ -451,6 +487,29 @@ function DetalheView({
   const advogados = Array.isArray(i.advogados) ? i.advogados : [];
   return (
     <div className="space-y-4">
+      {i.possivel_repetida_de && !i.juntada_por && (
+        <div className="rounded-2xl bg-[var(--k-campo)] p-3 text-xs space-y-2">
+          <p><strong>Possível repetida.</strong> Parece com outra publicação do mesmo processo, mas o Rito não junta na dúvida. Compare antes de decidir.</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={botaoSecundario} onClick={() => aoAbrir(i.possivel_repetida_de!)}>Ver a outra</button>
+            <button type="button" className={botaoPrimario} disabled={!podeAdvogar} onClick={() => aoDecidir('juntar')}>Juntar com a outra</button>
+            <button type="button" className={botaoSecundario} disabled={!podeAdvogar} onClick={() => aoDecidir('nao')}>Não é repetida</button>
+          </div>
+        </div>
+      )}
+      {i.juntada_por && (
+        <div className="rounded-2xl bg-[var(--k-campo)] p-3 text-xs flex flex-wrap items-center gap-2">
+          <span>Esta foi juntada a outra à mão.</span>
+          <button type="button" className={botaoSecundario} disabled={!podeAdvogar} onClick={() => aoDecidir('separar')}>Separar de novo</button>
+        </div>
+      )}
+      {i.ia_sugestao && !i.ia_sugestao.erro && (
+        <div className="rounded-2xl bg-[var(--k-campo)] p-3 text-xs space-y-1">
+          <p className="font-semibold">{i.ia_conferida_em ? 'Sugestão da IA (prazo já conferido por uma pessoa)' : 'Sugerido pela IA — ainda não conferido'}</p>
+          <p>{i.ia_sugestao.resumo}</p>
+          {i.ia_sugestao.vencimento && <p>Prazo sugerido: {i.ia_sugestao.dias} dias {i.ia_sugestao.dias_uteis ? 'úteis' : 'corridos'}, até {formatarDataCurta(i.ia_sugestao.vencimento)}.</p>}
+        </div>
+      )}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="text-xs text-neutral-500">
@@ -464,6 +523,7 @@ function DetalheView({
             {i.numero_cnj || i.numero_limpo}
             {i.nome_classe ? ` · ${i.nome_classe}` : ''}
           </div>
+          <div className="text-xs text-neutral-600 mt-0.5">Captada por: <strong>{rotuloFontes(i.fontes, nomesFontes)}</strong></div>
         </div>
         <div className="flex flex-wrap gap-2">
           {!i.lida_em && (

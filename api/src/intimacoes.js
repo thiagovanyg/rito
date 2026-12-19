@@ -6,7 +6,7 @@
 //
 // Datas (Lei 11.419/2006, art. 4º, §§ 3º e 4º; CPC, art. 224): publicação = 1º dia útil seguinte à disponibilização;
 // o prazo começa no 1º dia útil seguinte à publicação (calcularVencimento já pula o dia de início).
-import { banco, comConta, transacao, linha, linhas, query, foraDoContexto } from './db.js';
+import { banco, comConta, transacao, linha, linhas, query, foraDoContexto, ctx } from './db.js';
 import { consultarComunicacoes, normalizarComunicacao, baixarCertidao, ErroDjen } from './djen.js';
 import { somarDias, temExpediente, hoje as hojeLocal } from './datas.js';
 import { calendarioDoTribunal } from './calendarios.js';
@@ -14,6 +14,7 @@ import { lerAjustes } from './ajustes.js';
 import { proximaAposFalha } from './monitor.js';
 import { consultarTermo } from './termos.js';
 import { emitir } from './webhooks.js';
+import { travarPublicacoes, adotarDoDjen, marcarParecidas, espalharFontes } from './publicacoes.js';
 
 const DIAS_PRIMEIRA_OAB = 30;      // 1ª consulta de uma OAB: últimos 30 dias
 const DIAS_NOVAS_NA_PRIMEIRA = 5;  // ...mas só as dos últimos 5 dias entram como novas (o resto, como lidas)
@@ -50,6 +51,9 @@ async function gravar(itens, { oabId = null, marcarAntesDe = null } = {}) {
   if (!linhasNovas.length) return { novas: 0, total: 0 };
   let chegaram = [];
   const resultado = await transacao(async () => {
+    // o que outra fonte já trouxe ganha os dados do DJEN em vez de repetir (src/publicacoes.js)
+    await travarPublicacoes();
+    await adotarDoDjen(linhasNovas);
     const inseridas = await linhas(`
       INSERT INTO intimacoes (djen_id, hash, numero_comunicacao, processo_id, oab_id, numero_limpo, numero_cnj, sigla_tribunal,
         tipo_comunicacao, tipo_documento, nome_orgao, nome_classe, meio, data_disponibilizacao, data_publicacao, texto, link,
@@ -71,6 +75,8 @@ async function gravar(itens, { oabId = null, marcarAntesDe = null } = {}) {
     // a mesma decisão para cada parte, ou republicada: vira uma intimação só (migracoes/005)
     await query('SELECT agrupar_intimacoes($1::text[])', [[...new Set(inseridas.map((r) => r.chave_texto))]]);
     const ids = inseridas.filter((r) => r.inserida).map((r) => r.id);
+    await espalharFontes([...new Set(inseridas.map((r) => r.chave_texto))]);
+    await marcarParecidas(ids);
     const novasLinhas = ids.length ? await linhas(`SELECT i.id, coalesce(p.numero_cnj, i.numero_cnj) AS numero_cnj, i.processo_id, i.sigla_tribunal, i.tipo_documento, i.data_publicacao
       FROM intimacoes i LEFT JOIN processos p ON p.id = i.processo_id WHERE i.id = ANY($1) AND i.lida_em IS NULL AND i.principal_id IS NULL`, [ids]) : [];
     const novas = novasLinhas.length;
@@ -84,6 +90,9 @@ async function gravar(itens, { oabId = null, marcarAntesDe = null } = {}) {
     await import('./automacoes.js').then((a) => a.aoChegarIntimacao(chegaram, { oabId }))
       .catch((e) => console.error('Automações (intimação nova):', e.message));
   }
+  // cartões da Controladoria: se algo falhar aqui, a rotina de src/controladoria.js tenta de novo
+  await import('./controladoria.js').then((c) => c.criarCartoes(ctx().contaId))
+    .catch((e) => console.error('Controladoria:', e.message));
   return resultado;
 }
 

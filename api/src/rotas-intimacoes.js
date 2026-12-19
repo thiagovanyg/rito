@@ -36,7 +36,7 @@ export function sugerirPrazoIntimacao(i) {
 const AVISO_REPUBLICACAO = 'Publicação anterior localizada neste processo — confira nos autos se o prazo fatal já começou a correr desde a 1ª disponibilização.';
 const AVISO_REPUBLICACAO_SQL = AVISO_REPUBLICACAO.replace(/'/g, "''");
 const RESUMO = `i.id, i.numero_cnj, i.sigla_tribunal, i.tipo_comunicacao, i.tipo_documento, i.nome_orgao, i.nome_classe,
-  i.data_disponibilizacao, i.data_publicacao, i.processo_id, i.oab_id, i.cancelada, i.lida_em IS NULL AS nova, i.link,
+  i.data_disponibilizacao, i.data_publicacao, i.processo_id, i.oab_id, i.cancelada, i.fontes, i.possivel_repetida_de, i.juntada_por, i.lida_em IS NULL AS nova, i.link,
   left(regexp_replace(coalesce(i.texto, ''), '\\s+', ' ', 'g'), 300) AS resumo,
   EXISTS (SELECT 1 FROM prazos z WHERE z.intimacao_id = i.id) AS tem_prazo, i.certidao IS NOT NULL AS tem_certidao, i.principal_id,
   (SELECT count(*) FROM intimacoes c WHERE c.principal_id = i.id)::int AS copias,
@@ -154,8 +154,10 @@ export async function rotasIntimacoes(req, caminho, corpo, u, params) {
     if (!r[2] && m === 'GET') {
       const prazos = await linhas('SELECT id, descricao, vencimento, situacao FROM prazos WHERE intimacao_id = $1', [id]);
       const rep = await republicacaoDa(i);
+      const ia = i.ia_sugestao?.dias ? i.ia_sugestao : null;
       const sugerido = prazos.length ? null : {
         ...sugerirPrazoIntimacao(i),
+        ...(ia ? { dias: ia.dias, dias_uteis: ia.dias_uteis, descricao: ia.titulo || 'Manifestação', base: 'Sugerido pela IA, ainda não conferido: confira o ato' } : {}),
         // republicada: conta da 1ª publicação (o prazo pode já estar correndo desde ela)
         inicio: rep.primeira_publicacao,
         ...(rep.republicada ? { republicada: true, aviso: `${AVISO_REPUBLICACAO} Início sugerido pela 1ª publicação (${rep.primeira_publicacao}); a desta é ${i.data_publicacao}.` } : {}),
@@ -186,7 +188,8 @@ export async function rotasIntimacoes(req, caminho, corpo, u, params) {
       const prazo = await transacao(async () => {
         const z = await linha(`INSERT INTO prazos (processo_id, intimacao_id, descricao, inicio, dias, dias_uteis, vencimento, responsavel_id, criado_por)
           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`, [i.processo_id, id, descricao, inicio, dias, uteis, vencimento, responsavel, u.id]);
-        await query('UPDATE intimacoes SET lida_em = COALESCE(lida_em, now()), lida_por = COALESCE(lida_por, $2) WHERE id = $1', [id, u.id]);
+        await query(`UPDATE intimacoes SET lida_em = COALESCE(lida_em, now()), lida_por = COALESCE(lida_por, $2),
+          ia_conferida_em = CASE WHEN ia_sugestao IS NOT NULL THEN now() END, ia_conferida_por = CASE WHEN ia_sugestao IS NOT NULL THEN $2::int END WHERE id = $1`, [id, u.id]);
         return z;
       });
       const obsRep = rep.republicada ? ` Republicação: a 1ª disponibilização foi em ${rep.primeira_disponibilizacao} (publicada em ${rep.primeira_publicacao}).` : '';

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { abrirBanco, ajustarConexoesDoBancoLocal, banco as banco_, comConta, conferirPapelDaAplicacao, fecharBanco } from './src/db.js';
 import { migrar } from './src/migrar.js';
-import { enviar, lerJson, ErroHttp, cabecalhosSeguranca } from './src/http.js';
+import { enviar, lerJson, lerTexto, ErroHttp, cabecalhosSeguranca } from './src/http.js';
 import { verificarLimiteEscritaPublico, verificarLimiteEscritaUsuario } from './src/seguranca-http.js';
 import { rotasAuth, rotasConta, usuarioDaRequisicao, contextoProcessos } from './src/auth.js';
 import { rotasProcessos } from './src/rotas-processos.js';
@@ -26,6 +26,9 @@ import { rotaIdentidadePublica, rotasIdentidade } from './src/identidade.js';
 import { iniciarMonitor, pararMonitor } from './src/monitor.js';
 import { rotasIntimacoes } from './src/rotas-intimacoes.js';
 import { iniciarRotinaDjen } from './src/intimacoes.js';
+import { acharFonte, receberPublicacoes } from './src/publicacoes.js';
+import { rotasPublicacoes } from './src/rotas-publicacoes.js';
+import { iniciarControladoria } from './src/controladoria.js';
 import { rotasWhatsapp } from './src/rotas-whatsapp.js';
 import { iniciarWhatsapp } from './src/whatsapp.js';
 import { receber } from './src/atendimento.js';
@@ -81,7 +84,7 @@ function enviarHud(res, arquivo = 'index.html') {
   fs.createReadStream(path.join(PASTA, 'hud', arquivo)).on('error', () => res.destroy()).pipe(res);
 }
 
-const ROTAS_LOGADO = [rotasCargos, rotasNumeros, rotasChat, rotasCronograma, rotasNotificacoes, rotasSite, rotasCerebro, rotasAutos, rotasAcervo, rotasPeticoes, rotasMeta, rotasConta, rotasIntegracoes, rotasRadar, rotasJurimetria, rotasRelatorios, rotasIntimacoes, rotasSecretaria, rotasConexoes, rotasTriagem, rotasAtendimentoWhatsapp, rotasWhatsapp, rotasConsultas, rotasWebhooks, rotasMni, rotasColetor, rotasHonorarios, rotasDocumentos, rotasAuditoria, rotasLgpd, rotasCasos, rotasCobranca, rotasApontamentos, rotasDespesas, rotasCatalogos, rotasFaturas, rotasPecas, rotasLegislacao, rotasEquipes, rotasProcessos, rotasEscritorio, rotasAjustes, rotasIdentidade, rotasModeloQuadros, rotasFluxos, rotasAutomacoes];
+const ROTAS_LOGADO = [rotasCargos, rotasNumeros, rotasChat, rotasCronograma, rotasNotificacoes, rotasSite, rotasCerebro, rotasAutos, rotasAcervo, rotasPeticoes, rotasMeta, rotasConta, rotasIntegracoes, rotasRadar, rotasJurimetria, rotasRelatorios, rotasIntimacoes, rotasSecretaria, rotasConexoes, rotasTriagem, rotasAtendimentoWhatsapp, rotasWhatsapp, rotasConsultas, rotasWebhooks, rotasMni, rotasColetor, rotasHonorarios, rotasDocumentos, rotasAuditoria, rotasLgpd, rotasCasos, rotasCobranca, rotasApontamentos, rotasDespesas, rotasCatalogos, rotasFaturas, rotasPecas, rotasLegislacao, rotasEquipes, rotasProcessos, rotasEscritorio, rotasAjustes, rotasIdentidade, rotasModeloQuadros, rotasPublicacoes, rotasFluxos, rotasAutomacoes];
 
 const LIMITE_UPLOAD_JSON = 8 * 1024 * 1024;
 // petição com anexos: até 15 MB de PDF (≈ 20 MB em base64), ver src/rotas-peticoes.js
@@ -174,7 +177,7 @@ function cors(req, res) {
 }
 
 // o token do webhook de entrada vai no endereço: nunca para o registro
-const semToken = (c) => c.replace(/ent_[\w-]+/g, 'ent_…');
+const semToken = (c) => c.replace(/\b(ent|pub)_[\w-]+/g, '$1_…');
 
 export async function tratar(req, res) {
   let url, caminho;
@@ -219,7 +222,8 @@ export async function tratar(req, res) {
     // logo e fundo da tela de login (sem login, só leitura)
     if (await rotaIdentidadePublica(req, res, caminho)) return;
     // proteção contra envio de formulário de outro site (CSRF): escrita só com JSON
-    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !String(req.headers['content-type'] || '').startsWith('application/json')) {
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !String(req.headers['content-type'] || '').startsWith('application/json')
+      && !caminho.startsWith('/api/entrada/publicacoes/')) {
       return enviar(res, 415, { erro: 'Envie os dados como JSON (Content-Type: application/json).' });
     }
     // corpo grande (até 8 MB): upload de documento, peça com imagens e modelo importado (.docx). Só é lido depois de
@@ -237,6 +241,13 @@ export async function tratar(req, res) {
       // o Rito Coletor manda a resposta do tribunal (XML) de cada processo: o corpo maior só é lido DEPOIS de validar o
       // token (antes, bastava o formato do cabeçalho para mandar 8 MB sem autenticar)
       || (COLETOR_AGENTE.test(caminho) && req.method === 'POST');
+    // publicações de outro sistema de captação (sem login; o token no endereço diz de quem é). Guarda o texto como veio
+    if (caminho.startsWith('/api/entrada/publicacoes/') && req.method === 'POST') {
+      // endereço certo tem limite próprio e folgado; o limite geral por IP só pesa em quem erra o endereço
+      const rota = await acharFonte(caminho.slice('/api/entrada/publicacoes/'.length))
+        .catch((e) => { verificarLimiteEscritaPublico(req, caminho); throw e; });
+      return enviar(res, 200, await receberPublicacoes(rota, await lerTexto(req, 4 * 1024 * 1024)));
+    }
     // webhook de entrada das automações (sem login; o token no endereço diz para onde vai)
     if (caminho.startsWith('/api/entrada/') && req.method === 'POST') {
       verificarLimiteEscritaPublico(req, caminho);
@@ -441,6 +452,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   if (!process.env.DATAJUD_API_KEY) console.warn('Aviso: sem DATAJUD_API_KEY no .env, o monitoramento de processos não consulta o DataJud.');
   iniciarMonitor();
   iniciarRotinaDjen();
+  iniciarControladoria();
   iniciarWhatsapp(receber).catch((e) => console.error('WhatsApp:', e.message));
   iniciarSecretaria();
   iniciarWebhooks();

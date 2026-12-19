@@ -424,6 +424,18 @@ function Editor({ detalhe, opcoes, automacao, onFechar, onSalva }: {
                     {a.tipo === 'criar_tarefa'
                       ? <Campo rotulo="Prazo em dias úteis (vazio = sem prazo)"><input className="k-input" type="number" min={0} max={365} value={a.prazo_dias_uteis ?? ''} onChange={(e) => acao(i, { prazo_dias_uteis: e.target.value === '' ? null : e.target.value })} /></Campo>
                       : <Campo rotulo="Daqui a quantos dias úteis"><input className="k-input" type="number" min={0} max={365} required value={a.em_dias_uteis ?? 0} onChange={(e) => acao(i, { em_dias_uteis: e.target.value })} /></Campo>}
+                    {a.tipo === 'criar_tarefa' && (
+                      <>
+                        <Campo rotulo="Ou vencer antes da data de">
+                          <select className="k-input" value={a.data_do_campo || ''} onChange={(e) => acao(i, { data_do_campo: e.target.value || undefined, dias_antes: a.dias_antes ?? 3 })}>
+                            <option value="">(não usar)</option>
+                            <option value="prazo">Prazo do cartão</option>
+                            {opcoes.campos.filter((c) => c.tipo === 'data').map((c) => <option key={c.chave} value={c.chave}>{c.rotulo}</option>)}
+                          </select>
+                        </Campo>
+                        {a.data_do_campo && <Campo rotulo="Quantos dias antes"><input className="k-input" type="number" min={0} max={365} value={a.dias_antes ?? 3} onChange={(e) => acao(i, { dias_antes: e.target.value })} /></Campo>}
+                      </>
+                    )}
                     {a.tipo === 'criar_compromisso' && (
                       <>
                         <Campo rotulo="Horário"><input className="k-input" type="time" required value={a.hora || ''} onChange={(e) => acao(i, { hora: e.target.value })} /></Campo>

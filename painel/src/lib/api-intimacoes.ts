@@ -24,6 +24,10 @@ export interface IntimacaoResumo {
   tem_prazo: boolean;
   /** preenchido quando é uma cópia (só aparece com `?copias=1`) */
   principal_id: number | null;
+  /** quem captou: 'djen' e/ou a chave de outra fonte */
+  fontes: string[];
+  possivel_repetida_de: number | null;
+  juntada_por: number | null;
   copias: number;
   republicada: boolean;
 }
@@ -31,7 +35,7 @@ export interface IntimacaoResumo {
 /** Registro completo (`GET /api/intimacoes/:id`), como está na tabela `intimacoes`. */
 export interface IntimacaoCompleta {
   id: number;
-  djen_id: number | string;
+  djen_id: number | string | null;
   numero_comunicacao: number | string | null;
   processo_id: number | null;
   oab_id: number | null;
@@ -52,6 +56,11 @@ export interface IntimacaoCompleta {
   cancelada: boolean;
   lida_em: string | null;
   principal_id?: number | null;
+  fontes: string[];
+  possivel_repetida_de: number | null;
+  juntada_por: number | null;
+  ia_sugestao: { erro?: boolean; resumo?: string; tipo_ato?: string; dias?: number | null; dias_uteis?: boolean; vencimento?: string | null; fase?: string } | null;
+  ia_conferida_em: string | null;
   criado_em: string;
 }
 
@@ -277,4 +286,52 @@ export const termosApi = {
     }),
   ignorarAparicao: (id: number) =>
     api<{ ok: boolean; saiu_do_radar: boolean }>(`/api/termos/aparicoes/${id}/ignorar`, { method: 'POST', body: {} }),
+};
+
+// ---------------------------------------------------------------- conferência entre as fontes (E07)
+
+export interface FontePublicacao {
+  id: number;
+  nome: string;
+  chave: string;
+  mapa: Record<string, string>;
+  ativa: boolean;
+  ultimo_envio: string | null;
+  com_falhas: number;
+}
+export interface PublicacaoConferida { id: number; numero_cnj: string; tribunal: string | null; data: string; duvida: boolean }
+export interface ConferenciaFonte {
+  fonte: string;
+  nome: string;
+  desde: string;
+  total: number;
+  ambas: number;
+  duvidas: number;
+  so_djen: PublicacaoConferida[];
+  so_fonte: PublicacaoConferida[];
+  meses: Array<{ mes: string; total: number; ambas: number; so_djen: number; so_fonte: number }>;
+}
+export interface EnvioNaoLido {
+  id: number;
+  fonte: string;
+  recebido_em: string;
+  problemas: Array<{ item: number; motivo: string }>;
+  corpo: string;
+}
+export interface ConfigControladoria { fluxo_id: number | null; fase_id: number | null; criar_processo: boolean; usar_ia: boolean }
+
+export const publicacoesApi = {
+  fontes: () => api<{ fontes: FontePublicacao[] }>('/api/publicacoes/fontes'),
+  criarFonte: (nome: string) => api<{ fonte: FontePublicacao; endereco: string }>('/api/publicacoes/fontes', { method: 'POST', body: { nome } }),
+  novoEndereco: (id: number) => api<{ endereco: string }>(`/api/publicacoes/fontes/${id}/endereco`, { method: 'POST', body: {} }),
+  editarFonte: (id: number, ativa: boolean) => api<{ id: number }>(`/api/publicacoes/fontes/${id}`, { method: 'PATCH', body: { ativa } }),
+  conferencia: () => api<{ de: string; ate: string; fontes: ConferenciaFonte[] }>('/api/publicacoes/conferencia'),
+  naoLidos: () => api<{ recebidas: EnvioNaoLido[] }>('/api/publicacoes/recebidas'),
+  reprocessar: (id: number) => api<{ novas: number }>(`/api/publicacoes/recebidas/${id}/reprocessar`, { method: 'POST', body: {} }),
+  resolver: (id: number) => api<{ id: number }>(`/api/publicacoes/recebidas/${id}/resolver`, { method: 'POST', body: {} }),
+  config: () => api<{ config: ConfigControladoria }>('/api/controladoria'),
+  salvarConfig: (c: Partial<ConfigControladoria>) => api<{ config: ConfigControladoria }>('/api/controladoria', { method: 'PUT', body: c }),
+  juntar: (id: number, com: number) => api<{ id: number }>(`/api/intimacoes/${id}/juntar`, { method: 'POST', body: { com } }),
+  separar: (id: number) => api<{ id: number }>(`/api/intimacoes/${id}/separar`, { method: 'POST', body: {} }),
+  naoRepetida: (id: number) => api<{ id: number }>(`/api/intimacoes/${id}/nao-repetida`, { method: 'POST', body: {} }),
 };

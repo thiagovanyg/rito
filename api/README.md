@@ -923,3 +923,16 @@ Não existe API pública oficial de feriados forenses (nem no CNJ, nem na PDPJ, 
 - Feriado municipal de comarca fica na coluna `comarca` e ainda **não** entra na conta; o aviso lembra de cadastrá-lo em `PUT /api/ajustes`.
 - **Para acrescentar tribunal ou ano:** nova migração `NNN_calendarios_<tribunal>_<ano>.sql` com `INSERT INTO calendarios_forenses`, sempre com `fonte_url` e `conferido_em`, copiando da página ou do ato oficial. Não use blogs nem sites de calendário. A aplicação só consegue ler a tabela (RLS).
 - **Suspensões locais do TJSP** (por comarca, em geral só de processos físicos) e as de outros tribunais por instabilidade de sistema são publicadas em atos avulsos e **não** estão na tabela: confira no tribunal.
+
+## Publicações de outros sistemas de captação (conferência dupla)
+
+Além do DJEN, o escritório cadastra outras fontes em **Intimações › Conferência entre fontes**. Cada fonte ganha um
+endereço secreto (`POST /api/entrada/publicacoes/<token>`, sem login) para cadastrar como webhook no outro sistema.
+
+- O que chega é guardado **como veio** antes de ser lido; o que não der para ler aparece na tela.
+- Repetida junta sozinha só com mesmo processo, mesma data de disponibilização e mesmo texto (ignora acento, caixa,
+  espaços e HTML). Parecida fica em dobro, marcada "possível repetida", para uma pessoa decidir. Nada é apagado.
+- O Rito reconhece os nomes de campo comuns (`processo`, `data`, `texto`...). Se o outro sistema usar outros, informe o
+  `mapa` da fonte (`PATCH /api/publicacoes/fontes/<id>`, ex.: `{"mapa":{"numero":"proc.cnj"}}`) e use "Tentar ler de novo".
+- Controladoria (`/api/controladoria`): quadro e fase dos cartões, cadastro automático do processo e sugestão da IA.
+  Relatório das diferenças em cartão todo dia a partir das 7h (só com `MONITOR` ligado).

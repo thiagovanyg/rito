@@ -43,6 +43,19 @@ export function enviar(res, status, corpo, cabecalhos = {}) {
 }
 
 const LIMITE_CORPO = 256 * 1024;
+/** Corpo como texto, sem exigir formato (entrada de publicações: guarda-se o que chegar). */
+export async function lerTexto(req, limite = LIMITE_CORPO) {
+  let tamanho = 0;
+  const partes = [];
+  for await (const p of req) {
+    tamanho += p.length;
+    if (tamanho > limite + 16 * 1024 * 1024) { req.destroy(); falha(413, 'Conteúdo grande demais.'); }
+    if (tamanho <= limite) partes.push(p);
+  }
+  if (tamanho > limite) falha(413, 'Conteúdo grande demais.');
+  return Buffer.concat(partes).toString('utf8');
+}
+
 export async function lerJson(req, limite = LIMITE_CORPO) {
   if (req.method === 'GET' || req.method === 'HEAD') return {};
   let tamanho = 0;
