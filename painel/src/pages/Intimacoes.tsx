@@ -250,6 +250,7 @@ function AbaIntimacoes({
   const [datas, setDatas] = useState<{ de: string; ate: string } | null>(null);
   const [hoje, setHoje] = useState(hojeIso());
   const [antes, setAntes] = useState<AntesDoPeriodo>({ total: 0, novas: 0, ultima: null, nova_mais_antiga: null });
+  const [depois, setDepois] = useState({ total: 0, novas: 0 });
   const [modo, setModo] = useState<'cartoes' | 'tabela'>('cartoes');
   const [buscaLocal, setBuscaLocal] = useState('');
   const [semProcesso, setSemProcesso] = useState(false);
@@ -294,6 +295,7 @@ function AbaIntimacoes({
       });
       setLista(r.intimacoes);
       setAntes(r.antes);
+      setDepois(r.depois);
       setHoje(r.hoje);
     } catch (e) {
       setErro(mensagemDe(e, 'Erro ao carregar as intimações.'));
@@ -435,7 +437,7 @@ function AbaIntimacoes({
             </label>
             <label className="k-campo">
               <span>Até</span>
-              <input type="date" value={datas.ate} min={datas.de} onChange={(e) => setDatas({ ...datas, ate: e.target.value })} />
+              <input type="date" value={datas.ate} min={datas.de} max={hoje} onChange={(e) => setDatas({ ...datas, ate: e.target.value })} />
             </label>
             <p className="text-xs text-neutral-500 pb-2">Até 1 ano por vez.</p>
           </div>
@@ -443,6 +445,7 @@ function AbaIntimacoes({
         {problemaDoPeriodo && <div className="k-aviso" data-tom="urgente">{problemaDoPeriodo}</div>}
       </div>
 
+      {!problemaDoPeriodo && (<>
       <div className="flex flex-wrap items-center gap-2">
         <Chips opcoes={[{ id: 'cartoes', rotulo: 'Cartões' }, { id: 'tabela', rotulo: 'Tabela' }]} valor={modo} onChange={setModo} />
         <span className="text-xs text-neutral-500">
@@ -454,6 +457,16 @@ function AbaIntimacoes({
         <div className="k-aviso flex flex-wrap items-center gap-2" data-tom="urgente">
           <span>Há {antes.novas} {antes.novas === 1 ? 'publicação não lida' : 'publicações não lidas'} antes deste período.</span>
           <Botao onClick={() => irAte(antes.nova_mais_antiga!.slice(0, 10))}>Mostrar</Botao>
+        </div>
+      )}
+
+      {depois.total > 0 && (
+        <div className="k-aviso flex flex-wrap items-center gap-2" data-tom={depois.novas ? 'urgente' : undefined}>
+          <span>
+            Há {depois.total} {depois.total === 1 ? 'publicação' : 'publicações'} depois deste período
+            {depois.novas ? ` (${depois.novas} ${depois.novas === 1 ? 'não lida' : 'não lidas'})` : ''}.
+          </span>
+          <Botao onClick={() => { setDatas(null); setDias(14); }}>Voltar aos últimos 14 dias</Botao>
         </div>
       )}
 
@@ -585,6 +598,7 @@ function AbaIntimacoes({
           )}
         </section>
       </div>
+      </>)}
 
       {modalPrazo && detalhe && (
         <ModalPrazo

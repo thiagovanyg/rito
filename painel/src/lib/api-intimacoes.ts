@@ -113,7 +113,7 @@ export interface AntesDoPeriodo { total: number; novas: number; ultima: string |
 
 export const intimacoesApi = {
   linhaDoTempo: (f: FiltrosIntimacoes = {}) =>
-    api<{ hoje: string; antes: AntesDoPeriodo; intimacoes: IntimacaoResumo[] }>(`/api/intimacoes${montarQuery({ ...f, tudo: true })}`),
+    api<{ hoje: string; antes: AntesDoPeriodo; depois: { total: number; novas: number }; intimacoes: IntimacaoResumo[] }>(`/api/intimacoes${montarQuery({ ...f, tudo: true })}`),
   listar: (f: FiltrosIntimacoes = {}) =>
     api<{ intimacoes: IntimacaoResumo[] }>(`/api/intimacoes${montarQuery({ ...f })}`),
   detalhe: (id: number) => api<DetalheIntimacao>(`/api/intimacoes/${id}`),

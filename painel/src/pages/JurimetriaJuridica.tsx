@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { AlertTriangle, Bell, CalendarClock, CheckCheck, Clock, Sparkles } from 'lucide-react';
 import { ErroApi, jurimetriaApi, type JurimetriaJuridica } from '../lib/api';
 import { semaforoPorDias } from '../lib/semaforo';
-import { Chips, GraficoHastes, Grupo, Kpi, Legenda, Ranking, Tabela } from '../ui/kit';
+import { Botao, Chips, GraficoHastes, Grupo, Kpi, Legenda, Ranking, Tabela } from '../ui/kit';
 
 const numero = new Intl.NumberFormat('pt-BR');
 const nomeMes = (mes: string) => {
@@ -72,15 +72,19 @@ export function AbaJurimetria({ setErro }: { setErro: (m: string | null) => void
   const [dados, setDados] = useState<JurimetriaJuridica | null>(null);
   const [oab, setOab] = useState('');
   const [meses, setMeses] = useState<'3' | '6' | '12'>('6');
+  const [falhou, setFalhou] = useState(false);
+  const [tentativa, setTentativa] = useState(0);
 
   useEffect(() => {
     let valeu = true;
+    setFalhou(false);
     jurimetriaApi.juridica(oab ? Number(oab) : undefined)
-      .then((r) => { if (valeu) setDados(r); })
-      .catch((e) => { if (valeu) setErro(e instanceof ErroApi ? e.message : 'Erro ao carregar a jurimetria.'); });
+      .then((r) => { if (valeu) { setDados(r); setErro(null); } })
+      .catch((e) => { if (valeu) { setFalhou(true); setErro(e instanceof ErroApi ? e.message : 'Erro ao carregar a jurimetria.'); } });
     return () => { valeu = false; };
-  }, [oab, setErro]);
+  }, [oab, tentativa, setErro]);
 
+  if (falhou) return <Botao onClick={() => setTentativa((n) => n + 1)}>Tentar de novo</Botao>;
   if (!dados) return <div className="text-sm text-neutral-500">Calculando a jurimetria...</div>;
 
   const { atencao, processos, publicacoes, prazos, audiencias } = dados;

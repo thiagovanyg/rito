@@ -160,6 +160,8 @@ test('linha do tempo: período De/Até obrigatório, na ordem e de no máximo 1 
   assert.equal(r.corpo.intimacoes.length, 1);
   assert.equal(r.corpo.intimacoes[0].data_disponibilizacao.slice(0, 10), dia(-40));
   assert.equal(r.corpo.antes.total, 0);
+  assert.equal(r.corpo.depois.total, 1); // a mais nova não some sem aviso
+  assert.equal((await pedir(`&desde=${dia(-13)}`)).corpo.depois.total, 0);
   assert.equal((await pedir(`&desde=${dia(-13)}`)).corpo.antes.total, 1);
 });
 

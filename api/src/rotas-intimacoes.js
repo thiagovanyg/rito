@@ -141,9 +141,13 @@ export async function rotasIntimacoes(req, caminho, corpo, u, params) {
       const antes = await linha(`SELECT count(*)::int AS total, count(*) FILTER (WHERE i.lida_em IS NULL)::int AS novas,
           max(i.data_disponibilizacao) AS ultima, min(i.data_disponibilizacao) FILTER (WHERE i.lida_em IS NULL) AS nova_mais_antiga
         FROM intimacoes i WHERE ${[...f, `i.data_disponibilizacao < $${vals.length + 1}`].join(' AND ')}`, [...vals, desde]);
+      // com "Até" no passado, o que ficou depois também é avisado
+      const depois = ate ? await linha(`SELECT count(*)::int AS total, count(*) FILTER (WHERE i.lida_em IS NULL)::int AS novas
+        FROM intimacoes i WHERE ${[...f, `i.data_disponibilizacao > $${vals.length + 1}`].join(' AND ')}`, [...vals, ate])
+        : { total: 0, novas: 0 };
       vals.push(desde); f.push(`i.data_disponibilizacao >= $${vals.length}`);
       if (ate) { vals.push(ate); f.push(`i.data_disponibilizacao <= $${vals.length}`); }
-      return [200, { hoje: hojeLocal(), antes, intimacoes: await linhas(`SELECT ${RESUMO} FROM intimacoes i WHERE ${f.join(' AND ')}
+      return [200, { hoje: hojeLocal(), antes, depois, intimacoes: await linhas(`SELECT ${RESUMO} FROM intimacoes i WHERE ${f.join(' AND ')}
         ORDER BY i.data_disponibilizacao DESC, i.id DESC`, vals) }];
     }
     if (desde) { vals.push(desde); f.push(`i.data_disponibilizacao >= $${vals.length}`); }
