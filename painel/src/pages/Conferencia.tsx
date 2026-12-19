@@ -33,6 +33,7 @@ export function PainelConferencia({ sessao, setAviso, setErro }: { sessao: Sessa
   const [fontes, setFontes] = useState<FontePublicacao[]>([]);
   const [conf, setConf] = useState<ConferenciaFonte[]>([]);
   const [naoLidos, setNaoLidos] = useState<EnvioNaoLido[]>([]);
+  const [datas, setDatas] = useState<PublicacaoConferida[]>([]);
   const [config, setConfig] = useState<ConfigControladoria | null>(null);
   const [quadros, setQuadros] = useState<FluxoComFases[]>([]);
   const [nome, setNome] = useState('');
@@ -41,7 +42,7 @@ export function PainelConferencia({ sessao, setAviso, setErro }: { sessao: Sessa
   const carregar = useCallback(async () => {
     try {
       const [f, c, n, k] = await Promise.all([publicacoesApi.fontes(), publicacoesApi.conferencia(), publicacoesApi.naoLidos(), publicacoesApi.config()]);
-      setFontes(f.fontes); setConf(c.fontes); setNaoLidos(n.recebidas); setConfig(k.config);
+      setFontes(f.fontes); setConf(c.fontes); setDatas(c.datas_a_conferir); setNaoLidos(n.recebidas); setConfig(k.config);
     } catch (e) { setErro(falhou(e)); }
   }, [setErro]);
   useEffect(() => { void carregar(); }, [carregar]);
@@ -67,14 +68,21 @@ export function PainelConferencia({ sessao, setAviso, setErro }: { sessao: Sessa
             {naoLidos.map((n) => (
               <li key={n.id} className="rounded-2xl bg-[var(--k-campo)] p-3 text-xs space-y-2">
                 <p><strong>{n.fonte}</strong> · {new Date(n.recebido_em).toLocaleString('pt-BR')} · {n.problemas.map((p) => (p.item ? `item ${p.item}: ${p.motivo}` : p.motivo)).join(' ') || 'Ainda não processado.'}</p>
-                <details><summary className="cursor-pointer">Ver o que chegou</summary><pre className="whitespace-pre-wrap break-all max-h-60 overflow-auto mt-2">{n.corpo}</pre></details>
+                {n.corpo && <details><summary className="cursor-pointer">Ver o que chegou</summary><pre className="whitespace-pre-wrap break-all max-h-60 overflow-auto mt-2">{n.corpo}</pre></details>}
                 <div className="flex gap-2">
-                  <Botao onClick={() => void fazer(() => publicacoesApi.reprocessar(n.id), 'Lido de novo.')}>Tentar ler de novo</Botao>
+                  {n.corpo && <Botao onClick={() => void fazer(() => publicacoesApi.reprocessar(n.id), 'Lido de novo.')}>Tentar ler de novo</Botao>}
                   <Botao onClick={() => { if (window.confirm('Já conferiu este envio? Ele sai desta lista (continua guardado).')) void fazer(() => publicacoesApi.resolver(n.id)); }}>Marcar como resolvido</Botao>
                 </div>
               </li>
             ))}
           </ul>
+        </Grupo>
+      )}
+
+      {datas.length > 0 && (
+        <Grupo titulo={`Datas a conferir (${datas.length})`}>
+          <p className="text-xs mb-2">A fonte não deixou clara a data destas publicações. Abra cada uma em Publicações e confirme ou corrija antes de contar o prazo.</p>
+          <ListaSo titulo="Esperando conferência" itens={datas} />
         </Grupo>
       )}
 

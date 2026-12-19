@@ -26,7 +26,7 @@ import { rotaIdentidadePublica, rotasIdentidade } from './src/identidade.js';
 import { iniciarMonitor, pararMonitor } from './src/monitor.js';
 import { rotasIntimacoes } from './src/rotas-intimacoes.js';
 import { iniciarRotinaDjen } from './src/intimacoes.js';
-import { acharFonte, receberPublicacoes } from './src/publicacoes.js';
+import { acharFonte, receberPublicacoes, registrarRecusa } from './src/publicacoes.js';
 import { rotasPublicacoes } from './src/rotas-publicacoes.js';
 import { iniciarControladoria } from './src/controladoria.js';
 import { rotasWhatsapp } from './src/rotas-whatsapp.js';
@@ -92,6 +92,8 @@ const PETICAO_NOVA = /^\/api\/processos\/\d+\/peticoes$/;
 const PETICAO_EDITAR = /^\/api\/peticoes\/\d+$/;
 const MIDIA_WA = /^\/api\/whatsapp\/conversas\/\d+\/midia$/;
 const COLETOR_AGENTE = /^\/api\/coletor\/agente\//;
+// envio de outro sistema de captação: folgado, porque recusar um lote é perder publicações
+const TETO_PUBLICACOES = 16 * 1024 * 1024;
 const IMPORTAR_QUADRO = /^\/api\/fluxos\/\d+\/importar$/;
 // configuração de quadros (fases, campos, formulários): como a importação, só com login, não com token de API
 const CONFIGURAR_QUADRO = /^\/api\/(fluxo-campos(\/|$)|fluxos(\/ordem|\/modelo|\/\d+(\/(importar|transicoes|formularios|fases(\/(\d+|ordem))?))?)?$)/;
@@ -246,7 +248,15 @@ export async function tratar(req, res) {
       // endereço certo tem limite próprio e folgado; o limite geral por IP só pesa em quem erra o endereço
       const rota = await acharFonte(caminho.slice('/api/entrada/publicacoes/'.length))
         .catch((e) => { verificarLimiteEscritaPublico(req, caminho); throw e; });
-      return enviar(res, 200, await receberPublicacoes(rota, await lerTexto(req, 4 * 1024 * 1024)));
+      let texto;
+      try { texto = await lerTexto(req, TETO_PUBLICACOES); } catch (e) {
+        if (e.status === 413) {
+          await registrarRecusa(rota, Number(req.headers['content-length']) || 0, TETO_PUBLICACOES)
+            .catch((x) => console.error('Publicações (recusa):', x.message));
+        }
+        throw e;
+      }
+      return enviar(res, 200, await receberPublicacoes(rota, texto));
     }
     // webhook de entrada das automações (sem login; o token no endereço diz para onde vai)
     if (caminho.startsWith('/api/entrada/') && req.method === 'POST') {

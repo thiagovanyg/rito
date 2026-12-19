@@ -101,6 +101,23 @@ function achar(item, campo) {
   return undefined;
 }
 
+const COM_FUSO = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?\s*(Z|[+-]\d{2}(:?\d{2})?)$/i;
+const emBrasilia = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' });
+
+/**
+ * Data com horário e fuso (ex.: 2026-12-19T02:00:00Z) vale o dia de Brasília. Quando esse dia é diferente do escrito,
+ * não dá para saber qual a fonte quis dizer: avisa, para uma pessoa conferir.
+ */
+export function lerDataComAviso(v) {
+  const s = String(v ?? '').trim();
+  const escrita = lerData(s);
+  if (!escrita || !COM_FUSO.test(s)) return { data: escrita, aConferir: false };
+  const quando = new Date(s.replace(' ', 'T').replace(/\s+/g, '').replace(/([+-]\d{2})$/, '$1:00'));
+  if (Number.isNaN(quando.getTime())) return { data: escrita, aConferir: true };
+  const dia = emBrasilia.format(quando);
+  return { data: dia, aConferir: dia !== escrita };
+}
+
 export function lerData(v) {
   const s = String(v ?? '').trim();
   let r = s.match(/^(\d{4}-\d{2}-\d{2})(?:$|[T ])/);
@@ -131,17 +148,22 @@ export function traduzirItem(bruto, mapa = {}) {
     numero = achados.length === 1 ? achados[0] : '';
   }
   if (numero.length !== 20) return { problema: 'Não achei o número do processo.' };
-  let disp = lerData(v('data_disponibilizacao'));
-  const pub = lerData(v('data_publicacao'));
+  let { data: disp, aConferir: dispDuvida } = lerDataComAviso(v('data_disponibilizacao'));
+  const { data: pub, aConferir: pubDuvida } = lerDataComAviso(v('data_publicacao'));
   let soPublicacao = false;
-  if (!disp && !pub) disp = lerData(v('data'));
+  let dataAConferir = dispDuvida || pubDuvida;
+  if (!disp && !pub) {
+    // só um campo "data": pode ser a de publicação, e tratá-la como disponibilização atrasaria o prazo
+    disp = lerData(v('data')) && lerDataComAviso(v('data')).data;
+    dataAConferir = true;
+  }
   if (!disp) { if (!pub) return { problema: 'Não achei a data da publicação.' }; soPublicacao = true; }
   const curto = (c, max) => { const x = v(c); return x === undefined ? null : textoLimpo(x).slice(0, max) || null; };
   const link = curto('link', 1000);
   const cnj = lerNumeroCnj(numero);
   return {
     item: {
-      numero_limpo: numero, numero_cnj: cnj.formatado || null, data_disponibilizacao: disp, data_publicacao: pub, soPublicacao, texto,
+      numero_limpo: numero, numero_cnj: cnj.formatado || null, data_disponibilizacao: disp, data_publicacao: pub, soPublicacao, dataAConferir, texto,
       sigla_tribunal: curto('tribunal', 30), nome_orgao: curto('orgao', 300), tipo_comunicacao: curto('tipo_comunicacao', 100),
       tipo_documento: curto('tipo_documento', 100), link: link && /^https?:\/\//i.test(link) ? link : null, id_externo: curto('id_externo', 100),
     },

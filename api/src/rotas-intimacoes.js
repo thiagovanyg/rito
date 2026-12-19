@@ -36,7 +36,7 @@ export function sugerirPrazoIntimacao(i) {
 const AVISO_REPUBLICACAO = 'Publicação anterior localizada neste processo — confira nos autos se o prazo fatal já começou a correr desde a 1ª disponibilização.';
 const AVISO_REPUBLICACAO_SQL = AVISO_REPUBLICACAO.replace(/'/g, "''");
 const RESUMO = `i.id, i.numero_cnj, i.sigla_tribunal, i.tipo_comunicacao, i.tipo_documento, i.nome_orgao, i.nome_classe,
-  i.data_disponibilizacao, i.data_publicacao, i.processo_id, i.oab_id, i.cancelada, i.fontes, i.possivel_repetida_de, i.juntada_por, i.lida_em IS NULL AS nova, i.link,
+  i.data_disponibilizacao, i.data_publicacao, i.processo_id, i.oab_id, i.cancelada, i.fontes, i.possivel_repetida_de, i.juntada_por, i.data_a_conferir, i.lida_em IS NULL AS nova, i.link,
   left(regexp_replace(coalesce(i.texto, ''), '\\s+', ' ', 'g'), 300) AS resumo,
   EXISTS (SELECT 1 FROM prazos z WHERE z.intimacao_id = i.id) AS tem_prazo, i.certidao IS NOT NULL AS tem_certidao, i.principal_id,
   (SELECT count(*) FROM intimacoes c WHERE c.principal_id = i.id)::int AS copias,

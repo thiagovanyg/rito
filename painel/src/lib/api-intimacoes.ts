@@ -28,6 +28,7 @@ export interface IntimacaoResumo {
   fontes: string[];
   possivel_repetida_de: number | null;
   juntada_por: number | null;
+  data_a_conferir: boolean;
   copias: number;
   republicada: boolean;
 }
@@ -59,6 +60,7 @@ export interface IntimacaoCompleta {
   fontes: string[];
   possivel_repetida_de: number | null;
   juntada_por: number | null;
+  data_a_conferir: boolean;
   ia_sugestao: { erro?: boolean; resumo?: string; tipo_ato?: string; dias?: number | null; dias_uteis?: boolean; vencimento?: string | null; fase?: string } | null;
   ia_conferida_em: string | null;
   criado_em: string;
@@ -325,7 +327,7 @@ export const publicacoesApi = {
   criarFonte: (nome: string) => api<{ fonte: FontePublicacao; endereco: string }>('/api/publicacoes/fontes', { method: 'POST', body: { nome } }),
   novoEndereco: (id: number) => api<{ endereco: string }>(`/api/publicacoes/fontes/${id}/endereco`, { method: 'POST', body: {} }),
   editarFonte: (id: number, ativa: boolean) => api<{ id: number }>(`/api/publicacoes/fontes/${id}`, { method: 'PATCH', body: { ativa } }),
-  conferencia: () => api<{ de: string; ate: string; fontes: ConferenciaFonte[] }>('/api/publicacoes/conferencia'),
+  conferencia: () => api<{ de: string; ate: string; fontes: ConferenciaFonte[]; datas_a_conferir: PublicacaoConferida[] }>('/api/publicacoes/conferencia'),
   naoLidos: () => api<{ recebidas: EnvioNaoLido[] }>('/api/publicacoes/recebidas'),
   reprocessar: (id: number) => api<{ novas: number }>(`/api/publicacoes/recebidas/${id}/reprocessar`, { method: 'POST', body: {} }),
   resolver: (id: number) => api<{ id: number }>(`/api/publicacoes/recebidas/${id}/resolver`, { method: 'POST', body: {} }),
@@ -333,5 +335,6 @@ export const publicacoesApi = {
   salvarConfig: (c: Partial<ConfigControladoria>) => api<{ config: ConfigControladoria }>('/api/controladoria', { method: 'PUT', body: c }),
   juntar: (id: number, com: number) => api<{ id: number }>(`/api/intimacoes/${id}/juntar`, { method: 'POST', body: { com } }),
   separar: (id: number) => api<{ id: number }>(`/api/intimacoes/${id}/separar`, { method: 'POST', body: {} }),
+  conferirData: (id: number, data?: string) => api<{ id: number }>(`/api/intimacoes/${id}/data-conferida`, { method: 'POST', body: data ? { data } : {} }),
   naoRepetida: (id: number) => api<{ id: number }>(`/api/intimacoes/${id}/nao-repetida`, { method: 'POST', body: {} }),
 };

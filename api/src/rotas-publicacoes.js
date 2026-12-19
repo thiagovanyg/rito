@@ -8,9 +8,9 @@ import { hoje as hojeLocal, somarDias } from './datas.js';
 import { chaveDe } from './fluxos.js';
 import { origemPublica } from './rotas-conexoes.js';
 import { fasesDe } from './rotas-fluxos.js';
-import { hashDoToken, novoToken, processarRecebida, juntar, separar } from './publicacoes.js';
+import { hashDoToken, novoToken, processarRecebida, juntar, separar, confirmarData } from './publicacoes.js';
 import { CAMPOS_DO_MAPA } from './publicacoes-regras.js';
-import { conferencia, lerConfig } from './controladoria.js';
+import { conferencia, datasAConferir, lerConfig } from './controladoria.js';
 
 const exigirDono = (u) => { if (u.papel !== 'dono') falha(403, 'Só o responsável pelo escritório muda isto.'); };
 
@@ -36,7 +36,7 @@ async function novoEndereco(req, u, fonteId) {
 export async function rotasPublicacoes(req, caminho, corpo, u, params) {
   const m = req.method;
   let r;
-  const decisao = caminho.match(/^\/api\/intimacoes\/(\d+)\/(juntar|separar|nao-repetida)$/);
+  const decisao = caminho.match(/^\/api\/intimacoes\/(\d+)\/(juntar|separar|nao-repetida|data-conferida)$/);
   if (!decisao && !/^\/api\/(publicacoes|controladoria)(\/|$)/.test(caminho)) return null;
   exigirJuridico(u);
 
@@ -50,6 +50,7 @@ export async function rotasPublicacoes(req, caminho, corpo, u, params) {
       if (!(await linha('SELECT 1 FROM intimacoes WHERE id = $1', [outra]))) falha(404, 'Publicação não encontrada.');
       resposta = await juntar(id, outra, u.id);
     } else if (decisao[2] === 'separar') resposta = await separar(id);
+    else if (decisao[2] === 'data-conferida') resposta = await confirmarData(id, data(corpo.data, { campo: 'data' }));
     else {
       await query('UPDATE intimacoes SET possivel_repetida_de = NULL WHERE id = $1 AND juntada_por IS NULL', [id]);
       resposta = { id, repetida: false };
@@ -106,7 +107,9 @@ export async function rotasPublicacoes(req, caminho, corpo, u, params) {
   if ((r = caminho.match(/^\/api\/publicacoes\/recebidas\/(\d+)\/(reprocessar|resolver)$/)) && m === 'POST') {
     exigirAdvogado(u);
     const id = Number(r[1]);
-    if (!(await linha('SELECT 1 FROM publicacoes_recebidas WHERE id = $1', [id]))) falha(404, 'Envio não encontrado.');
+    const envio = await linha(`SELECT corpo = '' AS sem_conteudo FROM publicacoes_recebidas WHERE id = $1`, [id]);
+    if (!envio) falha(404, 'Envio não encontrado.');
+    if (r[2] === 'reprocessar' && envio.sem_conteudo) falha(409, 'O conteúdo deste envio não foi guardado: não há o que ler de novo.');
     let resposta;
     if (r[2] === 'reprocessar') {
       const x = await processarRecebida(u.conta_id, id);
@@ -123,7 +126,7 @@ export async function rotasPublicacoes(req, caminho, corpo, u, params) {
     exigirAdvogado(u);
     const ate = data(params.get('ate'), { campo: 'até' }) ?? hojeLocal();
     const de = data(params.get('de'), { campo: 'desde' }) ?? somarDias(ate, -180);
-    return [200, { de, ate, fontes: await conferencia({ de, ate }) }];
+    return [200, { de, ate, fontes: await conferencia({ de, ate }), datas_a_conferir: await datasAConferir() }];
   }
 
   if (caminho === '/api/controladoria' && m === 'GET') {

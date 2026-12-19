@@ -934,5 +934,10 @@ endereço secreto (`POST /api/entrada/publicacoes/<token>`, sem login) para cada
   espaços e HTML). Parecida fica em dobro, marcada "possível repetida", para uma pessoa decidir. Nada é apagado.
 - O Rito reconhece os nomes de campo comuns (`processo`, `data`, `texto`...). Se o outro sistema usar outros, informe o
   `mapa` da fonte (`PATCH /api/publicacoes/fontes/<id>`, ex.: `{"mapa":{"numero":"proc.cnj"}}`) e use "Tentar ler de novo".
+- **Data a conferir:** quando a fonte manda só um campo `data` (não diz se é disponibilização ou publicação), ou um
+  horário com fuso que cai em outro dia em Brasília, a publicação entra marcada, na tela e no cartão, até um advogado
+  confirmar ou corrigir (`POST /api/intimacoes/<id>/data-conferida`).
+- Envios de até **16 MB**. Acima disso são recusados, e a recusa aparece na lista dos que não deram para ler. Envio que
+  falha 5 vezes na rotina sai da fila e vai para a mesma lista.
 - Controladoria (`/api/controladoria`): quadro e fase dos cartões, cadastro automático do processo e sugestão da IA.
   Relatório das diferenças em cartão todo dia a partir das 7h (só com `MONITOR` ligado).

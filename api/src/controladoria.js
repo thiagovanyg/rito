@@ -9,7 +9,7 @@ import { validarValor, aoMudarCard } from './fluxos.js';
 import { catalogo, fasesDe, inserirCard, gravar } from './rotas-fluxos.js';
 import { lerIa, gerarTexto } from './ia.js';
 import { ocultar, revelar, novoMapa, AVISO_MARCADORES } from './sigilo.js';
-import { travarPublicacoes, processarRecebida } from './publicacoes.js';
+import { travarPublicacoes, processarRecebida, contarFalha } from './publicacoes.js';
 import { textoLimpo, normalizar } from './publicacoes-regras.js';
 import { republicacaoDa } from './rotas-intimacoes.js';
 
@@ -73,7 +73,7 @@ async function criarCartao(id, config) {
   const criado = await transacao(async () => {
     await travarPublicacoes();
     const i = await linha(`SELECT id, card_id, chave_texto, numero_limpo, numero_cnj, sigla_tribunal, tipo_comunicacao, tipo_documento,
-        nome_orgao, texto, link, destinatarios, processo_id, oab_id, fontes, possivel_repetida_de,
+        nome_orgao, texto, link, destinatarios, processo_id, oab_id, fontes, possivel_repetida_de, data_a_conferir,
         data_disponibilizacao::text AS data FROM intimacoes WHERE id = $1 AND principal_id IS NULL`, [id]);
     if (!i || i.card_id) return false;
     // a mesma decisão para outra parte, no mesmo dia, já tem cartão
@@ -91,7 +91,7 @@ async function criarCartao(id, config) {
       tribunal: i.sigla_tribunal, orgao: i.nome_orgao, partes_envolvidos: (i.destinatarios || []).map((d) => d.nome).filter(Boolean).join('; '),
       link_da_publicacao: i.link, teor_publicacao: textoLimpo(i.texto),
     });
-    const titulo = `${i.possivel_repetida_de ? '[Possível repetida] ' : ''}${[i.sigla_tribunal, i.tipo_documento || i.tipo_comunicacao || 'Publicação',
+    const titulo = `${i.data_a_conferir ? '[Data a conferir] ' : ''}${i.possivel_repetida_de ? '[Possível repetida] ' : ''}${[i.sigla_tribunal, i.tipo_documento || i.tipo_comunicacao || 'Publicação',
       i.numero_cnj || i.numero_limpo].filter(Boolean).join(' · ')}`.slice(0, 200);
     const colunas = { fluxo_id: config.fluxo_id, fase_id: fase.id, titulo, valores };
     if (processoId) colunas.processo_id = processoId;
@@ -102,6 +102,10 @@ async function criarCartao(id, config) {
     mudancas.push({ tipo: 'criado', card_id: card.id, fluxo_id: config.fluxo_id, para: fase.nome, dados: { fase_id: fase.id } });
     for (const chave of Object.keys(valores)) mudancas.push({ tipo: 'campo', card_id: card.id, fluxo_id: config.fluxo_id, dados: { chave } });
     await query('UPDATE intimacoes SET card_id = $2 WHERE id = $1', [id, card.id]);
+    if (i.data_a_conferir) {
+      await query('INSERT INTO card_comentarios (card_id, texto) VALUES ($1, $2)', [card.id,
+        `Data a conferir: a fonte não deixou claro se ${br(i.data)} é a data de disponibilização. Se for a de publicação, o prazo começa antes. Confira em Intimações antes de contar o prazo.`]);
+    }
     return true;
   });
   if (criado) await aoMudarCard(mudancas).catch((e) => console.error('Controladoria (automação):', e.message));
@@ -176,12 +180,13 @@ async function guardarSugestao(i, r) {
   }
   const sugestao = { ...r, vencimento, inicio };
   await query('UPDATE intimacoes SET ia_sugestao = $2 WHERE id = $1', [i.id, JSON.stringify(sugestao)]);
+  const aviso = i.data_a_conferir ? '\nATENÇÃO: a data desta publicação ainda não foi conferida.' : '';
   const card = i.card_id && await linha('SELECT id, fluxo_id, valores FROM cards WHERE id = $1 AND NOT arquivado', [i.card_id]);
   if (card) {
     const prazo = r.tem_prazo ? (vencimento ? `Prazo sugerido: ${r.dias} dias ${r.dias_uteis ? 'úteis' : 'corridos'}, até ${br(vencimento)}.` : 'Há prazo, mas não deu para sugerir a data: confira.') : 'Não identificou prazo: confira.';
     const novos = valoresDoCartao(await catalogo(), {
       data_prazo_ia: vencimento, titulo_resumo_ato: r.titulo, resumo_do_texto: `[Sugerido pela IA] ${r.resumo}`,
-      analise_ia: `[Sugerido pela IA, ainda não conferido]\nAto: ${r.tipo_ato || '—'}\n${prazo}\nFase sugerida: ${r.fase || '—'}`,
+      analise_ia: `[Sugerido pela IA, ainda não conferido]\nAto: ${r.tipo_ato || '—'}\n${prazo}\nFase sugerida: ${r.fase || '—'}${aviso}`,
     });
     // o que uma pessoa já preencheu não é trocado
     for (const k of Object.keys(novos)) if (card.valores[k] !== undefined) delete novos[k];
@@ -203,7 +208,7 @@ export async function conferencia({ de, ate }) {
         (SELECT min(i.data_disponibilizacao) FROM intimacoes i WHERE f.chave = ANY(i.fontes))))::text AS desde
     FROM fontes_publicacao f, LATERAL (SELECT min(recebido_em)::date AS dia FROM publicacoes_recebidas WHERE fonte_id = f.id) r
     ORDER BY f.id`);
-  const rs = await linhas(`SELECT id, numero_cnj, numero_limpo, sigla_tribunal, texto, fontes, possivel_repetida_de, processo_id,
+  const rs = await linhas(`SELECT id, numero_cnj, numero_limpo, sigla_tribunal, texto, fontes, possivel_repetida_de, data_a_conferir, processo_id,
       data_disponibilizacao::text AS data FROM intimacoes
     WHERE NOT cancelada AND juntada_por IS NULL AND data_disponibilizacao BETWEEN $1 AND $2 ORDER BY data_disponibilizacao DESC, id DESC`, [de, ate]);
   const pubs = new Map();
@@ -211,6 +216,7 @@ export async function conferencia({ de, ate }) {
     const n = normalizar(r.texto);
     const k = `${r.numero_limpo}|${r.data}|${n || r.id}`;
     const p = pubs.get(k) || { id: r.id, numero_cnj: r.numero_cnj || r.numero_limpo, tribunal: r.sigla_tribunal, data: r.data, fontes: new Set(), duvida: false };
+    p.dataAConferir ||= r.data_a_conferir;
     r.fontes.forEach((f) => p.fontes.add(f));
     p.duvida ||= !!r.possivel_repetida_de;
     pubs.set(k, p);
@@ -218,7 +224,7 @@ export async function conferencia({ de, ate }) {
   const todas = [...pubs.values()];
   return fontes.filter((f) => f.desde).map((f) => {
     const comparaveis = todas.filter((p) => p.data >= f.desde && (p.fontes.has('djen') || p.fontes.has(f.chave)));
-    const lista = (l) => l.map((p) => ({ id: p.id, numero_cnj: p.numero_cnj, tribunal: p.tribunal, data: p.data, duvida: p.duvida }));
+    const lista = (l) => l.map((p) => ({ id: p.id, numero_cnj: p.numero_cnj, tribunal: p.tribunal, data: p.data, duvida: p.duvida, data_a_conferir: !!p.dataAConferir }));
     const soDjen = comparaveis.filter((p) => !p.fontes.has(f.chave));
     const soOutra = comparaveis.filter((p) => !p.fontes.has('djen'));
     const meses = {};
@@ -234,6 +240,11 @@ export async function conferencia({ de, ate }) {
     };
   });
 }
+
+/** Todas as que esperam alguém conferir a data, de qualquer período. */
+export const datasAConferir = () => linhas(`SELECT id, coalesce(numero_cnj, numero_limpo) AS numero_cnj, sigla_tribunal AS tribunal,
+    data_disponibilizacao::text AS data FROM intimacoes
+  WHERE data_a_conferir AND NOT cancelada AND juntada_por IS NULL ORDER BY data_disponibilizacao DESC, id DESC LIMIT 200`);
 
 /** Os dois últimos dias com expediente até ontem (e os dias parados entre eles). */
 export function janelaDoRelatorio(hoje, feriados = []) {
@@ -286,14 +297,21 @@ export async function rodadaControladoria({ agora, fetchFn } = {}) {
   rodando = true;
   try {
     for (const c of (await banco().query('SELECT id FROM contas WHERE ativo ORDER BY id')).rows) {
-      try {
-        // o que chegou e não foi lido por uma falha nossa tenta de novo
-        const paradas = await comConta(c.id, () => linhas(`SELECT id FROM publicacoes_recebidas WHERE situacao = 'pendente' ORDER BY id LIMIT 50`));
-        for (const p of paradas) await processarRecebida(c.id, p.id);
-        await criarCartoes(c.id);
-        await analisarPendentes(c.id, { fetchFn });
-        await relatorioDiario(c.id, agora);
-      } catch (e) { console.error(`Controladoria (conta ${c.id}):`, e.message); }
+      // cada passo por si: um envio com defeito (ou a IA fora do ar) não pode parar os cartões nem o relatório
+      const tentar = async (oque, passo) => {
+        try { return await passo(); } catch (e) { console.error(`Controladoria (conta ${c.id}, ${oque}):`, e.message); return null; }
+      };
+      // o que chegou e não foi lido por uma falha nossa tenta de novo
+      const paradas = await tentar('envios parados', () => comConta(c.id,
+        () => linhas(`SELECT id FROM publicacoes_recebidas WHERE situacao = 'pendente' ORDER BY id LIMIT 50`)));
+      for (const p of paradas || []) {
+        await tentar(`envio ${p.id}`, async () => {
+          try { await processarRecebida(c.id, p.id); } catch (e) { await contarFalha(c.id, p.id); throw e; }
+        });
+      }
+      await tentar('cartões', () => criarCartoes(c.id));
+      await tentar('IA', () => analisarPendentes(c.id, { fetchFn }));
+      await tentar('relatório', () => relatorioDiario(c.id, agora));
     }
   } finally { rodando = false; }
 }

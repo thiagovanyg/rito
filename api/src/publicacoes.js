@@ -49,6 +49,26 @@ export async function receberPublicacoes(rota, corpo) {
   return { recebido: true, protocolo: id };
 }
 
+const MAX_TENTATIVAS = 5;
+
+/** A rotina não conseguiu processar: conta a tentativa e, depois de algumas, para de insistir e mostra na tela. */
+export async function contarFalha(contaId, id) {
+  await comConta(contaId, () => query(`UPDATE publicacoes_recebidas SET tentativas = tentativas + 1,
+      situacao = CASE WHEN tentativas + 1 >= $2 THEN 'com_falhas' ELSE situacao END,
+      problemas = CASE WHEN tentativas + 1 >= $2 THEN $3::jsonb ELSE problemas END
+    WHERE id = $1 AND situacao = 'pendente'`,
+  [id, MAX_TENTATIVAS, JSON.stringify([{ item: 0, motivo: `O Rito tentou ${MAX_TENTATIVAS} vezes e não conseguiu processar este envio. Confira o que chegou.` }])]));
+}
+
+/** Envio grande demais: não dá para guardar o conteúdo, mas o responsável precisa saber que ele existiu. */
+export async function registrarRecusa(rota, bytes, teto) {
+  const mb = (n) => `${Math.ceil(n / 1048576)} MB`;
+  const tamanho = bytes > teto ? `de cerca de ${mb(bytes)} ` : '';
+  await comConta(rota.conta_id, () => query(`INSERT INTO publicacoes_recebidas (fonte_id, corpo, situacao, problemas)
+    SELECT id, '', 'com_falhas', $2::jsonb FROM fontes_publicacao WHERE id = $1 AND ativa`,
+  [rota.fonte_id, JSON.stringify([{ item: 0, motivo: `Envio ${tamanho}RECUSADO por passar de ${mb(teto)}. O conteúdo não foi guardado: peça ao sistema de captação para reenviar em partes menores.` }])]));
+}
+
 export async function processarRecebida(contaId, id) {
   const r = await comConta(contaId, () => transacao(async () => {
     await travarPublicacoes();
@@ -96,6 +116,15 @@ export async function depoisDeChegar(contaId, chegaram, opcoes = {}) {
   await import('./controladoria.js').then((c) => c.criarCartoes(contaId)).catch((e) => console.error('Controladoria:', e.message));
 }
 
+const SELO_DATA = '[Data a conferir] ';
+
+// a data ficou confirmada por outra entrega (ou pelo DJEN): tira a marca da publicação e do título do cartão
+async function dispensarConferencia(ids) {
+  await query(`UPDATE cards SET titulo = replace(titulo, $2, ''), atualizado_em = now()
+    WHERE id IN (SELECT card_id FROM intimacoes WHERE id = ANY($1) AND data_a_conferir)`, [ids, SELO_DATA]);
+  await query('UPDATE intimacoes SET data_a_conferir = false WHERE id = ANY($1)', [ids]);
+}
+
 // um item de outra fonte. Devolve a linha nova (para as automações) ou null quando só somou a fonte a uma que existe.
 async function gravarDeFonte(fonte, item) {
   const { feriados } = await lerAjustes();
@@ -117,17 +146,19 @@ async function gravarDeFonte(fonte, item) {
     await query(`UPDATE intimacoes SET fontes = CASE WHEN $2 = ANY(fontes) THEN fontes ELSE fontes || $2::text END,
         ids_externos = jsonb_set(ids_externos, ARRAY[$2::text], coalesce(ids_externos -> $2::text, '[]'::jsonb) || to_jsonb($3::text))
       WHERE id = ANY($1)`, [iguais.map((v) => v.id), fonte, marca]);
+    // outra entrega disse a data com clareza e bateu: não há mais o que conferir
+    if (!item.dataAConferir) await dispensarConferencia(iguais.map((v) => v.id));
     return null;
   }
   // na dúvida ficam as duas, marcada para uma pessoa conferir
   const parecida = maisParecida(item, vizinhas);
   const nova = await linha(`INSERT INTO intimacoes (djen_id, numero_limpo, numero_cnj, sigla_tribunal, tipo_comunicacao, tipo_documento,
-      nome_orgao, data_disponibilizacao, data_publicacao, texto, link, processo_id, fontes, ids_externos, possivel_repetida_de)
+      nome_orgao, data_disponibilizacao, data_publicacao, texto, link, processo_id, fontes, ids_externos, possivel_repetida_de, data_a_conferir)
     VALUES (NULL, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, (SELECT id FROM processos WHERE numero_limpo = $1 AND arquivado_em IS NULL),
-      ARRAY[$11::text], jsonb_build_object($11::text, jsonb_build_array($12::text)), $13)
+      ARRAY[$11::text], jsonb_build_object($11::text, jsonb_build_array($12::text)), $13, $14)
     RETURNING id, numero_cnj, processo_id, sigla_tribunal, tipo_documento, data_publicacao`,
   [item.numero_limpo, item.numero_cnj, item.sigla_tribunal, item.tipo_comunicacao, item.tipo_documento, item.nome_orgao,
-    item.data_disponibilizacao, item.data_publicacao, item.texto, item.link, fonte, marca, parecida?.id ?? null]);
+    item.data_disponibilizacao, item.data_publicacao, item.texto, item.link, fonte, marca, parecida?.id ?? null, item.dataAConferir]);
   return nova;
 }
 
@@ -168,6 +199,7 @@ export async function adotarDoDjen(lote) {
       WHERE id = $1`,
     [e.id, c.djen_id, c.hash ?? null, c.numero_comunicacao ?? null, c.sigla_tribunal, c.tipo_comunicacao, c.tipo_documento, c.nome_orgao,
       c.nome_classe, c.meio, c.data_publicacao, c.texto, c.link, JSON.stringify(c.destinatarios || []), JSON.stringify(c.advogados || []), c.numero_limpo]);
+    await dispensarConferencia([e.id]);
     adotadas.push(e.id);
   }
   return adotadas;
@@ -194,6 +226,43 @@ export async function espalharFontes(chaves) {
 }
 
 // ---------- decisão de uma pessoa ----------
+/** Uma pessoa confirma a data marcada, ou informa a data de disponibilização certa. */
+export async function confirmarData(id, novaData) {
+  return transacao(async () => {
+    await travarPublicacoes();
+    const a = await linha(`SELECT id, card_id, numero_limpo, texto, ia_sugestao, data_a_conferir,
+      data_disponibilizacao::text AS data FROM intimacoes WHERE id = $1`, [id]);
+    if (!a?.data_a_conferir) falha(409, 'Esta publicação não tem data a conferir.');
+    const corrigida = !!novaData && novaData !== a.data;
+    await query('UPDATE intimacoes SET data_a_conferir = false WHERE id = $1', [id]);
+    if (corrigida) {
+      const { feriados } = await lerAjustes();
+      // a sugestão da IA contou da data errada: sai, para ser refeita
+      await query('UPDATE intimacoes SET data_disponibilizacao = $2, data_publicacao = $3, ia_sugestao = NULL WHERE id = $1',
+        [id, novaData, dataPublicacao(novaData, feriados)]);
+      const vizinhas = await linhas(`SELECT id, texto, data_disponibilizacao::text AS data FROM intimacoes
+        WHERE numero_limpo = $1 AND data_disponibilizacao BETWEEN $2::date - 4 AND $2::date + 4 AND juntada_por IS NULL AND id <> $3`,
+      [a.numero_limpo, novaData, id]);
+      const par = maisParecida({ id, texto: a.texto, data_disponibilizacao: novaData }, vizinhas);
+      if (par) await query('UPDATE intimacoes SET possivel_repetida_de = $2 WHERE id = $1', [id, par.id]);
+    }
+    const card = a.card_id && await linha('SELECT id, titulo, valores FROM cards WHERE id = $1', [a.card_id]);
+    if (card) {
+      const valores = { ...card.valores };
+      if (corrigida) {
+        if (valores.data === a.data) valores.data = novaData;
+        // só sai o que a IA preencheu e ninguém trocou
+        if (a.ia_sugestao?.vencimento && valores.data_prazo_ia === a.ia_sugestao.vencimento) delete valores.data_prazo_ia;
+        if (String(valores.analise_ia || '').startsWith('[Sugerido pela IA')) delete valores.analise_ia;
+        await query('INSERT INTO card_comentarios (card_id, texto) VALUES ($1, $2)', [card.id,
+          `Data de disponibilização corrigida de ${a.data.split('-').reverse().join('/')} para ${novaData.split('-').reverse().join('/')}. Confira os prazos e tarefas já criados com a data antiga.`]);
+      }
+      await query('UPDATE cards SET titulo = $2, valores = $3, atualizado_em = now() WHERE id = $1',
+        [card.id, card.titulo.replace(SELO_DATA, ''), JSON.stringify(valores)]);
+    }
+    return { id, data_conferida: true, corrigida };
+  });
+}
 export async function juntar(id, outraId, usuarioId) {
   return transacao(async () => {
     await travarPublicacoes();

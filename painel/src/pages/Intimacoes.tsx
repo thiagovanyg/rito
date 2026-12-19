@@ -358,6 +358,7 @@ function AbaIntimacoes({
                       </span>
                       <span className="ml-auto flex gap-1 flex-wrap">
                         <span className={`${selo} bg-[var(--k-campo)] text-[var(--sl-suave)]`} title="Quem captou esta publicação">{rotuloFontes(i.fontes, nomesFontes)}</span>
+                        {i.data_a_conferir && <span className={`${selo} bg-[var(--k-campo)] text-[var(--sl-tinta)] font-semibold`}>data a conferir</span>}
                         {i.possivel_repetida_de && <span className={`${selo} bg-[var(--k-campo)] text-[var(--sl-tinta)]`}>possível repetida</span>}
                         {i.republicada && <span className={`${selo} bg-[var(--k-campo)] text-[var(--sl-suave)]`}>
                           <Repeat className="w-3 h-3" /> republicada
@@ -416,6 +417,17 @@ function AbaIntimacoes({
                   setErro(mensagemDe(e, 'Não foi possível.'));
                 }
               }}
+              aoConferirData={async (novaData) => {
+                const x = detalhe.intimacao;
+                try {
+                  await publicacoesApi.conferirData(x.id, novaData);
+                  setAviso(novaData ? 'Data corrigida. Confira os prazos e tarefas já criados com a data antiga.' : 'Data confirmada.');
+                  await carregar();
+                  await abrir(x.id);
+                } catch (e) {
+                  setErro(mensagemDe(e, 'Não foi possível.'));
+                }
+              }}
               aoMarcarLida={() => void marcarLida(detalhe.intimacao.id)}
               aoCriarPrazo={() => setModalPrazo(true)}
               aoCadastrar={() => setModalCadastro(true)}
@@ -466,6 +478,7 @@ function DetalheView({
   nomesFontes,
   aoAbrir,
   aoDecidir,
+  aoConferirData,
   aoMarcarLida,
   aoCriarPrazo,
   aoCadastrar,
@@ -473,6 +486,7 @@ function DetalheView({
   nomesFontes: Record<string, string>;
   aoAbrir: (id: number) => void;
   aoDecidir: (decisao: 'juntar' | 'separar' | 'nao') => void;
+  aoConferirData: (novaData?: string) => void;
   d: DetalheIntimacao;
   nomeOab: string | null;
   podeAdvogar: boolean;
@@ -487,6 +501,25 @@ function DetalheView({
   const advogados = Array.isArray(i.advogados) ? i.advogados : [];
   return (
     <div className="space-y-4">
+      {i.data_a_conferir && (
+        <div className="rounded-2xl bg-[var(--k-campo)] p-3 text-xs space-y-2">
+          <p>
+            <strong>Data a conferir.</strong> A fonte não deixou claro se {formatarDataCurta(i.data_disponibilizacao)} é a data de disponibilização.
+            Se for a data de publicação, o prazo começa antes. Confira no tribunal antes de contar o prazo.
+          </p>
+          <form
+            className="flex flex-wrap items-end gap-2"
+            onSubmit={(e) => { e.preventDefault(); const v = String(new FormData(e.currentTarget).get('data') || ''); if (v) aoConferirData(v); }}
+          >
+            <button type="button" className={botaoPrimario} disabled={!podeAdvogar} onClick={() => aoConferirData()}>A data está certa</button>
+            <label className="flex items-center gap-1">
+              Disponibilização correta:
+              <input type="date" name="data" required disabled={!podeAdvogar} className="rounded-lg bg-transparent border border-[var(--sl-linha)] px-2 py-1" />
+            </label>
+            <button type="submit" className={botaoSecundario} disabled={!podeAdvogar}>Corrigir data</button>
+          </form>
+        </div>
+      )}
       {i.possivel_repetida_de && !i.juntada_por && (
         <div className="rounded-2xl bg-[var(--k-campo)] p-3 text-xs space-y-2">
           <p><strong>Possível repetida.</strong> Parece com outra publicação do mesmo processo, mas o Rito não junta na dúvida. Compare antes de decidir.</p>

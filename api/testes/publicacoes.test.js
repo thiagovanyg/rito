@@ -291,3 +291,84 @@ test('revisão: nada some ao juntar ao contrário, com cópias do DJEN ou com bl
   await enviar(ctx.endereco, [{ processo: cnj(42), data: dia(-1), texto: 'a\u0000b &#0; texto' }]);
   assert.equal((await doProcesso(42)).length, 1);
 });
+
+test('ajuste: data duvidosa fica marcada no cartão e na tela até alguém conferir ou corrigir', async () => {
+  const d = regras.lerDataComAviso;
+  assert.deepEqual(d('2026-12-19T02:00:00Z'), { data: '2026-12-18', aConferir: true });
+  assert.deepEqual(d('2026-12-19T15:00:00Z'), { data: '2026-12-19', aConferir: false });
+  assert.deepEqual(d('2026-12-19T00:00:00-03:00'), { data: '2026-12-19', aConferir: false });
+  assert.deepEqual(d('2026-12-19 10:00:00'), { data: '2026-12-19', aConferir: false });
+  assert.equal(regras.traduzirItem({ processo: cnj(50), dataDisponibilizacao: dia(-1), texto: TEXTO('50') }).item.dataAConferir, false);
+  assert.equal(regras.traduzirItem({ processo: cnj(50), data: dia(-1), texto: TEXTO('50') }).item.dataAConferir, true);
+
+  await enviar(ctx.endereco, { processo: cnj(50), data: dia(-1), texto: TEXTO('50') });
+  let [p] = await doProcesso(50);
+  assert.equal(p.data_a_conferir, true);
+  let [card] = await sql('SELECT titulo, valores FROM cards WHERE id = $1', [p.card_id]);
+  assert.match(card.titulo, /^\[Data a conferir\] /);
+  assert.equal((await sql('SELECT count(*)::int AS n FROM card_comentarios WHERE card_id = $1', [p.card_id]))[0].n, 1);
+  assert.equal((await A('GET', '/api/intimacoes')).corpo.intimacoes.find((i) => i.id === p.id).data_a_conferir, true);
+  assert.ok((await A('GET', '/api/publicacoes/conferencia')).corpo.datas_a_conferir.some((x) => x.id === p.id));
+  assert.equal((await SEC('POST', `/api/intimacoes/${p.id}/data-conferida`, {})).status, 403);
+  assert.equal((await B('POST', `/api/intimacoes/${p.id}/data-conferida`, {})).status, 404);
+
+  const certa = dia(-2);
+  const r = await A('POST', `/api/intimacoes/${p.id}/data-conferida`, { data: certa });
+  assert.equal(r.status, 200, JSON.stringify(r.corpo));
+  [p] = await doProcesso(50);
+  assert.equal(p.data, certa);
+  assert.equal(p.data_a_conferir, false);
+  [card] = await sql('SELECT titulo, valores FROM cards WHERE id = $1', [p.card_id]);
+  assert.doesNotMatch(card.titulo, /Data a conferir/);
+  assert.equal((await A('POST', `/api/intimacoes/${p.id}/data-conferida`, {})).status, 409);
+  await enviar(ctx.endereco, { processo: cnj(50), data: dia(-1), texto: TEXTO('50') });
+  assert.equal((await doProcesso(50)).length, 1, 'reenvio depois de corrigir não duplica');
+
+  // a data oficial do DJEN dispensa a conferência
+  await enviar(ctx.endereco, { processo: cnj(51), data: dia(-1), texto: TEXTO('51') });
+  await consultarDjen([itemDjen(51, dia(-1), TEXTO('51'))]);
+  const l = await doProcesso(51);
+  assert.equal(l.length, 1);
+  assert.equal(l[0].data_a_conferir, false);
+  assert.doesNotMatch((await sql('SELECT titulo FROM cards WHERE id = $1', [l[0].card_id]))[0].titulo, /Data a conferir/);
+});
+
+test('ajuste: um envio com defeito não para a rotina e sai da fila depois de 5 tentativas', async () => {
+  await db.comConta(ctx.conta, () => db.query(`UPDATE controladoria SET relatorio_em = NULL`));
+  // o banco de teste tem uma sessão só: volta a ser o administrador para criar o defeito e depois devolve o papel
+  const comoAdmin = async (comando) => {
+    const papel = (await pglite.query('SELECT current_user AS u')).rows[0].u;
+    await pglite.exec(`RESET ROLE; ${comando}; SET ROLE "${papel}"`);
+  };
+  await comoAdmin(`CREATE FUNCTION quebra_envio() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+      IF NEW.situacao = 'lida' AND NEW.corpo LIKE '%ENVIO-QUEBRADO%' THEN RAISE EXCEPTION 'defeito proposital'; END IF; RETURN NEW; END $$;
+    CREATE TRIGGER quebra_envio BEFORE UPDATE ON publicacoes_recebidas FOR EACH ROW EXECUTE FUNCTION quebra_envio(); GRANT EXECUTE ON FUNCTION quebra_envio() TO rito_app`);
+  try {
+    await enviar(ctx.endereco, { processo: cnj(60), dataDisponibilizacao: dia(-1), texto: `${TEXTO('60')} ENVIO-QUEBRADO` });
+    const [ruim] = await sql(`SELECT id, situacao FROM publicacoes_recebidas WHERE corpo LIKE '%ENVIO-QUEBRADO%'`);
+    assert.equal(ruim.situacao, 'pendente');
+    // uma publicação ainda sem cartão e o relatório do dia têm de sair mesmo assim
+    await enviar(ctx.endereco, { processo: cnj(61), dataDisponibilizacao: dia(-1), texto: TEXTO('61') });
+    await sql('UPDATE intimacoes SET card_id = NULL WHERE numero_limpo = $1', [cnj(61)]);
+    const tarde = new Date(`${HOJE}T15:00:00Z`);
+    await ctrl.rodadaControladoria({ agora: tarde });
+    assert.ok((await doProcesso(61))[0].card_id);
+    assert.equal((await sql('SELECT relatorio_em::text AS d FROM controladoria'))[0].d, HOJE);
+    for (let i = 0; i < 4; i++) await ctrl.rodadaControladoria({ agora: tarde });
+    const [x] = await sql('SELECT situacao, tentativas FROM publicacoes_recebidas WHERE id = $1', [ruim.id]);
+    assert.deepEqual(x, { situacao: 'com_falhas', tentativas: 5 });
+  } finally {
+    await comoAdmin('DROP TRIGGER quebra_envio ON publicacoes_recebidas; DROP FUNCTION quebra_envio()');
+  }
+});
+
+test('ajuste: lote grande entra; acima do teto é recusado e a recusa fica visível', async () => {
+  const grande = { publicacoes: [{ processo: cnj(70), dataDisponibilizacao: dia(-1), texto: TEXTO('70') }], enchimento: 'x'.repeat(5 * 1024 * 1024) };
+  assert.equal((await enviar(ctx.endereco, grande)).status, 200);
+  assert.equal((await doProcesso(70)).length, 1);
+  assert.equal((await enviar(ctx.endereco, 'x'.repeat(17 * 1024 * 1024))).status, 413);
+  const r = (await A('GET', '/api/publicacoes/recebidas')).corpo.recebidas.find((x) => /RECUSADO/.test(x.problemas[0]?.motivo));
+  assert.ok(r, 'aparece na tela');
+  assert.equal(r.corpo, '');
+  assert.equal((await A('POST', `/api/publicacoes/recebidas/${r.id}/reprocessar`)).status, 409);
+});
