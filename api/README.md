@@ -747,6 +747,7 @@ Tela de teste em `http://127.0.0.1:<PORT>/editor` (`hud/editor.html`, só fora d
 | `GET /api/pecas?processo=&cliente=&arquivadas=1` · `POST /api/pecas` | lista · `{ modelo?: "padrao:contestacao" \| id, processo_id?, cliente_id?, titulo? }` |
 | `GET /api/pecas/:id` · `PUT /api/pecas/:id` · `DELETE /api/pecas/:id` | abrir (com `pendentes`) · salvar `{ versao, conteudo?, titulo?, situacao? }` · arquivar |
 | `GET /api/pecas/:id/docx` | baixar o Word |
+| `GET /api/pecas/:id/citacoes` · `POST /api/pecas/:id/aprovar` | confere as citações · `{ versao, ciente_citacoes }`. Só advogado; mudar o texto derruba a aprovação |
 | `GET /api/pecas/:id/versoes[/:v]` · `POST /api/pecas/:id/restaurar` | histórico · `{ versao, versao_atual }` |
 | `POST /api/pecas/:id/preencher` | preenche de novo os campos com os dados atuais (ex.: o DataJud trouxe a vara) |
 | `GET /api/pecas/modelos` · `POST /api/pecas/modelos` · `DELETE /api/pecas/modelos/:id` | modelos (padrão + do escritório; `de_peca` cria a partir de uma peça) |
@@ -754,6 +755,19 @@ Tela de teste em `http://127.0.0.1:<PORT>/editor` (`hud/editor.html`, só fora d
 
 Próximos passos do editor: notas de rodapé, PDF gerado no servidor (para o protocolo) e assinatura digital com o
 certificado A1 (veja RITO-PARTE-2.md).
+
+### Peças e protocolo nos quadros
+
+| Rota | O que faz |
+|---|---|
+| `GET /api/cards/:id/juridico` · `POST /api/cards/:id/pecas` | peças e protocolos do cartão · cria (`{ modelo?, titulo? }`) ou liga (`{ peca_id }`) |
+| `POST /api/cards/:id/protocolo` | protocolo feito por fora: `{ numero, anexo_id }`, exige peça aprovada |
+| `POST /api/cards/:id/processo` | cadastra ou completa o processo com os dados do cartão |
+| `POST /api/peticoes/:id/aprovar` | `{ confirmar }`; sem aprovação da versão atual não há protocolo |
+| `GET /api/mni/autorizacoes` · `PUT /api/mni/autorizacoes/:id` | só o responsável: `{ consultar?, protocolar? }` com o certificado dele |
+| `GET /api/mni/meu-acesso` | o que a sessão pode fazer com o certificado |
+
+Fases aceitam `exige`: `peca`, `peca_aprovada` ou `protocolo` (a API recusa a entrada, inclusive por automação).
 
 ## Legislação (Jurídico Open)
 
