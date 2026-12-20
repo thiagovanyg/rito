@@ -8,6 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PGlite } from '@electric-sql/pglite';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
+import { hoje as hojeLocal } from '../src/datas.js';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 let pglite, socket, servidor, base, db, jur, fecharBanco, pasta;
@@ -60,7 +61,8 @@ after(async () => {
   if (pasta) fs.rmSync(pasta, { recursive: true, force: true });
 });
 
-const dia = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+// mesmo "hoje" do sistema (horário do Brasil); em UTC o teste quebrava entre 21h e meia-noite
+const dia = (n) => hojeLocal(new Date(Date.now() + n * 86400000));
 const sql = async (texto, vals) => db.comConta(ctx.conta, () => db.linhas(texto, vals));
 const um = async (texto, vals) => (await sql(texto, vals))[0].id;
 
