@@ -10,8 +10,10 @@ import { banco, bancoAberto, query, linha, linhas, transacao } from './db.js';
 import { falha, texto, opcao, inteiro, verificarSetupTokenCadastro } from './http.js';
 
 export const PAPEIS = {
-  dono: { rotulo: 'Advogado(a) responsável', juridico: true, advogado: true, admin: true },
-  advogado: { rotulo: 'Advogado(a)', juridico: true, advogado: true, admin: false },
+  dono: { rotulo: 'Advogado(a) responsável', juridico: true, advogado: true, inscrito: true, admin: true },
+  advogado: { rotulo: 'Advogado(a)', juridico: true, advogado: true, inscrito: true, admin: false },
+  // os acessos de um advogado, sem ser inscrito na OAB: não aprova peça nem petição (exigirInscrito)
+  assistente: { rotulo: 'Assistente jurídico', juridico: true, advogado: true, inscrito: false, admin: false },
   estagiario: { rotulo: 'Estagiário(a)', juridico: true, advogado: false, admin: false },
   secretaria: { rotulo: 'Secretaria / recepção', juridico: false, advogado: false, admin: false },
 };
@@ -159,7 +161,7 @@ export async function usuarioDaRequisicao(req) {
 const publico = (u) => ({
   usuario: { id: u.id, nome: u.nome, email: u.email, papel: u.papel, papel_rotulo: PAPEIS[u.papel].rotulo, oab: u.oab || null },
   conta: { id: u.conta_id, nome: u.conta_nome },
-  permissoes: { juridico: PAPEIS[u.papel].juridico, advogado: PAPEIS[u.papel].advogado, admin: PAPEIS[u.papel].admin,
+  permissoes: { juridico: PAPEIS[u.papel].juridico, advogado: PAPEIS[u.papel].advogado, aprova: !!PAPEIS[u.papel].inscrito, admin: PAPEIS[u.papel].admin,
     processos: veTodosProcessos(u) ? 'todos' : 'selecionados',
     // permissões extras do faturamento (#58); o dono tem todas. O painel usa só para mostrar menus: a API confere de novo.
     faturamento: u.papel === 'dono' ? ['aprovar_horas', 'aprovar_horas_todos', 'faturar', 'gerir_cobranca'] : (u.permissoes_extras || []) },
@@ -307,7 +309,7 @@ export async function rotasConta(req, caminho, corpo, u) {
     exigirDono(u);
     const nome = texto(corpo.nome, { campo: 'o nome', max: 120, obrigatorio: true });
     const mail = email(corpo.email);
-    const papel = opcao(corpo.papel, ['advogado', 'estagiario', 'secretaria'], { campo: 'papel', padrao: 'advogado' });
+    const papel = opcao(corpo.papel, ['advogado', 'assistente', 'estagiario', 'secretaria'], { campo: 'papel', padrao: 'advogado' });
     // estagiário começa vendo só o que o responsável liberar; advogado, tudo (dá para restringir depois)
     const acesso = opcao(corpo.acesso_processos, ['todos', 'selecionados'], { campo: 'acesso_processos', padrao: papel === 'estagiario' ? 'selecionados' : 'todos' });
     const oab = texto(corpo.oab, { campo: 'a OAB', max: 20 });
@@ -351,7 +353,7 @@ export async function rotasConta(req, caminho, corpo, u) {
     exigirDono(u);
     const alvo = await membro(Number(r[1]), u);
     if (alvo.papel === 'dono') falha(400, 'O acesso do responsável pelo escritório não muda.');
-    const papel = corpo.papel === undefined ? alvo.papel : opcao(corpo.papel, ['advogado', 'estagiario', 'secretaria'], { campo: 'papel' });
+    const papel = corpo.papel === undefined ? alvo.papel : opcao(corpo.papel, ['advogado', 'assistente', 'estagiario', 'secretaria'], { campo: 'papel' });
     const acesso = corpo.acesso_processos === undefined ? alvo.acesso_processos : opcao(corpo.acesso_processos, ['todos', 'selecionados'], { campo: 'acesso_processos' });
     if (corpo.ativo !== undefined && typeof corpo.ativo !== 'boolean') falha(400, 'ativo: true ou false.');
     const ativo = corpo.ativo === undefined ? alvo.ativo : corpo.ativo;
@@ -417,6 +419,12 @@ export const ehAdvogado = (u) => PAPEIS[u.papel]?.advogado === true;
 export function exigirAdvogado(u) {
   exigirJuridico(u);
   if (!ehAdvogado(u)) falha(403, 'Esta ação é de advogado. Peça a um advogado da equipe.');
+}
+/** Aprovar a versão final é só de advogado inscrito, com login. */
+export function exigirInscrito(u) {
+  exigirAdvogado(u);
+  if (!PAPEIS[u.papel].inscrito) falha(403, 'Só advogado aprova a versão final. Peça a um advogado da equipe.');
+  if (u.via_token) falha(403, 'Aprove com login, não com token.');
 }
 export function exigirDono(u) {
   if (u.papel !== 'dono') falha(403, 'Só o responsável pelo escritório administra a equipe.');

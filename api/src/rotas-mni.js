@@ -5,7 +5,8 @@
 import { linha, linhas, query } from './db.js';
 import { falha } from './http.js';
 import { exigirJuridico, exigirAdvogado } from './auth.js';
-import { cifrar, decifrar, CONTEXTO } from './segredos.js';
+import { linhaDaCredencial, abrirCredencial, exigirConsulta } from './certificado.js';
+import { cifrar, CONTEXTO } from './segredos.js';
 import { gravarConsultaMni, fusoDoTribunal, semMniDoPje } from './mni-gravar.js';
 import { consultarProcessoMni, validarEndpoint, lerCertificado, ErroMni } from './mni.js';
 import { registrarAuditoria } from './auditoria.js';
@@ -18,18 +19,16 @@ const apresentarCredencial = (c) => ({
   usa_senha: !!c.senha_cifrada, usa_certificado: !!c.pfx_cifrado, certificado: c.certificado, ultimo_uso: c.ultimo_uso, ultimo_erro: c.ultimo_erro,
 });
 
-export async function credencialDe(u, tribunal) {
-  const c = await linha('SELECT * FROM credenciais_mni WHERE usuario_id = $1 AND tribunal = $2', [u.id, tribunal]);
-  if (!c) falha(409, `Cadastre a sua credencial do PJe do ${String(tribunal).toUpperCase()} (MNI) para consultar por aqui.`);
-  const ctx = CONTEXTO.pje(c.conta_id, c.usuario_id);
-  return {
-    id: c.id, endpoint: c.endpoint, cpf: c.cpf, senha: decifrar(c.senha_cifrada, ctx),
-    pfx: c.pfx_cifrado ? Buffer.from(decifrar(c.pfx_cifrado, ctx) || '', 'base64') : null, pfxSenha: decifrar(c.pfx_senha_cifrada, ctx),
-  };
+export async function credencialDe(u, tribunal, uso = 'consultar') {
+  const c = await linhaDaCredencial(u, tribunal, uso);
+  if (!c) falha(409, `Sem credencial do PJe do ${String(tribunal).toUpperCase()} (MNI): o responsável cadastra em Monitoramento › Configurações e pode autorizar você a usar a dele.`);
+  return abrirCredencial(c);
 }
 
-export async function registrar(u, processoId, acao, ok, { idDocumento = null, erro = null, credencialId = null } = {}) {
-  await query('INSERT INTO mni_acessos (usuario_id, processo_id, acao, id_documento, ok, erro) VALUES ($1, $2, $3, $4, $5, $6)', [u.id, processoId, acao, idDocumento, ok, erro]);
+export async function registrar(u, processoId, acao, ok, { idDocumento = null, erro = null, credencialId = null, certificadoDe = null } = {}) {
+  // usuario_id = quem clicou; certificado_de = de quem era o certificado/login usado
+  await query('INSERT INTO mni_acessos (usuario_id, processo_id, acao, id_documento, ok, erro, certificado_de) VALUES ($1, $2, $3, $4, $5, $6, $7)',
+    [u.id, processoId, acao, idDocumento, ok, erro, certificadoDe ?? u.id]);
   if (credencialId) await query('UPDATE credenciais_mni SET ultimo_uso = now(), ultimo_erro = $2 WHERE id = $1', [credencialId, ok ? null : erro]);
 }
 const traduzir = (e) => (e instanceof ErroMni ? falha(e.temporario ? 503 : 502, e.message) : (() => { throw e; })());
@@ -114,18 +113,18 @@ export async function rotasMni(req, caminho, corpo, u) {
       }];
     }
     if (m === 'POST') {
-      exigirAdvogado(u);
+      await exigirConsulta(u);
       const cred = await credencialDe(u, p.tribunal);
       let res;
       try {
         res = await consultarProcessoMni({ ...cred, numero: p.numero_limpo, movimentos: false, fuso: await fusoDoTribunal(p.tribunal) });
       } catch (e) {
         await query('UPDATE processos SET mni_erro = $2 WHERE id = $1', [p.id, e.message]);
-        await registrar(u, p.id, 'consulta', false, { erro: e.message, credencialId: cred.id });
+        await registrar(u, p.id, 'consulta', false, { erro: e.message, credencialId: cred.id, certificadoDe: cred.titular_id });
         traduzir(e);
       }
       const gravado = await gravarConsultaMni(p.id, res);
-      await registrar(u, p.id, 'consulta', true, { credencialId: cred.id });
+      await registrar(u, p.id, 'consulta', true, { credencialId: cred.id, certificadoDe: cred.titular_id });
       if (gravado.sigiloso) {
         return [200, { ok: true, sigiloso: true, valor_causa: res.valor_causa, partes: 0, documentos: 0,
           aviso: 'Processo em segredo de justiça: o Rito guarda só a capa (sem partes e sem lista de documentos). Consulte o resto no PJe.' }];
@@ -140,7 +139,7 @@ export async function rotasMni(req, caminho, corpo, u) {
   // ---------- documento dos autos, baixado na hora ----------
   if ((r = caminho.match(/^\/api\/processos\/(\d+)\/mni\/documentos\/([A-Za-z0-9._-]{1,80})$/)) && m === 'GET') {
     // baixar usa a credencial pessoal do PJe: é ato de advogado (estagiário recebe 403, e não "cadastre sua credencial")
-    exigirAdvogado(u);
+    await exigirConsulta(u);
     const p = await linha('SELECT id, numero_limpo, tribunal, nivel_sigilo FROM processos WHERE id = $1', [Number(r[1])]);
     if (!p) falha(404, 'Processo não encontrado.');
     if (Number(p.nivel_sigilo) > 0) falha(403, 'Processo em segredo de justiça: o Rito não lista nem baixa os documentos. Consulte no PJe.');
@@ -151,16 +150,16 @@ export async function rotasMni(req, caminho, corpo, u) {
     try {
       res = await consultarProcessoMni({ ...cred, numero: p.numero_limpo, movimentos: false, idsDocumentos: [meta.id_documento], fuso: await fusoDoTribunal(p.tribunal) });
     } catch (e) {
-      await registrar(u, p.id, 'documento', false, { idDocumento: meta.id_documento, erro: e.message, credencialId: cred.id });
+      await registrar(u, p.id, 'documento', false, { idDocumento: meta.id_documento, erro: e.message, credencialId: cred.id, certificadoDe: cred.titular_id });
       traduzir(e);
     }
     const doc = res.documentos.find((d) => d.id_documento === meta.id_documento && d.conteudo);
     if (!doc) {
-      await registrar(u, p.id, 'documento', false, { idDocumento: meta.id_documento, erro: 'sem conteúdo', credencialId: cred.id });
+      await registrar(u, p.id, 'documento', false, { idDocumento: meta.id_documento, erro: 'sem conteúdo', credencialId: cred.id, certificadoDe: cred.titular_id });
       falha(404, 'O tribunal não devolveu o conteúdo deste documento (pode ser sigiloso para o seu acesso).');
     }
     if (doc.conteudo.length > LIMITE_DOCUMENTO) falha(413, 'Documento grande demais para baixar por aqui.');
-    await registrar(u, p.id, 'documento', true, { idDocumento: meta.id_documento, credencialId: cred.id });
+    await registrar(u, p.id, 'documento', true, { idDocumento: meta.id_documento, credencialId: cred.id, certificadoDe: cred.titular_id });
     return [200, { documento: { id_documento: doc.id_documento, descricao: doc.descricao || meta.descricao, mimetype: doc.mimetype || meta.mimetype || 'application/octet-stream',
       tamanho: doc.conteudo.length, conteudo_base64: doc.conteudo.toString('base64') } }];
   }

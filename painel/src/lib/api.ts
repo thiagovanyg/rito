@@ -2,7 +2,7 @@ import type { ConfigPecas, Documento } from './pecas/documento';
 import { definirFusoEscritorio } from './format';
 import { urlArtigo, urlBusca, type ArtigoLei, type BuscaLeis, type Conferencia, type EscopoBusca, type Tribunal } from './pecas/legislacao';
 
-export type Papel = 'dono' | 'advogado' | 'estagiario' | 'secretaria';
+export type Papel = 'dono' | 'advogado' | 'assistente' | 'estagiario' | 'secretaria';
 
 export interface SessaoRito {
   usuario: {
@@ -23,6 +23,8 @@ export interface SessaoRito {
   permissoes: {
     juridico: boolean;
     advogado: boolean;
+    /** aprova a versão final de peça e petição (só advogado inscrito) */
+    aprova: boolean;
     admin: boolean;
     processos: 'todos' | 'selecionados';
     faturamento?: Array<'aprovar_horas' | 'aprovar_horas_todos' | 'faturar' | 'gerir_cobranca'>;
@@ -49,7 +51,7 @@ export interface Cargo {
   nome: string;
   cor: string;
   descricao: string | null;
-  papel_base: 'advogado' | 'estagiario' | 'secretaria';
+  papel_base: 'advogado' | 'assistente' | 'estagiario' | 'secretaria';
   nivel: number;
   permissoes: PermissoesCargo;
   pessoas: number;
@@ -737,7 +739,7 @@ export const equipeApi = {
   criar: (dados: {
     nome: string;
     email: string;
-    papel: 'advogado' | 'estagiario' | 'secretaria';
+    papel: 'advogado' | 'assistente' | 'estagiario' | 'secretaria';
     oab?: string;
     acesso_processos?: 'todos' | 'selecionados';
   }) =>
@@ -748,7 +750,7 @@ export const equipeApi = {
   atualizar: (
     id: number,
     dados: {
-      papel?: 'advogado' | 'estagiario' | 'secretaria';
+      papel?: 'advogado' | 'assistente' | 'estagiario' | 'secretaria';
       acesso_processos?: 'todos' | 'selecionados';
       ativo?: boolean;
     },

@@ -47,6 +47,7 @@ import { formatarDataCurta, hojeIso, somarDiasIso } from '../lib/format';
 import { Abas, Botao, Busca, Chips, Grupo, Tabela, Topo } from '../ui/kit';
 import { PainelConferencia, PainelFontes } from './Conferencia';
 import { ConfigPje } from './ConfigPje';
+import { AutorizacoesCertificado } from '../components/AutorizacoesCertificado';
 import { ConsultarAgora, RelatorioDasConsultas } from './Monitoramento';
 import { AbaJurimetria } from './JurimetriaJuridica';
 // ---------------------------------------------------------------- estilos (mesmos das outras páginas)
@@ -165,6 +166,7 @@ function Configuracoes({ sessao, setAviso, setErro }: { sessao: SessaoRito; setA
       />
       {aba === 'oabs' && <AbaOabs sessao={sessao} buscaGlobal="" setAviso={setAviso} setErro={setErro} />}
       {aba === 'termos' && <AbaTermos gestao podeAdvogar={sessao.permissoes.advogado} buscaGlobal="" setAviso={setAviso} setErro={setErro} />}
+      {aba === 'pje' && sessao.usuario.papel === 'dono' && <AutorizacoesCertificado />}
       {aba === 'pje' && <ConfigPje sessao={sessao} />}
       {aba === 'fontes' && <PainelFontes setAviso={setAviso} setErro={setErro} />}
     </div>

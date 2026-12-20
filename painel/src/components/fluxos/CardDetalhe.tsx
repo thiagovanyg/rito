@@ -1,17 +1,18 @@
 // O cartão aberto: formulário da fase, demais campos, ligações, tarefas, comentários, histórico e arquivos.
 import { useCallback, useEffect, useState, type CSSProperties, type FormEvent } from 'react';
 import { Archive, MessageCircle, Paperclip, RotateCcw, Send } from 'lucide-react';
-import type { SessaoRito } from '../../lib/api';
+import { cargoPode, type SessaoRito } from '../../lib/api';
 import { fluxosApi, type DetalheCard, type DetalheFluxo, type EventoCard, type FluxoComFases, type Valores } from '../../lib/api-fluxos';
 import { mostrarValor, mudancas, prazoDoCard } from '../../lib/fluxos';
 import { diffDiasIso } from '../../lib/format';
 import { semaforoPorDias } from '../../lib/semaforo';
 import { Abas, Botao, Campo, dataBr, Modal, Pilula, Vazio } from '../../ui/kit';
 import { arquivoEmBase64, CamposFormulario, paraRascunho, Vinculo, type Opcao } from './CamposFormulario';
+import { CardJuridico } from './CardJuridico';
 import { COR_PADRAO } from './FaseModal';
 import { EnviarCard, formularioDe, itensDeSaida, mensagem, MoverCard } from './Modais';
 
-type Aba = 'dados' | 'tarefas' | 'comentarios' | 'historico' | 'arquivos';
+type Aba = 'dados' | 'juridico' | 'tarefas' | 'comentarios' | 'historico' | 'arquivos';
 
 const quando = (iso: string) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 
@@ -30,6 +31,7 @@ function descrever(e: EventoCard): string {
     case 'comentario': return 'Comentou';
     case 'tarefa': return `Tarefa “${e.dados?.titulo ?? ''}”: ${e.para}`;
     case 'arquivo': return `Anexou “${e.para}”`;
+    case 'peca': case 'protocolo': return e.para || '';
     case 'arquivado': return 'Arquivou o cartão';
     case 'desarquivado': return 'Desarquivou o cartão';
     default: return e.tipo;
@@ -167,7 +169,7 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
       {fase?.descricao && <p className="k-campo-dica fx-texto" style={{ marginBottom: 12 }}>{fase.descricao}</p>}
 
       <Abas<Aba> valor={aba} onChange={setAba} opcoes={[
-        { id: 'dados', rotulo: 'Formulário' }, { id: 'tarefas', rotulo: 'Tarefas', qtd: dados.tarefas.filter((t) => t.situacao === 'aberta').length },
+        { id: 'dados', rotulo: 'Formulário' }, ...(juridico && cargoPode(sessao, 'pecas') ? [{ id: 'juridico' as const, rotulo: 'Peça e protocolo' }] : []), { id: 'tarefas', rotulo: 'Tarefas', qtd: dados.tarefas.filter((t) => t.situacao === 'aberta').length },
         { id: 'comentarios', rotulo: 'Comentários', qtd: dados.comentarios.length }, { id: 'historico', rotulo: 'Histórico' },
         { id: 'arquivos', rotulo: 'Arquivos', qtd: dados.anexos.length },
       ]} />
@@ -207,6 +209,10 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
           </fieldset>
           {!card.arquivado && <div className="k-modal-rodape"><Botao escuro type="submit">Salvar</Botao></div>}
         </form>
+      )}
+
+      {aba === 'juridico' && (
+        <CardJuridico cardId={card.id} sessao={sessao} numeroProcesso={String(card.valores.numero_processo ?? '')} onMudou={() => { void carregar(true); onMudou(); }} />
       )}
 
       {aba === 'tarefas' && (

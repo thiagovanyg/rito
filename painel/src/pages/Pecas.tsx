@@ -55,6 +55,7 @@ import {
   type SessaoRito,
   type SituacaoPeca,
   type VersaoPeca,
+  api,
 } from '../lib/api';
 import { desenharDoc, estiloDaFolha, figuraDeImagem, lerDoc, paginaImpressa, type ConfigPecas } from '../lib/pecas/documento';
 import {
@@ -170,6 +171,7 @@ export function PaginaPecas({ sessao, buscaGlobal, inicial = 'pecas' }: { sessao
         config={config.config}
         padrao={config.padrao}
         podeFormatar={sessao.permissoes.admin}
+        aprova={sessao.permissoes.aprova}
         onVoltar={() => { abrir(null); carregar(); }}
         onArquivada={() => { abrir(null); carregar(); }}
         onFormatoSalvo={(c) => setConfig((v) => (v ? { ...v, config: c } : v))}
@@ -252,7 +254,7 @@ type Aba = 'campos' | 'leis' | 'versoes' | 'formato' | 'modelo';
 const ZOOMS = [0.75, 0.9, 1, 1.1, 1.25, 1.5];
 
 function Editor(props: {
-  id: number; config: ConfigPecas; padrao: ConfigPecas; podeFormatar: boolean;
+  id: number; config: ConfigPecas; padrao: ConfigPecas; podeFormatar: boolean; aprova: boolean;
   onVoltar: () => void; onArquivada: () => void; onFormatoSalvo: (c: ConfigPecas) => void;
 }) {
   const { id, onVoltar, onArquivada } = props;
@@ -332,6 +334,9 @@ function Editor(props: {
     try {
       const r = await pecasApi.salvar(id, { versao: versao.current, titulo: tituloRef.current.trim() || 'Sem título', conteudo: lerDoc(folha.current), situacao: nova ?? situacaoRef.current });
       versao.current = r.versao;
+      // texto mudado derruba a aprovação: a tela mostra a situação que o servidor guardou
+      const gravada = (r as { peca?: { situacao?: SituacaoPeca } }).peca?.situacao;
+      if (gravada && gravada !== 'arquivada') { setSituacao(gravada); situacaoRef.current = gravada; }
       setEstado(`Salvo às ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} · versão ${r.versao}`);
     } catch (e) {
       if (e instanceof ErroApi && e.status === 409) {
@@ -584,6 +589,23 @@ function Editor(props: {
   };
 
   // ---- formatação, modelo, arquivar
+  // aprovar a versão final (só advogado): salva, confere as citações, mostra o que não foi verificado e confirma
+  const aprovar = async () => {
+    setErro(null);
+    try {
+      await salvar();
+      const c = await api<{ total: number; nao_verificadas: Array<{ trecho: string; motivo: string }> }>(`/api/pecas/${id}/citacoes`);
+      const lista = c.nao_verificadas.slice(0, 15).map((x) => `• ${x.trecho}: ${x.motivo}`).join('\n');
+      const aviso = c.nao_verificadas.length
+        ? `${c.nao_verificadas.length} citação(ões) NÃO VERIFICADA(S) — confira na fonte antes:\n${lista}${c.nao_verificadas.length > 15 ? '\n…' : ''}\n\nAprovar assim mesmo?`
+        : `${c.total} citação(ões) conferida(s). Aprovar esta versão como final?`;
+      if (!window.confirm(aviso)) return;
+      await api(`/api/pecas/${id}/aprovar`, { method: 'POST', body: { versao: versao.current, ciente_citacoes: c.nao_verificadas.length > 0 } });
+      await carregar();
+      avisar('Versão final aprovada.');
+    } catch (e) { setErro(mensagemDe(e, 'Não foi possível aprovar.')); }
+  };
+
   const salvarFormato = async (c: Partial<ConfigPecas>) => {
     try { const r = await pecasApi.salvarConfig(c); setConfig(r.config); props.onFormatoSalvo(r.config); avisar('Formatação do escritório salva.'); }
     catch (e) { setErro(mensagemDe(e, 'Não foi possível salvar a formatação.')); }
@@ -627,8 +649,10 @@ function Editor(props: {
         <span className="text-[11px] text-neutral-500 whitespace-nowrap">{estado}</span>
         <select value={situacao} onChange={(e) => { const s = e.target.value as SituacaoPeca; setSituacao(s); situacaoRef.current = s; void salvar(s); }}
           aria-label="Situação" className="rounded-full border border-black/10 bg-white px-3 py-1.5 text-xs">
-          {(['rascunho', 'revisao', 'pronta', 'protocolada'] as const).map((s) => <option key={s} value={s}>{SITUACOES[s].rotulo}</option>)}
+          {(['rascunho', 'revisao', 'pronta', 'protocolada'] as const).filter((s) => s === 'rascunho' || s === 'revisao' || s === situacao)
+            .map((s) => <option key={s} value={s}>{SITUACOES[s].rotulo}</option>)}
         </select>
+        {props.aprova && situacao !== 'pronta' && situacao !== 'protocolada' && <button type="button" onClick={() => void aprovar()} className={botaoSecundario}><ShieldCheck className="w-3.5 h-3.5" /> Aprovar versão final</button>}
         <a href={pecasApi.urlDocx(id)} download onClick={() => void salvar()} className={botaoSecundario}><Download className="w-3.5 h-3.5" /> .docx</a>
         <button type="button" onClick={() => window.print()} className={botaoSecundario}><Printer className="w-3.5 h-3.5" /> PDF</button>
         <button type="button" onClick={() => setLateral((v) => !v)} className={botaoSecundario} title={lateral ? 'Esconder o painel lateral' : 'Mostrar o painel lateral'}>

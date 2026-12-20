@@ -7,6 +7,7 @@ import { linha, linhas, query, transacao } from './db.js';
 import { booleano, data, falha, inteiro, opcao, texto } from './http.js';
 import { ehAdvogado, ehJuridico, exigirAdvogado, exigirDono, exigirMembro } from './auth.js';
 import { registrarAuditoria } from './auditoria.js';
+import { exigirTrava, exigirQuemPodeFinalizar } from './travas.js';
 import { conversaNoAlcance } from './cargos.js';
 import { permissoesDe } from './rotas-cobranca.js';
 import {
@@ -52,7 +53,7 @@ const SELECT_CARD = `SELECT c.*, f.nome AS fluxo_nome, f.config AS fluxo_config,
   LEFT JOIN usuarios r ON r.id = c.responsavel_id
   LEFT JOIN clientes cl ON cl.id = c.cliente_id`;
 
-async function buscarCard(id, u, { travar = false } = {}) {
+export async function buscarCard(id, u, { travar = false } = {}) {
   const c = await linha(`${SELECT_CARD} WHERE c.id = $1${travar ? ' FOR UPDATE OF c' : ''}`, [id]);
   if (!c || !podeVerFluxo(u, c.fluxo_config)) falha(404, 'Cartão não encontrado.');
   return c;
@@ -228,6 +229,10 @@ async function colunasDoCard(corpo, u) {
 }
 
 export async function gravar(cardId, colunas, extra = []) {
+  // trava de fase (src/travas.js): no ponto único por onde todo cartão muda de fase, seja pessoa ou automação
+  if (colunas.fase_id !== undefined && (await linha('SELECT fase_id FROM cards WHERE id = $1', [cardId]))?.fase_id !== colunas.fase_id) {
+    await exigirTrava(cardId, colunas.fase_id);
+  }
   const chaves = Object.keys(colunas);
   const sets = chaves.map((k, i) => `${k} = $${i + 2}`);
   const vals = chaves.map((k) => (k === 'valores' ? JSON.stringify(colunas[k]) : colunas[k]));
@@ -235,6 +240,7 @@ export async function gravar(cardId, colunas, extra = []) {
 }
 
 export async function inserirCard(c) {
+  await exigirTrava(null, c.fase_id); // cartão novo ainda não tem peça: não nasce numa fase travada
   const chaves = Object.keys(c);
   return linha(`INSERT INTO cards (${chaves.join(', ')}) VALUES (${chaves.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING id`,
     chaves.map((k) => (k === 'valores' ? JSON.stringify(c[k]) : c[k])));
@@ -397,6 +403,7 @@ async function moverCard(id, corpo, u) {
       && !(await linha('SELECT 1 FROM fluxo_transicoes WHERE fase_de = $1 AND fase_para = $2', [card.fase_id, destino.id]))) {
       falha(409, `Este quadro não permite passar de "${card.fase_nome}" para "${destino.nome}".`);
     }
+    exigirQuemPodeFinalizar(destino, u);
     const novos = await prepararValores(corpo.valores, cat, u, id, card.valores);
     const valores = juntar(card.valores, novos);
     await exigirSaida(card, fases, cat, valores, 'mudar de fase');
@@ -424,6 +431,7 @@ async function enviarCard(id, corpo, u) {
     if (!destino.ativo) falha(409, 'O quadro de destino está desativado.');
     if (destino.id === card.fluxo_id) falha(400, 'O cartão já está neste quadro. Para trocar de fase, mova o cartão.');
     const fase = faseDeEntrada(await fasesDe(destino.id), corpo.fase_id, u);
+    exigirQuemPodeFinalizar(fase, u);
     const novos = await prepararValores(corpo.valores, cat, u, id, card.valores);
     const valores = juntar(card.valores, novos);
     await exigirSaida(card, await fasesDe(card.fluxo_id), cat, valores, 'enviar para outro quadro');
@@ -666,6 +674,7 @@ async function lerFase(corpo, parcial, fluxoId, faseId) {
       falha(400, 'A fase de destino ao vencer precisa ser outra fase do mesmo quadro.');
     }
   }
+  if (!parcial || corpo.exige !== undefined) out.exige = corpo.exige ? opcao(corpo.exige, ['peca', 'peca_aprovada', 'protocolo'], { campo: 'o que a fase exige' }) : null;
   if (parcial && corpo.ativo !== undefined) out.ativo = booleano(corpo.ativo, true);
   return out;
 }

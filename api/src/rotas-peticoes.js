@@ -9,7 +9,10 @@
 import crypto from 'node:crypto';
 import { linha, linhas, query, transacao } from './db.js';
 import { falha } from './http.js';
-import { exigirJuridico, exigirAdvogado } from './auth.js';
+import { exigirJuridico, exigirAdvogado, exigirInscrito } from './auth.js';
+import { registrarAuditoria } from './auditoria.js';
+import { linhaDaCredencial } from './certificado.js';
+import { APROVADA } from './travas.js';
 import { fusoDoTribunal, semMniDoPje } from './mni-gravar.js';
 import { credencialDe, registrar } from './rotas-mni.js';
 import { protocolarPeticao, conferirPdf } from './peticionar.js';
@@ -27,16 +30,17 @@ const hoje = () => new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10
 
 // código de conferência: muda se o título, o prazo, a ordem, o tipo ou o conteúdo de qualquer arquivo mudar
 const conferencia = (p, arqs) => crypto.createHash('sha256')
-  .update(JSON.stringify([p.id, p.titulo, p.prazo_id ?? null, arqs.map((a) => [a.ordem, a.tipo_documento, a.descricao, a.sha256])])).digest('hex').slice(0, 16);
+  .update(JSON.stringify([p.id, p.titulo, p.prazo_id ?? null, p.peca_id ?? null, arqs.map((a) => [a.ordem, a.tipo_documento, a.descricao, a.sha256])])).digest('hex').slice(0, 16);
 
 // 'enviando' parado há minutos = o servidor caiu no meio: trata como incerta
 const situacaoDe = (p) => (p.situacao === 'enviando' && p.enviado_em && Date.now() - new Date(p.enviado_em).getTime() > ENVIANDO_TRAVADO_MS ? 'incerta' : p.situacao);
 
 const SELECT_PETICAO = `SELECT x.id, x.processo_id, x.titulo, x.situacao, x.protocolo, x.data_protocolo, x.mensagem, x.recibo IS NOT NULL AS tem_recibo,
-  x.tentativas, x.criado_em, x.enviado_em, x.prazo_id, x.assinante, c.nome AS criado_por_nome, pp.nome AS protocolado_por_nome,
+  x.tentativas, x.criado_em, x.enviado_em, x.prazo_id, x.assinante, x.peca_id, x.aprovada_em, x.aprovada_conferencia,
+  ap.nome AS aprovada_por_nome, ct.nome AS certificado_de_nome, c.nome AS criado_por_nome, pp.nome AS protocolado_por_nome,
   pr.numero_cnj, pr.tribunal, z.descricao AS prazo_descricao, z.vencimento AS prazo_vencimento, z.situacao AS prazo_situacao
   FROM peticoes x JOIN processos pr ON pr.id = x.processo_id LEFT JOIN usuarios c ON c.id = x.criado_por LEFT JOIN usuarios pp ON pp.id = x.protocolado_por
-  LEFT JOIN prazos z ON z.id = x.prazo_id`;
+  LEFT JOIN prazos z ON z.id = x.prazo_id LEFT JOIN usuarios ap ON ap.id = x.aprovada_por LEFT JOIN usuarios ct ON ct.id = x.certificado_de`;
 
 const dataIso = (d) => (d instanceof Date ? d.toISOString().slice(0, 10) : d ? String(d).slice(0, 10) : null);
 async function apresentar(p) {
@@ -48,7 +52,9 @@ async function apresentar(p) {
     assinante: p.assinante || null,
     prazo: p.prazo_id ? { id: p.prazo_id, descricao: p.prazo_descricao, vencimento: dataIso(p.prazo_vencimento), situacao: p.prazo_situacao } : null,
     arquivos: arqs.map(({ sha256: _s, ...a }) => a), paginas: arqs.reduce((s, a) => s + (a.paginas || 0), 0),
-    conferencia: conferencia(p, arqs),
+    conferencia: conferencia(p, arqs), peca_id: p.peca_id || null, certificado_de: p.certificado_de_nome || null,
+    // só vale se nada mudou desde a aprovação
+    aprovacao: p.aprovada_em && p.aprovada_conferencia === conferencia(p, arqs) ? { por: p.aprovada_por_nome || null, em: p.aprovada_em } : null,
   };
 }
 
@@ -59,6 +65,20 @@ async function peticao(id) {
 }
 
 // prazo aberto do mesmo processo (ou null para tirar)
+async function pecaDoProcesso(valor, processoId) {
+  if (valor === null || valor === '' || valor === undefined) return null;
+  const pc = await linha("SELECT id FROM pecas WHERE id = $1 AND situacao <> 'arquivada' AND (processo_id = $2 OR processo_id IS NULL)", [Number(valor) || 0, processoId]);
+  if (!pc) falha(400, 'Escolha uma peça deste processo.');
+  return pc.id;
+}
+
+// petição ligada a uma peça só anda enquanto a peça continuar aprovada
+async function exigirPecaAprovada(p) {
+  if (p.peca_id && !(await linha(`SELECT 1 FROM pecas p WHERE p.id = $1 AND ${APROVADA}`, [p.peca_id]))) {
+    falha(409, 'A peça ligada a esta petição não está aprovada (ou mudou depois da aprovação). Um advogado precisa aprovar a versão final dela.');
+  }
+}
+
 async function prazoDoProcesso(valor, processoId) {
   if (valor === null || valor === '' || valor === undefined) return null;
   const z = await linha("SELECT id FROM prazos WHERE id = $1 AND processo_id = $2 AND situacao = 'aberto'", [Number(valor) || 0, processoId]);
@@ -158,8 +178,9 @@ export async function rotasPeticoes(req, caminho, corpo, u, params) {
       if (!titulo) falha(400, 'Dê um título à petição (ex.: Manifestação sobre o laudo).');
       const prazoId = await prazoDoProcesso(corpo.prazo_id, proc.id);
       const arquivos = await lerArquivos(corpo.arquivos);
+      const pecaId = await pecaDoProcesso(corpo.peca_id, proc.id);
       const id = await transacao(async () => {
-        const p = await linha('INSERT INTO peticoes (processo_id, titulo, criado_por, prazo_id) VALUES ($1, $2, $3, $4) RETURNING id', [proc.id, titulo, u.id, prazoId]);
+        const p = await linha('INSERT INTO peticoes (processo_id, titulo, criado_por, prazo_id, peca_id) VALUES ($1, $2, $3, $4, $5) RETURNING id', [proc.id, titulo, u.id, prazoId, pecaId]);
         await gravarArquivos(p.id, arquivos);
         return p.id;
       });
@@ -176,6 +197,7 @@ export async function rotasPeticoes(req, caminho, corpo, u, params) {
       const titulo = corpo.titulo !== undefined ? texto(corpo.titulo, 200) : p.titulo;
       if (!titulo) falha(400, 'Dê um título à petição.');
       const prazoId = corpo.prazo_id !== undefined ? await prazoDoProcesso(corpo.prazo_id, p.processo_id) : p.prazo_id;
+      const pecaId = corpo.peca_id !== undefined ? await pecaDoProcesso(corpo.peca_id, p.processo_id) : p.peca_id;
       let arquivos = null;
       if (corpo.arquivos !== undefined) {
         const atuais = await linhas('SELECT ordem, nome, descricao, tipo_documento, conteudo, sha256, paginas, avisos FROM peticao_arquivos WHERE peticao_id = $1', [p.id]);
@@ -183,8 +205,9 @@ export async function rotasPeticoes(req, caminho, corpo, u, params) {
       }
       await transacao(async () => {
         // editar uma recusada volta a ser rascunho (a mensagem do tribunal fica até o próximo envio)
-        const mudou = await query(`UPDATE peticoes SET titulo = $2, prazo_id = $3, situacao = 'rascunho', atualizado_em = now()
-          WHERE id = $1 AND situacao IN ('rascunho', 'recusada')`, [p.id, titulo, prazoId]);
+        const mudou = await query(`UPDATE peticoes SET titulo = $2, prazo_id = $3, peca_id = $4, situacao = 'rascunho', atualizado_em = now(),
+            aprovada_por = NULL, aprovada_em = NULL, aprovada_conferencia = NULL
+          WHERE id = $1 AND situacao IN ('rascunho', 'recusada')`, [p.id, titulo, prazoId, pecaId]);
         if (!mudou.rowCount) falha(409, 'A petição foi enviada enquanto você editava.');
         if (arquivos) {
           await query('DELETE FROM peticao_arquivos WHERE peticao_id = $1', [p.id]);
@@ -220,12 +243,14 @@ export async function rotasPeticoes(req, caminho, corpo, u, params) {
   if ((r = caminho.match(/^\/api\/peticoes\/(\d+)\/preparo$/)) && m === 'GET') {
     exigirAdvogado(u);
     const p = await apresentar(await peticao(Number(r[1])));
-    const cred = await linha('SELECT endpoint, pfx_cifrado IS NOT NULL AS tem_a1, certificado FROM credenciais_mni WHERE usuario_id = $1 AND tribunal = $2', [u.id, p.tribunal]);
+    const c = await linhaDaCredencial(u, p.tribunal, 'protocolar');
+    const cred = c ? { endpoint: c.endpoint, tem_a1: !!c.pfx_cifrado, certificado: c.certificado } : null;
     const impedimentos = [];
     const avisos = [];
     const cert = cred?.certificado || null;
-    if (!cred) impedimentos.push(`Cadastre a sua credencial do PJe do ${String(p.tribunal).toUpperCase()} com o certificado A1 em Monitoramento › Configurações (só o responsável pelo escritório).`);
-    else if (!cred.tem_a1) impedimentos.push('A sua credencial deste tribunal está sem o certificado A1: envie o .pfx em Monitoramento › Configurações (só o responsável pelo escritório).');
+    if (!cred) impedimentos.push(`Sem certificado para o ${String(p.tribunal).toUpperCase()}: o responsável cadastra em Monitoramento › Configurações e pode autorizar você a protocolar com o dele.`);
+    else if (!cred.tem_a1) impedimentos.push('A credencial deste tribunal está sem o certificado A1: o responsável envia o .pfx em Monitoramento › Configurações.');
+    if (!p.aprovacao) impedimentos.push('Falta um advogado aprovar a versão final desta petição.');
     if (cert?.valido_ate) {
       const dias = Math.floor((new Date(cert.valido_ate).getTime() - Date.now()) / 86_400_000);
       if (dias < 0) impedimentos.push(`O seu certificado A1 venceu em ${new Date(cert.valido_ate).toLocaleDateString('pt-BR')}: renove e envie o novo.`);
@@ -235,9 +260,24 @@ export async function rotasPeticoes(req, caminho, corpo, u, params) {
     for (const a of p.arquivos) for (const x of a.avisos || []) avisos.push(`${a.ordem === 0 ? 'Petição' : `Anexo ${a.ordem}`}: ${x}.`);
     let host = null;
     try { host = cred ? new URL(cred.endpoint).host : null; } catch { /* endereço já validado no cadastro */ }
-    return [200, { peticao: p, impedimentos, avisos,
+    return [200, { peticao: p, impedimentos, avisos, titular: c?.titular_nome || null,
       assinante: cert ? { titular: cert.titular || null, emissor: cert.emissor || null, valido_ate: cert.valido_ate || null, icp_brasil: cert.icp_brasil ?? null } : null,
       tribunal: { sigla: p.tribunal, endereco: host } }];
+  }
+
+  // a versão final que vai ao tribunal: o advogado aprova os arquivos (o código muda se qualquer coisa mudar)
+  if ((r = caminho.match(/^\/api\/peticoes\/(\d+)\/aprovar$/)) && m === 'POST') {
+    exigirInscrito(u);
+    const p = await peticao(Number(r[1]));
+    if (!EDITAVEL.includes(situacaoDe(p)) && situacaoDe(p) !== 'incerta') falha(409, 'Esta petição já foi enviada.');
+    const arqs = await linhas('SELECT ordem, tipo_documento, descricao, sha256 FROM peticao_arquivos WHERE peticao_id = $1 ORDER BY ordem', [p.id]);
+    const codigo = conferencia(p, arqs);
+    if (!arqs.length || String(corpo.confirmar || '') !== codigo) falha(409, 'A petição mudou desde que você conferiu. Abra de novo e confira antes de aprovar.');
+    await exigirPecaAprovada(p);
+    await query('UPDATE peticoes SET aprovada_por = $2, aprovada_em = now(), aprovada_conferencia = $3 WHERE id = $1', [p.id, u.id, codigo]);
+    await registrarAuditoria({ usuario: u, acao: 'peticao.aprovar', entidade: 'peticoes', entidadeId: p.id, req, obrigatoria: true,
+      depois: { titulo: p.titulo, conferencia: codigo, peca_id: p.peca_id || null } });
+    return [200, { peticao: await apresentar(await peticao(p.id)) }];
   }
 
   if ((r = caminho.match(/^\/api\/peticoes\/(\d+)\/protocolar$/)) && m === 'POST') {
@@ -253,16 +293,16 @@ export async function rotasPeticoes(req, caminho, corpo, u, params) {
     const arqs = await linhas('SELECT ordem, nome, descricao, tipo_documento, sha256, conteudo FROM peticao_arquivos WHERE peticao_id = $1 ORDER BY ordem', [p.id]);
     if (!arqs.length) falha(409, 'A petição está sem arquivo.');
     if (String(corpo.confirmar || '') !== conferencia(p, arqs)) falha(409, 'A petição mudou desde que você conferiu. Abra de novo e confira antes de protocolar.');
+    if (p.aprovada_conferencia !== conferencia(p, arqs)) falha(409, 'Um advogado precisa aprovar a versão final desta petição antes do protocolo.');
+    await exigirPecaAprovada(p);
     const proc = await linha('SELECT id, tribunal, numero_limpo FROM processos WHERE id = $1', [p.processo_id]);
-    if (!(await linha('SELECT 1 FROM credenciais_mni WHERE usuario_id = $1 AND tribunal = $2', [u.id, proc.tribunal]))) {
-      falha(409, `Para protocolar, cadastre a sua credencial do PJe do ${String(proc.tribunal).toUpperCase()} com o certificado A1 em Monitoramento › Configurações (só o responsável pelo escritório).`);
-    }
-    const cred = await credencialDe(u, proc.tribunal);
-    if (!cred.pfx) falha(409, 'Para protocolar, cadastre o seu certificado A1 em Monitoramento › Configurações (só o responsável pelo escritório): a petição é assinada com ele.');
+    // a própria credencial, ou a do responsável se a autorização valer neste instante
+    const cred = await credencialDe(u, proc.tribunal, 'protocolar');
+    if (!cred.pfx) falha(409, 'Para protocolar falta o certificado A1: o responsável envia o .pfx em Monitoramento › Configurações.');
 
     // trava: só um envio por vez (a segunda tentativa simultânea não acha a linha na situação de antes)
-    const trava = await query(`UPDATE peticoes SET situacao = 'enviando', enviado_em = now(), protocolado_por = $2, tentativas = tentativas + 1, atualizado_em = now()
-      WHERE id = $1 AND (situacao IN ('rascunho', 'recusada', 'incerta') OR (situacao = 'enviando' AND enviado_em < now() - interval '5 minutes'))`, [p.id, u.id]);
+    const trava = await query(`UPDATE peticoes SET situacao = 'enviando', enviado_em = now(), protocolado_por = $2, certificado_de = $3, tentativas = tentativas + 1, atualizado_em = now()
+      WHERE id = $1 AND (situacao IN ('rascunho', 'recusada', 'incerta') OR (situacao = 'enviando' AND enviado_em < now() - interval '5 minutes'))`, [p.id, u.id, cred.titular_id]);
     if (!trava.rowCount) falha(409, 'Esta petição está sendo enviada agora. Aguarde a resposta do tribunal.');
 
     let res;
@@ -276,13 +316,22 @@ export async function rotasPeticoes(req, caminho, corpo, u, params) {
       }
       const nova = e.incerto ? 'incerta' : 'recusada';
       await query('UPDATE peticoes SET situacao = $2, mensagem = $3, atualizado_em = now() WHERE id = $1', [p.id, nova, e.message]);
-      await registrar(u, proc.id, 'peticao', false, { erro: e.message, credencialId: cred.id });
+      await registrar(u, proc.id, 'peticao', false, { erro: e.message, credencialId: cred.id, certificadoDe: cred.titular_id });
       if (e.incerto) falha(504, `${e.message} A petição pode ter entrado: confira no PJe antes de mandar de novo.`);
       falha(e.temporario ? 503 : 502, e.message);
     }
     await query(`UPDATE peticoes SET situacao = 'protocolada', protocolo = $2, data_protocolo = COALESCE($3, now()), mensagem = $4, recibo = $5,
       assinante = $6, atualizado_em = now() WHERE id = $1`, [p.id, res.protocolo, res.data_protocolo, res.mensagem, res.recibo, JSON.stringify(res.assinante || null)]);
-    await registrar(u, proc.id, 'peticao', true, { idDocumento: res.protocolo ? String(res.protocolo).slice(0, 80) : null, credencialId: cred.id });
+    await registrar(u, proc.id, 'peticao', true, { idDocumento: res.protocolo ? String(res.protocolo).slice(0, 80) : null, credencialId: cred.id, certificadoDe: cred.titular_id });
+    await registrarAuditoria({ usuario: u, acao: 'peticao.protocolo', entidade: 'peticoes', entidadeId: p.id, req,
+      depois: { protocolo: res.protocolo, certificado_de: cred.titular_nome, peca_id: p.peca_id || null } });
+    if (p.peca_id) {
+      const pc = await linha("UPDATE pecas SET situacao = 'protocolada' WHERE id = $1 RETURNING card_id", [p.peca_id]);
+      if (pc?.card_id) {
+        await query("INSERT INTO card_protocolos (card_id, origem, numero, peticao_id, usuario_id) VALUES ($1, 'rito', $2, $3, $4)",
+          [pc.card_id, String(res.protocolo || 'sem número').slice(0, 100), p.id, u.id]);
+      }
+    }
     // prazo ligado: cumprido na data do protocolo (só se ainda estava aberto)
     let prazoCumprido = false;
     if (p.prazo_id) {

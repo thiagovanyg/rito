@@ -3,6 +3,7 @@
  * DJEN) com cada ato detalhado, o que pede atenção, prazos, e a análise (regras do Rito; com IA, se o escritório tiver).
  * Os dados vêm de GET /api/processos/:id/analise; capa, clientes e equipe reaproveitam as seções de ProcessoDetalhe.
  */
+import { api } from '../lib/api';
 import { CronogramaDoProcesso } from '../components/CronogramaDoProcesso';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -81,6 +82,11 @@ export function ProcessoAberto({ id, sessao, clientes, onVoltar, onArquivado, on
   const antes = useRef<{ andamentos: number; publicacoes: number } | null>(null);
   const juridico = sessao.permissoes.juridico;
   const advogado = sessao.permissoes.advogado;
+  // quem o responsável autorizou a consultar com o certificado dele também lê os autos (a API confere de novo)
+  const [consultaAutorizada, setConsultaAutorizada] = useState(false);
+  useEffect(() => {
+    if (sessao.permissoes.juridico && !sessao.permissoes.advogado) api<{ consultar: boolean }>('/api/mni/meu-acesso').then((r) => setConsultaAutorizada(r.consultar)).catch(() => {});
+  }, [sessao]);
 
   const carregar = useCallback(async (opcoes: { ia?: boolean } = {}) => {
     try {
@@ -417,9 +423,9 @@ export function ProcessoAberto({ id, sessao, clientes, onVoltar, onArquivado, on
 
           <CerebroProcesso processoId={id} />
 
-          {advogado && <PerguntarAutos processoId={id} />}
+          {(advogado || consultaAutorizada) && <PerguntarAutos processoId={id} />}
 
-          {juridico && <Peticionar processoId={id} advogado={advogado} />}
+          {juridico && <Peticionar processoId={id} advogado={advogado} aprova={sessao.permissoes.aprova} />}
 
 
 

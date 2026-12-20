@@ -73,6 +73,13 @@ export const MODELOS = [
       especiais: ['ver_valores', 'atribuir_conversas', 'atender_fila'], alcance: 'equipe' },
   },
   {
+    nome: 'Assistente jurídico', cor: '#334155', papel_base: 'assistente', nivel: 4,
+    descricao: 'Os mesmos acessos de um advogado, sem ser advogado: não aprova peça. Protocola o que um advogado aprovou, se o responsável autorizar.',
+    permissoes: { modulos: { radar: ['ver'], whatsapp: TUDO, agenda: TUDO, fluxos: TUDO, clientes: TUDO, documentos: TUDO, processos: TUDO,
+      intimacoes: TUDO, pecas: TUDO, financeiro: ['ver', 'criar'], relatorios: ['ver'], chat: ['ver', 'criar'] },
+      especiais: ['ver_valores', 'atribuir_conversas', 'atender_fila'], alcance: 'equipe' },
+  },
+  {
     nome: 'Financeiro', cor: '#3f6212', papel_base: 'secretaria', nivel: 5,
     descricao: 'Contratos, recebimentos, despesas e faturas. Não abre WhatsApp nem processos.',
     permissoes: { modulos: { radar: ['ver'], clientes: ['ver'], documentos: ['ver'], financeiro: TUDO, relatorios: ['ver'],
@@ -137,7 +144,7 @@ const REGRAS = [
   [/^\/api\/(ajustes|identidade|conexoes|integracoes|webhooks|tokens|meta)(\/|$)/, 'configuracoes'],
 ];
 // POST que só lê (perguntar aos autos, consultar a lei) e POST que é edição (puxar/soltar conversa, concluir)
-const POST_DE_LEITURA = [/^\/api\/whatsapp\/assistente\/simular$/, /^\/api\/processos\/\d+\/(perguntar|autos\/perguntar|sincronizar)$/, /^\/api\/legislacao\//, /^\/api\/consultas$/];
+const POST_DE_LEITURA = [/^\/api\/whatsapp\/assistente\/simular$/, /^\/api\/processos\/\d+\/(perguntar|autos\/perguntar|sincronizar|mni)$/, /^\/api\/legislacao\//, /^\/api\/consultas$/];
 const POST_DE_EDICAO = [/^\/api\/whatsapp\/inbox\/\d+\/(puxar|soltar)$/, /^\/api\/cards\/\d+\/(mover|enviar|arquivar|desarquivar)$/, /\/concluir$/, /\/reabrir$/, /\/(ler|lida|vista|vistas|cumprir|adiar)$/,
   /^\/api\/(intimacoes\/\d+\/(juntar|separar|nao-repetida|data-conferida)|publicacoes\/(recebidas\/\d+\/(reprocessar|resolver)|consultar-agora))$/];
 const DELETE_DA_PROPRIA_AUTORIA = [/^\/api\/chat\/mensagens\/\d+$/];
@@ -325,7 +332,7 @@ function dadosCargo(c, parcial = false) {
     out.cor = cor;
   }
   if (!parcial || c.descricao !== undefined) out.descricao = texto(c.descricao, { campo: 'a descrição', max: 300 }) || null;
-  if (!parcial || c.papel_base !== undefined) out.papel_base = opcao(c.papel_base, ['advogado', 'estagiario', 'secretaria'], { campo: 'o papel de base', padrao: 'secretaria' });
+  if (!parcial || c.papel_base !== undefined) out.papel_base = opcao(c.papel_base, ['advogado', 'assistente', 'estagiario', 'secretaria'], { campo: 'o papel de base', padrao: 'secretaria' });
   if (!parcial || c.nivel !== undefined) out.nivel = inteiro(c.nivel ?? 5, { campo: 'o nível', min: 2, max: 9 });
   if (!parcial || c.permissoes !== undefined) out.permissoes = normalizarPermissoes(c.permissoes);
   return out;

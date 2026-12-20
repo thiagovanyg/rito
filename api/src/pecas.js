@@ -2,7 +2,10 @@
 // Só a equipe jurídica (advogados e estagiários). Peça de processo que a pessoa não vê também some (RLS, migração 020).
 import { linha, linhas, query } from './db.js';
 import { falha, texto, inteiro, opcao } from './http.js';
-import { exigirJuridico, exigirDono } from './auth.js';
+import { exigirJuridico, exigirDono, exigirInscrito } from './auth.js';
+import { registrarAuditoria } from './auditoria.js';
+import { consultarLegislacaoSeHouver } from './legislacao.js';
+import { extrairCitacoes } from './legislacao-citacoes.js';
 import { validarDoc, camposPendentes, preencherCampos, dataExtenso, formatarDocumento, gerarDocx, mesclarConfig, validarConfig, CONFIG_PADRAO, FONTES } from './pecas-doc.js';
 import { MODELOS_PADRAO } from './pecas-modelos.js';
 import { importarArquivo } from './pecas-importar.js';
@@ -69,6 +72,29 @@ async function modeloPorId(id) {
 }
 
 // salva o conteúdo novo; guarda a versão anterior no histórico quando faz sentido
+// chave estável: o jsonb do banco devolve as chaves em outra ordem
+const canonico = (v) => JSON.stringify(v, (_k, x) => (x && typeof x === 'object' && !Array.isArray(x)
+  ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, x[k]])) : x));
+
+const textoDe = (trechos = []) => trechos.map((t) => t.x).join('');
+const blocosDoConteudo = (doc) => (doc?.blocos || []).flatMap((b) => (b.t === 'lista'
+  ? (b.itens || []).map((i) => ({ texto: textoDe(i), citacao: false }))
+  : [{ texto: textoDe(b.c), citacao: b.t === 'citacao' }]));
+
+/** Conferência das citações: o que não for achado (ou não der para conferir) volta como "não verificado". */
+export async function conferirPeca(conteudo) {
+  const blocos = blocosDoConteudo(conteudo);
+  const r = blocos.some((b) => b.texto.trim()) ? await consultarLegislacaoSeHouver('conferir', { blocos }) : { citacoes: [] };
+  const todas = r ? r.citacoes : extrairCitacoes(blocos);
+  const naoVerificadas = todas.filter((c) => !r || c.nivel !== 'ok')
+    .map((c) => ({ trecho: String(c.trecho).slice(0, 300), motivo: r ? c.mensagem : 'A base de legislação não está instalada: confira na fonte.' }));
+  return { total: todas.length, acervo_disponivel: !!r, nao_verificadas: naoVerificadas };
+}
+
+/** Peça que perde a aprovação derruba também a aprovação das petições ainda não enviadas que saíram dela. */
+const derrubarAprovacoes = (pecaId) => query(`UPDATE peticoes SET aprovada_por = NULL, aprovada_em = NULL, aprovada_conferencia = NULL
+  WHERE peca_id = $1 AND situacao IN ('rascunho', 'recusada')`, [pecaId]);
+
 async function salvar(peca, novo, u) {
   const ultima = await linha('SELECT autor_id, criado_em FROM pecas_versoes WHERE peca_id = $1 ORDER BY versao DESC LIMIT 1', [peca.id]);
   const guardar = !ultima || ultima.autor_id !== u.id || Date.now() - new Date(ultima.criado_em).getTime() > INTERVALO_VERSAO_MIN * 60000 || novo.forcarVersao;
@@ -76,9 +102,30 @@ async function salvar(peca, novo, u) {
     await query(`INSERT INTO pecas_versoes (peca_id, versao, titulo, conteudo, autor_id) VALUES ($1, $2, $3, $4, $5)
       ON CONFLICT (peca_id, versao) DO NOTHING`, [peca.id, peca.versao, peca.titulo, JSON.stringify(peca.conteudo), peca.atualizado_por || peca.criado_por]);
   }
-  return linha(`UPDATE pecas SET titulo = $2, conteudo = $3, situacao = $4, versao = versao + 1, atualizado_por = $5, atualizado_em = now()
+  const titulo = novo.titulo ?? peca.titulo;
+  const conteudo = novo.conteudo ?? peca.conteudo;
+  const mudouTexto = titulo !== peca.titulo || canonico(conteudo) !== canonico(peca.conteudo);
+  let situacao = novo.situacao ?? peca.situacao;
+  // "pronta" e "protocolada" só nascem da aprovação e do protocolo; texto mudado volta para revisão
+  if (situacao === 'pronta' || situacao === 'protocolada') {
+    if (situacao !== peca.situacao) falha(403, situacao === 'pronta'
+      ? 'Para deixar a peça pronta, um advogado aprova a versão final (botão "Aprovar").'
+      : 'A peça fica protocolada quando o protocolo é feito ou registrado.');
+    if (mudouTexto) situacao = 'revisao';
+  }
+  const continua = !!peca.aprovada_em && !mudouTexto && situacao === peca.situacao;
+  const salva = await linha(`UPDATE pecas SET titulo = $2, conteudo = $3, situacao = $4, versao = versao + 1, atualizado_por = $5, atualizado_em = now(),
+      aprovada_por = CASE WHEN $7 THEN aprovada_por END, aprovada_em = CASE WHEN $7 THEN aprovada_em END,
+      aprovada_versao = CASE WHEN $7 THEN versao + 1 END, citacoes = CASE WHEN $7 THEN citacoes END
     WHERE id = $1 AND versao = $6 RETURNING *`,
-  [peca.id, novo.titulo ?? peca.titulo, JSON.stringify(novo.conteudo ?? peca.conteudo), novo.situacao ?? peca.situacao, u.id, peca.versao]);
+  [peca.id, titulo, JSON.stringify(conteudo), situacao, u.id, peca.versao, continua]);
+  if (salva && !continua && peca.aprovada_em) await derrubarAprovacoes(peca.id);
+  // uma entrada por versão guardada (não uma a cada salvamento automático), e sempre que derrubar uma aprovação
+  if (salva && mudouTexto && (guardar || peca.aprovada_em)) {
+    await registrarAuditoria({ usuario: u, acao: 'peca.editar', entidade: 'pecas', entidadeId: peca.id,
+      depois: { titulo, versao: salva.versao, ...(peca.aprovada_em ? { aprovacao: 'cancelada' } : {}) } });
+  }
+  return salva;
 }
 
 export async function rotasPecas(req, caminho, corpo, u, params) {
@@ -176,11 +223,13 @@ export async function rotasPecas(req, caminho, corpo, u, params) {
       VALUES ($1, $2, $3, $4, $5, $6, $7, $7) RETURNING id`,
     [texto(corpo.titulo, { campo: 'o título', max: 200 }) || modelo.nome, opcao(corpo.tipo, TIPOS, { campo: 'tipo', padrao: modelo.tipo }),
       processoId, clienteId, modelo.modelo_id, JSON.stringify(conteudo), u.id]);
+    await registrarAuditoria({ usuario: u, acao: 'peca.gerar', entidade: 'pecas', entidadeId: pc.id,
+      depois: { titulo: conteudo && (texto(corpo.titulo, { campo: 'o título', max: 200 }) || modelo.nome), modelo: corpo.modelo ?? null } });
     const nova = await linha(`${SELECT_PECA} WHERE pc.id = $1`, [pc.id]);
     return [201, { peca: nova, pendentes: camposPendentes(nova.conteudo) }];
   }
 
-  if ((r = caminho.match(/^\/api\/pecas\/(\d+)(?:\/(docx|versoes|restaurar|preencher))?(?:\/(\d+))?$/))) {
+  if ((r = caminho.match(/^\/api\/pecas\/(\d+)(?:\/(docx|versoes|restaurar|preencher|citacoes|aprovar))?(?:\/(\d+))?$/))) {
     const id = Number(r[1]);
     const peca = await linha(`${SELECT_PECA} WHERE pc.id = $1`, [id]);
     if (!peca) falha(404, 'Peça não encontrada.');
@@ -204,6 +253,24 @@ export async function rotasPecas(req, caminho, corpo, u, params) {
     if (!sub && m === 'DELETE') {
       await query(`UPDATE pecas SET situacao = 'arquivada', atualizado_por = $2, atualizado_em = now() WHERE id = $1`, [id, u.id]);
       return [200, { ok: true, arquivada: true }];
+    }
+
+    if (sub === 'citacoes' && m === 'GET') return [200, await conferirPeca(peca.conteudo)];
+    if (sub === 'aprovar' && m === 'POST') {
+      exigirInscrito(u);
+      if (inteiro(corpo.versao, { campo: 'versão', obrigatorio: true }) !== peca.versao) falha(409, 'Esta peça mudou. Recarregue e leia a versão atual antes de aprovar.', { versao_atual: peca.versao });
+      if (peca.situacao === 'arquivada' || peca.situacao === 'protocolada') falha(409, 'Esta peça não está em revisão.');
+      if (camposPendentes(peca.conteudo).length) falha(409, 'Ainda há campos por preencher na peça.');
+      const citacoes = await conferirPeca(peca.conteudo);
+      if (citacoes.nao_verificadas.length && corpo.ciente_citacoes !== true) {
+        falha(409, `Há ${citacoes.nao_verificadas.length} citação(ões) não verificada(s): confira na fonte e confirme que está ciente.`, { citacoes });
+      }
+      const ok = await query(`UPDATE pecas SET situacao = 'pronta', aprovada_por = $3, aprovada_em = now(), aprovada_versao = versao, citacoes = $4
+        WHERE id = $1 AND versao = $2`, [id, peca.versao, u.id, JSON.stringify(citacoes)]);
+      if (!ok.rowCount) falha(409, 'Esta peça mudou. Recarregue antes de aprovar.');
+      await registrarAuditoria({ usuario: u, acao: 'peca.aprovar', entidade: 'pecas', entidadeId: id, req, obrigatoria: true,
+        depois: { titulo: peca.titulo, versao: peca.versao, citacoes_nao_verificadas: citacoes.nao_verificadas.length } });
+      return [200, { peca: await linha(`${SELECT_PECA} WHERE pc.id = $1`, [id]), citacoes }];
     }
 
     if (sub === 'docx' && m === 'GET') {

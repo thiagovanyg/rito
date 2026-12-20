@@ -216,6 +216,11 @@ test('peticionar: rascunho, conferência, protocolo assinado pelo MNI, recibo; r
   assert.equal(r.status, 201, JSON.stringify(r.dados));
   r = await protocolar();
   assert.equal(r.status, 409);
+  assert.match(r.dados.erro, /aprovar a versão final/, 'sem aprovação de advogado nada sai');
+  const aprovar = (p) => req('POST', `/api/peticoes/${p.id}/aprovar`, { cookie: dona, corpo: { confirmar: p.conferencia } });
+  assert.equal((await aprovar(pet)).status, 200);
+  r = await protocolar();
+  assert.equal(r.status, 409);
   assert.match(r.dados.erro, /certificado A1/);
   assert.equal(pjeModo.pedidos.length, 0, 'nada saiu para o tribunal');
 
@@ -322,6 +327,12 @@ test('peticionar: rascunho, conferência, protocolo assinado pelo MNI, recibo; r
   assert.notEqual(p2.conferencia, antes, 'editou: o código de conferência muda');
   assert.equal((await req('POST', `/api/peticoes/${p2.id}/protocolar`, { cookie: dona, corpo: { confirmar: antes } })).status, 409, 'versão antiga não sai');
 
+  // a edição derruba a aprovação; aprova de novo a versão final
+  assert.equal(p2.aprovacao, null);
+  r = await aprovar(p2);
+  assert.equal(r.status, 200, JSON.stringify(r.dados));
+  p2 = r.dados.peticao;
+
   // preparo: quem assina e os avisos
   const prep = await req('GET', `/api/peticoes/${p2.id}/preparo`, { cookie: dona });
   assert.equal(prep.status, 200, JSON.stringify(prep.dados));
@@ -347,6 +358,81 @@ test('peticionar: rascunho, conferência, protocolo assinado pelo MNI, recibo; r
   assert.equal((await req('PATCH', `/api/peticoes/${p2.id}`, { cookie: dona, corpo: { titulo: 'x' } })).status, 409, 'protocolada não se edita');
   fila = await req('GET', '/api/peticoes?situacao=protocoladas', { cookie: dona });
   assert.ok(fila.dados.peticoes.some((x) => x.id === p2.id));
+});
+
+test('certificado do responsável: só com autorização, assistente não aprova, e tudo fica registrado', async () => {
+  const entrar = async (dona, nome, email, papel) => {
+    const n = await req('POST', '/api/equipe', { cookie: dona, corpo: { nome, email, papel } });
+    assert.equal(n.status, 201, JSON.stringify(n.dados));
+    return { id: n.dados.usuario.id, cookie: (await req('POST', '/api/auth/entrar', { corpo: { email, senha: n.dados.senha_provisoria } })).cookie };
+  };
+  const dona = (await req('POST', '/api/auth/entrar', { corpo: { email: 'paula@peticao.test', senha: 'SenhaForte123' } })).cookie;
+  const ass = await entrar(dona, 'Ariel Assistente', 'ariel@peticao.test', 'assistente');
+  const est = await entrar(dona, 'Eli Estagiário', 'eli@peticao.test', 'estagiario');
+  const id = (await req('GET', '/api/processos', { cookie: dona })).dados.processos[0].id;
+  await req('PATCH', `/api/equipe/${est.id}`, { cookie: dona, corpo: { acesso_processos: 'todos' } });
+  const autorizar = (quem, corpo, cookie = dona) => req('PUT', `/api/mni/autorizacoes/${quem.id}`, { cookie, corpo });
+
+  // o assistente monta o rascunho, mas não aprova
+  let r = await req('POST', `/api/processos/${id}/peticoes`, { cookie: ass.cookie, corpo: { titulo: 'Juntada',
+    arquivos: [{ nome: 'j.pdf', tipo_documento: '57', conteudo_base64: PDF_PETICAO.toString('base64') }] } });
+  assert.equal(r.status, 201, JSON.stringify(r.dados));
+  let pet = r.dados.peticao;
+  assert.equal((await req('POST', `/api/peticoes/${pet.id}/aprovar`, { cookie: ass.cookie, corpo: { confirmar: pet.conferencia } })).status, 403);
+  assert.equal((await req('POST', `/api/peticoes/${pet.id}/aprovar`, { cookie: est.cookie, corpo: { confirmar: pet.conferencia } })).status, 403);
+  assert.equal((await req('POST', `/api/peticoes/${pet.id}/aprovar`, { cookie: dona, corpo: { confirmar: pet.conferencia } })).status, 200);
+  const protocolar = (cookie) => req('POST', `/api/peticoes/${pet.id}/protocolar`, { cookie, corpo: { confirmar: pet.conferencia } });
+  const consultar = (cookie) => req('POST', `/api/processos/${id}/mni`, { cookie, corpo: {} });
+
+  // sem autorização: recusado, e nada sai para o tribunal
+  const antes = pjeModo.pedidos.length;
+  assert.equal((await protocolar(ass.cookie)).status, 409);
+  assert.equal((await protocolar(est.cookie)).status, 403);
+  assert.equal((await consultar(est.cookie)).status, 403);
+  assert.equal((await consultar(ass.cookie)).status, 409, 'assistente sem autorização não tem credencial');
+  assert.equal(pjeModo.pedidos.length, antes);
+
+  // só o responsável autoriza; estagiário e secretaria não recebem "protocolar"
+  assert.equal((await autorizar(ass, { protocolar: true }, ass.cookie)).status, 403);
+  assert.equal((await autorizar(est, { protocolar: true })).status, 400);
+  assert.equal((await autorizar(est, { consultar: true })).status, 200);
+  assert.equal((await autorizar(ass, { consultar: true, protocolar: true })).status, 200);
+
+  r = await consultar(est.cookie);
+  assert.equal(r.status, 200, JSON.stringify(r.dados));
+  const meu = await req('GET', '/api/mni/meu-acesso', { cookie: ass.cookie });
+  assert.deepEqual(meu.dados, { consultar: true, protocolar: true, responsavel: 'Dra. Paula' });
+
+  // o certificado e a senha nunca aparecem para quem foi autorizado
+  const prep = await req('GET', `/api/peticoes/${pet.id}/preparo`, { cookie: ass.cookie });
+  assert.equal(prep.dados.titular, 'Dra. Paula');
+  const tudo = JSON.stringify([prep.dados, meu.dados, (await req('GET', '/api/mni/credenciais', { cookie: ass.cookie })).dados]);
+  assert.ok(!tudo.includes(SENHA_PFX) && !tudo.includes('senha-pje') && !tudo.includes(a1.pfx.toString('base64').slice(0, 40)));
+  assert.equal((await req('POST', '/api/mni/credenciais', { cookie: ass.cookie, corpo: { tribunal: 'trf1' } })).status, 403);
+
+  // retirada a autorização, para na hora
+  assert.equal((await autorizar(ass, { protocolar: false, consultar: false })).status, 200);
+  assert.equal((await protocolar(ass.cookie)).status, 409);
+  assert.equal((await consultar(ass.cookie)).status, 409);
+  assert.equal(pjeModo.pedidos.length, antes);
+
+  // autorizado: o clique é dele, o certificado é da responsável, e os dois ficam registrados
+  assert.equal((await autorizar(ass, { protocolar: true })).status, 200);
+  r = await protocolar(ass.cookie);
+  assert.equal(r.status, 200, JSON.stringify(r.dados));
+  assert.equal(r.dados.peticao.protocolado_por, 'Ariel Assistente');
+  assert.equal(r.dados.peticao.certificado_de, 'Dra. Paula');
+  await pglite.exec('RESET ROLE');
+  try {
+    const dono = (await pglite.query("SELECT id FROM usuarios WHERE email = 'paula@peticao.test'")).rows[0].id;
+    const ac = (await pglite.query("SELECT acao, certificado_de FROM mni_acessos WHERE usuario_id = ANY($1::int[])", [[ass.id, est.id]])).rows;
+    assert.ok(ac.length >= 2 && ac.every((x) => x.certificado_de === dono), JSON.stringify(ac));
+    const aud = (await pglite.query("SELECT acao FROM auditoria WHERE acao IN ('certificado.autorizacao', 'peticao.aprovar', 'peticao.protocolo')")).rows.map((x) => x.acao);
+    assert.ok(aud.filter((a) => a === 'certificado.autorizacao').length >= 4);
+    assert.ok(aud.includes('peticao.aprovar') && aud.includes('peticao.protocolo'));
+  } finally {
+    await pglite.exec('SET ROLE rito_app');
+  }
 });
 
 test('conferência do PDF: barra cortado e protegido, conta páginas e avisa quando não há texto', async () => {

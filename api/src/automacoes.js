@@ -651,6 +651,7 @@ export async function rotinaTemporal(agora = new Date()) {
       AND (c.entrou_na_fase_em AT TIME ZONE $1)::date + fa.prazo_dias >= $2::date - $3::int
     ORDER BY c.id LIMIT 200`, [FUSO, dia, DIAS_DE_ATRASO]);
   for (const v of vencidos) {
+    // fase de destino com trava (peça, aprovação, protocolo): o cartão fica onde está
     await transacao(async () => {
       const card = await lerCard(v.id, { travar: true });
       if (!card || card.fase_id !== v.fase_id) return;
@@ -661,7 +662,7 @@ export async function rotinaTemporal(agora = new Date()) {
       await gravar(card.id, { fase_id: destino.id, motivo_perda: null }, ['entrou_na_fase_em = now()']);
       await registrar(mudancas, card, 'moveu', null, { de: card.fase_nome, para: destino.nome, dados: { de_fase_id: card.fase_id, para_fase_id: destino.id, vencimento: true } });
       n += await enfileirarMudancas(mudancas);
-    });
+    }).catch((e) => { if (e.status !== 409) throw e; });
   }
 
   const autos = await linhas(`SELECT id, fluxo_id, gatilho, acoes FROM automacoes WHERE ativa

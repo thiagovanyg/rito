@@ -36,6 +36,7 @@ export interface Fase {
   posicao: number;
   conclusao: boolean;
   prazo_dias: number | null;
+  exige?: 'peca' | 'peca_aprovada' | 'protocolo' | null;
   mover_ao_vencer_para: number | null;
   ativo: boolean;
   cartoes?: number;
@@ -146,6 +147,7 @@ export interface DadosFase {
   cor?: string | null;
   conclusao?: boolean;
   prazo_dias?: number | null;
+  exige?: string | null;
   mover_ao_vencer_para?: number | null;
   ativo?: boolean;
 }

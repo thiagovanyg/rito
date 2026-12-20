@@ -88,7 +88,7 @@ export function PaginaPeticoes({ sessao, embutida }: { sessao: SessaoRito; embut
           {g.titulo && <h2 className="text-sm font-semibold text-[#1c2026]">{g.titulo} <span className="font-normal text-neutral-400">({g.itens.length})</span></h2>}
           {g.itens.map((p) => (
             <div key={p.id} className="border-t border-black/[0.05] pt-3 first:border-0 first:pt-0">
-              <CartaoPeticao p={p} advogado={advogado} mostrarProcesso onErro={setErro}
+              <CartaoPeticao p={p} advogado={advogado} aprova={sessao.permissoes.aprova} onAprovada={() => void carregar()} mostrarProcesso onErro={setErro}
                 onEditar={() => { setAviso(null); setEditando(p); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
                 onApagar={() => void apagar(p)}
                 onProtocolar={() => { setAviso(null); setErro(null); setConfirmar(p.id); }} />

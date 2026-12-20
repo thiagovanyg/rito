@@ -191,7 +191,7 @@ export function podeVerFluxo(u, config) {
   if (comCargo(u) && !pode(u.cargo.permissoes, 'fluxos', 'ver')) return false;
   const cargos = Array.isArray(config?.cargos) ? config.cargos : [];
   if (!cargos.length) return true;
-  return comCargo(u) ? cargos.includes(u.cargo.id) : u.papel === 'advogado';
+  return comCargo(u) ? cargos.includes(u.cargo.id) : u.papel === 'advogado' || u.papel === 'assistente';
 }
 
 /**

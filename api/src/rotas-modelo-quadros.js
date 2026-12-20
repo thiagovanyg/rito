@@ -105,7 +105,7 @@ async function importar(modelo, req, u) {
         await em(`Quadro "${String(q.nome).slice(0, 60)}", fase "${String(f.nome).slice(0, 60)}"`, async () => {
           if (fases.has(minusculas(f.nome))) falha(400, 'Fase repetida neste quadro.');
           const { fase } = await chamar(rotasFluxos, 'POST', `/api/fluxos/${fluxo.id}/fases`,
-            { nome: f.nome, descricao: f.descricao, cor: f.cor, conclusao: f.conclusao, prazo_dias: f.prazo_dias });
+            { nome: f.nome, descricao: f.descricao, cor: f.cor, conclusao: f.conclusao, prazo_dias: f.prazo_dias, exige: f.exige });
           fases.set(minusculas(f.nome), fase.id);
           if (f.ganho) marcas.fases_ganho.push(fase.id);
           if (f.perda) marcas.fases_perda.push(fase.id);

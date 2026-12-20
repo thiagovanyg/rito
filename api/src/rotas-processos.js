@@ -426,7 +426,7 @@ export async function rotasProcessos(req, caminho, corpo, u, params) {
     if (para === u.id) falha(400, 'O processo já é seu.');
     const alvo = await linha(`SELECT id, nome, papel FROM usuarios WHERE id = $1 AND conta_id = $2 AND ativo`, [para, u.conta_id]);
     if (!alvo) falha(404, 'Advogado não encontrado na equipe.');
-    if (!['dono', 'advogado'].includes(alvo.papel)) falha(400, 'Compartilhe com um advogado. Para estagiário, o responsável libera em Equipe.');
+    if (!['dono', 'advogado', 'assistente'].includes(alvo.papel)) falha(400, 'Compartilhe com um advogado. Para estagiário, o responsável libera em Equipe.');
     const mensagem = texto(corpo.mensagem, { campo: 'a mensagem', max: 500 });
     const novo = await linha(`INSERT INTO processo_acessos (processo_id, usuario_id, origem, concedido_por, mensagem)
       VALUES ($1, $2, 'compartilhado', $3, $4)

@@ -14,7 +14,7 @@ export function PaginaEquipe({ alvoAcoes, alvoMeio }: { alvoAcoes?: HTMLElement 
   const [modalNovo, setModalNovo] = useState(false);
   const [nome, setNome] = useState('');
   const [email, setEmail] = useState('');
-  const [papel, setPapel] = useState<'advogado' | 'estagiario' | 'secretaria'>('advogado');
+  const [papel, setPapel] = useState<'advogado' | 'assistente' | 'estagiario' | 'secretaria'>('advogado');
   const [oab, setOab] = useState('');
   const [erroModal, setErroModal] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
@@ -198,7 +198,7 @@ export function PaginaEquipe({ alvoAcoes, alvoMeio }: { alvoAcoes?: HTMLElement 
               </span>
               {m.papel !== 'dono' && (
                 <div className="flex items-center gap-1.5">
-                  {(m.papel === 'advogado' || m.papel === 'estagiario') && (
+                  {(m.papel === 'advogado' || m.papel === 'assistente' || m.papel === 'estagiario') && (
                     <button
                       type="button"
                       onClick={() => void alternarEscopo(m)}
@@ -263,10 +263,11 @@ export function PaginaEquipe({ alvoAcoes, alvoMeio }: { alvoAcoes?: HTMLElement 
                   <label className="block text-xs font-medium text-neutral-600 mb-1">Papel</label>
                   <select
                     value={papel}
-                    onChange={(e) => setPapel(e.target.value as 'advogado' | 'estagiario' | 'secretaria')}
+                    onChange={(e) => setPapel(e.target.value as 'advogado' | 'assistente' | 'estagiario' | 'secretaria')}
                     className="w-full rounded-2xl border border-black/10 bg-[#faf9f7] px-3 py-2.5 text-sm"
                   >
                     <option value="advogado">Advogado(a)</option>
+                    <option value="assistente">Assistente jurídico</option>
                     <option value="estagiario">Estagiário(a)</option>
                     <option value="secretaria">Secretaria</option>
                   </select>

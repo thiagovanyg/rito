@@ -10,6 +10,7 @@ import { Botao, Modal, Vazio } from '../ui/kit';
 const CORES = ['#27272a', '#3f3f46', '#52525b', '#71717a', '#3f6212', '#1f3b57'];
 const PAPEL_BASE: Record<Cargo['papel_base'], { nome: string; dica: string }> = {
   advogado: { nome: 'Advogado', dica: 'Pratica atos de advogado (prazo, cadastro de processo, resumo ao cliente).' },
+  assistente: { nome: 'Assistente jurídico', dica: 'Os acessos de um advogado, sem aprovar peça nem petição.' },
   estagiario: { nome: 'Estagiário', dica: 'Lê e trabalha os processos liberados; não pratica ato de advogado.' },
   secretaria: { nome: 'Secretaria', dica: 'Vê a lista de processos, nunca o conteúdo jurídico.' },
 };

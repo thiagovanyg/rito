@@ -23,7 +23,7 @@ export function FaseModal({ detalhe, fase, onFechar, onSalva }: { detalhe: Detal
   const [desfecho, setDesfecho] = useState<Desfecho>(inicial);
   const [d, setD] = useState({
     nome: fase?.nome || '', descricao: fase?.descricao || '', cor: fase?.cor || '', conclusao: !!fase?.conclusao,
-    prazo_dias: fase?.prazo_dias ? String(fase.prazo_dias) : '', mover_ao_vencer_para: fase?.mover_ao_vencer_para || 0, ativo: fase?.ativo ?? true,
+    prazo_dias: fase?.prazo_dias ? String(fase.prazo_dias) : '', mover_ao_vencer_para: fase?.mover_ao_vencer_para || 0, exige: fase?.exige || '', ativo: fase?.ativo ?? true,
   });
   const [erro, setErro] = useState('');
   const [salvando, setSalvando] = useState(false);
@@ -35,7 +35,7 @@ export function FaseModal({ detalhe, fase, onFechar, onSalva }: { detalhe: Detal
     e.preventDefault();
     setSalvando(true); setErro('');
     const { ativo, ...resto } = d;
-    const dados = { ...resto, cor: d.cor || null, prazo_dias: d.prazo_dias ? Number(d.prazo_dias) : null, mover_ao_vencer_para: d.mover_ao_vencer_para || null };
+    const dados = { ...resto, cor: d.cor || null, prazo_dias: d.prazo_dias ? Number(d.prazo_dias) : null, mover_ao_vencer_para: d.mover_ao_vencer_para || null, exige: d.exige || null };
     try {
       let faseId = fase?.id ?? criada;
       if (faseId) await fluxosApi.atualizarFase(id, faseId, { ...dados, ativo });
@@ -88,6 +88,14 @@ export function FaseModal({ detalhe, fase, onFechar, onSalva }: { detalhe: Detal
             </Campo>
           </div>
           <span className="k-campo-dica">Passado o prazo, o cartão muda de fase sozinho (a partir das 8h; o que já estava vencido há mais de 3 dias fica onde está).</span>
+          <Campo rotulo="Para entrar nesta fase, o cartão precisa de">
+            <select value={d.exige} onChange={(e) => setD({ ...d, exige: e.target.value as typeof d.exige })}>
+              <option value="">— nada —</option>
+              <option value="peca">Uma peça ligada</option>
+              <option value="peca_aprovada">Peça aprovada por advogado</option>
+              <option value="protocolo">Protocolo feito (pelo Rito ou registrado)</option>
+            </select>
+          </Campo>
           <div className="fx-opcoes">
             <label><input type="checkbox" checked={d.conclusao} onChange={(e) => setD({ ...d, conclusao: e.target.checked })} />Fase de conclusão</label>
             {fase && <label><input type="checkbox" checked={d.ativo} onChange={(e) => setD({ ...d, ativo: e.target.checked })} />Fase ativa</label>}

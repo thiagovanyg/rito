@@ -12,8 +12,7 @@
 // sobre o mesmo processo não baixar tudo de novo. Cada download fica no registro de acessos ao MNI.
 import { linha, linhas, query, ctx } from './db.js';
 import { falha } from './http.js';
-import { exigirAdvogado } from './auth.js';
-import { decifrar, CONTEXTO } from './segredos.js';
+import { linhaDaCredencial, abrirCredencial, exigirConsulta } from './certificado.js';
 import { consultarProcessoMni, ErroMni } from './mni.js';
 import { fusoDoTribunal, comVagaMni, comPrazo } from './mni-gravar.js';
 import { iaConfiavel } from './analise.js';
@@ -235,15 +234,10 @@ function guardar(chave, paginas) {
 }
 export function _limparCacheAutos() { cache.clear(); }
 
-// ---------- credencial do PJe (pessoal: só quem cadastrou usa) ----------
+// ---------- credencial do PJe (própria, ou a do responsável com autorização: src/certificado.js) ----------
 export async function credencialPje(u, tribunal) {
-  const c = await linha('SELECT * FROM credenciais_mni WHERE usuario_id = $1 AND tribunal = $2', [u.id, tribunal]);
-  if (!c) return null;
-  const k = CONTEXTO.pje(c.conta_id, c.usuario_id);
-  return {
-    endpoint: c.endpoint, cpf: c.cpf, senha: decifrar(c.senha_cifrada, k),
-    pfx: c.pfx_cifrado ? Buffer.from(decifrar(c.pfx_cifrado, k) || '', 'base64') : null, pfxSenha: decifrar(c.pfx_senha_cifrada, k),
-  };
+  const c = await linhaDaCredencial(u, tribunal, 'consultar');
+  return c ? abrirCredencial(c) : null;
 }
 
 // ---------- rota ----------
@@ -251,7 +245,7 @@ export async function credencialPje(u, tribunal) {
 export async function rotasAutos(req, caminho, corpo, u, _params, { fetchFn, baixar = consultarProcessoMni } = {}) {
   const r = caminho.match(/^\/api\/processos\/(\d+)\/autos\/perguntar$/);
   if (!r || req.method !== 'POST') return null;
-  exigirAdvogado(u);
+  await exigirConsulta(u);
   if (u.via_token) falha(403, 'Leia os autos com login, não com token de API.');
   const pergunta = String(corpo?.pergunta || '').trim();
   if (pergunta.length < 5) falha(400, 'Escreva a pergunta (ex.: "qual foi o valor da condenação na sentença?").');
@@ -277,7 +271,8 @@ export async function rotasAutos(req, caminho, corpo, u, _params, { fetchFn, bai
   const lidos = [];
   let trechos = [];
   const faltando = escolhidos.filter((d) => !doCache(`${contaId}:${u.id}:${p.id}:${d.id_documento}`));
-  if (faltando.length && !cred) falha(409, `Cadastre a sua credencial do PJe do ${String(p.tribunal).toUpperCase()} (Configurações > Tribunais) para ler os autos.`);
+  // sem credencial que possa usar agora (ou autorização retirada), nem o que já está no cache é entregue
+  if (!cred) falha(409, `Sem credencial do PJe do ${String(p.tribunal).toUpperCase()} para ler os autos: o responsável cadastra em Monitoramento › Configurações e pode autorizar você.`);
   const ler = async () => {
     const prazo = Date.now() + PRAZO_PERGUNTA_MS;
     let bytes = 0;
@@ -295,13 +290,13 @@ export async function rotasAutos(req, caminho, corpo, u, _params, { fetchFn, bai
           res = await comPrazo(baixar({ ...cred, numero: p.numero_limpo, movimentos: false, idsDocumentos: [d.id_documento], fuso }), prazo - Date.now());
         } catch (e) {
           const msg = e instanceof ErroMni ? e.message : 'Falha ao baixar.';
-          await query('INSERT INTO mni_acessos (usuario_id, processo_id, acao, id_documento, ok, erro) VALUES ($1, $2, $3, $4, false, $5)', [u.id, p.id, 'documento', d.id_documento, msg]);
+          await query('INSERT INTO mni_acessos (usuario_id, processo_id, acao, id_documento, ok, erro, certificado_de) VALUES ($1, $2, $3, $4, false, $5, $6)', [u.id, p.id, 'documento', d.id_documento, msg, cred.titular_id]);
           lidos.push({ ...info, situacao: 'erro', erro: msg });
           continue;
         }
         const doc = res.documentos.find((x) => x.id_documento === d.id_documento && x.conteudo);
-        await query('INSERT INTO mni_acessos (usuario_id, processo_id, acao, id_documento, ok, erro) VALUES ($1, $2, $3, $4, $5, $6)',
-          [u.id, p.id, 'documento', d.id_documento, !!doc, doc ? null : 'sem conteúdo']);
+        await query('INSERT INTO mni_acessos (usuario_id, processo_id, acao, id_documento, ok, erro, certificado_de) VALUES ($1, $2, $3, $4, $5, $6, $7)',
+          [u.id, p.id, 'documento', d.id_documento, !!doc, doc ? null : 'sem conteúdo', cred.titular_id]);
         if (!doc) { lidos.push({ ...info, situacao: 'erro', erro: 'O tribunal não devolveu o conteúdo (pode ser sigiloso para o seu acesso).' }); continue; }
         bytes += doc.conteudo.length;
         if (bytes > MAX_BYTES_PERGUNTA) { lidos.push({ ...info, situacao: 'erro', erro: 'Não lido: os documentos desta pergunta passaram de 60 MB. Escolha menos documentos.' }); continue; }

@@ -36,6 +36,10 @@ export interface Peticao {
   paginas: number;
   /** muda se qualquer arquivo, tipo, título ou prazo mudar: o protocolo exige o código da versão conferida */
   conferencia: string;
+  peca_id: number | null;
+  certificado_de: string | null;
+  /** preenchida só enquanto a versão aprovada for a atual */
+  aprovacao: { por: string | null; em: string } | null;
 }
 
 export interface TipoDocumento { codigo: string; descricao: string | null; vezes: number }
@@ -49,6 +53,8 @@ export interface Preparo {
   impedimentos: string[];
   avisos: string[];
   assinante: Assinante | null;
+  /** de quem é o certificado que vai assinar */
+  titular: string | null;
   tribunal: { sigla: string; endereco: string | null };
 }
 
@@ -59,14 +65,15 @@ export const peticoesApi = {
   fila: (protocoladas = false) =>
     api<{ peticoes: Peticao[]; contagem: { a_protocolar: number; conferir: number } }>(`/api/peticoes${protocoladas ? '?situacao=protocoladas' : ''}`),
   tipos: (processoId: number) => api<{ tribunal: string; tipos: TipoDocumento[]; aviso: string | null }>(`/api/peticoes/tipos?processo=${processoId}`),
-  criar: (processoId: number, dados: { titulo: string; prazo_id: number | null; arquivos: ArquivoEnvio[] }) =>
+  criar: (processoId: number, dados: { titulo: string; prazo_id: number | null; peca_id?: number | null; arquivos: ArquivoEnvio[] }) =>
     api<{ peticao: Peticao }>(`/api/processos/${processoId}/peticoes`, { method: 'POST', body: dados }),
-  editar: (id: number, dados: { titulo?: string; prazo_id?: number | null; arquivos?: ArquivoEnvio[] }) =>
+  editar: (id: number, dados: { titulo?: string; prazo_id?: number | null; peca_id?: number | null; arquivos?: ArquivoEnvio[] }) =>
     api<{ peticao: Peticao }>(`/api/peticoes/${id}`, { method: 'PATCH', body: dados }),
   apagar: (id: number) => api<{ ok: true }>(`/api/peticoes/${id}`, { method: 'DELETE' }),
   arquivo: (id: number, ordem: number) => api<{ arquivo: Arquivo64 }>(`/api/peticoes/${id}/arquivos/${ordem}`),
   recibo: (id: number) => api<{ recibo: Arquivo64 }>(`/api/peticoes/${id}/recibo`),
   preparo: (id: number) => api<Preparo>(`/api/peticoes/${id}/preparo`),
+  aprovar: (id: number, confirmar: string) => api<{ peticao: Peticao }>(`/api/peticoes/${id}/aprovar`, { method: 'POST', body: { confirmar } }),
   protocolar: (id: number, confirmar: string, conferiNoPje = false) =>
     api<{ peticao: Peticao; aviso: string; prazo_cumprido: boolean }>(`/api/peticoes/${id}/protocolar`, { method: 'POST', body: { confirmar, ...(conferiNoPje ? { conferi_no_pje: true } : {}) } }),
 };
