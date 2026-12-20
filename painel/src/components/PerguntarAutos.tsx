@@ -131,7 +131,7 @@ export function PerguntarAutos({ processoId }: { processoId: number }) {
         <p className="text-xs text-neutral-500">Processo em segredo de justiça: o Rito não lê os documentos. Consulte no PJe.</p>
       ) : docs && docs.length === 0 ? (
         <div className="space-y-2">
-          <p className="text-xs text-neutral-500">Ainda não há lista de documentos. Consulte o processo pelo MNI (com a sua credencial do PJe) para começar.</p>
+          <p className="text-xs text-neutral-500">Ainda não há lista de documentos. Consulte o processo pelo MNI (com a sua credencial do PJe, ou com a do responsável, se ele autorizou) para começar.</p>
           <button type="button" onClick={() => void atualizarLista()} disabled={atualizando}
             className="inline-flex items-center gap-1.5 rounded-full border border-black/10 bg-white px-3.5 py-1.5 text-xs font-medium text-[#1c2026] hover:border-black/25 cursor-pointer disabled:opacity-60">
             {atualizando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />} Consultar pelo MNI
