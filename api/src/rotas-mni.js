@@ -178,8 +178,8 @@ export async function rotasMni(req, caminho, corpo, u) {
   if (caminho === '/api/mni/acessos' && m === 'GET') {
     exigirJuridico(u);
     const todos = u.papel === 'dono';
-    return [200, { acessos: await linhas(`SELECT a.id, a.acao, a.id_documento, a.ok, a.erro, a.criado_em, us.nome AS usuario, p.numero_cnj
-      FROM mni_acessos a LEFT JOIN usuarios us ON us.id = a.usuario_id LEFT JOIN processos p ON p.id = a.processo_id
+    return [200, { acessos: await linhas(`SELECT a.id, a.acao, a.id_documento, a.ok, a.erro, a.criado_em, us.nome AS usuario, ct.nome AS certificado_de, p.numero_cnj
+      FROM mni_acessos a LEFT JOIN usuarios us ON us.id = a.usuario_id LEFT JOIN usuarios ct ON ct.id = a.certificado_de LEFT JOIN processos p ON p.id = a.processo_id
       WHERE ($1::boolean OR a.usuario_id = $2) ORDER BY a.id DESC LIMIT 200`, [todos, u.id]) }];
   }
   return null;

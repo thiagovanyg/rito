@@ -24,7 +24,10 @@ export const lerConfigPecas = async () => mesclarConfig((await linha('SELECT dad
 export async function valoresDosCampos(u, { processoId, clienteId } = {}) {
   const cfg = await lerConfigPecas();
   const conta = await linha('SELECT nome FROM contas WHERE id = conta_atual()');
-  const eu = await linha('SELECT nome, oab FROM usuarios WHERE id = $1', [u.id]);
+  // o assistente jurídico não é advogado: a peça que ele gera leva o nome e a OAB do responsável, não os dele
+  const eu = u.papel === 'assistente'
+    ? await linha("SELECT nome, oab FROM usuarios WHERE papel = 'dono' AND ativo ORDER BY id LIMIT 1")
+    : await linha('SELECT nome, oab FROM usuarios WHERE id = $1', [u.id]);
   const p = processoId ? await linha('SELECT numero_cnj, orgao_julgador, classe, tribunal FROM processos WHERE id = $1', [processoId]) : null;
   let c = clienteId ? await linha('SELECT nome, tipo_pessoa, cpf_cnpj, endereco FROM clientes WHERE id = $1', [clienteId]) : null;
   if (!c && processoId) {

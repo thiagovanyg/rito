@@ -692,11 +692,17 @@ async function cartoesNaFase(faseId) {
 }
 const emUso = (mensagem) => (e) => { if (e.code === '23503') falha(409, mensagem); throw e; };
 
+// a trava é o que segura o cartão até o advogado aprovar: quem não aprova também não a tira
+function exigirInscritoNaTrava(u) {
+  if (u.papel !== 'dono' && u.papel !== 'advogado') falha(403, 'Só advogado muda o que uma fase exige.');
+}
+
 async function rotasFases(m, fluxoId, faseId, corpo, u, req) {
   const fases = await fasesDe(fluxoId);
   if (!faseId) {
     if (m !== 'POST') return null;
     const f = await lerFase(corpo, false, fluxoId, null);
+    if (f.exige) exigirInscritoNaTrava(u);
     const posicao = fases.length ? Math.max(...fases.map((x) => x.posicao)) + 1 : 0;
     const chaves = Object.keys(f);
     const fase = await linha(`INSERT INTO fluxo_fases (fluxo_id, posicao, ${chaves.join(', ')})
@@ -708,6 +714,7 @@ async function rotasFases(m, fluxoId, faseId, corpo, u, req) {
   if (!atual) falha(404, 'Fase não encontrada.');
   if (m === 'PATCH') {
     const f = await lerFase(corpo, true, fluxoId, faseId);
+    if (f.exige !== undefined && f.exige !== atual.exige) exigirInscritoNaTrava(u);
     const chaves = Object.keys(f);
     if (!chaves.length) falha(400, 'Nada para alterar.');
     if (f.ativo === false && await cartoesNaFase(faseId)) falha(409, 'Há cartões nesta fase. Mova-os antes de desativar.');

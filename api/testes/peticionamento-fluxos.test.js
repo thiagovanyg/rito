@@ -134,6 +134,16 @@ test('aprovação: só advogado, com citações conferidas; mudar o texto derrub
   assert.equal((await mover(ASS, ctx.pronto)).status, 200);
 });
 
+test('assistente não tira a trava da fase, não assina como advogado e peça de outro cliente não destrava', async () => {
+  assert.equal((await ASS('PATCH', `/api/fluxos/${ctx.fluxo}/fases/${ctx.pronto}`, { exige: null })).status, 403);
+  assert.equal((await ASS('PATCH', `/api/fluxos/${ctx.fluxo}/fases/${ctx.pronto}`, { nome: 'Pronto', exige: 'peca_aprovada' })).status, 200);
+  const gerada = await ok(ASS, 'POST', '/api/pecas', { modelo: 'padrao:manifestacao' });
+  assert.ok(!JSON.stringify(gerada.peca.conteudo).includes('Pessoa assistente'));
+  const outro = (await ok(A, 'POST', '/api/clientes', { nome: 'Outra Pessoa' })).cliente.id;
+  const alheia = (await ok(A, 'POST', '/api/pecas', { cliente_id: outro })).peca.id;
+  assert.equal((await A('POST', `/api/cards/${ctx.card}/pecas`, { peca_id: alheia })).status, 409);
+});
+
 test('automação não atravessa a trava', async () => {
   const a = (await ok(A, 'POST', '/api/automacoes', { nome: 'Pular', fluxo_id: ctx.fluxo,
     gatilho: { tipo: 'card_criado' }, acoes: [{ tipo: 'mover', fase_id: ctx.pronto }] })).automacao;

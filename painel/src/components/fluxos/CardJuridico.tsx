@@ -81,7 +81,7 @@ export function CardJuridico({ cardId, sessao, numeroProcesso, onMudou }: {
           <Pilula tom="ok">Protocolado</Pilula>
         </div>
       ))}
-      {!dados.protocolos.length && <p className="fx-dica">Para protocolar pelo Rito, abra o processo e use “Peticionar”. Se o protocolo foi feito fora, registre aqui.</p>}
+      {!dados.protocolos.length && <p className="fx-dica">Para protocolar pelo Rito, abra o processo, use “Peticionar” e escolha ali a peça deste cartão. Se o protocolo foi feito fora, registre aqui.</p>}
       {advogado && pode('pecas', 'criar') && (
         <form className="fx-duas" onSubmit={(e: FormEvent) => { e.preventDefault(); void fazer('protocolo', protocolo, 'Protocolo registrado.'); }}>
           <Campo rotulo="Número do protocolo"><input className="k-input" required maxLength={100} value={protocolo.numero} onChange={(e) => setProtocolo({ ...protocolo, numero: e.target.value })} /></Campo>

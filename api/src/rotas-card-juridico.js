@@ -54,8 +54,12 @@ export async function rotasCardJuridico(req, caminho, corpo, u, params) {
     let pecaId = inteiro(corpo.peca_id, { campo: 'a peça' });
     if (pecaId) {
       exigirModulo(u, 'pecas', 'editar', 'Peças e petições');
-      const pc = await linha('SELECT id, card_id FROM pecas WHERE id = $1 AND situacao <> $2', [pecaId, 'arquivada']);
+      const pc = await linha('SELECT id, card_id, processo_id, cliente_id FROM pecas WHERE id = $1 AND situacao <> $2', [pecaId, 'arquivada']);
       if (!pc) falha(404, 'Peça não encontrada.');
+      // peça aprovada de um caso não destrava o cartão de outro
+      if ((pc.processo_id && card.processo_id && pc.processo_id !== card.processo_id) || (pc.cliente_id && card.cliente_id && pc.cliente_id !== card.cliente_id)) {
+        falha(409, 'Esta peça é de outro cliente ou processo.');
+      }
       if (pc.card_id && pc.card_id !== card.id) falha(409, 'Esta peça já está ligada a outro cartão.');
       await query('UPDATE pecas SET card_id = $2 WHERE id = $1', [pecaId, card.id]);
     } else {
