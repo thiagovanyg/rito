@@ -13,6 +13,7 @@ import { documentoValido, emailValido, limparDocumento, mascaraCpfCnpj } from '.
 import { diffDiasIso, formatarCpfCnpj, hojeIso } from '../lib/format';
 import { podeFaturar } from '../lib/api-faturamento';
 import { CasosDoCliente } from '../components/CasosDoCliente';
+import { CamposPersonalizados } from '../components/CamposPersonalizados';
 import { CampanhasMeta } from '../components/CampanhasMeta';
 import { PaginaDocumentos } from './Documentos';
 import { VerContrato } from '../components/VerContrato';
@@ -368,6 +369,8 @@ function PaginaDoCliente({ id, sessao, onVoltar, onEditar, onAbrirCaso, recarreg
           <Kpi icone={FileText} rotulo="Documentos pendentes" valor={pendentes.length} tom={pendentes.length ? 'alerta' : 'ok'} nota={pendentes.length ? 'aguardando o cliente' : 'nada pendente'} />
         </div>
       </Grupo>
+
+      <CamposPersonalizados alvo="cliente" id={c.id} podeEditar />
 
       <div className="k-grade k-g-2-1">
         <div className="k-grade">

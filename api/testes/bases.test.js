@@ -313,3 +313,22 @@ test('busca por OAB: o ano anterior sem publicações devolve lista vazia', asyn
   assert.equal(b.estado, 'pronta');
   assert.equal(b.processos.length, 0, 'ano sem publicação: lista vazia');
 });
+
+test('modelo só com campos de cliente e de processo: prévia não grava, importa, e reaproveitar não duplica', async () => {
+  const modelo = { formato: 'rito-modelo-quadros', versao: 1, campos: [
+    { chave: 'cli_indicado_por', rotulo: 'Indicado por', tipo: 'selecao', alvo: 'cliente', opcoes: ['Amigo Inventado', 'Parceiro Inventado'] },
+    { chave: 'proc_prognostico', rotulo: 'Prognóstico', tipo: 'selecao', alvo: 'processo', opcoes: ['Provável', 'Possível', 'Remoto'] },
+  ] };
+  const importar = (s, simular) => s('POST', '/api/fluxos/modelo', { modelo, simular });
+  assert.equal((await importar(ADV, false)).status, 403, 'só o dono');
+  const previa = await importar(A, true);
+  assert.equal(previa.status, 200, JSON.stringify(previa.corpo));
+  assert.equal((await A('GET', '/api/fluxo-campos?alvo=cliente')).corpo.campos.some((c) => c.chave === 'cli_indicado_por'), false, 'prévia não grava');
+  const r = await importar(A, false);
+  assert.equal(r.status, 201, JSON.stringify(r.corpo));
+  assert.deepEqual((await A('GET', '/api/fluxo-campos?alvo=processo')).corpo.campos.filter((c) => c.chave === 'proc_prognostico').map((c) => c.alvo), ['processo']);
+  const de_novo = await importar(A, false);
+  assert.equal(JSON.stringify(de_novo.corpo).includes('"campos_novos":0'), true, 'segunda vez reaproveita');
+  const conflito = { ...modelo, campos: [{ chave: 'cli_indicado_por', rotulo: 'Indicado por', tipo: 'selecao', alvo: 'processo', opcoes: ['X'] }] };
+  assert.equal((await A('POST', '/api/fluxos/modelo', { modelo: conflito })).status >= 400, true, 'mesma chave para outro uso é recusada');
+});

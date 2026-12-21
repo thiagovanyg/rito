@@ -360,7 +360,7 @@ export function ProcessoAberto({ id, sessao, clientes, onVoltar, onArquivado, on
               <button key={v} type="button" onClick={() => setAba(v)} className={`rounded-full px-3 py-1.5 transition cursor-pointer ${aba === v ? 'bg-[#1c2026] text-white' : 'text-neutral-600 hover:text-[#1c2026]'}`}>{r}</button>
             ))}
           </div>
-          {aba === 'capa' && juridico && <SecaoCapa processoId={id} />}
+          {aba === 'capa' && juridico && <SecaoCapa processoId={id} podeEditar={advogado} />}
           {aba === 'clientes' && processo && (
             <div className="space-y-5">
               <SecaoClientes processo={processo} clientes={clientes} sessao={sessao} onAlterado={() => void carregar()} />

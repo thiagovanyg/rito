@@ -26,8 +26,9 @@ const LIMITE_IMPORTACAO = 5000;
 export const ALVOS_CAMPO = ['cartao', 'cliente', 'processo'];
 
 // ---------- leitura ----------
+// só os campos dos cartões: os de cliente e de processo (E09) têm tela e rota próprias (src/rotas-bases.js)
 export async function catalogo() {
-  const campos = await linhas('SELECT id, chave, rotulo, tipo, opcoes, ajuda, ativo, alvo FROM fluxo_campos ORDER BY rotulo, id');
+  const campos = await linhas(`SELECT id, chave, rotulo, tipo, opcoes, ajuda, ativo, alvo FROM fluxo_campos WHERE alvo = 'cartao' ORDER BY rotulo, id`);
   return { campos, porId: new Map(campos.map((c) => [c.id, c])), porChave: new Map(campos.map((c) => [c.chave, c])) };
 }
 
@@ -798,7 +799,8 @@ async function rotasCampos(m, caminho, corpo, u, req, params) {
   if (!id && m === 'GET') {
     // sem ?alvo= vêm só os campos dos cartões (como antes da E09); os de cliente e de processo pedem o alvo
     const alvo = opcao(params.get('alvo'), ALVOS_CAMPO, { campo: 'alvo', padrao: 'cartao' });
-    return [200, { campos: (await catalogo()).campos.filter((c) => c.alvo === alvo), tipos: TIPOS_CAMPO }];
+    const campos = await linhas('SELECT id, chave, rotulo, tipo, opcoes, ajuda, ativo, alvo FROM fluxo_campos WHERE alvo = $1 ORDER BY rotulo, id', [alvo]);
+    return [200, { campos, tipos: TIPOS_CAMPO }];
   }
   exigirAdvogado(u);
   if (!id && m === 'POST') {

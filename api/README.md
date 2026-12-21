@@ -202,6 +202,16 @@ vêm de um catálogo do escritório; moeda é guardada em centavos e CPF/CNPJ/te
 
 Anexos usam `POST /api/documentos` com `card_id`.
 
+### Bases de clientes e processos (E09)
+
+Campos personalizados de cliente e de processo, importação do Infinitum e busca de processos pela OAB. Código em `src/rotas-bases.js` e `src/bases.js`.
+
+- `GET /api/fluxo-campos?alvo=cartao|cliente|processo` e `POST /api/fluxo-campos` (com `alvo`): o catálogo de campos é o mesmo dos quadros (E03); sem `alvo` só vêm os campos de cartão. Advogado cria; o alvo não muda depois. Um arquivo de modelo (`POST /api/fluxos/modelo`) pode trazer só `campos`, cada um com `alvo`.
+- `GET /api/bases/campos?alvo=cliente|processo`: campos ativos para montar o formulário (quem não vê valores em R$ não recebe os de moeda).
+- `GET` e `PATCH /api/clientes/:id/valores`, `/api/processos/:id/valores`: lê e grava `{chave: valor}` (vazio apaga). Cliente: quem edita clientes; processo: advogado. Moeda em centavos (ou "1.234,56"). A auditoria guarda só as chaves mexidas, não os valores.
+- `POST /api/bases/importar-infinitum/previa` e `POST /api/bases/importar-infinitum` (`confirmar: true`), só o responsável: recebem `{arquivo}` no formato `rito-importacao` v1 (veja o começo de `src/bases.js`). A prévia não grava. A gravação é uma transação só, não altera o que já existe (código de origem, CPF/CNPJ ou número do processo) e roda duas vezes sem duplicar. Processo sem número CNJ válido não entra (aparece na prévia). Número com zeros da esquerda perdidos é recomposto.
+- `POST /api/bases/oab/buscar` (OAB, UF, período de no máximo 366 dias), `GET /api/bases/oab/busca` e `POST /api/bases/oab/cadastrar` (até 200 números de uma vez), advogado: só o DJEN (público), na fila única dele, em segundo plano; uma busca por escritório por vez; o resultado fica na memória por 1 hora. Só encontra processo com publicação da OAB no período; a resposta sugere o ano anterior (`anterior`) para ir buscando para trás.
+
 ## Como o monitoramento funciona
 
 - O número CNJ diz o tribunal (`J` + `TR`): `8.26` → `tjsp`, `5.02` → `trt2`, `4.03` → `trf3`. STF e CNJ não estão

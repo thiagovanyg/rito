@@ -52,6 +52,7 @@ import { fluxosApi, type FluxoComFases } from './lib/api-fluxos';
 import { SeletorEquipe } from './components/SeletorEquipe';
 import { EVENTO_EQUIPE } from './lib/api-equipes';
 import { PaginaClientes } from './pages/Clientes';
+import { PaginaBases } from './pages/Bases';
 import { PaginaProcessos } from './pages/Processos';
 import { PaginaPecas } from './pages/Pecas';
 import { PaginaIntimacoes } from './pages/Intimacoes';
@@ -115,6 +116,7 @@ const MENU: ItemMenu[] = [
   { id: 'prazos', rotulo: 'Pra fazer', grupo: 'juridico', icone: CalendarClock, visivel: (s) => s.permissoes.juridico },
   { id: 'intimacoes', rotulo: 'Monitoramento', grupo: 'juridico', icone: Gavel, visivel: (s) => s.permissoes.juridico },
   { id: 'pecas', rotulo: 'Peças', grupo: 'juridico', icone: FileSignature, visivel: (s) => s.permissoes.juridico },
+  { id: 'bases', rotulo: 'Bases e OAB', grupo: 'juridico', icone: Briefcase, visivel: (s) => s.permissoes.advogado },
   { id: 'peticoes', rotulo: 'Petições', grupo: 'juridico', icone: Send, visivel: (s) => s.permissoes.juridico },
   { id: 'jurisprudencia', rotulo: 'Jurisprudência', grupo: 'juridico', icone: BookMarked, visivel: (s) => s.permissoes.juridico },
   { id: 'jurimetria', rotulo: 'Jurimetria', grupo: 'gestao', icone: Scale, visivel: (s) => s.permissoes.advogado },
@@ -141,7 +143,7 @@ const MENU: ItemMenu[] = [
 const MODULO_DA_TELA: Partial<Record<SecaoDestino, ModuloCargo>> = {
   radar: 'radar', procedimentos: 'fluxos', whatsapp: 'whatsapp', assistente: 'whatsapp', 'atendimento-whatsapp': 'whatsapp', agenda: 'agenda',
   clientes: 'clientes', contatos: 'clientes', campanhas: 'clientes', documentos: 'documentos',
-  processos: 'processos', prazos: 'processos', intimacoes: 'intimacoes', pecas: 'pecas', peticoes: 'pecas', jurisprudencia: 'pecas',
+  processos: 'processos', bases: 'processos', prazos: 'processos', intimacoes: 'intimacoes', pecas: 'pecas', peticoes: 'pecas', jurisprudencia: 'pecas',
   financeiro: 'financeiro', honorarios: 'financeiro', horas: 'financeiro', despesas: 'financeiro', faturamento: 'financeiro',
   relatorios: 'relatorios', jurimetria: 'relatorios', equipes: 'equipe', equipe: 'equipe', auditoria: 'equipe', cargos: 'equipe', chat: 'chat',
 };
@@ -157,7 +159,7 @@ const FILTRO_FIN: Partial<Record<string, FiltroFin>> = { horas: 'horas', despesa
 const SUBMODULOS: Partial<Record<SecaoDestino, Array<{ id: SecaoDestino; rotulo?: string; separar?: boolean }>>> = {
   processos: [
     { id: 'processos', rotulo: 'Todos os processos' },
-    { id: 'prazos' }, { id: 'intimacoes' }, { id: 'pecas', rotulo: 'Peças e petições' },
+    { id: 'prazos' }, { id: 'intimacoes' }, { id: 'pecas', rotulo: 'Peças e petições' }, { id: 'bases', rotulo: 'Bases e OAB' },
   ],
   clientes: [
     { id: 'clientes', rotulo: 'Visão geral' },
@@ -949,6 +951,7 @@ export function App() {
               {secao === 'agenda' && <PaginaAgenda sessao={sessao} buscaGlobal={busca} />}
               {secao === 'jurisprudencia' && sessao.permissoes.juridico && <Pagina><PaginaJurisprudencia sessao={sessao} /></Pagina>}
               
+              {secao === 'bases' && sessao.permissoes.advogado && <Pagina><PaginaBases sessao={sessao} /></Pagina>}
               {secao === 'assistente' && <Pagina><PaginaAssistente sessao={sessao} /></Pagina>}
               {(secao === 'whatsapp' || secao === 'atendimento-whatsapp') && (
                 <PaginaWhatsApp sessao={sessao} onAtualizarResumo={atualizarResumo} />

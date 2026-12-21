@@ -37,6 +37,7 @@ import {
   type SituacaoMonitoramento,
 } from '../lib/api-processos-extra';
 import { formatarDataCurta, formatarDataDiaMes, iniciais, tomAvatar } from '../lib/format';
+import { CamposPersonalizados } from '../components/CamposPersonalizados';
 
 const msgErro = (err: unknown, padrao: string) => (err instanceof ErroApi ? err.message : padrao);
 
@@ -114,7 +115,7 @@ const ROTULO_SITUACAO: Record<CapaProcesso['situacao'], string> = {
   desconhecida: 'Desconhecida',
 };
 
-export function SecaoCapa({ processoId }: { processoId: number }) {
+export function SecaoCapa({ processoId, podeEditar = false }: { processoId: number; podeEditar?: boolean }) {
   const [capa, setCapa] = useState<CapaProcesso | null>(null);
   const [envolvidos, setEnvolvidos] = useState<EnvolvidosProcesso | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -141,6 +142,7 @@ export function SecaoCapa({ processoId }: { processoId: number }) {
   return (
     <div className="space-y-4">
       <Erro texto={erro} />
+      <CamposPersonalizados alvo="processo" id={processoId} podeEditar={podeEditar} comoGrupo={false} />
       {capa && (
         <div className="space-y-2.5">
           <Titulo icone={<Gavel className="w-4 h-4 text-neutral-500" />}>Capa</Titulo>

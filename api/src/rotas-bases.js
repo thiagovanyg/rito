@@ -9,7 +9,7 @@
 import crypto from 'node:crypto';
 import { foraDoContexto, linha, linhas, query, transacao } from './db.js';
 import { ErroHttp, falha, inteiro, texto } from './http.js';
-import { exigirAdvogado, exigirDono, exigirMembro } from './auth.js';
+import { ehJuridico, exigirAdvogado, exigirDono, exigirMembro } from './auth.js';
 import { registrarAuditoria } from './auditoria.js';
 import { hoje } from './datas.js';
 import { consultarComunicacoes, normalizarComunicacao } from './djen.js';
@@ -133,7 +133,7 @@ async function gravarImportacao(plano, u) {
 // ---------- busca por OAB (só o DJEN, que é público) ----------
 const buscas = new Map(); // conta_id → busca em andamento ou a última concluída (fica na memória; some ao reiniciar)
 const MAX_BUSCAS_JUNTAS = 3;
-const VALIDADE_MS = 30 * 60 * 1000;
+const VALIDADE_MS = 60 * 60 * 1000; // a busca pronta fica na memória por 1 hora
 
 function iniciarBusca(u, { numero, uf, inicio, fim }) {
   const antiga = buscas.get(u.conta_id);
@@ -173,6 +173,14 @@ export async function rotasBases(req, caminho, corpo, u, params) {
     await prepararPermissao(u);
     const campos = (await camposDo(alvo)).filter((c) => c.ativo && !(c.tipo === 'moeda' && escondeValores(u)));
     return [200, { campos }];
+  }
+
+  if ((r = caminho.match(/^\/api\/(clientes|processos)\/(\d+)\/valores$/)) && m === 'GET') {
+    const alvo = r[1] === 'clientes' ? 'cliente' : 'processo';
+    if (alvo === 'processo' && !ehJuridico(u)) falha(403, 'Sem acesso aos dados jurídicos.');
+    const atual = await linha(`SELECT valores FROM ${TABELA[alvo]} WHERE id = $1`, [Number(r[2])]);
+    if (!atual) falha(404, alvo === 'cliente' ? 'Cliente não encontrado.' : 'Processo não encontrado.');
+    return [200, { valores: await valoresVisiveis(u, alvo, atual.valores) }];
   }
 
   if ((r = caminho.match(/^\/api\/(clientes|processos)\/(\d+)\/valores$/)) && m === 'PATCH') {
@@ -219,7 +227,7 @@ export async function rotasBases(req, caminho, corpo, u, params) {
   if (caminho === '/api/bases/oab/busca' && m === 'GET') {
     exigirAdvogado(u);
     const b = buscas.get(u.conta_id);
-    if (!b || Date.now() - b.iniciada_em > VALIDADE_MS * 2) return [200, { busca: null }];
+    if (!b || Date.now() - b.iniciada_em > VALIDADE_MS) return [200, { busca: null }];
     return [200, { busca: await apresentarBusca(b) }];
   }
   if (caminho === '/api/bases/oab/cadastrar' && m === 'POST') {

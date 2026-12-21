@@ -40,7 +40,7 @@ async function importar(modelo, req, u) {
   const resumo = { quadros: [], campos_novos: 0, campos_reaproveitados: 0, cargos_criados: [], avisos: [] };
 
   const quadros = lista(modelo.quadros, 'Quadros', 20);
-  if (!quadros.length) falha(400, 'O modelo não tem nenhum quadro.');
+  if (!quadros.length && !(Array.isArray(modelo.campos) && modelo.campos.length)) falha(400, 'O modelo não tem nenhum quadro nem campo.'); // só campos (de cliente e de processo, E09) também vale
   const nomes = new Set((await linhas('SELECT nome FROM fluxos')).map((f) => minusculas(f.nome)));
   for (const q of quadros) {
     const n = minusculas(q.nome);

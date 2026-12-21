@@ -42,6 +42,7 @@ import {
 } from '../lib/format';
 
 export type SecaoDestino =
+  | 'bases'
   | 'radar'
   | 'procedimentos'
   | 'jurisprudencia'
