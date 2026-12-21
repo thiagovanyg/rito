@@ -1,0 +1,199 @@
+// Painéis da E12 (comercial, uso e Meu painel): números certos com dados inventados, valores escondidos sem perder contagem,
+// permissão por papel, isolamento entre escritórios e preferências por pessoa.
+// Testes dos quadros de trabalho (E03 do plano): configuração, cartões, formulário obrigatório, passagens restritas,
+// envio para outro quadro, validação de CPF/moeda/data, filtros, duplicados, importação, papéis, cargos, anexos,
+// tarefas, isolamento entre escritórios (RLS), processo restrito, LGPD e auditoria.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { PGlite } from '@electric-sql/pglite';
+import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
+
+const AQUI = path.dirname(fileURLToPath(import.meta.url));
+let pglite, socket, servidor, base, fecharBanco, pastaDocs;
+
+function sessao() {
+  let cookie = null;
+  return async (metodo, caminho, corpo) => {
+    const res = await fetch(`${base}${caminho}`, {
+      method: metodo,
+      headers: { ...(corpo !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(cookie ? { Cookie: cookie } : {}) },
+      body: corpo !== undefined ? JSON.stringify(corpo) : undefined,
+    });
+    const sc = res.headers.get('set-cookie');
+    if (sc) cookie = sc.split(';')[0];
+    return { status: res.status, corpo: await res.json().catch(() => null) };
+  };
+}
+
+before(async () => {
+  pglite = new PGlite();
+  await pglite.exec('CREATE ROLE rito_app NOLOGIN');
+  socket = new PGLiteSocketServer({ db: pglite, port: 0, host: '127.0.0.1' });
+  await socket.start();
+  const porta = socket.server?.address?.().port ?? Number(socket.getServerConn().split(':').pop());
+  pastaDocs = fs.mkdtempSync(path.join(os.tmpdir(), 'rito-paineis-'));
+  Object.assign(process.env, {
+    CADASTRO_ABERTO: '1',
+    DATABASE_URL: `postgres://postgres@127.0.0.1:${porta}/postgres?sslmode=disable`,
+    DB_PAPEL: 'rito_app',
+    PG_MAX_CONEXOES: '1',
+    MONITOR: '0',
+    WHATSAPP_PROVEDOR: 'simulador',
+    IA_PROVEDOR: 'nenhum',
+    DOCS_PASTA: pastaDocs,
+  });
+  delete process.env.DATAJUD_API_KEY;
+  const db = await import('../src/db.js');
+  fecharBanco = db.fecharBanco;
+  db.abrirBanco();
+  const { migrar } = await import('../src/migrar.js');
+  await migrar(path.join(AQUI, '..', 'migracoes'));
+  const { criarServidor } = await import('../server.js');
+  servidor = criarServidor();
+  await new Promise((ok) => servidor.listen(0, '127.0.0.1', ok));
+  base = `http://127.0.0.1:${servidor.address().port}`;
+});
+
+after(async () => {
+  await new Promise((ok) => servidor?.close(ok));
+  await fecharBanco?.();
+  await socket?.stop();
+  await pglite?.close();
+  if (pastaDocs) fs.rmSync(pastaDocs, { recursive: true, force: true });
+});
+
+const A = sessao(); // responsável do escritório A
+const B = sessao(); // responsável do escritório B
+const ADV = sessao();
+const EST = sessao(); // estagiária que só vê processos liberados
+const SEC = sessao();
+const ctx = {};
+
+// CPF e CNPJ fictícios com dígitos válidos
+
+async function ok(sessaoDe, metodo, caminho, corpo, status) {
+  const r = await sessaoDe(metodo, caminho, corpo);
+  assert.equal(r.status, status ?? (metodo === 'POST' ? 201 : 200), `${metodo} ${caminho}: ${r.status} ${JSON.stringify(r.corpo)}`);
+  return r.corpo;
+}
+
+
+test('preparação: dois escritórios, equipe e um quadro comercial com 3 cartões', async () => {
+  await ok(A, 'POST', '/api/auth/cadastro', { escritorio: 'Alfa', nome: 'Ana Dona', email: 'ana@alfa.test', senha: 'SenhaForte123' });
+  await ok(B, 'POST', '/api/auth/cadastro', { escritorio: 'Beta', nome: 'Bia Dona', email: 'bia@beta.test', senha: 'SenhaForte123' });
+  for (const [s, papel, email] of [[ADV, 'advogado', 'adv@alfa.test'], [EST, 'estagiario', 'est@alfa.test'], [SEC, 'secretaria', 'sec@alfa.test']]) {
+    const m = await ok(A, 'POST', '/api/equipe', { nome: `Pessoa ${papel}`, email, papel });
+    await ok(s, 'POST', '/api/auth/entrar', { email, senha: m.senha_provisoria }, 200);
+  }
+  ctx.crm = (await ok(A, 'POST', '/api/fluxos', { nome: 'Comercial', setor: 'comercial' })).fluxo.id;
+  ctx.outro = (await ok(A, 'POST', '/api/fluxos', { nome: 'Produção', setor: 'juridico' })).fluxo.id;
+  await ok(A, 'POST', '/api/fluxo-campos', { rotulo: 'Valor previsto', tipo: 'moeda' });
+  await ok(A, 'POST', '/api/fluxo-campos', { rotulo: 'Origem', tipo: 'texto_curto' });
+  const fase = async (fluxo, corpo) => (await ok(A, 'POST', `/api/fluxos/${fluxo}/fases`, corpo)).fase.id;
+  ctx.lead = await fase(ctx.crm, { nome: 'Lead' });
+  ctx.ganho = await fase(ctx.crm, { nome: 'Fechou', conclusao: true });
+  ctx.perda = await fase(ctx.crm, { nome: 'Perdido', conclusao: true });
+  await fase(ctx.outro, { nome: 'Análise' });
+  await ok(A, 'PATCH', `/api/fluxos/${ctx.crm}`, { config: { fases_ganho: [ctx.ganho], fases_perda: [ctx.perda], motivos_de_perda: ['Preço'], campo_valor: 'valor_previsto' } });
+  const card = async (titulo, valor, origem) => (await ok(A, 'POST', `/api/fluxos/${ctx.crm}/cards`, { titulo, valores: { valor_previsto: valor, origem } })).card.id;
+  ctx.c1 = await card('Lead Um', 'R$ 100,00', 'Instagram');
+  ctx.c2 = await card('Lead Dois', 'R$ 200,00', 'Instagram');
+  ctx.c3 = await card('Lead Três', 'R$ 300,00', 'Indicação');
+  await ok(A, 'POST', `/api/cards/${ctx.c1}/mover`, { fase_id: ctx.ganho }, 200);
+  await ok(A, 'POST', `/api/cards/${ctx.c2}/mover`, { fase_id: ctx.perda, motivo_perda: 'Preço' }, 200);
+  // um cartão em outro escritório não pode aparecer
+  const fb = (await ok(B, 'POST', '/api/fluxos', { nome: 'Comercial B', setor: 'comercial' })).fluxo.id;
+  await ok(B, 'POST', `/api/fluxos/${fb}/fases`, { nome: 'Lead' });
+  await ok(B, 'POST', `/api/fluxos/${fb}/cards`, { titulo: 'Lead de B' });
+});
+
+test('contas puras: conversão, meses e tempo por fase', async () => {
+  const p = await import('../src/rotas-paineis.js');
+  assert.equal(p.conversao(1, 1), 50);
+  assert.equal(p.conversao(1, 2), 33.3);
+  assert.equal(p.conversao(0, 0), null);
+  assert.deepEqual(p.ultimosMeses('2026-02', 3), ['2025-12', '2026-01', '2026-02']);
+  const dia = (n) => new Date(Date.UTC(2026, 0, 1 + n)).toISOString();
+  const t = p.tempoPorFase([
+    { card_id: 1, tipo: 'criado', criado_em: dia(0), fase_id: 10 },
+    { card_id: 1, tipo: 'moveu', criado_em: dia(2), de_fase_id: 10, para_fase_id: 11 },
+    { card_id: 2, tipo: 'criado', criado_em: dia(0), fase_id: 10 },
+    { card_id: 2, tipo: 'moveu', criado_em: dia(4), de_fase_id: 10, para_fase_id: 11 },
+    { card_id: 2, tipo: 'moveu', criado_em: dia(5), de_fase_id: 11, para_fase_id: 12 },
+  ]);
+  assert.deepEqual(t.get(10), { n: 2, dias: 3 });
+  assert.deepEqual(t.get(11), { n: 1, dias: 1 });
+  assert.equal(t.has(12), false, 'fase ainda aberta não entra');
+});
+
+test('comercial: funil, conversão, motivos, origem e ganhos por mês', async () => {
+  const r = await ok(A, 'GET', '/api/paineis/comercial', undefined, 200);
+  assert.deepEqual(r.quadros, [{ id: ctx.crm, nome: 'Comercial' }], 'só quadros comerciais');
+  assert.deepEqual(r.resumo, { em_andamento: 1, ganhos: 1, perdas: 1, conversao: 50 });
+  assert.deepEqual(r.funil.map((f) => [f.nome, f.tipo, f.n, f.valor]), [['Lead', 'andamento', 1, 30000], ['Fechou', 'ganho', 1, 10000], ['Perdido', 'perda', 1, 20000]]);
+  assert.equal(r.funil[0].passagens, 2, 'dois cartões saíram de Lead');
+  assert.equal(typeof r.funil[0].dias_medios, 'number');
+  assert.deepEqual(r.motivos_perda, [{ nome: 'Preço', n: 1 }]);
+  assert.deepEqual(r.origem_leads, [{ nome: 'Instagram', n: 2 }, { nome: 'Indicação', n: 1 }]);
+  assert.equal(r.ganhos_por_mes.length, 6);
+  const mes = r.ganhos_por_mes.at(-1);
+  assert.deepEqual([mes.n, mes.valor], [1, 10000]);
+  assert.equal((await A('GET', '/api/paineis/comercial?quadro=999999')).status, 404);
+  assert.equal((await A('GET', `/api/paineis/comercial?quadro=${ctx.outro}`)).status, 404, 'quadro não comercial não é deste painel');
+  assert.equal((await A('GET', '/api/paineis/comercial?meses=99')).status, 400);
+});
+
+test('comercial: quem não vê valores recebe as contagens e os valores vazios', async () => {
+  // advogado sem cargo não tem faturar nem gerir cobrança: não vê valores em R$
+  const r = await ok(ADV, 'GET', '/api/paineis/comercial', undefined, 200);
+  assert.equal(r.quadro.valores_ocultos, true);
+  assert.deepEqual(r.funil.map((f) => [f.n, f.valor]), [[1, null], [1, null], [1, null]]);
+  assert.equal(r.resumo.ganhos, 1);
+  assert.equal(r.ganhos_por_mes.at(-1).n, 1);
+  assert.equal(r.ganhos_por_mes.at(-1).valor, null);
+});
+
+test('comercial e uso: estagiário e secretaria não abrem', async () => {
+  for (const s of [EST, SEC]) for (const c of ['comercial', 'uso']) assert.equal((await s('GET', `/api/paineis/${c}`)).status, 403, c);
+});
+
+test('isolamento: o outro escritório só vê o dele', async () => {
+  const r = await ok(B, 'GET', '/api/paineis/comercial', undefined, 200);
+  assert.equal(r.quadros.length, 1);
+  assert.equal(r.quadros[0].nome, 'Comercial B');
+  assert.equal(r.funil[0].n, 1);
+  assert.equal(r.resumo.ganhos, 0);
+  const u = await ok(B, 'GET', '/api/paineis/uso', undefined, 200);
+  assert.deepEqual(u.por_quadro.map((q) => [q.nome, q.criados, q.movidos]), [['Comercial B', 1, 0]]);
+});
+
+test('uso: cartões por quadro, automações e equipe', async () => {
+  const r = await ok(A, 'GET', '/api/paineis/uso', undefined, 200);
+  const com = r.por_quadro.find((q) => q.nome === 'Comercial');
+  assert.deepEqual([com.criados, com.movidos], [3, 2]);
+  assert.deepEqual(r.por_quadro.find((q) => q.nome === 'Produção'), { fluxo_id: ctx.outro, nome: 'Produção', criados: 0, movidos: 0 });
+  assert.deepEqual([r.automacoes.n, r.automacoes.erros], [0, 0]);
+  assert.equal(r.equipe[0].nome, 'Ana Dona');
+  assert.deepEqual([r.equipe[0].criados, r.equipe[0].movidos], [3, 2]);
+  assert.equal((await A('GET', '/api/paineis/uso?dias=0')).status, 400);
+});
+
+test('Meu painel: padrão, salvar, ordem, por pessoa e validação', async () => {
+  let r = await ok(A, 'GET', '/api/paineis/preferencias', undefined, 200);
+  assert.equal(r.blocos.length, r.todos.length);
+  assert.ok(r.blocos.every((b) => b.visivel));
+  const novo = [{ id: 'equipe', visivel: true }, { id: 'funil', visivel: false }, { id: 'atencao' }, { id: 'equipe' }];
+  r = await ok(A, 'PUT', '/api/paineis/preferencias', { blocos: novo }, 200);
+  assert.deepEqual(r.blocos.slice(0, 3), [{ id: 'equipe', visivel: true }, { id: 'funil', visivel: false }, { id: 'atencao', visivel: true }]);
+  assert.ok(r.blocos.slice(3).every((b) => b.visivel === false), 'o que não foi citado entra no fim, desligado');
+  assert.equal(r.blocos.length, r.todos?.length ?? 9);
+  assert.deepEqual((await ok(A, 'GET', '/api/paineis/preferencias', undefined, 200)).blocos, r.blocos, 'ficou guardado');
+  assert.equal((await ok(ADV, 'GET', '/api/paineis/preferencias', undefined, 200)).blocos[0].id, 'atencao', 'outra pessoa não é afetada');
+  assert.equal((await ok(B, 'GET', '/api/paineis/preferencias', undefined, 200)).blocos[0].id, 'atencao');
+  assert.equal((await A('PUT', '/api/paineis/preferencias', { blocos: [{ id: 'inventado' }] })).status, 400);
+  assert.equal((await A('PUT', '/api/paineis/preferencias', { blocos: 'x' })).status, 400);
+});

@@ -142,7 +142,7 @@ const REGRAS = [
   [/^\/api\/(pecas|peticoes|legislacao|agentes)(\/|$)/, 'pecas'],
   [/^\/api\/jusratio(\/|$)/, 'configuracoes'],
   [/^\/api\/(honorarios|despesas|faturas|apontamentos|financeiro|faturamento|tabelas-honorarios|tipos-despesa|tipos-atividade|categorias-profissionais)(\/|$)/, 'financeiro'],
-  [/^\/api\/(relatorios|jurimetria)(\/|$)/, 'relatorios'],
+  [/^\/api\/(relatorios|jurimetria|paineis)(\/|$)/, 'relatorios'],
   [/^\/api\/chat(\/|$)/, 'chat'],
   [/^\/api\/(equipe|equipes|auditoria|cargos)(\/|$)/, 'equipe'],
   [/^\/api\/(ajustes|identidade|conexoes|integracoes|webhooks|tokens|meta|crm|zapsign|ativacao)(\/|$)/, 'configuracoes'],
