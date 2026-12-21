@@ -491,6 +491,43 @@ const PASSOS = {
     return { texto: `Marcou na agenda para ${dia.split('-').reverse().join('/')} às ${a.hora}.` };
   },
 
+  // Agente de IA (src/agentes.js): o texto sai pelo sigilo; peça vira RASCUNHO (aprovação é de advogado); tudo no histórico do cartão
+  async agente_ia(a, amb, au, contaId) {
+    const card = precisaCartao(amb);
+    const { executarAgente, nomesDoContexto } = await import('./agentes.js');
+    const nomes = [...(await nomesDoContexto({ cliente_id: card.cliente_id, processo_id: card.processo_id })), card.cliente_nome, card.contato_nome].filter(Boolean);
+    const r = await executarAgente(a.agente_id, { texto: preencher(a.entrada, amb.resolver), tese: a.tese ? preencher(a.tese, amb.resolver) : '',
+      processo_id: card.processo_id || null, cliente_id: card.cliente_id || null, nomes }, { origem: 'automacao', contaId, cardId: card.id, meta: { automacao_id: au.id } });
+    const mudancas = [];
+    const quem = `Agente "${r.agente.nome}" (versão ${r.agente.versao})`;
+    const comentar = async (texto) => {
+      const c = await linha('INSERT INTO card_comentarios (card_id, texto) VALUES ($1, $2) RETURNING id', [card.id, texto.slice(0, 5000)]);
+      await registrar(mudancas, card, 'comentario', au.id, { dados: { comentario_id: c.id, agente_id: r.agente.id, execucao_id: r.execucao_id } });
+    };
+    if (r.saidaTipo === 'peca') {
+      const n = r.resultado.nao_verificadas.length;
+      await comentar(`${quem} gerou o RASCUNHO da peça nº ${r.pecaId}. Falta a revisão e a aprovação de um advogado.${n ? ` Atenção: ${n} citação(ões) não verificada(s).` : ''}`);
+      return { texto: `Gerou o rascunho da peça nº ${r.pecaId} com o agente "${r.agente.nome}".`, mudancas };
+    }
+    if (a.saida === 'campo') {
+      const campo = amb.cat.porChave.get(a.campo);
+      if (!campo) falha(409, 'O campo desta ação não existe mais.');
+      await gravarCampo(amb, campo, valorParaCampo(campo, r.texto), au.id, mudancas);
+      return { texto: `O agente "${r.agente.nome}" preencheu o campo "${campo.rotulo}".`, mudancas };
+    }
+    if (a.saida === 'campos' && r.campos) {
+      let n = 0;
+      for (const [chave, valor] of Object.entries(r.campos)) {
+        const campo = amb.cat.porChave.get(chave);
+        if (!campo?.ativo) continue;
+        try { if (await gravarCampo(amb, campo, valorParaCampo(campo, valor), au.id, mudancas)) n++; } catch (e) { if (!e.status) throw e; }
+      }
+      return { texto: `O agente "${r.agente.nome}" preencheu ${n} campo(s).`, mudancas };
+    }
+    await comentar(`${quem}:\n${r.texto}`);
+    return { texto: `O agente "${r.agente.nome}" escreveu um comentário no cartão.`, mudancas };
+  },
+
   async esperar(a) {
     const rotulo = a.quantidade === 1 ? a.unidade.replace(/s$/, '') : a.unidade;
     return { texto: `Esperando ${a.quantidade} ${rotulo}.`, esperarSegundos: (a.quantidade * UNIDADES[a.unidade]) / 1000 };
@@ -665,7 +702,7 @@ async function executar(contaId, e) {
     };
     let enviado = false;
     try {
-      if (acao.tipo === 'webhook' || acao.tipo === 'whatsapp') {
+      if (acao.tipo === 'webhook' || acao.tipo === 'whatsapp' || acao.tipo === 'agente_ia') {
         // marca antes de enviar: se cair no meio, "rodar de novo" não manda duas vezes
         e.proximo_passo = i + 1;
         e.situacao = 'rodando';

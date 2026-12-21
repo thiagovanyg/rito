@@ -7,6 +7,7 @@ import { linha, linhas, query, transacao } from './db.js';
 import { falha } from './http.js';
 import { validarValor } from './fluxos.js';
 import { catalogo, fasesDe, inserirCard } from './rotas-fluxos.js';
+import { detectarPrescricao, textoDoAlerta } from './prescricao.js';
 
 export async function lerConfigCrm() {
   const c = await linha('SELECT * FROM crm_config');
@@ -76,5 +77,17 @@ export async function aoNovoLead({ conversa, leadId, origem = 'whatsapp' }) {
   if (!cfg.ativo || !cfg.fluxo_id) return null;
   const fluxo = await linha('SELECT ativo FROM fluxos WHERE id = $1', [cfg.fluxo_id]);
   if (!fluxo?.ativo) return null;
-  return criarCartaoDoContato({ fluxoId: cfg.fluxo_id, faseId: cfg.fase_id, conversa, leadId, origem });
+  const feito = await criarCartaoDoContato({ fluxoId: cfg.fluxo_id, faseId: cfg.fase_id, conversa, leadId, origem });
+  if (feito?.criado) await alertarPrescricao(feito.id, conversa).catch((e) => console.error('[crm] alerta de prescrição:', e.message));
+  return feito;
+}
+
+/** Lê o que o contato escreveu e, se o fato parece antigo demais, deixa um comentário SÓ PARA A EQUIPE no cartão. */
+async function alertarPrescricao(cardId, conversa) {
+  if (!conversa?.id) return;
+  const msgs = await linhas(`SELECT texto FROM wa_mensagens WHERE conversa_id = $1 AND direcao = 'entrada' ORDER BY id LIMIT 10`, [conversa.id]);
+  const r = detectarPrescricao(msgs.map((m) => m.texto).join('\n'));
+  if (!r.possivel) return;
+  const c = await linha('INSERT INTO card_comentarios (card_id, texto) VALUES ($1, $2) RETURNING id', [cardId, textoDoAlerta(r.motivos)]);
+  await query('INSERT INTO card_eventos (card_id, tipo, dados) VALUES ($1, $2, $3)', [cardId, 'comentario', JSON.stringify({ comentario_id: c.id, alerta: 'prescricao' })]);
 }

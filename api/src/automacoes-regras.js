@@ -31,11 +31,12 @@ export const ACOES = {
   zapsign_contrato: 'Gerar contrato no ZapSign',
   ativar_cliente: 'Cadastrar cliente e abrir o caso (Ativação)',
   pedir_documentos: 'Pedir os documentos do tipo de ação',
+  agente_ia: 'Rodar um agente de IA',
   webhook: 'Avisar outro sistema (webhook)',
   esperar: 'Esperar um tempo',
 };
 // já aparecem na tela, mas só funcionam quando a etapa delas ficar pronta
-export const EM_BREVE = { gatilhos: {}, acoes: { agente_ia: 'Rodar um agente de IA' } };
+export const EM_BREVE = { gatilhos: {}, acoes: {} };
 export const OPERADORES_AUTO = ['igual', 'diferente', 'preenchido', 'vazio', 'contem', 'maior', 'menor', 'antes_de', 'depois_de'];
 export const CAMPOS_FIXOS = { titulo: 'texto_curto', fase_id: 'numero', responsavel_id: 'responsavel', tags: 'tag', prazo: 'data' };
 export const ORIGENS = ['manual', 'automacao', 'webhook', 'whatsapp'];
@@ -281,6 +282,16 @@ function lerAcao(a, ctx) {
         hora: a.hora, responsavel_id: membroDe(ctx, a.responsavel_id) };
     }
     case 'zapsign_contrato': case 'ativar_cliente': case 'pedir_documentos': return { tipo };
+    case 'agente_ia': {
+      const agenteId = inteiro(a.agente_id, { campo: 'o agente', obrigatorio: true });
+      const ag = ctx.agentes?.get(agenteId);
+      if (!ag) falha(400, 'Agente não encontrado (ou arquivado).');
+      if (ag.tipo === 'atendimento') falha(400, 'Agente de atendimento responde no WhatsApp: aqui use um de peticionamento ou de análise.');
+      // peticionamento sempre gera o RASCUNHO da peça (quem aprova é um advogado); análise escreve um comentário ou preenche campos
+      const saida = ag.tipo === 'peticionamento' ? 'peca' : opcao(a.saida, ['comentario', 'campo', 'campos'], { campo: 'o que fazer com o resultado', padrao: 'comentario' });
+      return { tipo, agente_id: agenteId, entrada: modelo(ctx, a.entrada, 'O texto para o agente', { max: 5000, obrigatorio: true }), tese: modelo(ctx, a.tese ?? '', 'A tese a pesquisar', { max: 600 }), saida,
+        ...(saida === 'campo' ? { campo: campoDe(ctx, a.campo, { protegido: true }) } : {}) };
+    }
     case 'whatsapp': {
       const numero = inteiro(a.numero_id, { campo: 'o número que envia', obrigatorio: true });
       const n = ctx.numeros.get(numero);

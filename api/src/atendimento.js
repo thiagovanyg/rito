@@ -57,7 +57,7 @@ export function chaveTelefone(tel) {
   return `${d.slice(0, 2)}${d.slice(-8)}`;
 }
 
-async function acharCliente(numero) {
+export async function acharCliente(numero) {
   const chave = chaveTelefone(numero);
   if (!chave) return null;
   const candidatos = await linhas(`SELECT id, telefone FROM clientes WHERE ativo AND telefone IS NOT NULL
@@ -267,6 +267,18 @@ export async function receber(contaId, { jid, numero = null, nome = null, texto,
       return { acao: 'resumo', ...(await enviarResumos(contaId, conv, cliente, consultaveis, { fetchFn })) };
     }
 
+    // agente "Como está meu processo?" (E11), se estiver LIGADO para este número: entende a pergunta livre; qualquer erro cai na regra antiga
+    const agente = conv.numero_id ? await linha(`SELECT a.id FROM agentes a JOIN agentes_versoes v ON v.agente_id = a.id AND v.versao = a.versao_atual
+      WHERE a.ativo AND NOT a.arquivado AND a.tipo = 'atendimento' AND v.config->>'modelo' = 'como_esta_meu_processo'
+        AND (v.config->>'wa_numero_id')::int = $1 ORDER BY a.id LIMIT 1`, [conv.numero_id]) : null;
+    if (agente) {
+      try {
+        const { executarAgente } = await import('./agentes.js');
+        const r = await executarAgente(agente.id, { texto, telefone: conv.numero }, { origem: 'whatsapp', contaId, fetchFn, fetchJus: fetchFn });
+        if (r.resultado.acao === 'equipe') await paraEquipe(conv.id);
+        return { acao: r.resultado.acao === 'equipe' ? 'equipe' : 'agente', motivo: r.resultado.motivo, resposta: await responder(contaId, conv, r.texto, { autor: r.resultado.acao === 'equipe' ? 'sistema' : 'ia' }) };
+      } catch (e) { console.warn(`Agente de atendimento: ${e.message}. Seguindo a regra antiga.`); }
+    }
     // pergunta livre: a secretaria não responde dúvida jurídica
     await paraEquipe(conv.id);
     return { acao: 'equipe', resposta: await responder(contaId, conv, `Recebi sua mensagem e passei para a equipe, que vai responder por aqui.${consultaveis.length ? ' Se quiser o resumo do andamento do seu processo, responda 1.' : ''}${fora}`, { autor: 'sistema' }) };
