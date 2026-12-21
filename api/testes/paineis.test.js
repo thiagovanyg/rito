@@ -87,6 +87,7 @@ test('preparação: dois escritórios, equipe e um quadro comercial com 3 cartõ
   await ok(B, 'POST', '/api/auth/cadastro', { escritorio: 'Beta', nome: 'Bia Dona', email: 'bia@beta.test', senha: 'SenhaForte123' });
   for (const [s, papel, email] of [[ADV, 'advogado', 'adv@alfa.test'], [EST, 'estagiario', 'est@alfa.test'], [SEC, 'secretaria', 'sec@alfa.test']]) {
     const m = await ok(A, 'POST', '/api/equipe', { nome: `Pessoa ${papel}`, email, papel });
+    ctx[papel] = m.usuario.id;
     await ok(s, 'POST', '/api/auth/entrar', { email, senha: m.senha_provisoria }, 200);
   }
   ctx.crm = (await ok(A, 'POST', '/api/fluxos', { nome: 'Comercial', setor: 'comercial' })).fluxo.id;
@@ -196,4 +197,32 @@ test('Meu painel: padrão, salvar, ordem, por pessoa e validação', async () =>
   assert.equal((await ok(B, 'GET', '/api/paineis/preferencias', undefined, 200)).blocos[0].id, 'atencao');
   assert.equal((await A('PUT', '/api/paineis/preferencias', { blocos: [{ id: 'inventado' }] })).status, 400);
   assert.equal((await A('PUT', '/api/paineis/preferencias', { blocos: 'x' })).status, 400);
+});
+
+test('uso: a atividade de cada pessoa só vai para o dono', async () => {
+  assert.ok(Array.isArray((await ok(A, 'GET', '/api/paineis/uso', undefined, 200)).equipe), 'dono vê');
+  const adv = await ok(ADV, 'GET', '/api/paineis/uso', undefined, 200);
+  assert.equal(adv.equipe, null, 'advogado não vê quem fez o quê');
+  assert.ok(adv.por_quadro.length > 0, 'mas vê os totais por quadro');
+});
+
+test('jurimetria da Gestão: cargo sem "ver valores" continua vendo as contagens', async () => {
+  const cargo = await ok(A, 'POST', '/api/cargos', { nome: 'Advogado sem valores', papel_base: 'advogado',
+    permissoes: { modulos: { relatorios: ['ver'], processos: ['ver'], fluxos: ['ver'] }, especiais: [], alcance: 'todos' } });
+  await ok(A, 'POST', '/api/cargos/atribuir', { usuario_id: ctx.advogado, cargo_id: cargo.cargo.id }, 200);
+  await ok(ADV, 'POST', '/api/auth/entrar', { email: 'adv@alfa.test', senha: 'SenhaForte123' }, 200).catch(() => null);
+  const r = await ADV('GET', '/api/jurimetria');
+  assert.equal(r.status, 200, JSON.stringify(r.corpo));
+  const j = r.corpo;
+  assert.equal(typeof j.volume.n, 'number', 'contagem de processos aparece');
+  assert.equal(typeof j.parados.n, 'number');
+  assert.equal(typeof j.prazos.n, 'number');
+  assert.equal(typeof j.clientes.por_processos.n, 'number');
+  assert.equal(j.valor_causa.total, null, 'valor em R$ fica vazio');
+  assert.equal(j.valor_causa.valor_mediana, null, 'mediana em R$ também');
+  assert.equal(j.clientes.por_valor.total, null);
+  // o painel comercial deste cargo também mantém as contagens
+  const c = await ok(ADV, 'GET', '/api/paineis/comercial', undefined, 200);
+  assert.deepEqual(c.funil.map((f) => f.n), [1, 1, 1]);
+  assert.ok(c.funil.every((f) => f.valor === null));
 });

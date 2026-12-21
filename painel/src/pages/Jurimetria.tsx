@@ -135,14 +135,14 @@ export function PaginaJurimetria() {
         <Cartao
           icone={<BarChart3 className="w-4 h-4" />}
           rotulo="Processos"
-          valor={numero(volume.total)}
+          valor={numero(volume.n)}
           detalhe={`${numero(volume.ativos)} ativos · ${numero(volume.arquivados)} arquivados`}
         />
         <Cartao
           icone={<Coins className="w-4 h-4" />}
           rotulo="Valor da carteira"
           valor={dinheiro(valor_causa.total)}
-          detalhe={valor_causa.com_valor ? `mediana ${dinheiro(valor_causa.mediana)} · ${numero(valor_causa.com_valor)} com valor` : 'nenhum processo com valor da causa'}
+          detalhe={valor_causa.com_valor ? `mediana ${dinheiro(valor_causa.valor_mediana)} · ${numero(valor_causa.com_valor)} com valor` : 'nenhum processo com valor da causa'}
         />
         <Cartao
           icone={<Gauge className="w-4 h-4" />}
@@ -154,9 +154,9 @@ export function PaginaJurimetria() {
         <Cartao
           icone={<PauseCircle className="w-4 h-4" />}
           rotulo="Parados"
-          valor={numero(parados.total)}
+          valor={numero(parados.n)}
           detalhe={`ativos sem andamento há +${parados.dias} dias`}
-          tom={parados.total > 0 ? 'alerta' : 'neutro'}
+          tom={parados.n > 0 ? 'alerta' : 'neutro'}
         />
         <Cartao
           icone={<CalendarClock className="w-4 h-4" />}
@@ -196,7 +196,7 @@ export function PaginaJurimetria() {
                   {String(t.tribunal).toUpperCase()} <span className="text-neutral-400 normal-case">({numero(t.ativos)} {t.ativos === 1 ? 'ativo' : 'ativos'})</span>
                 </span>
               ),
-              valor: t.total,
+              valor: t.n,
             }))}
           />
         </Secao>
@@ -206,7 +206,7 @@ export function PaginaJurimetria() {
             itens={volume.por_classe.map((c) => ({
               chave: String(c.classe_codigo),
               rotulo: nomeClasse(c.classe_codigo),
-              valor: c.total,
+              valor: c.n,
             }))}
           />
         </Secao>
@@ -214,7 +214,7 @@ export function PaginaJurimetria() {
         {volume.por_area.length > 0 && (
           <Secao titulo="Processos por área" icone={<BarChart3 className="w-4 h-4" />}>
             <BarraLista
-              itens={volume.por_area.map((a) => ({ chave: a.area, rotulo: a.area, valor: a.total }))}
+              itens={volume.por_area.map((a) => ({ chave: a.area, rotulo: a.area, valor: a.n }))}
             />
           </Secao>
         )}
@@ -234,7 +234,7 @@ export function PaginaJurimetria() {
                   <tr key={t.tribunal}>
                     <td className="py-2 font-medium text-neutral-600">{String(t.tribunal).toUpperCase()}</td>
                     <td className="py-2 text-right font-semibold text-[#1c2026] tabular-nums">{dinheiro(t.total)}</td>
-                    <td className="py-2 text-right text-neutral-500 tabular-nums">{dinheiro(t.mediana)}</td>
+                    <td className="py-2 text-right text-neutral-500 tabular-nums">{dinheiro(t.valor_mediana)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -252,7 +252,7 @@ export function PaginaJurimetria() {
             itens={clientes.por_processos.top.map((c) => ({
               chave: `p${c.posicao}`,
               rotulo: `Cliente #${c.posicao}`,
-              valor: c.valor,
+              valor: c.n,
               sufixo: ` (${inteiro.format(c.parcela)}%)`,
             }))}
           />
@@ -266,7 +266,7 @@ export function PaginaJurimetria() {
           </p>
           <ul className="space-y-2.5">
             {clientes.por_valor.top.map((c) => {
-              const max = Math.max(1, ...clientes.por_valor.top.map((x) => x.valor));
+              const max = Math.max(1, ...clientes.por_valor.top.map((x) => x.valor ?? 0));
               return (
                 <li key={`v${c.posicao}`}>
                   <div className="flex items-baseline justify-between gap-3 text-xs">
@@ -276,7 +276,7 @@ export function PaginaJurimetria() {
                     </span>
                   </div>
                   <div className="mt-1 h-1.5 rounded-full bg-[#f3f1ec] overflow-hidden">
-                    <div className="h-full rounded-full bg-[#1e6a52]" style={{ width: `${(c.valor / max) * 100}%` }} />
+                    <div className="h-full rounded-full bg-[#1e6a52]" style={{ width: `${((c.valor ?? 0) / max) * 100}%` }} />
                   </div>
                 </li>
               );

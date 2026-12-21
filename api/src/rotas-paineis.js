@@ -1,7 +1,7 @@
 // Painéis (E12): comercial (funil dos quadros do setor comercial), de uso (cartões, automações, equipe) e o "Meu painel"
 // (quais blocos aparecem e em que ordem, por pessoa). SÓ LEITURA, exceto as preferências da própria pessoa.
 // O painel jurídico é a Jurimetria da E07c (jurimetria-juridica.js); aqui não se repete.
-// Comercial e uso: só dono/advogado/assistente jurídico, e só dos quadros que a pessoa pode ver (podeVerFluxo). Os cartões
+// Comercial e uso: só dono/advogado/assistente jurídico (a atividade por pessoa da equipe, só o dono), e só dos quadros que a pessoa pode ver (podeVerFluxo). Os cartões
 // de processo restrito já ficam fora pela RLS. As quantidades usam a chave `n` (o filtro de cargo apaga `total*`);
 // os valores em R$ usam `valor` (em centavos) e saem nulos para quem não vê valores.
 import { linha, linhas, query, FUSO } from './db.js';
@@ -139,7 +139,8 @@ export async function montarUso(u, { dias = 30 } = {}) {
     WHERE a.fluxo_id = ANY($1::int[]) GROUP BY a.id, a.nome ORDER BY n DESC, a.nome LIMIT 15`, [ids, nDias]);
   const totalAutos = autos.reduce((s, a) => ({ n: s.n + a.n, ok: s.ok + a.ok, erros: s.erros + a.erros }), { n: 0, ok: 0, erros: 0 });
 
-  const equipe = await linhas(`SELECT us.id AS usuario_id, coalesce(us.nome, 'Automação') AS nome,
+  // quem fez o quê, pessoa por pessoa: só o dono vê (os demais recebem null, e a tela esconde o bloco)
+  const equipe = u.papel !== 'dono' ? null : await linhas(`SELECT us.id AS usuario_id, coalesce(us.nome, 'Automação') AS nome,
       count(*) FILTER (WHERE e.tipo = 'criado')::int AS criados, count(*) FILTER (WHERE e.tipo = 'moveu')::int AS movidos,
       count(*) FILTER (WHERE e.tipo NOT IN ('criado', 'moveu'))::int AS outros, count(*)::int AS n
     FROM card_eventos e JOIN cards c ON c.id = e.card_id LEFT JOIN usuarios us ON us.id = e.usuario_id

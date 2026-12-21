@@ -408,10 +408,18 @@ export interface RegistroAuditoria {
   criado_em: string;
 }
 
+// por valor da causa: `total` e `valor` vêm nulos para quem não vê valores em R$
 export interface ConcentracaoJurimetria {
   entidades: number;
-  total: number;
-  top: Array<{ posicao: number; valor: number; parcela: number }>;
+  total: number | null;
+  top: Array<{ posicao: number; valor: number | null; parcela: number }>;
+  parcela_top: number;
+}
+// por nº de processos: é contagem (chave `n`), todo cargo vê
+export interface ContagemConcentracao {
+  entidades: number;
+  n: number;
+  top: Array<{ posicao: number; n: number; parcela: number }>;
   parcela_top: number;
 }
 
@@ -419,22 +427,22 @@ export interface Jurimetria {
   gerado_em: string;
   hoje: string;
   volume: {
-    total: number;
+    n: number;
     ativos: number;
     arquivados: number;
     sigilosos: number;
-    por_tribunal: Array<{ tribunal: string; total: number; ativos: number }>;
-    por_classe: Array<{ classe_codigo: number | null; total: number }>;
-    por_area: Array<{ area: string; total: number }>;
+    por_tribunal: Array<{ tribunal: string; n: number; ativos: number }>;
+    por_classe: Array<{ classe_codigo: number | null; n: number }>;
+    por_area: Array<{ area: string; n: number }>;
   };
   valor_causa: {
     com_valor: number;
-    total: number;
-    mediana: number | null;
-    por_tribunal: Array<{ tribunal: string; total: number; mediana: number | null }>;
+    total: number | null;
+    valor_mediana: number | null;
+    por_tribunal: Array<{ tribunal: string; total: number | null; valor_mediana: number | null }>;
   };
   prazos: {
-    total: number;
+    n: number;
     cumpridos: number;
     perdidos: number;
     abertos: number;
@@ -450,10 +458,10 @@ export interface Jurimetria {
   };
   clientes: {
     com_processo: number;
-    por_processos: ConcentracaoJurimetria;
+    por_processos: ContagemConcentracao;
     por_valor: ConcentracaoJurimetria;
   };
-  parados: { dias: number; total: number };
+  parados: { dias: number; n: number };
 }
 
 export class ErroApi extends Error {
@@ -602,7 +610,8 @@ export interface PainelUso {
   dias: number;
   por_quadro: Array<{ fluxo_id: number; nome: string; criados: number; movidos: number }>;
   automacoes: { n: number; ok: number; erros: number; por_automacao: Array<{ id: number; nome: string; n: number; ok: number; erros: number }> };
-  equipe: Array<{ usuario_id: number | null; nome: string; criados: number; movidos: number; outros: number; n: number }>;
+  /** só o dono recebe; os demais recebem null */
+  equipe: Array<{ usuario_id: number | null; nome: string; criados: number; movidos: number; outros: number; n: number }> | null;
 }
 export interface BlocoPainel { id: string; visivel: boolean }
 

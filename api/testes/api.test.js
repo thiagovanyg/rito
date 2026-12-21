@@ -2012,18 +2012,18 @@ test('jurimetria da carteira: agrega números, respeita o papel e não vaza nome
   const j = r.corpo;
 
   // volume
-  assert.deepEqual([j.volume.total, j.volume.ativos, j.volume.arquivados, j.volume.sigilosos], [4, 3, 1, 1]);
-  assert.equal(j.volume.por_tribunal.find((t) => t.tribunal === 'trf1').total, 2);
+  assert.deepEqual([j.volume.n, j.volume.ativos, j.volume.arquivados, j.volume.sigilosos], [4, 3, 1, 1]);
+  assert.equal(j.volume.por_tribunal.find((t) => t.tribunal === 'trf1').n, 2);
   assert.equal(j.volume.por_tribunal.find((t) => t.tribunal === 'tjsp').ativos, 1);
-  assert.equal(j.volume.por_classe.find((c) => c.classe_codigo === 7).total, 2);
-  assert.equal(j.volume.por_classe.find((c) => c.classe_codigo === null).total, 1);
+  assert.equal(j.volume.por_classe.find((c) => c.classe_codigo === 7).n, 2);
+  assert.equal(j.volume.por_classe.find((c) => c.classe_codigo === null).n, 1);
 
   // valor da causa
   assert.equal(j.valor_causa.com_valor, 3);
   assert.equal(j.valor_causa.total, 90000);
-  assert.equal(j.valor_causa.mediana, 30000);
-  assert.equal(j.valor_causa.por_tribunal.find((t) => t.tribunal === 'trf1').mediana, 20000);
-  assert.equal(j.valor_causa.por_tribunal.find((t) => t.tribunal === 'tjsp').mediana, 50000);
+  assert.equal(j.valor_causa.valor_mediana, 30000);
+  assert.equal(j.valor_causa.por_tribunal.find((t) => t.tribunal === 'trf1').valor_mediana, 20000);
+  assert.equal(j.valor_causa.por_tribunal.find((t) => t.tribunal === 'tjsp').valor_mediana, 50000);
 
   // prazos
   assert.deepEqual([j.prazos.cumpridos, j.prazos.perdidos, j.prazos.pct_no_prazo], [2, 1, 66.7]);
@@ -2035,12 +2035,12 @@ test('jurimetria da carteira: agrega números, respeita o papel e não vaza nome
 
   // clientes: concentração anônima
   assert.equal(j.clientes.com_processo, 2);
-  assert.deepEqual(j.clientes.por_processos.top[0], { posicao: 1, valor: 3, parcela: 75 });
+  assert.deepEqual(j.clientes.por_processos.top[0], { posicao: 1, n: 3, parcela: 75 });
   assert.equal(j.clientes.por_processos.parcela_top, 100);
   assert.equal(j.clientes.por_valor.top[0].valor, 90000);
 
   // parados: p2 (andamento há 200d) e p3 (sem andamento, criado há 100d)
-  assert.deepEqual([j.parados.dias, j.parados.total], [90, 2]);
+  assert.deepEqual([j.parados.dias, j.parados.n], [90, 2]);
 
   // privacidade: nenhum nome, CPF/CNPJ, id de cliente ou número de processo no payload
   const texto = JSON.stringify(j);

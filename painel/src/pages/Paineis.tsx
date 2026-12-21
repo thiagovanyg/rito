@@ -98,6 +98,7 @@ function BlocoAutomacoes({ u }: { u: PainelUso }) {
 }
 
 function BlocoEquipe({ u }: { u: PainelUso }) {
+  if (!u.equipe) return <div className="k-aviso">A atividade de cada pessoa da equipe só aparece para o dono do escritório.</div>;
   return (
     <Quadro titulo={`Atividade da equipe (últimos ${u.dias} dias)`} colunas={['Pessoa', 'Criou', 'Moveu', 'Outras ações']} linhas={u.equipe.map((e) => [e.nome, e.criados, e.movidos, e.outros])}
       nota='"Automação" são as ações feitas sozinhas pelas automações dos quadros.'>
@@ -173,7 +174,7 @@ function AbaUso() {
         <div className="space-y-4">
           <Chips opcoes={[{ id: '7', rotulo: '7 dias' }, { id: '30', rotulo: '30 dias' }, { id: '90', rotulo: '90 dias' }]} valor={periodo} onChange={setPeriodo} />
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
-            <BlocoQuadros u={dados} /><BlocoEquipe u={dados} />
+            <BlocoQuadros u={dados} />{dados.equipe && <BlocoEquipe u={dados} />}
           </div>
           <BlocoAutomacoes u={dados} />
         </div>
