@@ -75,6 +75,11 @@ export interface NumeroWhatsapp {
   conectado: boolean;
   setores: number[];
   conversas_abertas: number;
+  funcao?: 'geral' | 'pessoal' | 'campanhas' | 'posvenda';
+  limite_hora?: number | null;
+  limite_hora_efetivo?: number;
+  max_textos_iguais?: number | null;
+  envia_automacao?: boolean;
   campos?: Record<string, string | { definido: boolean; fim?: string }>;
   webhook?: string | null;
 }

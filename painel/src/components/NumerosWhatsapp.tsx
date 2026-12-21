@@ -9,9 +9,19 @@ import { Botao, Campo, Modal, Pilula, Vazio } from '../ui/kit';
 
 const CORES = ['#27272a', '#3f3f46', '#52525b', '#71717a', '#3f6212', '#1f3b57'];
 type Equipe = { id: number; nome: string; cor: string };
-type Form = { id?: number; nome: string; cor: string; telefone: string; provedor: string; setores: number[]; campos: Record<string, string>; ativo: boolean };
+type Funcao = 'geral' | 'pessoal' | 'campanhas' | 'posvenda';
+type Form = { id?: number; nome: string; cor: string; telefone: string; provedor: string; setores: number[]; campos: Record<string, string>; ativo: boolean; funcao: Funcao; limite: string; iguais: string };
 
-const novo = (): Form => ({ nome: '', cor: '#3f3f46', telefone: '', provedor: 'simulador', setores: [], campos: {}, ativo: true });
+const novo = (): Form => ({ nome: '', cor: '#3f3f46', telefone: '', provedor: 'simulador', setores: [], campos: {}, ativo: true, funcao: 'geral', limite: '', iguais: '' });
+
+// o que cada função faz, em palavras simples (as regras são aplicadas na API, não só aqui)
+const FUNCOES: Array<{ id: Funcao; nome: string; texto: string }> = [
+  { id: 'geral', nome: 'Geral', texto: 'Sem regra especial.' },
+  { id: 'pessoal', nome: 'Pessoal', texto: 'Só registra conversa de quem já é cliente ou lead. Nenhuma automação nem IA envia mensagem por ele: só você ou a equipe, digitando.' },
+  { id: 'campanhas', nome: 'Campanhas (anúncios)', texto: 'Recebe os contatos dos anúncios e vira lead no CRM. Use a API oficial da Meta; depois de 24 horas só vai modelo aprovado pela Meta.' },
+  { id: 'posvenda', nome: 'Pós-venda', texto: 'Acompanhamento de quem já é cliente. Envios espaçados, limite por hora e nada de texto igual para muita gente. Se for por QR Code, o número pode ser bloqueado: tenha um plano B.' },
+];
+const NOME_FUNCAO: Record<string, string> = { pessoal: 'pessoal', campanhas: 'campanhas', posvenda: 'pós-venda' };
 
 export function NumerosWhatsapp({ onFechar, onMudou }: { onFechar: () => void; onMudou?: () => void }) {
   const [numeros, setNumeros] = useState<NumeroWhatsapp[]>([]);
@@ -44,7 +54,8 @@ export function NumerosWhatsapp({ onFechar, onMudou }: { onFechar: () => void; o
     setErro(null);
     try {
       const campos = Object.fromEntries(Object.entries(form.campos).filter(([, v]) => v !== ''));
-      const dados = { nome: form.nome, cor: form.cor, telefone: form.telefone || null, provedor: form.provedor, setores: form.setores, campos, ativo: form.ativo };
+      const dados = { nome: form.nome, cor: form.cor, telefone: form.telefone || null, provedor: form.provedor, setores: form.setores, campos, ativo: form.ativo,
+        funcao: form.funcao, limite_hora: form.limite ? Number(form.limite) : null, max_textos_iguais: form.iguais ? Number(form.iguais) : null };
       const r = form.id ? await numerosApi.atualizar(form.id, dados) : await numerosApi.criar(dados);
       if (r.numero.ativo && !r.numero.conectado) await numerosApi.conectar(r.numero.id).catch(() => null);
       setForm(null);
@@ -104,6 +115,20 @@ export function NumerosWhatsapp({ onFechar, onMudou }: { onFechar: () => void; o
               {CORES.map((c) => <button key={c} type="button" data-ativo={form.cor === c} style={{ background: c }} aria-label={`Cor ${c}`} onClick={() => setForm({ ...form, cor: c })} />)}
             </div>
           </div>
+          <div className="k-campo">
+            <span>Para que serve este número</span>
+            <div className="k-abas">
+              {FUNCOES.map((f) => <button key={f.id} type="button" data-ativo={form.funcao === f.id} onClick={() => setForm({ ...form, funcao: f.id })}>{f.nome}</button>)}
+            </div>
+            <small className="k-campo-dica">{FUNCOES.find((f) => f.id === form.funcao)?.texto}</small>
+            {form.funcao === 'campanhas' && form.provedor !== 'meta' && <small className="k-campo-dica">Atenção: para campanhas, a decisão do escritório é usar a API oficial da Meta.</small>}
+          </div>
+          {form.funcao !== 'pessoal' && form.funcao !== 'geral' && (
+            <div className="grid grid-cols-2 gap-3">
+              <Campo rotulo="Mensagens automáticas por hora (vazio = padrão)"><input className="k-input" type="number" min={1} max={500} value={form.limite} placeholder={form.funcao === 'posvenda' ? '20' : '40'} onChange={(e) => setForm({ ...form, limite: e.target.value })} /></Campo>
+              <Campo rotulo="Mesmo texto para quantas pessoas por dia (vazio = 3)"><input className="k-input" type="number" min={1} max={50} value={form.iguais} placeholder="3" onChange={(e) => setForm({ ...form, iguais: e.target.value })} /></Campo>
+            </div>
+          )}
           <div className="k-campo">
             <span>Equipes que atendem este número</span>
             <div className="k-especiais k-especiais-linha">
@@ -172,6 +197,7 @@ export function NumerosWhatsapp({ onFechar, onMudou }: { onFechar: () => void; o
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2 flex-wrap">
                   <b>{n.nome}</b>
+                  {n.funcao && n.funcao !== 'geral' && <Pilula tom="suave">{NOME_FUNCAO[n.funcao]}</Pilula>}
                   {!n.ativo ? <Pilula tom="suave">desligado</Pilula> : n.conectado ? <Pilula tom="ok">conectado</Pilula> : <Pilula tom="urgente">desconectado</Pilula>}
                 </div>
                 <small>
@@ -192,7 +218,8 @@ export function NumerosWhatsapp({ onFechar, onMudou }: { onFechar: () => void; o
               {podeCadastrar && (
                 <div className="flex items-center gap-1.5">
                   {n.ativo && !n.conectado && <Botao icone={Plug} onClick={() => void conectar(n)}>Conectar</Botao>}
-                  <Botao onClick={() => { setErro(null); setForm({ id: n.id, nome: n.nome, cor: n.cor, telefone: n.telefone || '', provedor: n.provedor, setores: n.setores, campos: {}, ativo: n.ativo }); }}>Editar</Botao>
+                  <Botao onClick={() => { setErro(null); setForm({ id: n.id, nome: n.nome, cor: n.cor, telefone: n.telefone || '', provedor: n.provedor, setores: n.setores, campos: {}, ativo: n.ativo,
+                    funcao: n.funcao || 'geral', limite: n.limite_hora ? String(n.limite_hora) : '', iguais: n.max_textos_iguais ? String(n.max_textos_iguais) : '' }); }}>Editar</Botao>
                 </div>
               )}
             </div>

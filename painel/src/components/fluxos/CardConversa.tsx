@@ -1,0 +1,60 @@
+// A conversa de WhatsApp dentro do cartão (E10): lê as mensagens e responde sem sair do quadro.
+// A resposta sai pelo número em que a pessoa escreveu. Número pessoal: só digitando, nunca automático (a API garante).
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { Send } from 'lucide-react';
+import { crmApi, type MensagemCard } from '../../lib/api-crm';
+import { Botao, Pilula } from '../../ui/kit';
+import { mensagem } from './Modais';
+
+const quando = (iso: string) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+const AUTOR: Record<string, string> = { contato: 'Contato', equipe: 'Equipe', sistema: 'Mensagem automática', ia: 'Assistente', modelo: 'Resumo automático' };
+
+export function CardConversa({ cardId, podeResponder }: { cardId: number; podeResponder: boolean }) {
+  const [dados, setDados] = useState<Awaited<ReturnType<typeof crmApi.conversaDoCard>> | null>(null);
+  const [texto, setTexto] = useState('');
+  const [erro, setErro] = useState('');
+  const [enviando, setEnviando] = useState(false);
+  const fim = useRef<HTMLDivElement>(null);
+
+  const carregar = useCallback(async () => {
+    try { setDados(await crmApi.conversaDoCard(cardId)); } catch (e) { setErro(mensagem(e)); }
+  }, [cardId]);
+  useEffect(() => { void carregar(); }, [carregar]);
+  useEffect(() => { fim.current?.scrollIntoView({ block: 'end' }); }, [dados]);
+
+  async function enviar(e: FormEvent) {
+    e.preventDefault();
+    if (!texto.trim()) return;
+    setEnviando(true); setErro('');
+    try { await crmApi.enviarNoCard(cardId, texto.trim()); setTexto(''); await carregar(); } catch (x) { setErro(mensagem(x)); await carregar(); } finally { setEnviando(false); }
+  }
+
+  if (!dados) return erro ? <div className="k-modal-erro" role="alert">{erro}</div> : <p className="fx-dica">Carregando…</p>;
+  if (!dados.conversa) return <p className="fx-dica fx-secao">Este cartão ainda não tem conversa de WhatsApp. Quando a pessoa escrever para um dos números do escritório, a conversa aparece aqui.</p>;
+  return (
+    <div className="fx-secao">
+      <div className="fx-linha" style={{ marginBottom: 8 }}>
+        <b>{dados.conversa.nome || 'Contato'}</b>
+        {dados.conversa.numero && <small>+{dados.conversa.numero}</small>}
+        {dados.conversa.numero_wa && <Pilula tom="suave">pelo número “{dados.conversa.numero_wa.nome}”</Pilula>}
+      </div>
+      <div className="k-conversa-cartao" style={{ maxHeight: 360, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6, padding: 8, border: '1px solid var(--k-borda, #0001)', borderRadius: 12 }}>
+        {dados.mensagens.length === 0 && <p className="fx-dica">Sem mensagens ainda.</p>}
+        {dados.mensagens.map((m: MensagemCard) => (
+          <div key={m.id} style={{ alignSelf: m.direcao === 'entrada' ? 'flex-start' : 'flex-end', maxWidth: '78%', background: m.direcao === 'entrada' ? 'var(--k-fundo-suave, #f3f2ef)' : 'var(--k-destaque-suave, #e8eeea)', borderRadius: 12, padding: '6px 10px' }}>
+            <div style={{ whiteSpace: 'pre-wrap', fontSize: 13.5 }}>{m.texto}</div>
+            <small className="k-campo-dica">{m.direcao === 'entrada' ? 'Contato' : (m.usuario_nome || AUTOR[m.autor] || m.autor)} · {quando(m.criado_em)}{m.erro ? ' · não saiu' : ''}</small>
+          </div>
+        ))}
+        <div ref={fim} />
+      </div>
+      {erro && <div className="k-modal-erro" role="alert">{erro}</div>}
+      {podeResponder ? (
+        <form className="fx-linha" style={{ marginTop: 8 }} onSubmit={enviar}>
+          <textarea className="k-textarea" rows={2} maxLength={4000} placeholder="Escreva a resposta…" value={texto} onChange={(e) => setTexto(e.target.value)} style={{ flex: 1 }} />
+          <Botao escuro icone={Send} type="submit" disabled={enviando || !texto.trim()}>{enviando ? 'Enviando…' : 'Enviar'}</Botao>
+        </form>
+      ) : <p className="fx-dica">Seu acesso permite ler a conversa, mas não responder.</p>}
+    </div>
+  );
+}

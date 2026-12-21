@@ -9,10 +9,12 @@ import { semaforoPorDias } from '../../lib/semaforo';
 import { Abas, Botao, Campo, dataBr, Modal, Pilula, Vazio } from '../../ui/kit';
 import { arquivoEmBase64, CamposFormulario, paraRascunho, Vinculo, type Opcao } from './CamposFormulario';
 import { CardJuridico } from './CardJuridico';
+import { CardConversa } from './CardConversa';
+import { CardContrato } from './CardContrato';
 import { COR_PADRAO } from './FaseModal';
 import { EnviarCard, formularioDe, itensDeSaida, mensagem, MoverCard } from './Modais';
 
-type Aba = 'dados' | 'juridico' | 'tarefas' | 'comentarios' | 'historico' | 'arquivos';
+type Aba = 'dados' | 'juridico' | 'conversa' | 'contrato' | 'tarefas' | 'comentarios' | 'historico' | 'arquivos';
 
 const quando = (iso: string) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 
@@ -88,6 +90,7 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
   if (janela === 'enviar') return <EnviarCard detalhe={detalhe} card={card} fluxos={fluxos} pessoas={pessoas} onFechar={fechar} onEnviado={depois} />;
 
   const juridico = sessao.permissoes.juridico;
+  const temConversa = !!(card.conversa_id || card.lead_id) && cargoPode(sessao, 'whatsapp', 'ver');
   // Esc ou clique fora não podem jogar fora o que foi digitado e não salvo
   const c0 = card;
   const sujo = Object.keys(mudancas(original, rascunho)).length > 0 || base.titulo !== c0.titulo
@@ -169,7 +172,8 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
       {fase?.descricao && <p className="k-campo-dica fx-texto" style={{ marginBottom: 12 }}>{fase.descricao}</p>}
 
       <Abas<Aba> valor={aba} onChange={setAba} opcoes={[
-        { id: 'dados', rotulo: 'Formulário' }, ...(juridico && cargoPode(sessao, 'pecas') ? [{ id: 'juridico' as const, rotulo: 'Peça e protocolo' }] : []), { id: 'tarefas', rotulo: 'Tarefas', qtd: dados.tarefas.filter((t) => t.situacao === 'aberta').length },
+        { id: 'dados', rotulo: 'Formulário' }, ...(juridico && cargoPode(sessao, 'pecas') ? [{ id: 'juridico' as const, rotulo: 'Peça e protocolo' }] : []), ...(temConversa ? [{ id: 'conversa' as const, rotulo: 'Conversa' }] : []), ...(detalhe.fluxo.setor === 'comercial' && cargoPode(sessao, 'fluxos', 'editar') ? [{ id: 'contrato' as const, rotulo: 'Contrato' }] : []),
+        { id: 'tarefas', rotulo: 'Tarefas', qtd: dados.tarefas.filter((t) => t.situacao === 'aberta').length },
         { id: 'comentarios', rotulo: 'Comentários', qtd: dados.comentarios.length }, { id: 'historico', rotulo: 'Histórico' },
         { id: 'arquivos', rotulo: 'Arquivos', qtd: dados.anexos.length },
       ]} />
@@ -215,6 +219,8 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
         <CardJuridico cardId={card.id} sessao={sessao} numeroProcesso={String(card.valores.numero_processo ?? '')} onMudou={() => { void carregar(true); onMudou(); }} />
       )}
 
+      {aba === 'conversa' && <CardConversa cardId={card.id} podeResponder={cargoPode(sessao, 'whatsapp', 'criar')} />}
+      {aba === 'contrato' && <CardContrato cardId={card.id} onMudou={() => { void carregar(true); onMudou(); }} />}
       {aba === 'tarefas' && (
         <div className="fx-secao">
           {!dados.tarefas.length && <Vazio titulo="Nenhuma tarefa neste cartão" />}

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { Avatar, prepararFoto } from '../components/Avatar';
 import { ConfigWhatsApp, type AbaWhatsApp } from './WhatsApp';
 import { AbaIdentidade } from './IdentidadeVisual';
+import { AbaCrmContratos } from './CrmContratos';
 import { ConfigMeta } from '../components/ConfigMeta';
 import { Pagina, Topo } from '../ui/kit';
 import { FaturamentoConfig } from '../components/FaturamentoConfig';
@@ -48,10 +49,10 @@ import {
 
 // ---------------------------------------------------------------- utilidades e peças visuais
 
-type Aba = 'conta' | 'radar' | 'whatsapp' | 'meta' | 'site' | 'tokens' | 'webhooks' | 'integracoes' | 'cobranca' | 'identidade';
+type Aba = 'conta' | 'radar' | 'whatsapp' | 'meta' | 'site' | 'tokens' | 'webhooks' | 'integracoes' | 'cobranca' | 'identidade' | 'crm';
 const CURTO: Record<Aba, string> = {
   conta: 'Minha conta', cobranca: 'Cobrança', radar: 'Radar',
-  whatsapp: 'WhatsApp', meta: 'Instagram', site: 'Site', tokens: 'Tokens', webhooks: 'Webhooks', integracoes: 'Integrações', identidade: 'Identidade',
+  whatsapp: 'WhatsApp', meta: 'Instagram', site: 'Site', tokens: 'Tokens', webhooks: 'Webhooks', integracoes: 'Integrações', identidade: 'Identidade', crm: 'CRM e contratos',
 };
 
 const CLASSE_INPUT = 'w-full rounded-2xl border border-black/10 bg-[#faf9f7] px-3.5 py-2.5 text-sm';
@@ -245,6 +246,7 @@ export function PaginaConfiguracoes({
     ] },
     { titulo: 'Canais', itens: [
       { id: 'whatsapp' as Aba, rotulo: 'WhatsApp', icone: <MessageCircle className="w-4 h-4" />, ajuda: 'Número do escritório, setores, respostas e lembretes.' },
+      ...(ehDono ? [{ id: 'crm' as Aba, rotulo: 'CRM e contratos', icone: <Plug className="w-4 h-4" />, ajuda: 'Leads que viram cartões, rodízio e contratos no ZapSign.' }] : []),
       ...(ehDono ? [{ id: 'meta' as Aba, rotulo: 'Instagram e anúncios', icone: <Megaphone className="w-4 h-4" />, ajuda: 'Contatos vindos do Instagram e dos anúncios da Meta.' }] : []),
       ...(ehDono ? [{ id: 'site' as Aba, rotulo: 'Site do escritório', icone: <Globe className="w-4 h-4" />, ajuda: 'Textos, fotos e contatos da página do escritório.' }] : []),
     ] },
@@ -300,6 +302,7 @@ export function PaginaConfiguracoes({
             {aba === 'whatsapp' && <ConfigWhatsApp sessao={sessao} abaInicial={destinoWhatsapp?.wa ?? 'conexao'} />}
             {aba === 'site' && <AbaSite />}
             {aba === 'identidade' && ehDono && <AbaIdentidade />}
+            {aba === 'crm' && ehDono && <AbaCrmContratos />}
             {aba === 'tokens' && <AbaTokens />}
             {aba === 'webhooks' && ehDono && <AbaWebhooks />}
             {aba === 'integracoes' && ehDono && <AbaIntegracoes />}

@@ -112,6 +112,7 @@ function descrever(a, amb, c) {
     case 'comentar': return `Escreveria o comentário: "${t(a.texto).slice(0, 500)}".`;
     case 'criar_compromisso': return `Marcaria na agenda "${t(a.titulo)}" às ${a.hora}, daqui a ${a.em_dias_uteis} dia(s) útil(eis).`;
     case 'whatsapp': return `Enviaria pelo número "${c.numeros.get(a.numero_id)?.nome}": "${t(a.texto).slice(0, 500)}" (se o contato já tiver escrito para ele).`;
+    case 'zapsign_contrato': return 'Geraria o contrato no ZapSign a partir do modelo e guardaria o link no cartão.';
     case 'webhook': return `Avisaria o outro sistema, mandando o cartão${a.campos.length ? ` e os campos ${a.campos.map(rotulo).join(', ')}` : ''}.`;
     default: return `Esperaria ${a.quantidade} ${a.unidade}.`;
   }

@@ -243,7 +243,7 @@ function Editor({ detalhe, opcoes, automacao, onFechar, onSalva }: {
           {Object.entries(opcoes.em_breve.gatilhos).map(([v, r]) => <option key={v} value={v} disabled>{r} (em breve)</option>)}
         </select>
         {(g.tipo === 'entrou_fase' || g.tipo === 'saiu_fase') && <Campo rotulo="Fase">{selFase(g.fase_id, (v) => gatilho({ fase_id: v }), null)}</Campo>}
-        {['card_criado', 'prazo_vence', 'prazo_venceu', 'agendado', 'webhook'].includes(g.tipo) && (
+        {['card_criado', 'prazo_vence', 'prazo_venceu', 'agendado', 'webhook', 'documento_assinado'].includes(g.tipo) && (
           <Campo rotulo={g.tipo === 'webhook' ? 'Fase onde o cartão novo entra' : 'Somente na fase'}>
             {selFase(g.fase_id, (v) => gatilho({ fase_id: v }), g.tipo === 'webhook' ? 'a primeira' : g.tipo === 'card_criado' ? 'qualquer fase' : 'todas (menos as de conclusão)')}
           </Campo>
@@ -469,8 +469,25 @@ function Editor({ detalhe, opcoes, automacao, onFechar, onSalva }: {
                   {!opcoes.numeros.some((n) => n.envia_automacao) && <span className="k-campo-dica">Nenhum número liberado ainda: o responsável libera na aba “Números de WhatsApp”.</span>}
                   <Campo rotulo="Mensagem"><textarea className="k-textarea" rows={4} required maxLength={2000} value={a.texto || ''} onChange={(e) => acao(i, { texto: e.target.value })} /></Campo>
                   <span className="k-campo-dica">Só sai para quem já escreveu para este número (cliente: precisa ter autorizado na ficha). Pela API da Meta, até 24 horas depois da última mensagem.</span>
+                  {opcoes.numeros.find((n) => n.id === a.numero_id)?.provedor === 'meta' && (
+                    <details open={!!a.modelo_meta}>
+                      <summary>Modelo aprovado pela Meta (para depois de 24 horas)</summary>
+                      <div className="k-form">
+                        <span className="k-campo-dica">Depois de 24 horas da última mensagem da pessoa, a Meta só deixa enviar um modelo que ela já aprovou. Escreva aqui o nome exato do modelo; as variáveis entram em {'{{1}}'}, {'{{2}}'}… do texto do modelo, na ordem.</span>
+                        <div className="fx-duas">
+                          <Campo rotulo="Nome do modelo"><input className="k-input" placeholder="ex.: retorno_contato" value={a.modelo_meta?.nome || ''}
+                            onChange={(e) => acao(i, { modelo_meta: e.target.value || a.modelo_meta?.variaveis?.length ? { nome: e.target.value, idioma: a.modelo_meta?.idioma || 'pt_BR', variaveis: a.modelo_meta?.variaveis || [] } : null })} /></Campo>
+                          <Campo rotulo="Idioma"><input className="k-input" value={a.modelo_meta?.idioma || 'pt_BR'} maxLength={10}
+                            onChange={(e) => acao(i, { modelo_meta: { nome: a.modelo_meta?.nome || '', idioma: e.target.value, variaveis: a.modelo_meta?.variaveis || [] } })} /></Campo>
+                        </div>
+                        <Campo rotulo="Variáveis (uma por linha)"><textarea className="k-textarea" rows={3} value={(a.modelo_meta?.variaveis || []).join('\n')}
+                          onChange={(e) => acao(i, { modelo_meta: { nome: a.modelo_meta?.nome || '', idioma: a.modelo_meta?.idioma || 'pt_BR', variaveis: e.target.value.split('\n').filter((x) => x.trim()) } })} /></Campo>
+                      </div>
+                    </details>
+                  )}
                 </>
               )}
+              {a.tipo === 'zapsign_contrato' && <span className="k-campo-dica">Cria o contrato no ZapSign com o modelo e as variáveis cadastrados em Configurações › CRM e contratos, e guarda o link e a situação nos campos do cartão. Não envia nada ao cliente: use uma ação de WhatsApp em seguida.</span>}
               {a.tipo === 'webhook' && (
                 <>
                   <Campo rotulo="Endereço do outro sistema (https://)"><input className="k-input" type="url" required value={a.url || ''} onChange={(e) => acao(i, { url: e.target.value })} /></Campo>

@@ -34,8 +34,9 @@ import { GerenciarRespostas, SeletorRespostas, filtrarRespostas } from '../compo
 import { AvisosClientes } from '../components/AvisosClientes';
 import { DetalheContato } from '../components/DetalheContato';
 import { MidiaNaMensagem, ehRotuloDeMidia, paraBase64, relogioTexto, useGravadorAudio } from '../components/MidiaWhatsapp';
-import { ErroApi, numerosApi, type NumeroWhatsapp, type SessaoRito } from '../lib/api';
+import { ErroApi, cargoPode, numerosApi, type NumeroWhatsapp, type SessaoRito } from '../lib/api';
 import { NumerosWhatsapp } from '../components/NumerosWhatsapp';
+import { CartaoDaConversa } from '../components/fluxos/CartaoDaConversa';
 import { BotaoAssistente } from '../components/BotaoAssistente';
 import {
   atendimentoWhatsappApi,
@@ -932,6 +933,10 @@ export function PaginaAtendimentoWhatsapp({
                       </option>
                     ))}
                   </select>
+                  )}
+
+                  {cargoPode(sessao, 'fluxos', 'ver') && (
+                    <CartaoDaConversa conversaId={conv.id} sessao={sessao} pessoas={equipe.map((m) => ({ id: m.id, nome: m.nome }))} />
                   )}
 
                   <button

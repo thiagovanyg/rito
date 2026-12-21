@@ -44,6 +44,7 @@ export interface Acao {
   unidade?: string;
   valores?: Array<{ campo: string; valor: string }>;
   so_sem_cartao?: boolean;
+  modelo_meta?: { nome: string; idioma: string; variaveis: string[] } | null;
 }
 export interface Definicao { nome: string; descricao: string; ativa: boolean; gatilho: Gatilho; condicoes: Condicoes; acoes: Acao[] }
 
@@ -69,7 +70,7 @@ export interface Execucao {
   criado_em: string;
   rodar_em: string;
 }
-export interface NumeroAutomacao { id: number; nome: string; provedor: string; ativo: boolean; envia_automacao: boolean }
+export interface NumeroAutomacao { id: number; nome: string; provedor: string; ativo: boolean; envia_automacao: boolean; funcao?: string }
 export interface Opcoes {
   gatilhos: Record<string, string>;
   acoes: Record<string, string>;
