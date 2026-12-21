@@ -71,6 +71,33 @@ async function falhaHttp(r, quem) {
   throw Object.assign(new Error(`${quem}: ${motivo}`), { detalhe: corpo.slice(0, 300) });
 }
 
+// ---------- Claude (Messages API), por HTTP, sem SDK ----------
+// Modelos 5.x: pensamento adaptativo (sempre ligado, sem budget_tokens), esforço em output_config.effort e NADA de
+// temperature/top_p/top_k (a versão 2026-10-21 da API recusa). Modelos padrão: claude-opus-5-5; opção mais barata: claude-sonnet-5-5.
+export const MODELOS_CLAUDE = { 'claude-opus-5-5': 'Claude Opus 5.5 (mais capaz)', 'claude-sonnet-5-5': 'Claude Sonnet 5.5 (mais barato)' };
+export const ESFORCOS = ['low', 'medium', 'high'];
+const urlClaude = () => (process.env.NODE_ENV !== 'production' && process.env.ANTHROPIC_URL_TESTE) || 'https://api.anthropic.com/v1/messages';
+
+/** Devolve { texto, recusou, parou, uso }. Recusa do modelo (stop_reason "refusal") não vira texto: quem chamou decide. */
+export async function chamarClaude(cfg, { sistema, usuario, esforco = 'low', maxTokens = 4000, modelo = null }, fetchFn = fetch) {
+  const m = modelo || cfg.modelo;
+  const comFallback = /^claude-(fable-5-[12]|opus-5|sonnet-5-5)/.test(m);
+  const comEsforco = /^claude-(fable|opus-5|opus-4-[678]|sonnet-5|haiku-5)/.test(m);
+  const r = await fetchFn(urlClaude(), {
+    method: 'POST', signal: AbortSignal.timeout(cfg.tempoMs),
+    headers: { 'Content-Type': 'application/json', 'x-api-key': cfg.chave, 'anthropic-version': '2026-10-21',
+      ...(comFallback ? { 'anthropic-beta': 'server-side-fallback-2026-07-01' } : {}) },
+    body: JSON.stringify({ model: m, max_tokens: maxTokens, system: sistema, messages: [{ role: 'user', content: usuario }],
+      thinking: { type: 'adaptive' },
+      ...(comEsforco ? { output_config: { effort: ESFORCOS.includes(esforco) ? esforco : 'low' } } : {}), ...(comFallback ? { fallbacks: 'default' } : {}) }),
+  });
+  if (!r.ok) await falhaHttp(r, 'Claude API');
+  const j = await json(r);
+  if (j.stop_reason === 'refusal') return { texto: '', recusou: true, parou: j.stop_reason, uso: j.usage || null };
+  const texto = (j.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
+  return { texto, recusou: false, parou: j.stop_reason || null, uso: j.usage || null };
+}
+
 const CHAMADAS = {
   async ollama(cfg, { sistema, usuario }, fetchFn) {
     const r = await fetchFn(`${cfg.url}/api/chat`, {
@@ -85,19 +112,9 @@ const CHAMADAS = {
   // Claude Messages API. Modelos que pensam sempre: o esforço baixo basta para reescrever um texto curto.
   // fallbacks "default": se o modelo recusar por engano, a própria API tenta outro modelo (só nos modelos que aceitam).
   async claude(cfg, { sistema, usuario }, fetchFn) {
-    const comFallback = /^claude-(fable-5-[12]|opus-5|sonnet-5-5)/.test(cfg.modelo);
-    const comEsforco = /^claude-(fable|opus-5|opus-4-[678]|sonnet-5|haiku-5)/.test(cfg.modelo);
-    const r = await fetchFn('https://api.anthropic.com/v1/messages', {
-      method: 'POST', signal: AbortSignal.timeout(cfg.tempoMs),
-      headers: { 'Content-Type': 'application/json', 'x-api-key': cfg.chave, 'anthropic-version': '2026-10-21',
-        ...(comFallback ? { 'anthropic-beta': 'server-side-fallback-2026-07-01' } : {}) },
-      body: JSON.stringify({ model: cfg.modelo, max_tokens: 4000, system: sistema, messages: [{ role: 'user', content: usuario }],
-        ...(comEsforco ? { output_config: { effort: 'low' } } : {}), ...(comFallback ? { fallbacks: 'default' } : {}) }),
-    });
-    if (!r.ok) await falhaHttp(r, 'Claude API');
-    const j = await json(r);
-    if (j.stop_reason === 'refusal') throw new Error('Claude API: recusou o pedido');
-    return (j.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
+    const r = await chamarClaude(cfg, { sistema, usuario, esforco: 'low' }, fetchFn);
+    if (r.recusou) throw new Error('Claude API: recusou o pedido');
+    return r.texto;
   },
 
   async openai(cfg, { sistema, usuario }, fetchFn) {
