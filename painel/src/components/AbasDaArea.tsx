@@ -8,6 +8,7 @@ export const AREA_DE: Partial<Record<SecaoDestino, SecaoDestino>> = {
   pecas: 'processos',
   peticoes: 'processos',
   jurisprudencia: 'processos',
+  agentes: 'processos',
   bases: 'processos',
   documentos: 'clientes',
   contatos: 'clientes',

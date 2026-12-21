@@ -46,6 +46,7 @@ export type SecaoDestino =
   | 'radar'
   | 'procedimentos'
   | 'jurisprudencia'
+  | 'agentes'
   | 'peticoes'
   | 'clientes'
   | 'processos'

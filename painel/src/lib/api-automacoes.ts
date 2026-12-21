@@ -20,6 +20,10 @@ export interface Condicao { campo: string; operador: string; valor: string | nul
 export interface Condicoes { modo: 'todas' | 'qualquer'; itens: Condicao[] }
 export interface Acao {
   tipo: string;
+  agente_id?: number | null;
+  entrada?: string;
+  tese?: string;
+  saida?: string;
   fase_id?: number | null;
   fluxo_id?: number | null;
   campo?: string;
@@ -82,6 +86,7 @@ export interface Opcoes {
   numeros: NumeroAutomacao[];
   oabs: Array<{ id: number; nome: string }>;
   variaveis: string[];
+  agentes?: Array<{ id: number; nome: string; tipo: 'peticionamento' | 'atendimento' | 'analise' }>;
   responsavel: boolean;
 }
 export interface Salva { automacao: Automacao; endereco?: string; segredo?: string }

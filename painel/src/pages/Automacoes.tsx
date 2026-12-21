@@ -164,6 +164,7 @@ const acaoNova = (tipo: string): Acao => ({
   criar_compromisso: { tipo, titulo: '', em_dias_uteis: 1, hora: '09:00', tipo_compromisso: 'outro' },
   webhook: { tipo, url: 'https://', campos: [], gravar: null },
   esperar: { tipo, quantidade: 1, unidade: 'dias' },
+  agente_ia: { tipo, agente_id: null, entrada: '{{titulo}}', tese: '', saida: 'comentario', campo: '' },
 }[tipo] || { tipo });
 
 function Editor({ detalhe, opcoes, automacao, onFechar, onSalva }: {
@@ -449,6 +450,32 @@ function Editor({ detalhe, opcoes, automacao, onFechar, onSalva }: {
                   </div>
                 </>
               )}
+              {a.tipo === 'agente_ia' && (() => {
+                const ag = (opcoes.agentes || []).find((x) => x.id === a.agente_id);
+                return (
+                  <>
+                    <p className="k-campo-dica">O agente só escreve um <b>rascunho</b> ou um comentário/campo no cartão. Aprovar e protocolar continuam sendo de um advogado. O texto abaixo passa pelo sigilo antes de ir para a IA.</p>
+                    <Campo rotulo="Agente">
+                      <select value={a.agente_id ?? ''} onChange={(e) => acao(i, { agente_id: Number(e.target.value) || null, saida: 'comentario' })}>
+                        <option value="">— escolha —</option>
+                        {(opcoes.agentes || []).filter((x) => x.tipo !== 'atendimento').map((x) => <option key={x.id} value={x.id}>{x.nome}</option>)}
+                      </select>
+                    </Campo>
+                    <Campo rotulo="Texto que o agente recebe (pode usar as variáveis do cartão)"><textarea className="k-textarea" rows={3} required maxLength={5000} value={a.entrada || ''} onChange={(e) => acao(i, { entrada: e.target.value })} /></Campo>
+                    {ag?.tipo === 'peticionamento' && <Campo rotulo="Tese a pesquisar no Jusratio (opcional)"><input className="k-input" maxLength={600} value={a.tese || ''} onChange={(e) => acao(i, { tese: e.target.value })} /></Campo>}
+                    {ag?.tipo === 'analise' && (
+                      <>
+                        <Campo rotulo="Onde guardar o resultado">
+                          <select value={a.saida || 'comentario'} onChange={(e) => acao(i, { saida: e.target.value })}>
+                            <option value="comentario">Comentário no cartão</option><option value="campo">Em um campo do cartão</option><option value="campos">Preencher os campos que o agente sugerir</option>
+                          </select>
+                        </Campo>
+                        {a.saida === 'campo' && <Campo rotulo="Campo"><select value={a.campo || ''} onChange={(e) => acao(i, { campo: e.target.value })}><option value="">— escolha —</option>{opcoes.campos.map((c) => <option key={c.chave} value={c.chave}>{c.rotulo}</option>)}</select></Campo>}
+                      </>
+                    )}
+                  </>
+                );
+              })()}
               {a.tipo === 'comentar' && <Campo rotulo="Comentário"><textarea className="k-textarea" rows={3} required maxLength={5000} value={a.texto || ''} onChange={(e) => acao(i, { texto: e.target.value })} /></Campo>}
               {a.tipo === 'whatsapp' && (
                 <>
