@@ -30,3 +30,12 @@ export const crmApi = {
   cardsDaConversa: (conversa: number) => api<{ cards: CardDaConversa[] }>(`/api/whatsapp/inbox/${conversa}/card`),
   criarCardDaConversa: (conversa: number, d: { fluxo_id?: number; fase_id?: number }) => api<{ card_id: number; criado: boolean }>(`/api/whatsapp/inbox/${conversa}/card`, { method: 'POST', body: d }),
 };
+
+export interface ConfigAtivacao { campo_cpf: string; campo_email: string | null; campo_telefone: string; campo_tipo_acao: string | null; campo_documentos: string | null; listas: Record<string, string[]> }
+export interface DocumentoPedido { id: number; nome: string; recebido: boolean; arquivo_id: number | null; recebido_em: string | null }
+export const ativacaoApi = {
+  config: () => api<{ config: ConfigAtivacao }>('/api/ativacao/config'),
+  salvar: (d: Partial<ConfigAtivacao>) => api<{ config: ConfigAtivacao }>('/api/ativacao/config', { method: 'PUT', body: d }),
+  documentos: (card: number) => api<{ documentos: DocumentoPedido[] }>(`/api/cards/${card}/documentos-pedidos`),
+  marcar: (card: number, id: number, recebido: boolean) => api<{ documentos: DocumentoPedido[] }>(`/api/cards/${card}/documentos-pedidos/${id}`, { method: 'PATCH', body: { recebido } }),
+};

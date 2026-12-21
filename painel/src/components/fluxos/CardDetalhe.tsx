@@ -11,10 +11,11 @@ import { arquivoEmBase64, CamposFormulario, paraRascunho, Vinculo, type Opcao } 
 import { CardJuridico } from './CardJuridico';
 import { CardConversa } from './CardConversa';
 import { CardContrato } from './CardContrato';
+import { CardDocumentos } from './CardDocumentos';
 import { COR_PADRAO } from './FaseModal';
 import { EnviarCard, formularioDe, itensDeSaida, mensagem, MoverCard } from './Modais';
 
-type Aba = 'dados' | 'juridico' | 'conversa' | 'contrato' | 'tarefas' | 'comentarios' | 'historico' | 'arquivos';
+type Aba = 'dados' | 'juridico' | 'conversa' | 'contrato' | 'documentos' | 'tarefas' | 'comentarios' | 'historico' | 'arquivos';
 
 const quando = (iso: string) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 
@@ -173,6 +174,7 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
 
       <Abas<Aba> valor={aba} onChange={setAba} opcoes={[
         { id: 'dados', rotulo: 'Formulário' }, ...(juridico && cargoPode(sessao, 'pecas') ? [{ id: 'juridico' as const, rotulo: 'Peça e protocolo' }] : []), ...(temConversa ? [{ id: 'conversa' as const, rotulo: 'Conversa' }] : []), ...(detalhe.fluxo.setor === 'comercial' && cargoPode(sessao, 'fluxos', 'editar') ? [{ id: 'contrato' as const, rotulo: 'Contrato' }] : []),
+        ...(dados.card.caso_id ? [{ id: 'documentos' as const, rotulo: 'Documentos pedidos' }] : []),
         { id: 'tarefas', rotulo: 'Tarefas', qtd: dados.tarefas.filter((t) => t.situacao === 'aberta').length },
         { id: 'comentarios', rotulo: 'Comentários', qtd: dados.comentarios.length }, { id: 'historico', rotulo: 'Histórico' },
         { id: 'arquivos', rotulo: 'Arquivos', qtd: dados.anexos.length },
@@ -221,6 +223,7 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
 
       {aba === 'conversa' && <CardConversa cardId={card.id} podeResponder={cargoPode(sessao, 'whatsapp', 'criar')} />}
       {aba === 'contrato' && <CardContrato cardId={card.id} onMudou={() => { void carregar(true); onMudou(); }} />}
+      {aba === 'documentos' && <CardDocumentos cardId={card.id} onMudou={() => { void carregar(true); onMudou(); }} />}
       {aba === 'tarefas' && (
         <div className="fx-secao">
           {!dados.tarefas.length && <Vazio titulo="Nenhuma tarefa neste cartão" />}

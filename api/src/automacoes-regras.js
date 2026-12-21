@@ -29,6 +29,8 @@ export const ACOES = {
   criar_compromisso: 'Marcar na agenda',
   whatsapp: 'Enviar mensagem de WhatsApp',
   zapsign_contrato: 'Gerar contrato no ZapSign',
+  ativar_cliente: 'Cadastrar cliente e abrir o caso (Ativação)',
+  pedir_documentos: 'Pedir os documentos do tipo de ação',
   webhook: 'Avisar outro sistema (webhook)',
   esperar: 'Esperar um tempo',
 };
@@ -278,7 +280,7 @@ function lerAcao(a, ctx) {
         titulo: modelo(ctx, a.titulo, 'Título do compromisso', { max: 200, obrigatorio: true }), em_dias_uteis: quantidade(a.em_dias_uteis ?? 0, 'Daqui a quantos dias úteis', 0, 365),
         hora: a.hora, responsavel_id: membroDe(ctx, a.responsavel_id) };
     }
-    case 'zapsign_contrato': return { tipo };
+    case 'zapsign_contrato': case 'ativar_cliente': case 'pedir_documentos': return { tipo };
     case 'whatsapp': {
       const numero = inteiro(a.numero_id, { campo: 'o número que envia', obrigatorio: true });
       const n = ctx.numeros.get(numero);

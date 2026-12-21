@@ -335,7 +335,7 @@ export async function tratar(req, res) {
       || caminho.startsWith('/api/conexoes') || caminho.startsWith('/api/meta')
       // webhooks (destino de dados do escritório), IA (chave e conta), ajustes do escritório e LGPD (exportar ou
       // anonimizar um titular): um token vazado não pode desviar dados, trocar a IA nem apagar cliente
-      || (/^\/api\/(crm|zapsign)(\/|$)/.test(caminho) && req.method !== 'GET') || (caminho.startsWith('/api/webhooks') && req.method !== 'GET') || (caminho.startsWith('/api/whatsapp/ia') && req.method !== 'GET')
+      || (/^\/api\/(crm|zapsign|ativacao)(\/|$)/.test(caminho) && req.method !== 'GET') || (caminho.startsWith('/api/webhooks') && req.method !== 'GET') || (caminho.startsWith('/api/whatsapp/ia') && req.method !== 'GET')
       || (caminho === '/api/ajustes' && req.method !== 'GET') || (caminho === '/api/identidade' && req.method !== 'GET') || /^\/api\/clientes\/\d+\/(exportar|anonimizar)$/.test(caminho)
       || (CONFIGURAR_QUADRO.test(caminho) && req.method !== 'GET') || (caminho.startsWith('/api/automacoes') && req.method !== 'GET')
       // cargos (quem vê o quê) e números de WhatsApp (credenciais): só com login

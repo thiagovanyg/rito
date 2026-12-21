@@ -1,0 +1,97 @@
+// Ativação (E10): quando o contrato é assinado, o cartão passa do CRM para a Ativação e o Rito faz o resto sozinho:
+//   • cadastra (ou atualiza) o cliente e abre o caso, a partir dos dados do cartão — sem duplicar CPF;
+//   • pede ao cliente os documentos certos para o tipo de ação (lista configurável) e acompanha o que já chegou.
+// A configuração fica em ativacao_config (um registro por escritório). As duas etapas são passos das automações
+// ("Cadastrar cliente e caso", "Pedir os documentos"), então o escritório decide em que fase cada uma acontece.
+import { linha, linhas, query } from './db.js';
+import { falha } from './http.js';
+import { cpfValido } from './sigilo.js';
+
+export async function lerConfigAtivacao() {
+  const c = await linha('SELECT * FROM ativacao_config');
+  return c || { campo_cpf: 'cpf', campo_email: null, campo_telefone: 'whatsapp', campo_tipo_acao: null, campo_documentos: null, listas: {} };
+}
+
+const soDigitos = (v) => String(v ?? '').replace(/\D/g, '');
+const textoDe = (v) => (Array.isArray(v) ? String(v[0] ?? '') : v && typeof v === 'object' ? '' : String(v ?? '')).trim();
+
+/** Lista limpa: até 40 tipos de ação, cada um com até 60 documentos de até 120 letras; "*" vale para qualquer tipo. */
+export function limparListas(entrada) {
+  if (entrada === null || typeof entrada !== 'object' || Array.isArray(entrada)) falha(400, 'As listas de documentos estão em formato inválido.');
+  const saida = {};
+  const tipos = Object.keys(entrada);
+  if (tipos.length > 40) falha(400, 'No máximo 40 tipos de ação.');
+  for (const tipo of tipos) {
+    const nome = String(tipo).trim().slice(0, 80);
+    if (!nome) continue;
+    const docs = Array.isArray(entrada[tipo]) ? entrada[tipo] : String(entrada[tipo] ?? '').split('\n');
+    const limpos = [...new Set(docs.map((d) => String(d).trim().slice(0, 120)).filter(Boolean))];
+    if (limpos.length > 60) falha(400, `"${nome}" tem documentos demais (máximo 60).`);
+    if (limpos.length) saida[nome] = limpos;
+  }
+  return saida;
+}
+
+export const documentosDoTipo = (cfg, tipo) => {
+  const listas = cfg.listas || {};
+  const chave = Object.keys(listas).find((k) => k.toLowerCase() === String(tipo || '').toLowerCase());
+  return [...new Set([...(listas['*'] || []), ...(chave && chave !== '*' ? listas[chave] : [])])];
+};
+
+/**
+ * Cadastra ou atualiza o cliente do cartão e abre o caso. Reaproveita o cliente que já tem o mesmo CPF/CNPJ (ou o que o
+ * cartão já tem ligado). Não apaga nada: só preenche o que está vazio na ficha. Devolve o que aconteceu.
+ */
+export async function cadastrarClienteDoCartao(card, cfg) {
+  const v = card.valores || {};
+  const doc = soDigitos(v[cfg.campo_cpf]);
+  if (doc && doc.length !== 11 && doc.length !== 14) falha(409, 'O CPF/CNPJ do cartão não tem 11 nem 14 números. Corrija o campo e tente de novo.');
+  if (doc.length === 11 && !cpfValido(doc)) falha(409, 'O CPF do cartão não é válido. Corrija o campo e tente de novo.');
+  const nome = String(card.titulo || '').trim().slice(0, 200);
+  const telefone = soDigitos(v[cfg.campo_telefone]) || null;
+  const email = cfg.campo_email ? textoDe(v[cfg.campo_email]).toLowerCase().slice(0, 200) || null : null;
+
+  let cliente = card.cliente_id ? await linha('SELECT * FROM clientes WHERE id = $1', [card.cliente_id]) : null;
+  if (!cliente && doc) cliente = await linha('SELECT * FROM clientes WHERE cpf_cnpj = $1', [doc]);
+  let criadoCliente = false;
+  if (cliente) {
+    await query(`UPDATE clientes SET cpf_cnpj = COALESCE(cpf_cnpj, $2), telefone = COALESCE(telefone, $3), email = COALESCE(email, $4), atualizado_em = now() WHERE id = $1`,
+      [cliente.id, doc || null, telefone, email]);
+  } else {
+    if (!nome) falha(409, 'O cartão não tem nome para cadastrar o cliente.');
+    cliente = await linha(`INSERT INTO clientes (nome, tipo_pessoa, cpf_cnpj, telefone, email, responsavel_id) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
+      [nome, doc.length === 14 ? 'PJ' : 'PF', doc || null, telefone, email, card.responsavel_id || null]);
+    criadoCliente = true;
+  }
+
+  let caso = card.caso_id ? await linha('SELECT * FROM casos WHERE id = $1', [card.caso_id]) : null;
+  let criadoCaso = false;
+  if (!caso) {
+    const tipo = cfg.campo_tipo_acao ? textoDe(v[cfg.campo_tipo_acao]) : '';
+    caso = await linha(`INSERT INTO casos (cliente_id, titulo, area, responsavel_id) VALUES ($1, $2, $3, $4) RETURNING *`,
+      [cliente.id, `${cliente.nome}${tipo ? ` — ${tipo}` : ''}`.slice(0, 200), tipo || null, card.responsavel_id || null]);
+    criadoCaso = true;
+  }
+  return { cliente, caso, criadoCliente, criadoCaso };
+}
+
+/** Anota os documentos da lista do tipo de ação no cartão (sem repetir os que já foram pedidos). */
+export async function pedirDocumentosDoCartao(card, cfg) {
+  const tipo = cfg.campo_tipo_acao ? textoDe((card.valores || {})[cfg.campo_tipo_acao]) : '';
+  const nomes = documentosDoTipo(cfg, tipo);
+  if (!nomes.length) return { nomes: [], novos: [], tipo };
+  const novos = [];
+  for (const nome of nomes) {
+    const r = await linha('INSERT INTO card_documentos_pedidos (card_id, nome) VALUES ($1, $2) ON CONFLICT (conta_id, card_id, nome) DO NOTHING RETURNING nome', [card.id, nome]);
+    if (r) novos.push(r.nome);
+  }
+  return { nomes, novos, tipo };
+}
+
+export const textoDaLista = async (cardId) => {
+  const faltam = await linhas('SELECT nome FROM card_documentos_pedidos WHERE card_id = $1 AND NOT recebido ORDER BY id', [cardId]);
+  return faltam.map((d) => `• ${d.nome}`).join('\n');
+};
+
+export const documentosPedidos = (cardId) => linhas(
+  'SELECT id, nome, recebido, arquivo_id, recebido_em, criado_em FROM card_documentos_pedidos WHERE card_id = $1 ORDER BY id', [cardId]);

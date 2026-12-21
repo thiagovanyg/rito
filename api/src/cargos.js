@@ -144,7 +144,7 @@ const REGRAS = [
   [/^\/api\/(relatorios|jurimetria)(\/|$)/, 'relatorios'],
   [/^\/api\/chat(\/|$)/, 'chat'],
   [/^\/api\/(equipe|equipes|auditoria|cargos)(\/|$)/, 'equipe'],
-  [/^\/api\/(ajustes|identidade|conexoes|integracoes|webhooks|tokens|meta|crm|zapsign)(\/|$)/, 'configuracoes'],
+  [/^\/api\/(ajustes|identidade|conexoes|integracoes|webhooks|tokens|meta|crm|zapsign|ativacao)(\/|$)/, 'configuracoes'],
 ];
 // POST que só lê (perguntar aos autos, consultar a lei) e POST que é edição (puxar/soltar conversa, concluir)
 const POST_DE_LEITURA = [/^\/api\/bases\/(importar-infinitum\/previa|oab\/buscar)$/, /^\/api\/whatsapp\/assistente\/simular$/, /^\/api\/processos\/\d+\/(perguntar|autos\/perguntar|sincronizar|mni)$/, /^\/api\/legislacao\//, /^\/api\/consultas$/];

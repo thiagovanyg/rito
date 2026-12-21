@@ -422,3 +422,59 @@ test('ZapSign: ação de automação, escritório B sem configuração e auditor
   const acoes = (await sql("SELECT acao FROM auditoria WHERE acao LIKE 'zapsign.%' OR acao LIKE 'crm.%'")).map((x) => x.acao);
   for (const a of ['zapsign.config', 'zapsign.contrato.gerar', 'zapsign.contrato.simular', 'crm.config', 'crm.cartao.criar']) assert.ok(acoes.includes(a), `auditoria: ${a}`);
 });
+
+test('Ativação: contrato assinado leva o cartão, cadastra cliente e caso sem duplicar CPF e pede os documentos certos', async () => {
+  // quadro da Ativação e campos que a Ativação lê do cartão
+  const ativ = (await ok(A, 'POST', '/api/fluxos', { nome: 'Ativação do cliente' })).fluxo.id;
+  const faseDocs = (await ok(A, 'POST', `/api/fluxos/${ativ}/fases`, { nome: 'Documentos pendentes' })).fase.id;
+  await ok(A, 'POST', '/api/fluxo-campos', { rotulo: 'Cpf', tipo: 'cpf' });
+  await ok(A, 'POST', '/api/fluxo-campos', { rotulo: 'Tipo de acao', tipo: 'texto_curto' });
+  await ok(A, 'POST', '/api/fluxo-campos', { rotulo: 'Documentos pendentes', tipo: 'texto_longo' });
+
+  // só o responsável configura; campo que não existe é recusado
+  assert.equal((await ADV('PUT', '/api/ativacao/config', { listas: {} })).status, 403);
+  assert.equal((await A('PUT', '/api/ativacao/config', { campo_cpf: 'nao_existe' })).status, 400);
+  const cfg = (await ok(A, 'PUT', '/api/ativacao/config', { campo_cpf: 'cpf', campo_telefone: 'whatsapp', campo_tipo_acao: 'tipo_de_acao', campo_documentos: 'documentos_pendentes',
+    listas: { '*': ['RG', 'Comprovante de residência'], Trabalhista: ['CTPS', 'RG'] } }, 200)).config;
+  assert.deepEqual(cfg.listas.Trabalhista, ['CTPS', 'RG']);
+
+  // o caminho todo é montado com automações: contrato assinado → enviar para a Ativação → cadastrar → pedir documentos
+  await ok(A, 'POST', '/api/automacoes', { fluxo_id: ctx.fluxo, nome: 'Assinou: ativar', ativa: true, gatilho: { tipo: 'documento_assinado' },
+    acoes: [{ tipo: 'enviar', fluxo_id: ativ, fase_id: faseDocs }, { tipo: 'ativar_cliente' }, { tipo: 'pedir_documentos' }] });
+
+  await ok(A, 'PUT', '/api/zapsign', { modo: 'simulado', modelo_id: 'modelo-1', campos: { status: 'status_contrato', link: 'link_zapsign', documento: 'documento_zapsign', assinado: 'contrato_pdf', telefone: 'whatsapp' } }, 200);
+  const cpf = '52998224725'; // fictício, dígitos válidos
+  const novoCliente = async (titulo, tipo) => {
+    const card = await novoCard({ titulo, valores: { whatsapp: '5592911112222', cpf, tipo_de_acao: tipo } });
+    await ok(A, 'POST', `/api/cards/${card.id}/contrato`, {});
+    await ok(A, 'POST', `/api/cards/${card.id}/contrato/simular`, { acao: 'assinar' }, 200);
+    await rodar();
+    return card.id;
+  };
+  const id1 = await novoCliente('Joana Ativada', 'Trabalhista');
+  let c = await cartao(id1);
+  assert.equal(c.fluxo_id, ativ, 'o cartão saiu do CRM e foi para a Ativação');
+  assert.ok(c.cliente_id && c.caso_id, 'cliente e caso ligados ao cartão');
+  const [cliente] = await sql('SELECT id, nome, cpf_cnpj, telefone FROM clientes WHERE cpf_cnpj = $1', [cpf]);
+  assert.equal(cliente.nome, 'Joana Ativada');
+  assert.equal(cliente.telefone, '5592911112222');
+  assert.match((await sql('SELECT titulo FROM casos WHERE id = $1', [c.caso_id]))[0].titulo, /Trabalhista/);
+  // lista do tipo + lista geral, sem repetir o RG
+  const pedidos = await ok(A, 'GET', `/api/cards/${id1}/documentos-pedidos`);
+  assert.deepEqual(pedidos.documentos.map((d) => d.nome).sort(), ['CTPS', 'Comprovante de residência', 'RG']);
+  assert.match(c.valores.documentos_pendentes, /• CTPS/);
+
+  // mesmo CPF em outro contrato: reaproveita o cliente, não duplica
+  const id2 = await novoCliente('Joana Ativada (segundo caso)', 'Cível');
+  const c2 = await cartao(id2);
+  assert.equal(c2.cliente_id, cliente.id);
+  assert.equal((await sql('SELECT count(*)::int AS n FROM clientes WHERE cpf_cnpj = $1', [cpf]))[0].n, 1);
+  assert.notEqual(c2.caso_id, c.caso_id, 'cada contrato abre o seu caso');
+
+  // marcar recebido; o campo do cartão passa a listar só o que falta
+  const doc = pedidos.documentos.find((d) => d.nome === 'RG');
+  const dep = await ok(A, 'PATCH', `/api/cards/${id1}/documentos-pedidos/${doc.id}`, { recebido: true }, 200);
+  assert.equal(dep.documentos.find((d) => d.id === doc.id).recebido, true);
+  assert.equal((await B('GET', `/api/cards/${id1}/documentos-pedidos`)).status, 404, 'outro escritório não enxerga');
+  assert.ok((await sql("SELECT 1 FROM auditoria WHERE acao = 'ativacao.documento'")).length);
+});

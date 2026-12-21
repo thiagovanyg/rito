@@ -2,7 +2,7 @@
 // primeiro (rodízio) e o ZapSign (chave, modelo do contrato e como as variáveis se preenchem a partir do cartão).
 import { useEffect, useState } from 'react';
 import { Check, Copy, RefreshCw, Plus, Trash2 } from 'lucide-react';
-import { crmApi, type ConfigCrm, type ConfigZapsign } from '../lib/api-crm';
+import { ativacaoApi, crmApi, type ConfigAtivacao, type ConfigCrm, type ConfigZapsign } from '../lib/api-crm';
 import { automacoesApi, type Opcoes } from '../lib/api-automacoes';
 import { Botao, Campo } from '../ui/kit';
 import { mensagem } from '../components/fluxos/Modais';
@@ -17,10 +17,19 @@ const ROTULO_CAMPOS: Array<[string, string, string]> = [
   ['email', 'E-mail do cliente (opcional)', 'Vai ao ZapSign junto com o contrato.'],
 ];
 
+// "Trabalhista: RG, CTPS" por linha; "*" vale para todos os tipos
+const listasParaTexto = (l: Record<string, string[]>) => Object.entries(l).map(([tipo, docs]) => `${tipo}: ${docs.join(', ')}`).join('\n');
+const textoParaListas = (t: string) => Object.fromEntries(t.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
+  const i = l.indexOf(':');
+  return [(i < 0 ? '*' : l.slice(0, i)).trim(), (i < 0 ? l : l.slice(i + 1)).split(',').map((x) => x.trim()).filter(Boolean)];
+}));
+
 export function AbaCrmContratos() {
   const [base, setBase] = useState<Opcoes | null>(null);
   const [crm, setCrm] = useState<ConfigCrm | null>(null);
   const [zap, setZap] = useState<ConfigZapsign | null>(null);
+  const [ativ, setAtiv] = useState<ConfigAtivacao | null>(null);
+  const [listasTexto, setListasTexto] = useState('');
   const [token, setToken] = useState('');
   const [modelos, setModelos] = useState<Array<{ token: string; nome: string }>>([]);
   const [msg, setMsg] = useState<{ tom: 'ok' | 'erro'; texto: string } | null>(null);
@@ -29,6 +38,7 @@ export function AbaCrmContratos() {
   useEffect(() => {
     automacoesApi.opcoes().then(setBase).catch(() => undefined);
     crmApi.config().then((r) => setCrm(r.config)).catch((e) => setMsg({ tom: 'erro', texto: mensagem(e) }));
+    ativacaoApi.config().then((r) => { setAtiv(r.config); setListasTexto(listasParaTexto(r.config.listas)); }).catch((e) => setMsg({ tom: 'erro', texto: mensagem(e) }));
     crmApi.zapsign().then((r) => setZap(r.config)).catch((e) => setMsg({ tom: 'erro', texto: mensagem(e) }));
   }, []);
 
@@ -49,7 +59,12 @@ export function AbaCrmContratos() {
     setMsg(null);
     try { setModelos((await crmApi.modelos()).modelos); } catch (e) { setMsg({ tom: 'erro', texto: mensagem(e) }); }
   }
-  if (!crm || !zap || !base) return <p className="fx-dica">{msg?.texto || 'Carregando…'}</p>;
+  async function salvarAtivacao() {
+    if (!ativ) return;
+    setMsg(null);
+    try { const r = await ativacaoApi.salvar({ ...ativ, listas: textoParaListas(listasTexto) }); setAtiv(r.config); setListasTexto(listasParaTexto(r.config.listas)); setMsg({ tom: 'ok', texto: 'Ativação salva.' }); } catch (e) { setMsg({ tom: 'erro', texto: mensagem(e) }); }
+  }
+  if (!crm || !zap || !base || !ativ) return <p className="fx-dica">{msg?.texto || 'Carregando…'}</p>;
   const fluxos = base.fluxos.filter((f) => f.ativo);
   const campos = base.campos;
   const pessoas = base.membros;
@@ -98,6 +113,23 @@ export function AbaCrmContratos() {
           <small className="k-campo-dica">Sem ninguém marcado, o cartão nasce sem responsável.</small>
         </div>
         <div><Botao escuro onClick={() => void salvarCrm()}>Salvar CRM</Botao></div>
+      </section>
+
+      <section className={CAIXA}>
+        <h3 className="font-medium">Ativação do cliente</h3>
+        <p className="k-campo-dica">Quando o contrato é assinado, as automações do quadro do CRM levam o cartão para a Ativação, cadastram o cliente e o caso (sem repetir o CPF) e pedem os documentos certos. Aqui você diz de onde ler os dados no cartão e quais documentos pedir para cada tipo de ação.</p>
+        <div className="grid grid-cols-2 gap-3">
+          <Campo rotulo="Campo do CPF/CNPJ">{seletorCampo(ativ.campo_cpf, (v) => setAtiv({ ...ativ, campo_cpf: v || 'cpf' }))}</Campo>
+          <Campo rotulo="Campo do telefone">{seletorCampo(ativ.campo_telefone, (v) => setAtiv({ ...ativ, campo_telefone: v || 'whatsapp' }))}</Campo>
+          <Campo rotulo="Campo do e-mail (opcional)">{seletorCampo(ativ.campo_email || '', (v) => setAtiv({ ...ativ, campo_email: v || null }))}</Campo>
+          <Campo rotulo="Campo do tipo de ação (ex.: Trabalhista)">{seletorCampo(ativ.campo_tipo_acao || '', (v) => setAtiv({ ...ativ, campo_tipo_acao: v || null }))}</Campo>
+          <Campo rotulo="Campo que recebe a lista do que falta (opcional)">{seletorCampo(ativ.campo_documentos || '', (v) => setAtiv({ ...ativ, campo_documentos: v || null }), ['texto_longo', 'texto_curto'])}</Campo>
+        </div>
+        <Campo rotulo="Documentos por tipo de ação (uma linha por tipo)">
+          <textarea className="k-textarea" rows={6} value={listasTexto} onChange={(e) => setListasTexto(e.target.value)} placeholder={'*: RG, CPF, Comprovante de residência\nTrabalhista: CTPS, Contracheques'} />
+          <small className="k-campo-dica">Use “*” para o que vale para qualquer tipo; os documentos do tipo escolhido são somados a esses.</small>
+        </Campo>
+        <div><Botao escuro onClick={() => void salvarAtivacao()}>Salvar Ativação</Botao></div>
       </section>
 
       <section className={CAIXA}>

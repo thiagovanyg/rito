@@ -19,6 +19,7 @@ import { validarValor, valorEmTexto, VINCULOS } from './fluxos.js';
 import { catalogo, fasesDe, gravar, inserirCard } from './rotas-fluxos.js';
 import { automaticasNaHora, chaveTelefone, limiteAutomaticasHora, responder } from './atendimento.js';
 import { limiteHoraPadrao } from './wa-numeros.js';
+import { cadastrarClienteDoCartao, lerConfigAtivacao, pedirDocumentosDoCartao, textoDaLista } from './ativacao.js';
 import { condicoesAtendidas, preencher, UNIDADES, valorDoModelo } from './automacoes-regras.js';
 
 export const NIVEL_MAX = 5;
@@ -405,6 +406,38 @@ const PASSOS = {
     const card = precisaCartao(amb);
     const r = await (await import('./zapsign.js')).gerarContrato(card.id, { usuario: null });
     return { texto: `Gerou o contrato no ZapSign${r.simulado ? ' (simulado)' : ''} e guardou o link no cartão.` };
+  },
+
+  // Ativação: cliente e caso saem dos dados do cartão (sem duplicar CPF) e ficam ligados a ele
+  async ativar_cliente(a, amb, au) {
+    precisaCartao(amb);
+    const card = await lerCard(amb.card.id, { travar: true });
+    const r = await cadastrarClienteDoCartao(card, await lerConfigAtivacao());
+    const mudancas = [];
+    if (card.cliente_id !== r.cliente.id) {
+      await gravar(card.id, { cliente_id: r.cliente.id });
+      await registrar(mudancas, card, 'campo', au.id, { de: card.cliente_nome || null, para: r.cliente.nome, dados: { campo: 'cliente_id', rotulo: 'Cliente' } });
+    }
+    if (card.caso_id !== r.caso.id) {
+      await gravar(card.id, { caso_id: r.caso.id });
+      await registrar(mudancas, card, 'campo', au.id, { de: null, para: r.caso.titulo, dados: { campo: 'caso_id', rotulo: 'Caso' } });
+    }
+    return { texto: `${r.criadoCliente ? 'Cadastrou' : 'Reaproveitou'} o cliente "${r.cliente.nome}"${r.criadoCaso ? ' e abriu o caso' : ' (o caso já existia)'}.`, mudancas };
+  },
+
+  // Ativação: lista de documentos do tipo de ação, anotada no cartão (e no campo de texto escolhido, para a mensagem ao cliente)
+  async pedir_documentos(a, amb, au) {
+    precisaCartao(amb);
+    const card = await lerCard(amb.card.id, { travar: true });
+    const cfg = await lerConfigAtivacao();
+    const r = await pedirDocumentosDoCartao(card, cfg);
+    if (!r.nomes.length) return { texto: `Nenhuma lista de documentos cadastrada${r.tipo ? ` para "${r.tipo}"` : ''}: nada a pedir.` };
+    const mudancas = [];
+    if (r.novos.length) {
+      await registrar(mudancas, card, 'campo', au.id, { de: null, para: `${r.novos.length} documento(s) pedido(s)`, dados: { campo: 'documentos_pedidos', rotulo: 'Documentos pedidos' } });
+    }
+    if (cfg.campo_documentos) await gravarCamposDoSistema(card.id, { [cfg.campo_documentos]: await textoDaLista(card.id) });
+    return { texto: `Pediu ${r.novos.length} documento(s) novo(s) (${r.nomes.length} na lista).`, mudancas };
   },
 
   async criar_tarefa(a, amb, au) {

@@ -3,6 +3,8 @@
 //   /api/zapsign                          configuração do ZapSign (a chave nunca volta) · /modelos · /trocar-endereco
 //   /api/cards/:id/contrato               contratos do cartão · gerar · simular (modo simulado)
 //   /api/cards/:id/conversa               conversa do WhatsApp ligada ao cartão · /mensagens (a equipe responde)
+//   /api/ativacao/config                  de onde ler cliente e tipo de ação no cartão, e a lista de documentos por tipo
+//   /api/cards/:id/documentos-pedidos     o que foi pedido ao cliente e o que já chegou
 //   /api/whatsapp/inbox/:id/card          "Criar cartão" / "Ver cartão" a partir da conversa
 // O endereço público do ZapSign (/api/zapsign/webhook/<token>) fica em server.js.
 import { linha, linhas, query, transacao } from './db.js';
@@ -15,6 +17,7 @@ import { buscarCard, buscarFluxo, catalogo, fasesDe } from './rotas-fluxos.js';
 import { origemPublica } from './rotas-conexoes.js';
 import { apresentarMensagem } from './atendimento.js';
 import { criarCartaoDoContato, lerConfigCrm } from './crm.js';
+import { documentosPedidos, lerConfigAtivacao, limparListas } from './ativacao.js';
 import { apresentarConfig, contratosDoCard, gerarContrato, lerConfigZapsign, listarModelos, novoWebhookZapsign, salvarConfigZapsign, simularSituacao } from './zapsign.js';
 
 const apresentarCrm = (c) => ({ ativo: !!c.ativo, fluxo_id: c.fluxo_id, fase_id: c.fase_id, rodizio_ids: c.rodizio_ids || [], campo_telefone: c.campo_telefone, campo_origem: c.campo_origem });
@@ -70,6 +73,54 @@ export async function rotasCrm(req, caminho, corpo, u) {
     [ativo, fluxoId, faseId, rodizio, campoTelefone, campoOrigem]);
     await registrarAuditoria({ usuario: u, acao: 'crm.config', entidade: 'crm', depois: { ativo, fluxo_id: fluxoId, fase_id: faseId, rodizio: rodizio.length }, req });
     return [200, { config: apresentarCrm(await lerConfigCrm()) }];
+  }
+
+  // ---------- Ativação: configuração e documentos pedidos ----------
+  if (caminho === '/api/ativacao/config' && m === 'GET') {
+    const c = await lerConfigAtivacao();
+    return [200, { config: { campo_cpf: c.campo_cpf, campo_email: c.campo_email, campo_telefone: c.campo_telefone, campo_tipo_acao: c.campo_tipo_acao, campo_documentos: c.campo_documentos, listas: c.listas || {} } }];
+  }
+  if (caminho === '/api/ativacao/config' && m === 'PUT') {
+    exigirDono(u);
+    const atual = await lerConfigAtivacao();
+    const cat = await catalogo();
+    const campo = (v, antes, rotulo, padrao = null) => {
+      if (v === undefined) return antes;
+      const chave = v ? texto(v, { campo: rotulo, max: 100 }) : padrao;
+      if (chave && !cat.porChave.has(chave)) falha(400, `O campo "${chave}" não existe nos quadros.`);
+      return chave;
+    };
+    const dados = {
+      campo_cpf: campo(corpo.campo_cpf, atual.campo_cpf, 'o campo do CPF', 'cpf'),
+      campo_email: campo(corpo.campo_email, atual.campo_email, 'o campo do e-mail'),
+      campo_telefone: campo(corpo.campo_telefone, atual.campo_telefone, 'o campo do telefone', 'whatsapp'),
+      campo_tipo_acao: campo(corpo.campo_tipo_acao, atual.campo_tipo_acao, 'o campo do tipo de ação'),
+      campo_documentos: campo(corpo.campo_documentos, atual.campo_documentos, 'o campo da lista de documentos'),
+      listas: corpo.listas === undefined ? atual.listas || {} : limparListas(corpo.listas),
+    };
+    await query(`INSERT INTO ativacao_config (campo_cpf, campo_email, campo_telefone, campo_tipo_acao, campo_documentos, listas, atualizado_em) VALUES ($1, $2, $3, $4, $5, $6, now())
+      ON CONFLICT (conta_id) DO UPDATE SET campo_cpf = $1, campo_email = $2, campo_telefone = $3, campo_tipo_acao = $4, campo_documentos = $5, listas = $6, atualizado_em = now()`,
+    [dados.campo_cpf, dados.campo_email, dados.campo_telefone, dados.campo_tipo_acao, dados.campo_documentos, JSON.stringify(dados.listas)]);
+    await registrarAuditoria({ usuario: u, acao: 'ativacao.config', entidade: 'ativacao', depois: { tipos: Object.keys(dados.listas).length }, req });
+    return [200, { config: dados }];
+  }
+  if ((r = caminho.match(/^\/api\/cards\/(\d+)\/documentos-pedidos(?:\/(\d+))?$/))) {
+    const cardId = Number(r[1]);
+    await buscarCard(cardId, u);
+    if (!r[2] && m === 'GET') return [200, { documentos: await documentosPedidos(cardId) }];
+    if (r[2] && m === 'PATCH') {
+      const recebido = booleano(corpo.recebido, true);
+      const pedido = await linha('SELECT id FROM card_documentos_pedidos WHERE id = $1 AND card_id = $2', [Number(r[2]), cardId]);
+      if (!pedido) falha(404, 'Documento não encontrado neste cartão.');
+      let arquivoId = null;
+      if (corpo.arquivo_id) {
+        arquivoId = inteiro(corpo.arquivo_id, { campo: 'o arquivo' });
+        if (!(await linha('SELECT id FROM documentos_arquivos WHERE id = $1 AND card_id = $2', [arquivoId, cardId]))) falha(400, 'Esse arquivo não está anexado a este cartão.');
+      }
+      await query('UPDATE card_documentos_pedidos SET recebido = $2, arquivo_id = $3, recebido_em = CASE WHEN $2 THEN now() END WHERE id = $1', [pedido.id, recebido, recebido ? arquivoId : null]);
+      await registrarAuditoria({ usuario: u, acao: 'ativacao.documento', entidade: 'card', entidadeId: cardId, depois: { documento: pedido.id, recebido }, req });
+      return [200, { documentos: await documentosPedidos(cardId) }];
+    }
   }
 
   // ---------- ZapSign: configuração ----------
