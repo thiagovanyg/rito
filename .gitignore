@@ -48,3 +48,7 @@ api/dados/
 backups/
 *.ritobkp
 *.ritobkp.*.parcial
+
+# Exportações com dados reais de clientes (nunca no Git)
+dados-privados/
+**/dados-privados/

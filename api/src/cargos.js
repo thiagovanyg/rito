@@ -132,6 +132,9 @@ const REGRAS = [
   [/^\/api\/whatsapp(\/|$)/, 'whatsapp'],
   [/^\/api\/(compromissos|tarefas)(\/|$)/, 'agenda'],
   [/^\/api\/(fluxos|fluxo-campos|cards|automacoes)(\/|$)/, 'fluxos'],
+  [/^\/api\/bases\/campos$/, null, ['GET']], // definição dos campos de cliente e de processo (a tela decide o que mostrar)
+  [/^\/api\/bases\/importar-infinitum(\/|$)/, 'configuracoes'],
+  [/^\/api\/bases\/oab(\/|$)/, 'processos'],
   [/^\/api\/(clientes|leads|casos|documentos-pendentes)(\/|$)/, 'clientes'],
   [/^\/api\/(documentos|acervo)(\/|$)/, 'documentos'],
   [/^\/api\/(processos|prazos|movimentacoes|compartilhamentos|tribunais|consultas|monitoramento|coletor|mni)(\/|$)/, 'processos'],
@@ -144,7 +147,7 @@ const REGRAS = [
   [/^\/api\/(ajustes|identidade|conexoes|integracoes|webhooks|tokens|meta)(\/|$)/, 'configuracoes'],
 ];
 // POST que só lê (perguntar aos autos, consultar a lei) e POST que é edição (puxar/soltar conversa, concluir)
-const POST_DE_LEITURA = [/^\/api\/whatsapp\/assistente\/simular$/, /^\/api\/processos\/\d+\/(perguntar|autos\/perguntar|sincronizar|mni)$/, /^\/api\/legislacao\//, /^\/api\/consultas$/];
+const POST_DE_LEITURA = [/^\/api\/bases\/(importar-infinitum\/previa|oab\/buscar)$/, /^\/api\/whatsapp\/assistente\/simular$/, /^\/api\/processos\/\d+\/(perguntar|autos\/perguntar|sincronizar|mni)$/, /^\/api\/legislacao\//, /^\/api\/consultas$/];
 const POST_DE_EDICAO = [/^\/api\/whatsapp\/inbox\/\d+\/(puxar|soltar)$/, /^\/api\/cards\/\d+\/(mover|enviar|arquivar|desarquivar)$/, /\/concluir$/, /\/reabrir$/, /\/(ler|lida|vista|vistas|cumprir|adiar)$/,
   /^\/api\/(intimacoes\/\d+\/(juntar|separar|nao-repetida|data-conferida)|publicacoes\/(recebidas\/\d+\/(reprocessar|resolver)|consultar-agora))$/];
 const DELETE_DA_PROPRIA_AUTORIA = [/^\/api\/chat\/mensagens\/\d+$/];

@@ -9,6 +9,7 @@ import { calendarioDoTribunal, anosDoPrazo, avisosDoCalendario } from './calenda
 import { lerAjustes } from './ajustes.js';
 import { equipeDoPedido } from './rotas-equipes.js';
 import { exigirFaturar } from './rotas-cobranca.js';
+import { valoresVisiveis } from './rotas-bases.js';
 
 // ---------- CPF / CNPJ ----------
 function cpfValido(c) {
@@ -149,6 +150,7 @@ export async function rotasEscritorio(req, caminho, corpo, u, params) {
       const valsT = [id];
       const visT = await soTarefasVisiveis(u, valsT, 'tarefas');
       const tarefas = await linhas(`SELECT id, titulo, vencimento, situacao FROM tarefas WHERE cliente_id = $1 AND situacao = 'aberta' AND ${visT} ORDER BY vencimento NULLS LAST`, valsT);
+      atual.valores = await valoresVisiveis(u, 'cliente', atual.valores);
       return [200, { cliente: atual, processos, documentos_pendentes: documentos, tarefas }];
     }
     if (m === 'PATCH') {

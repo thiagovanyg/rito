@@ -23,10 +23,11 @@ const COLUNAS_VINCULO = [
 ];
 const DOCUMENTOS = ['cpf', 'cnpj', 'cpf_cnpj'];
 const LIMITE_IMPORTACAO = 5000;
+export const ALVOS_CAMPO = ['cartao', 'cliente', 'processo'];
 
 // ---------- leitura ----------
 export async function catalogo() {
-  const campos = await linhas('SELECT id, chave, rotulo, tipo, opcoes, ajuda, ativo FROM fluxo_campos ORDER BY rotulo, id');
+  const campos = await linhas('SELECT id, chave, rotulo, tipo, opcoes, ajuda, ativo, alvo FROM fluxo_campos ORDER BY rotulo, id');
   return { campos, porId: new Map(campos.map((c) => [c.id, c])), porChave: new Map(campos.map((c) => [c.chave, c])) };
 }
 
@@ -790,11 +791,15 @@ async function salvarFormulario(fluxoId, corpo, u, req) {
 }
 
 // ---------- configuração: catálogo de campos ----------
-async function rotasCampos(m, caminho, corpo, u, req) {
+async function rotasCampos(m, caminho, corpo, u, req, params) {
   const r = caminho.match(/^\/api\/fluxo-campos(?:\/(\d+))?$/);
   if (!r) return null;
   const id = r[1] ? Number(r[1]) : null;
-  if (!id && m === 'GET') return [200, { campos: (await catalogo()).campos, tipos: TIPOS_CAMPO }];
+  if (!id && m === 'GET') {
+    // sem ?alvo= vêm só os campos dos cartões (como antes da E09); os de cliente e de processo pedem o alvo
+    const alvo = opcao(params.get('alvo'), ALVOS_CAMPO, { campo: 'alvo', padrao: 'cartao' });
+    return [200, { campos: (await catalogo()).campos.filter((c) => c.alvo === alvo), tipos: TIPOS_CAMPO }];
+  }
   exigirAdvogado(u);
   if (!id && m === 'POST') {
     const rotulo = texto(corpo.rotulo, { campo: 'o nome do campo', max: 120, obrigatorio: true });
@@ -802,6 +807,7 @@ async function rotasCampos(m, caminho, corpo, u, req) {
     if (!tipo) falha(400, 'Informe o tipo do campo.');
     const opcoes = normalizarOpcoes(tipo, corpo.opcoes);
     const ajuda = texto(corpo.ajuda, { campo: 'o texto de ajuda', max: 500 });
+    const alvo = opcao(corpo.alvo, ALVOS_CAMPO, { campo: 'alvo', padrao: 'cartao' });
     const usadas = new Set((await linhas('SELECT chave FROM fluxo_campos')).map((x) => x.chave));
     let chave = texto(corpo.chave, { campo: 'a chave', max: 60 });
     if (chave) {
@@ -812,10 +818,10 @@ async function rotasCampos(m, caminho, corpo, u, req) {
       chave = chaveValida(base) ? base : 'campo';
       for (let n = 2; usadas.has(chave); n++) chave = `${base}_${n}`;
     }
-    const campo = await linha(`INSERT INTO fluxo_campos (chave, rotulo, tipo, opcoes, ajuda) VALUES ($1, $2, $3, $4, $5)
-      RETURNING id, chave, rotulo, tipo, opcoes, ajuda, ativo`, [chave, rotulo, tipo, JSON.stringify(opcoes), ajuda])
+    const campo = await linha(`INSERT INTO fluxo_campos (chave, rotulo, tipo, opcoes, ajuda, alvo) VALUES ($1, $2, $3, $4, $5, $6)
+      RETURNING id, chave, rotulo, tipo, opcoes, ajuda, ativo, alvo`, [chave, rotulo, tipo, JSON.stringify(opcoes), ajuda, alvo])
       .catch(nomeRepetido('Já existe um campo com essa chave.'));
-    await auditar(u, req, 'campo.criar', 'fluxo_campo', campo.id, { chave, tipo });
+    await auditar(u, req, 'campo.criar', 'fluxo_campo', campo.id, { chave, tipo, alvo });
     return [201, { campo }];
   }
   if (!id) return null;
@@ -825,19 +831,21 @@ async function rotasCampos(m, caminho, corpo, u, req) {
     // chave e tipo não mudam: os cartões já guardam valores neles (crie outro campo e desative este)
     if (corpo.chave !== undefined && corpo.chave !== atual.chave) falha(400, 'A chave de um campo não muda.');
     if (corpo.tipo !== undefined && corpo.tipo !== atual.tipo) falha(400, 'O tipo de um campo não muda. Crie outro campo e desative este.');
+    if (corpo.alvo !== undefined && corpo.alvo !== atual.alvo) falha(400, 'O alvo de um campo (cartão, cliente ou processo) não muda.');
     const rotulo = corpo.rotulo === undefined ? atual.rotulo : texto(corpo.rotulo, { campo: 'o nome do campo', max: 120, obrigatorio: true });
     const ajuda = corpo.ajuda === undefined ? atual.ajuda : texto(corpo.ajuda, { campo: 'o texto de ajuda', max: 500 });
     const opcoes = corpo.opcoes === undefined || !TIPOS_COM_LISTA.includes(atual.tipo) ? atual.opcoes : normalizarOpcoes(atual.tipo, corpo.opcoes);
     const ativo = booleano(corpo.ativo, atual.ativo);
     const campo = await linha(`UPDATE fluxo_campos SET rotulo = $2, ajuda = $3, opcoes = $4, ativo = $5 WHERE id = $1
-      RETURNING id, chave, rotulo, tipo, opcoes, ajuda, ativo`, [id, rotulo, ajuda, JSON.stringify(opcoes), ativo]);
+      RETURNING id, chave, rotulo, tipo, opcoes, ajuda, ativo, alvo`, [id, rotulo, ajuda, JSON.stringify(opcoes), ativo]);
     await auditar(u, req, 'campo.editar', 'fluxo_campo', id, { chave: campo.chave, ativo });
     return [200, { campo }];
   }
   if (m === 'DELETE') {
     const emFormulario = await linha(`SELECT 1 FROM fluxo_formularios f, jsonb_array_elements(f.itens) i
       WHERE (i->>'campo_id')::int = $1 OR (i->'visivel_se'->>'campo_id')::int = $1 LIMIT 1`, [id]);
-    const comValor = await emUsoDeTodos('SELECT 1 AS n FROM cards WHERE valores -> $1 IS NOT NULL LIMIT 1', [atual.chave]);
+    const tabela = { cartao: 'cards', cliente: 'clientes', processo: 'processos' }[atual.alvo];
+    const comValor = await emUsoDeTodos(`SELECT 1 AS n FROM ${tabela} WHERE valores -> $1 IS NOT NULL LIMIT 1`, [atual.chave]);
     if (emFormulario || comValor) falha(409, 'Este campo está em uso (formulário ou cartão). Desative-o em vez de apagar.');
     await query('DELETE FROM fluxo_campos WHERE id = $1', [id]);
     await auditar(u, req, 'campo.apagar', 'fluxo_campo', id, { chave: atual.chave });
@@ -853,7 +861,7 @@ export async function rotasFluxos(req, caminho, corpo, u, params) {
   let r;
   u.__semValores = calcularSemValores(u, await permissoesDe(u));
 
-  if (caminho.startsWith('/api/fluxo-campos')) return rotasCampos(m, caminho, corpo, u, req);
+  if (caminho.startsWith('/api/fluxo-campos')) return rotasCampos(m, caminho, corpo, u, req, params);
 
   if ((r = caminho.match(/^\/api\/cards\/(\d+)(?:\/(mover|enviar|arquivar|desarquivar|comentarios|tarefas))?$/))) {
     const id = Number(r[1]);

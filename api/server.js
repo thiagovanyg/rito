@@ -38,6 +38,7 @@ import { rotasIntegracao, rotasIntegracoes } from './src/integracao.js';
 import { rotasConsultas } from './src/rotas-consultas.js';
 import { rotasWebhooks, iniciarWebhooks } from './src/webhooks.js';
 import { rotasAutomacoes } from './src/rotas-automacoes.js';
+import { rotasBases } from './src/rotas-bases.js';
 import { acharEntrada, iniciarAutomacoes, receberEntrada } from './src/automacoes.js';
 import { rotasMni } from './src/rotas-mni.js';
 import { rotasColetor, encerrarColetasInterrompidas } from './src/coletor.js';
@@ -87,7 +88,7 @@ function enviarHud(res, arquivo = 'index.html') {
   fs.createReadStream(path.join(PASTA, 'hud', arquivo)).on('error', () => res.destroy()).pipe(res);
 }
 
-const ROTAS_LOGADO = [rotasCargos, rotasNumeros, rotasChat, rotasCronograma, rotasNotificacoes, rotasSite, rotasCerebro, rotasAutos, rotasAcervo, rotasPeticoes, rotasMeta, rotasConta, rotasIntegracoes, rotasRadar, rotasJurimetria, rotasJurimetriaJuridica, rotasRelatorios, rotasIntimacoes, rotasSecretaria, rotasConexoes, rotasTriagem, rotasAtendimentoWhatsapp, rotasWhatsapp, rotasConsultas, rotasWebhooks, rotasCertificado, rotasMni, rotasColetor, rotasHonorarios, rotasDocumentos, rotasAuditoria, rotasLgpd, rotasCasos, rotasCobranca, rotasApontamentos, rotasDespesas, rotasCatalogos, rotasFaturas, rotasPecas, rotasLegislacao, rotasEquipes, rotasProcessos, rotasEscritorio, rotasAjustes, rotasIdentidade, rotasModeloQuadros, rotasPublicacoes, rotasCardJuridico, rotasFluxos, rotasAutomacoes];
+const ROTAS_LOGADO = [rotasCargos, rotasNumeros, rotasChat, rotasCronograma, rotasNotificacoes, rotasSite, rotasCerebro, rotasAutos, rotasAcervo, rotasPeticoes, rotasMeta, rotasConta, rotasIntegracoes, rotasRadar, rotasJurimetria, rotasJurimetriaJuridica, rotasRelatorios, rotasIntimacoes, rotasSecretaria, rotasConexoes, rotasTriagem, rotasAtendimentoWhatsapp, rotasWhatsapp, rotasConsultas, rotasWebhooks, rotasCertificado, rotasMni, rotasColetor, rotasHonorarios, rotasDocumentos, rotasAuditoria, rotasLgpd, rotasCasos, rotasCobranca, rotasApontamentos, rotasDespesas, rotasCatalogos, rotasFaturas, rotasPecas, rotasLegislacao, rotasEquipes, rotasProcessos, rotasEscritorio, rotasAjustes, rotasIdentidade, rotasModeloQuadros, rotasPublicacoes, rotasCardJuridico, rotasFluxos, rotasAutomacoes, rotasBases];
 
 const LIMITE_UPLOAD_JSON = 8 * 1024 * 1024;
 // petição com anexos: até 15 MB de PDF (≈ 20 MB em base64), ver src/rotas-peticoes.js
@@ -97,6 +98,7 @@ const MIDIA_WA = /^\/api\/whatsapp\/conversas\/\d+\/midia$/;
 const COLETOR_AGENTE = /^\/api\/coletor\/agente\//;
 // envio de outro sistema de captação: folgado, porque recusar um lote é perder publicações
 const TETO_PUBLICACOES = 16 * 1024 * 1024;
+const IMPORTAR_INFINITUM = /^\/api\/bases\/importar-infinitum(\/previa)?$/;
 const IMPORTAR_QUADRO = /^\/api\/fluxos\/\d+\/importar$/;
 // configuração de quadros (fases, campos, formulários): como a importação, só com login, não com token de API
 const CONFIGURAR_QUADRO = /^\/api\/(fluxo-campos(\/|$)|fluxos(\/ordem|\/modelo|\/\d+(\/(importar|transicoes|formularios|fases(\/(\d+|ordem))?))?)?$)/;
@@ -243,6 +245,7 @@ export async function tratar(req, res) {
       || (PETICAO_NOVA.test(caminho) && req.method === 'POST')
       || (PETICAO_EDITAR.test(caminho) && req.method === 'PATCH')
       || (IMPORTAR_QUADRO.test(caminho) && req.method === 'POST') // planilha de cartões
+      || (IMPORTAR_INFINITUM.test(caminho) && req.method === 'POST') // arquivo da importação (até 8 MB; só o responsável)
       // o Rito Coletor manda a resposta do tribunal (XML) de cada processo: o corpo maior só é lido DEPOIS de validar o
       // token (antes, bastava o formato do cabeçalho para mandar 8 MB sem autenticar)
       || (COLETOR_AGENTE.test(caminho) && req.method === 'POST');

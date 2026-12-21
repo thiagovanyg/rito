@@ -49,7 +49,7 @@ async function importar(modelo, req, u) {
   }
 
   // campos: um catálogo só; chave igual e tipo igual reaproveita o campo que já existe
-  const campos = new Map((await linhas('SELECT id, chave, tipo, rotulo, opcoes FROM fluxo_campos')).map((c) => [c.chave, c]));
+  const campos = new Map((await linhas('SELECT id, chave, tipo, rotulo, opcoes, alvo FROM fluxo_campos')).map((c) => [c.chave, c]));
   const doModelo = new Set();
   for (const c of lista(modelo.campos, 'Campos', 400)) {
     await em(`Campo "${String(c.rotulo || c.chave).slice(0, 60)}"`, async () => {
@@ -59,12 +59,13 @@ async function importar(modelo, req, u) {
       const atual = campos.get(c.chave);
       if (atual) {
         if (atual.tipo !== c.tipo) falha(409, `Já existe o campo "${atual.rotulo}" com essa chave e outro tipo (${atual.tipo}).`);
+        if (atual.alvo !== (c.alvo || 'cartao')) falha(409, `Já existe o campo "${atual.rotulo}" com essa chave para outro uso (${atual.alvo}).`);
         resumo.campos_reaproveitados++;
         if (c.opcoes?.some((o) => !atual.opcoes?.lista?.includes(o))) resumo.avisos.push(`O campo "${atual.rotulo}" já existia e não tem todas as opções do arquivo: confira as opções.`);
         return;
       }
       const { campo } = await chamar(rotasFluxos, 'POST', '/api/fluxo-campos',
-        { chave: c.chave, rotulo: c.rotulo, tipo: c.tipo, ajuda: c.ajuda, opcoes: c.opcoes ? { lista: c.opcoes } : undefined });
+        { chave: c.chave, rotulo: c.rotulo, tipo: c.tipo, ajuda: c.ajuda, alvo: c.alvo, opcoes: c.opcoes ? { lista: c.opcoes } : undefined });
       if (campo.chave !== c.chave) falha(400, 'Chave inválida (use letras minúsculas, números e _).');
       campos.set(campo.chave, campo);
       resumo.campos_novos++;

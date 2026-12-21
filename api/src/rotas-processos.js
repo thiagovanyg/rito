@@ -1,6 +1,7 @@
 // Rotas de processos e movimentações (monitoramento pelo DataJud).
 // Secretaria: vê número, tribunal e clientes do processo; NÃO vê movimentações, anotações nem prazos.
 import { linha, linhas, query, transacao, FUSO } from './db.js';
+import { valoresVisiveis } from './rotas-bases.js';
 import { falha, texto, inteiro, opcao, booleano, data, ErroHttp } from './http.js';
 import { ehJuridico, exigirJuridico, exigirAdvogado, exigirMembro } from './auth.js';
 import { lerNumeroCnj, SEGMENTOS } from './cnj.js';
@@ -103,7 +104,7 @@ async function vincularClientes(processoId, lista) {
   }
 }
 
-async function cadastrar(numero, u, extras = {}) {
+export async function cadastrar(numero, u, extras = {}) {
   const cnj = lerNumeroCnj(numero);
   if (cnj.erro) falha(400, cnj.erro);
   const existente = await linha('SELECT id FROM processos WHERE numero_limpo = $1', [cnj.limpo]);
@@ -231,6 +232,7 @@ export async function rotasProcessos(req, caminho, corpo, u, params) {
     if (m === 'GET') {
       const cli = await clientesDoProcesso([id]);
       const resposta = { processo: apresentar(p, u, cli.get(id) || []) };
+      if (ehJuridico(u)) { resposta.processo.valores = await valoresVisiveis(u, 'processo', p.valores); resposta.processo.origem_id = p.origem_id ?? null; }
       // abriu o processo que compartilharam com ele: sai do Radar
       await query('UPDATE processo_acessos SET visto_em = now() WHERE processo_id = $1 AND usuario_id = $2 AND visto_em IS NULL', [id, u.id]);
       if (ehJuridico(u)) {
