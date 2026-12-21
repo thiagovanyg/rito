@@ -6,8 +6,8 @@ import { ErroApi, jurimetriaApi, type JurimetriaJuridica } from '../lib/api';
 import { semaforoPorDias } from '../lib/semaforo';
 import { Botao, Chips, GraficoHastes, Grupo, Kpi, Legenda, Ranking, Tabela } from '../ui/kit';
 
-const numero = new Intl.NumberFormat('pt-BR');
-const nomeMes = (mes: string) => {
+export const numero = new Intl.NumberFormat('pt-BR');
+export const nomeMes = (mes: string) => {
   const [a, m] = mes.split('-').map(Number);
   return `${['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'][m - 1]}/${String(a).slice(2)}`;
 };
@@ -16,10 +16,10 @@ const POUCOS_PROCESSOS = 30;
 const NO_GRAFICO = 10;
 const COR: Record<string, string> = { vermelho: 'var(--sem-vermelho)', amarelo: 'var(--sem-amarelo-vivo)', verde: 'var(--sem-verde)' };
 
-type Item = { nome: string; n: number; cor?: string };
+export type Item = { nome: string; n: number; cor?: string };
 
 /** quadro com o gráfico e o botão "Ver como tabela" */
-function Quadro({ titulo, colunas, linhas, nota, extra, children }: {
+export function Quadro({ titulo, colunas, linhas, nota, extra, children }: {
   titulo: string; colunas: string[]; linhas: Array<Array<string | number>>; nota?: ReactNode; extra?: ReactNode; children: ReactNode;
 }) {
   const [tabela, setTabela] = useState(false);
@@ -43,7 +43,7 @@ function Quadro({ titulo, colunas, linhas, nota, extra, children }: {
 }
 
 /** barras horizontais; `cor` segue a régua do semáforo */
-function Barras({ itens }: { itens: Item[] }) {
+export function Barras({ itens }: { itens: Item[] }) {
   const max = Math.max(1, ...itens.map((i) => i.n));
   return (
     <div className="k-rank">
@@ -58,13 +58,27 @@ function Barras({ itens }: { itens: Item[] }) {
   );
 }
 
-function Lista({ titulo, coluna, itens, nota }: { titulo: string; coluna: string; itens: Item[]; nota?: ReactNode }) {
+export function Lista({ titulo, coluna, itens, nota }: { titulo: string; coluna: string; itens: Item[]; nota?: ReactNode }) {
   const resto = itens.length - NO_GRAFICO;
   return (
     <Quadro titulo={titulo} colunas={[coluna, 'Quantidade']} linhas={itens.map((i) => [i.nome, i.n])}
       nota={<>{resto > 0 && `O gráfico mostra os ${NO_GRAFICO} maiores; os outros ${resto} estão na tabela. `}{nota}</>}>
       <Ranking itens={itens.slice(0, NO_GRAFICO).map((i) => ({ nome: i.nome, valor: i.n }))} formatar={(n) => numero.format(n)} />
     </Quadro>
+  );
+}
+
+/** os seis cartões "Atenção agora" (também usados no Meu painel) */
+export function CartoesAtencao({ atencao }: { atencao: JurimetriaJuridica['atencao'] }) {
+  return (
+  <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
+    <Kpi icone={Clock} rotulo="Prazos em aberto" valor={numero.format(atencao.prazos_abertos)} />
+    <Kpi icone={CalendarClock} rotulo="Vencem em até 2 dias" valor={numero.format(atencao.vencem_2_dias)} tom={atencao.vencem_2_dias ? 'alerta' : undefined} />
+    <Kpi icone={AlertTriangle} rotulo="Prazos vencidos" valor={numero.format(atencao.vencidos)} tom={atencao.vencidos ? 'urgente' : undefined} />
+    <Kpi icone={CheckCheck} rotulo="Conferidos por pessoa" valor={numero.format(atencao.conferidos)} nota="prazos em aberto lançados pela equipe" />
+    <Kpi icone={Sparkles} rotulo="Só da IA" valor={numero.format(atencao.so_ia)} tom={atencao.so_ia ? 'alerta' : undefined} nota="sugestões que ninguém conferiu" />
+    <Kpi icone={Bell} rotulo="Intimações não lidas" valor={numero.format(atencao.nao_lidas)} />
+  </div>
   );
 }
 
@@ -131,14 +145,7 @@ export function AbaJurimetria({ setErro }: { setErro: (m: string | null) => void
             </select>
           </label>
         </div>
-        <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
-          <Kpi icone={Clock} rotulo="Prazos em aberto" valor={numero.format(atencao.prazos_abertos)} />
-          <Kpi icone={CalendarClock} rotulo="Vencem em até 2 dias" valor={numero.format(atencao.vencem_2_dias)} tom={atencao.vencem_2_dias ? 'alerta' : undefined} />
-          <Kpi icone={AlertTriangle} rotulo="Prazos vencidos" valor={numero.format(atencao.vencidos)} tom={atencao.vencidos ? 'urgente' : undefined} />
-          <Kpi icone={CheckCheck} rotulo="Conferidos por pessoa" valor={numero.format(atencao.conferidos)} nota="prazos em aberto lançados pela equipe" />
-          <Kpi icone={Sparkles} rotulo="Só da IA" valor={numero.format(atencao.so_ia)} tom={atencao.so_ia ? 'alerta' : undefined} nota="sugestões que ninguém conferiu" />
-          <Kpi icone={Bell} rotulo="Intimações não lidas" valor={numero.format(atencao.nao_lidas)} />
-        </div>
+        <CartoesAtencao atencao={atencao} />
       </section>
 
       <div className="flex flex-wrap items-center gap-2">

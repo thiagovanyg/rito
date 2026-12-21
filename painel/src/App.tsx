@@ -18,6 +18,7 @@ import {
   Radar,
   Receipt,
   Scale,
+  LayoutDashboard,
   Search,
   Settings,
   ShieldCheck,
@@ -46,6 +47,7 @@ import { Avatar } from './components/Avatar';
 import { RadarInicio, type SecaoDestino } from './components/RadarInicio';
 import { AREA_DE, areaDe } from './components/AbasDaArea';
 import { PaginaJurimetria } from './pages/Jurimetria';
+import { PaginaPaineis } from './pages/Paineis';
 import { PaginaProcedimentos } from './pages/Procedimentos';
 import { EVENTO_QUADRO, EVENTO_QUADROS_MUDOU, irParaQuadro, quadroDoEndereco } from './lib/quadros';
 import { fluxosApi, type FluxoComFases } from './lib/api-fluxos';
@@ -121,6 +123,7 @@ const MENU: ItemMenu[] = [
   { id: 'peticoes', rotulo: 'Petições', grupo: 'juridico', icone: Send, visivel: (s) => s.permissoes.juridico },
   { id: 'jurisprudencia', rotulo: 'Jurisprudência', grupo: 'juridico', icone: BookMarked, visivel: (s) => s.permissoes.juridico },
   { id: 'agentes', rotulo: 'Agentes de IA', grupo: 'juridico', icone: Bot, visivel: (s) => s.permissoes.juridico },
+  { id: 'paineis', rotulo: 'Painéis', grupo: 'gestao', icone: LayoutDashboard, visivel: (s) => s.permissoes.advogado },
   { id: 'jurimetria', rotulo: 'Jurimetria', grupo: 'gestao', icone: Scale, visivel: (s) => s.permissoes.advogado },
 
   // Financeiro é um item só: contratos, recebimentos, horas, despesas e faturas ficam na lista única da tela
@@ -147,7 +150,7 @@ const MODULO_DA_TELA: Partial<Record<SecaoDestino, ModuloCargo>> = {
   clientes: 'clientes', contatos: 'clientes', campanhas: 'clientes', documentos: 'documentos',
   processos: 'processos', bases: 'processos', prazos: 'processos', intimacoes: 'intimacoes', pecas: 'pecas', peticoes: 'pecas', jurisprudencia: 'pecas', agentes: 'pecas',
   financeiro: 'financeiro', honorarios: 'financeiro', horas: 'financeiro', despesas: 'financeiro', faturamento: 'financeiro',
-  relatorios: 'relatorios', jurimetria: 'relatorios', equipes: 'equipe', equipe: 'equipe', auditoria: 'equipe', cargos: 'equipe', chat: 'chat',
+  relatorios: 'relatorios', jurimetria: 'relatorios', paineis: 'relatorios', equipes: 'equipe', equipe: 'equipe', auditoria: 'equipe', cargos: 'equipe', chat: 'chat',
 };
 for (const item of MENU) {
   const base = item.visivel;
@@ -168,7 +171,7 @@ const SUBMODULOS: Partial<Record<SecaoDestino, Array<{ id: SecaoDestino; rotulo?
     { id: 'contatos', separar: true }, { id: 'documentos' }, { id: 'campanhas' },
   ],
   relatorios: [
-    { id: 'relatorios', rotulo: 'Visão geral' }, { id: 'jurimetria' },
+    { id: 'relatorios', rotulo: 'Visão geral' }, { id: 'paineis' }, { id: 'jurimetria' },
   ],
   equipes: [
     { id: 'equipes', rotulo: 'Visão geral' }, { id: 'equipe', rotulo: 'Pessoas e acessos' }, { id: 'cargos' }, { id: 'auditoria' },
@@ -997,6 +1000,7 @@ export function App() {
               )}
               {secao === 'relatorios' && <PaginaRelatorios sessao={sessao} />}
               {secao === 'jurimetria' && <Pagina><PaginaJurimetria /></Pagina>}
+              {secao === 'paineis' && <PaginaPaineis />}
             </>
           )}
         </main>

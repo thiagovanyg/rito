@@ -60,6 +60,7 @@ export type SecaoDestino =
   | 'configuracoes'
   | 'prazos'
   | 'jurimetria'
+  | 'paineis'
   | 'documentos'
   | 'contatos'
   | 'campanhas'

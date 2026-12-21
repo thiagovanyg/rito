@@ -589,6 +589,30 @@ export const jurimetriaApi = {
   juridica: (oab?: number) => api<JurimetriaJuridica>(`/api/jurimetria/juridica${oab ? `?oab=${oab}` : ''}`),
 };
 
+export interface PainelComercial {
+  quadros: Array<{ id: number; nome: string }>;
+  quadro: { id: number; nome: string; campo_valor: string | null; valor_em_reais: boolean; valores_ocultos: boolean } | null;
+  resumo?: { em_andamento: number; ganhos: number; perdas: number; conversao: number | null };
+  funil?: Array<{ fase_id: number; nome: string; cor: string | null; tipo: 'andamento' | 'ganho' | 'perda'; n: number; valor: number | null; dias_medios: number | null; passagens: number }>;
+  motivos_perda?: Array<{ nome: string; n: number }>;
+  origem_leads?: Array<{ nome: string; n: number }>;
+  ganhos_por_mes?: Array<{ mes: string; n: number; valor: number | null }>;
+}
+export interface PainelUso {
+  dias: number;
+  por_quadro: Array<{ fluxo_id: number; nome: string; criados: number; movidos: number }>;
+  automacoes: { n: number; ok: number; erros: number; por_automacao: Array<{ id: number; nome: string; n: number; ok: number; erros: number }> };
+  equipe: Array<{ usuario_id: number | null; nome: string; criados: number; movidos: number; outros: number; n: number }>;
+}
+export interface BlocoPainel { id: string; visivel: boolean }
+
+export const paineisApi = {
+  comercial: (quadro?: number, meses = 6) => api<PainelComercial>(`/api/paineis/comercial?meses=${meses}${quadro ? `&quadro=${quadro}` : ''}`),
+  uso: (dias = 30) => api<PainelUso>(`/api/paineis/uso?dias=${dias}`),
+  preferencias: () => api<{ blocos: BlocoPainel[]; todos: string[] }>('/api/paineis/preferencias'),
+  salvarPreferencias: (blocos: BlocoPainel[]) => api<{ blocos: BlocoPainel[] }>('/api/paineis/preferencias', { method: 'PUT', body: { blocos } }),
+};
+
 export const clientesApi = {
   listar: (
     busca = '',

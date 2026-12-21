@@ -18,6 +18,7 @@ export const AREA_DE: Partial<Record<SecaoDestino, SecaoDestino>> = {
   faturamento: 'financeiro',
   honorarios: 'financeiro',
   jurimetria: 'relatorios',
+  paineis: 'relatorios',
   equipe: 'equipes',
   auditoria: 'equipes',
   cargos: 'equipes',
