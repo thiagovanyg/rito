@@ -59,9 +59,11 @@ export async function cadastrarClienteDoCartao(card, cfg) {
       [cliente.id, doc || null, telefone, email]);
   } else {
     if (!nome) falha(409, 'O cartão não tem nome para cadastrar o cliente.');
-    cliente = await linha(`INSERT INTO clientes (nome, tipo_pessoa, cpf_cnpj, telefone, email, responsavel_id) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
-      [nome, doc.length === 14 ? 'PJ' : 'PF', doc || null, telefone, email, card.responsavel_id || null]);
-    criadoCliente = true;
+    // se outro cartão cadastrou o mesmo CPF no mesmo instante, usa o que ele cadastrou (sem duplicar e sem falhar)
+    cliente = await linha(`INSERT INTO clientes (nome, tipo_pessoa, cpf_cnpj, telefone, email, responsavel_id) VALUES ($1, $2, $3, $4, $5, $6)
+      ON CONFLICT (conta_id, cpf_cnpj) DO NOTHING RETURNING *`, [nome, doc.length === 14 ? 'PJ' : 'PF', doc || null, telefone, email, card.responsavel_id || null]);
+    criadoCliente = !!cliente;
+    if (!cliente) cliente = await linha('SELECT * FROM clientes WHERE cpf_cnpj = $1', [doc]);
   }
 
   let caso = card.caso_id ? await linha('SELECT * FROM casos WHERE id = $1', [card.caso_id]) : null;
