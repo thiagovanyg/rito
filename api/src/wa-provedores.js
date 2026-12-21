@@ -91,7 +91,7 @@ export function requisitar(url, { method = 'GET', headers = {}, corpo, prazoMs =
     let feito = false;
     const fim = (fn, v) => { if (!feito) { feito = true; clearTimeout(prazo); fn(v); } };
     const req = (u.protocol === 'https:' ? https : http).request(u, {
-      method, lookup: lookupSeguro, timeout: 10000,
+      method, lookup: lookupSeguro, timeout: Math.max(10000, prazoMs),
       headers: { Accept: 'application/json', 'User-Agent': 'Rito-WhatsApp/1', ...(dados ? { 'Content-Type': 'application/json', 'Content-Length': dados.length } : {}), ...headers },
     }, (res) => {
       const partes = [];

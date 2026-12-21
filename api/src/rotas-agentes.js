@@ -11,7 +11,8 @@ import { exigirAdvogado, exigirDono, exigirJuridico } from './auth.js';
 import { registrarAuditoria } from './auditoria.js';
 import { ACOES_ATENDIMENTO, MODELOS_ATENDIMENTO, MODULOS_PECA, TAREFAS_ANALISE, TIPOS, agenteApresentado, criarAgente, editarAgente, executarAgente,
   execucoesDoAgente, listarAgentes, lerAgente, nomesDoContexto, versoesDoAgente } from './agentes.js';
-import { MODELOS_CLAUDE, ESFORCOS, lerIa } from './ia.js';
+import { ESFORCOS } from './ia.js';
+import { PROVEDORES_AGENTE, listarProvedores, salvarProvedor, testarProvedor } from './ia-provedores.js';
 import { apresentarConfigJusratio, lerConfigJusratio, salvarConfigJusratio, testarJusratio } from './jusratio.js';
 
 async function entradaDoCorpo(corpo) {
@@ -63,14 +64,19 @@ export async function rotasAgentes(req, caminho, corpo, u) {
   }
   if (caminho === '/api/agentes/opcoes' && m === 'GET') {
     exigirJuridico(u);
-    const ia = await lerIa();
     return [200, {
-      tipos: TIPOS, modulos: MODULOS_PECA, modelos_ia: MODELOS_CLAUDE, esforcos: ESFORCOS, acoes: ACOES_ATENDIMENTO, tarefas: TAREFAS_ANALISE, modelos_atendimento: MODELOS_ATENDIMENTO,
+      tipos: TIPOS, modulos: MODULOS_PECA, provedores: await listarProvedores(), esforcos: ESFORCOS, acoes: ACOES_ATENDIMENTO, tarefas: TAREFAS_ANALISE, modelos_atendimento: MODELOS_ATENDIMENTO,
       modelos_peca: await linhas('SELECT id, nome, tipo FROM pecas_modelos ORDER BY nome LIMIT 200'),
       numeros: await linhas(`SELECT id, nome, funcao FROM wa_numeros WHERE funcao <> 'pessoal' ORDER BY nome`),
-      ia: { provedor: ia.provedor, pronta: ia.provedor === 'claude' && !!ia.chave && !!ia.aceite_nuvem, aceite_nuvem: !!ia.aceite_nuvem, tem_chave: !!ia.chave },
       jusratio: apresentarConfigJusratio(await lerConfigJusratio()),
     }];
+  }
+
+  if (caminho === '/api/agentes/provedores' && m === 'GET') { exigirJuridico(u); return [200, { provedores: await listarProvedores() }]; }
+  if ((r = caminho.match(/^\/api\/agentes\/provedores\/([a-z]+)(\/testar)?$/))) {
+    if (!PROVEDORES_AGENTE[r[1]]) falha(404, 'Provedor de IA desconhecido.');
+    if (!r[2] && m === 'PUT') { exigirDono(u); return [200, { provedor: await salvarProvedor(u, r[1], corpo, req) }]; }
+    if (r[2] && m === 'POST') { exigirDono(u); return [200, await testarProvedor(r[1])]; }
   }
 
   if ((r = caminho.match(/^\/api\/agentes\/(\d+)(?:\/(versoes|execucoes|testar|rodar))?$/))) {

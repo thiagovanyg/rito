@@ -8,7 +8,7 @@
 //   • só roda quando o agente está LIGADO, depois do teste no simulador (a tela Agentes de IA tem o teste).
 import { lerConfig, processosConsultaveis } from './secretaria.js';
 import { resumoParaCliente, RODAPE } from './resumo.js';
-import { chamarClaude } from './ia.js';
+import { chamarModelo } from './ia-provedores.js';
 import { ocultar, novoMapa, resumoDoMapa } from './sigilo.js';
 import { acharCliente } from './atendimento.js';
 import { linha } from './db.js';
@@ -40,7 +40,7 @@ export async function responderComoEstaMeuProcesso({ config, entrada, ia, fetchF
   const dados = await linha('SELECT id, nome FROM clientes WHERE id = $1', [cliente.id]);
   const mapa = novoMapa();
   const msg = ocultar(String(entrada.texto || '').slice(0, 1500), mapa, { nomes: [dados.nome] });
-  const r = await chamarClaude(ia, { sistema: SISTEMA, usuario: msg, modelo: config.modelo_ia, esforco: 'low', maxTokens: 600 }, fetchFn);
+  const r = await chamarModelo(ia, { sistema: SISTEMA, usuario: msg, modelo: config.modelo_ia, esforco: 'low', maxTokens: 600 }, fetchFn);
   if (r.recusou) return equipe('recusa_da_ia', MSG_EQUIPE.duvida);
   let intencao = 'outro';
   try { const j = JSON.parse(r.texto.slice(r.texto.indexOf('{'), r.texto.lastIndexOf('}') + 1)); if (INTENCOES.includes(j.intencao)) intencao = j.intencao; } catch { /* fora do formato: equipe */ }

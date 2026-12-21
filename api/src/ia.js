@@ -64,8 +64,8 @@ export const apresentarIa = (cfg) => ({
 });
 
 // ---------- chamada a cada provedor (HTTP direto) ----------
-const json = (r) => r.json().catch(() => ({}));
-async function falhaHttp(r, quem) {
+export const json = (r) => r.json().catch(() => ({}));
+export async function falhaHttp(r, quem) {
   const corpo = await r.text().catch(() => '');
   const motivo = r.status === 401 || r.status === 403 ? 'chave inválida ou sem acesso ao modelo' : r.status === 429 ? 'limite de uso atingido' : r.status === 404 ? 'modelo não encontrado' : `erro ${r.status}`;
   throw Object.assign(new Error(`${quem}: ${motivo}`), { detalhe: corpo.slice(0, 300) });

@@ -31,6 +31,7 @@ export const CONTEXTO = {
   zapsign: (contaId) => `zapsign:conta:${contaId}`,
   // chave de integração do Jusratio (pesquisa de jurisprudência, servidor MCP)
   jusratio: (contaId) => `jusratio:conta:${contaId}`,
+  iaProvedor: (contaId, provedor) => `ia:provedor:${provedor}:conta:${contaId}`,
 };
 const GERAL = 'geral'; // quem não passa contexto
 const aad = (contexto) => Buffer.from(`rito:${contexto ?? GERAL}`, 'utf8');

@@ -3,7 +3,7 @@
 //   atendimento    → responde no WhatsApp com prompt e ações permitidas (inclui o "Como está meu processo?");
 //   análise        → classifica documento, resume publicação ou sugere valores para campos do cartão.
 // Limites que valem para todos:
-//   • IA na nuvem só com o aceite do dono (o mesmo do assistente) e só o Claude (decisão do escritório);
+//   • cada agente escolhe a IA (Claude, ChatGPT, Gemini, DeepSeek, Grok, Ollama ou compatível); nuvem só com o aceite do dono POR provedor;
 //   • todo texto de cliente ou processo passa por src/sigilo.js antes de sair; a resposta volta com os dados no lugar;
 //   • a IA nunca aprova nem protocola: a peça nasce "rascunho" e a conferência de citações roda de novo no fim;
 //   • julgado só existe se veio da pesquisa do Jusratio: o agente cita pelo identificador (J1, J2...) e o Rito troca
@@ -11,7 +11,8 @@
 //   • cada execução grava a versão do agente usada, e a auditoria diz quem pediu (sem o texto do cliente).
 import { linha, linhas, query, transacao } from './db.js';
 import { falha, inteiro, opcao, texto as lerTexto, booleano } from './http.js';
-import { lerIa, chamarClaude, MODELOS_CLAUDE, ESFORCOS } from './ia.js';
+import { ESFORCOS } from './ia.js';
+import { PROVEDORES_AGENTE, IDS_PROVEDOR, modeloValido, provedorPronto, chamarModelo } from './ia-provedores.js';
 import { ocultar, revelar, novoMapa, resumoDoMapa, AVISO_MARCADORES } from './sigilo.js';
 import { validarDoc } from './pecas-doc.js';
 import { conferirPeca } from './pecas.js';
@@ -33,8 +34,15 @@ const canonico = (v) => JSON.stringify(v, (_k, x) => (x && typeof x === 'object'
 // ---------- configuração de cada versão ----------
 const chaveCampo = /^[a-z0-9_]{1,60}$/;
 export async function validarConfig(tipo, c = {}, { atual = {} } = {}) {
+  const provedor = opcao(c.provedor ?? atual.provedor, IDS_PROVEDOR, { campo: 'o provedor de IA', padrao: 'claude' });
+  // trocou de provedor sem escolher o modelo: vale o modelo padrão do novo provedor (o antigo não serve nele)
+  const mudouProvedor = provedor !== (atual.provedor || 'claude');
+  const pedido = c.modelo_ia ?? (mudouProvedor ? undefined : atual.modelo_ia);
+  const modelo = String(pedido || PROVEDORES_AGENTE[provedor].modelo || '').trim();
+  if (!modelo) falha(400, 'Informe o modelo de IA deste provedor.');
+  if (!modeloValido(provedor, modelo)) falha(400, provedor === 'claude' ? 'Modelo do Claude inválido.' : 'Modelo de IA inválido (use só letras, números, ponto, traço, dois-pontos e barra).');
   const base = {
-    modelo_ia: opcao(c.modelo_ia ?? atual.modelo_ia, Object.keys(MODELOS_CLAUDE), { campo: 'o modelo de IA', padrao: 'claude-opus-5-5' }),
+    provedor, modelo_ia: modelo,
     esforco: opcao(c.esforco ?? atual.esforco, ESFORCOS, { campo: 'o esforço', padrao: 'medium' }),
   };
   const pegar = (k, max, rotulo) => lerTexto(c[k] === undefined ? atual[k] : c[k], { campo: rotulo, max }) || '';
@@ -107,7 +115,7 @@ export async function editarAgente(u, id, corpo, req) {
   let config = null;
   if (corpo.config !== undefined) {
     config = await validarConfig(a.tipo, corpo.config, { atual: v.config });
-    if (canonico(config) !== canonico(v.config)) versao += 1; else config = null;
+    if (canonico(config) !== canonico({ provedor: 'claude', ...v.config })) versao += 1; else config = null;
   }
   await transacao(async () => {
     if (config) await query('INSERT INTO agentes_versoes (agente_id, versao, config, criado_por) VALUES ($1, $2, $3, $4)', [id, versao, JSON.stringify(config), u.id]);
@@ -129,18 +137,13 @@ export async function nomesDoContexto({ cliente_id: clienteId, processo_id: proc
   return nomes.filter(Boolean);
 }
 
-// ---------- chamada ao Claude com sigilo ----------
-async function iaDoEscritorio() {
-  const ia = await lerIa();
-  if (ia.provedor !== 'claude') falha(409, 'Os agentes usam o Claude: escolha "Claude" em Configurações › WhatsApp › IA e cadastre a chave.');
-  if (!ia.chave) falha(409, 'Falta cadastrar a chave do Claude (Configurações › WhatsApp › IA).');
-  if (!ia.aceite_nuvem) falha(403, 'O responsável pelo escritório ainda não autorizou enviar dados para a nuvem (Configurações › WhatsApp › IA).');
-  return ia;
-}
+// ---------- chamada à IA escolhida, com sigilo ----------
+// O provedor vem da versão do agente (sem o campo = Claude). Chave e aceite do dono são por provedor.
+const iaDoEscritorio = (config) => provedorPronto(config.provedor || 'claude');
 
 async function perguntar(ia, { sistema, usuario, modelo, esforco, maxTokens }, mapa, fetchFn) {
   // o que sai daqui já foi passado pelo sigilo; o aviso dos marcadores vai junto
-  const r = await chamarClaude(ia, { sistema: `${sistema}\n\n${AVISO_MARCADORES}`, usuario, modelo, esforco, maxTokens }, fetchFn);
+  const r = await chamarModelo(ia, { sistema: `${sistema}\n\n${AVISO_MARCADORES}`, usuario, modelo, esforco, maxTokens }, fetchFn);
   if (r.recusou) return { recusou: true, texto: '', uso: r.uso };
   if (r.parou === 'max_tokens') return { texto: revelar(r.texto, mapa), cortado: true, uso: r.uso };
   return { texto: revelar(r.texto, mapa), uso: r.uso };
@@ -353,18 +356,18 @@ export async function executarAgente(id, entrada, { origem = 'manual', usuario =
   const { a, v } = await lerAgente(id);
   if (a.arquivado) falha(409, 'Este agente está arquivado.');
   if (!a.ativo && origem !== 'teste') falha(409, 'Este agente está desligado. Teste e ligue na tela de Agentes de IA.');
-  const ia = await iaDoEscritorio();
+  const ia = await iaDoEscritorio(v.config);
   const exec = await linha(`INSERT INTO agentes_execucoes (agente_id, versao, origem, usuario_id, card_id) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
     [id, a.versao_atual, origem, usuario?.id ?? null, cardId]);
   try {
     const r = await POR_TIPO[a.tipo]({ config: v.config, entrada, ia, fetchFn, fetchJus, execId: exec.id, contaId, usuario, nomeAgente: a.nome, origem });
     if (r.recusou) {
-      await query(`UPDATE agentes_execucoes SET situacao = 'recusada', erro = $2, detalhes = $3 WHERE id = $1`, [exec.id, 'O Claude recusou o pedido.', JSON.stringify(r.detalhes || {})]);
+      await query(`UPDATE agentes_execucoes SET situacao = 'recusada', erro = $2, detalhes = $3 WHERE id = $1`, [exec.id, `${PROVEDORES_AGENTE[ia.provedor].nome} recusou o pedido.`, JSON.stringify(r.detalhes || {})]);
       await registrarAuditoria({ usuario, acao: 'agente.executar', entidade: 'agentes', entidadeId: id, depois: { execucao: exec.id, versao: a.versao_atual, origem, situacao: 'recusada', ...meta } });
-      falha(422, 'O Claude recusou este pedido. Reescreva o texto ou peça a uma pessoa.', { execucao_id: exec.id });
+      falha(422, `${PROVEDORES_AGENTE[ia.provedor].nome} recusou este pedido. Reescreva o texto ou peça a uma pessoa.`, { execucao_id: exec.id });
     }
     await query(`UPDATE agentes_execucoes SET situacao = 'ok', saida_tipo = $2, peca_id = $3, detalhes = $4 WHERE id = $1`,
-      [exec.id, r.saidaTipo, r.pecaId || null, JSON.stringify({ modelo: v.config.modelo_ia, esforco: v.config.esforco, ...(r.detalhes || {}) })]);
+      [exec.id, r.saidaTipo, r.pecaId || null, JSON.stringify({ provedor: ia.provedor, modelo: v.config.modelo_ia, esforco: v.config.esforco, ...(r.detalhes || {}) })]);
     await registrarAuditoria({ usuario, acao: 'agente.executar', entidade: 'agentes', entidadeId: id,
       depois: { execucao: exec.id, versao: a.versao_atual, origem, saida: r.saidaTipo, ...(cardId ? { card_id: cardId } : {}), ...meta } });
     if (r.pecaId) await registrarAuditoria({ usuario, acao: 'peca.gerar', entidade: 'pecas', entidadeId: r.pecaId, depois: { por_agente: id, agente_versao: a.versao_atual, execucao: exec.id, ...meta } });

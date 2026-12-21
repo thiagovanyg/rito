@@ -201,15 +201,13 @@ test('sem aceite do dono (ou sem a chave do Claude) nada sai para a nuvem', asyn
   const antes = claudePedidos.length;
   const corpo = { texto: `Cliente ${NOME}, CPF ${CPF}, cobrança indevida.` };
   let r = await ADV('POST', `/api/agentes/${ctx.agente}/testar`, corpo);
-  assert.equal(r.status, 409, 'IA ainda não escolhida');
-  await ok(A, 'PATCH', '/api/whatsapp/ia', { provedor: 'claude' }, 200);
-  r = await ADV('POST', `/api/agentes/${ctx.agente}/testar`, corpo);
-  assert.equal(r.status, 409);
+  assert.equal(r.status, 409, 'sem chave');
   assert.match(r.corpo.erro, /chave/);
+  await ok(A, 'PATCH', '/api/whatsapp/ia', { provedor: 'claude' }, 200);
   await ok(A, 'PATCH', '/api/whatsapp/ia', { chave: 'sk-ant-chave-de-teste-0123456789' }, 200);
   r = await ADV('POST', `/api/agentes/${ctx.agente}/testar`, corpo);
   assert.equal(r.status, 403);
-  assert.match(r.corpo.erro, /nuvem/);
+  assert.match(r.corpo.erro, /autorizou/);
   assert.equal(claudePedidos.length, antes, 'nenhuma chamada foi feita');
   await ok(A, 'PATCH', '/api/whatsapp/ia', { aceite_nuvem: true }, 200);
 });
