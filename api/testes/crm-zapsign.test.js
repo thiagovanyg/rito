@@ -173,6 +173,26 @@ test('número pessoal: ignora quem não é cliente nem lead, grava quem é, e nu
   assert.equal((await sql("SELECT count(*)::int AS n FROM leads WHERE nome = 'Lead Fictício' OR telefone LIKE '5592933330000%'"))[0].n, 1, 'não duplica o lead');
 });
 
+test('número pessoal: pela tela, só o dono escreve (advogado e assistente leem, mas levam 403)', async () => {
+  const ASS = sessao();
+  const m = await ok(A, 'POST', '/api/equipe', { nome: 'Pessoa assistente', email: 'ass@alfa.test', papel: 'assistente' });
+  await ok(ASS, 'POST', '/api/auth/entrar', { email: 'ass@alfa.test', senha: m.senha_provisoria }, 200);
+  const [conv] = await sql("SELECT id FROM wa_conversas WHERE numero = '5592922220000'");
+  const card = (await ok(A, 'POST', `/api/whatsapp/inbox/${conv.id}/card`, { fluxo_id: ctx.fluxo }, 201)).card_id;
+  const antes = (await sql("SELECT count(*)::int AS n FROM wa_mensagens WHERE conversa_id = $1 AND direcao = 'saida'", [conv.id]))[0].n;
+  for (const [quem, sessaoDe] of [['advogado', ADV], ['assistente', ASS]]) {
+    const r = await sessaoDe('POST', `/api/whatsapp/conversas/${conv.id}/responder`, { texto: 'Posso ajudar?' });
+    assert.equal(r.status, 403, `${quem} pela conversa`);
+    assert.match(r.corpo.erro, /Só o dono responde pelo número pessoal/);
+    assert.equal((await sessaoDe('POST', `/api/cards/${card}/conversa/mensagens`, { texto: 'Posso ajudar?' })).status, 403, `${quem} pelo cartão`);
+    assert.equal((await sessaoDe('GET', `/api/cards/${card}/conversa`)).status, 200, `${quem} continua lendo`);
+  }
+  assert.equal((await sql("SELECT count(*)::int AS n FROM wa_mensagens WHERE conversa_id = $1 AND direcao = 'saida'", [conv.id]))[0].n, antes, 'nada foi enviado');
+  // o dono envia pelas duas portas
+  assert.ok((await ok(A, 'POST', `/api/whatsapp/conversas/${conv.id}/responder`, { texto: 'Aqui é a doutora.' })).mensagem.id);
+  assert.equal((await A('POST', `/api/cards/${card}/conversa/mensagens`, { texto: 'Pelo cartão também.' })).status, 201);
+});
+
 test('CRM: só o responsável configura; lead novo vira cartão com rodízio e sem duplicar', async () => {
   const cfg = { ativo: true, fluxo_id: ctx.fluxo, fase_id: ctx.novo, rodizio_ids: [ctx.dona, ctx.advogado], campo_telefone: 'whatsapp', campo_origem: 'origem' };
   assert.equal((await ADV('PUT', '/api/crm/config', cfg)).status, 403);

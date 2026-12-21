@@ -18,6 +18,7 @@
 import { comConta, linha, linhas, query, transacao } from './db.js';
 import { enviarTexto, enviarMidia, jidDoTelefone, soDigitos, status as statusWhatsapp } from './whatsapp.js';
 import { gravarArquivo } from './wa-midia.js';
+import { falha } from './http.js';
 import { lerConfig, tratarRespostaLembrete, processosConsultaveis, agendaDoCliente, foraDoExpediente, expedienteTexto, preencher, definirEnvio } from './secretaria.js';
 import { resumoParaCliente, RODAPE } from './resumo.js';
 import { ehJuridico, veTodosProcessos } from './auth.js';
@@ -348,6 +349,7 @@ const ROTULO_MIDIA = { audio: '[áudio]', imagem: '[imagem]', video: '[vídeo]',
 export async function respostaMidiaDaEquipe(contaId, conversaId, midia, usuarioId) {
   const conv = await linha('SELECT * FROM wa_conversas WHERE id = $1', [conversaId]);
   if (!conv) return null;
+  await exigirDonoNoPessoal(conv, usuarioId);
   const legenda = midia.tipo !== 'audio' && midia.legenda ? await assinar(midia.legenda, usuarioId) : null;
   const { sha256, caminho } = await gravarArquivo(contaId, midia.buf, midia.ext);
   const md = await linha(`INSERT INTO wa_midias (conversa_id, tipo, mime, nome, tamanho, sha256, caminho, voz, criado_por)
@@ -376,9 +378,19 @@ async function depoisDaEquipeResponder(conv, usuarioId) {
   if (conv.lead_id) await query(`UPDATE leads SET ultima_resposta_em = now(), situacao = CASE WHEN situacao = 'novo' THEN 'em_atendimento' ELSE situacao END WHERE id = $1`, [conv.lead_id]);
 }
 
+// número pessoal (E10): pela tela, só o dono escreve em nome dele. A equipe lê as conversas, mas não responde.
+async function exigirDonoNoPessoal(conv, usuarioId) {
+  if (!conv.numero_id) return;
+  const n = await linha('SELECT funcao FROM wa_numeros WHERE id = $1', [conv.numero_id]);
+  if (n?.funcao !== 'pessoal') return;
+  const u = usuarioId ? await linha('SELECT papel FROM usuarios WHERE id = $1', [usuarioId]) : null;
+  if (u?.papel !== 'dono') falha(403, 'Só o dono responde pelo número pessoal. Você pode ler a conversa, mas não escrever por ele.');
+}
+
 export async function respostaDaEquipe(contaId, conversaId, texto, usuarioId) {
   const conv = await linha('SELECT * FROM wa_conversas WHERE id = $1', [conversaId]);
   if (!conv) return null;
+  await exigirDonoNoPessoal(conv, usuarioId);
   const assinado = await assinar(texto, usuarioId);
   const m = await responder(contaId, conv, assinado, { autor: 'equipe', usuarioId });
   if (!m.erro) {

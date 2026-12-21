@@ -9,7 +9,7 @@ import { mensagem } from './Modais';
 const quando = (iso: string) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 const AUTOR: Record<string, string> = { contato: 'Contato', equipe: 'Equipe', sistema: 'Mensagem automática', ia: 'Assistente', modelo: 'Resumo automático' };
 
-export function CardConversa({ cardId, podeResponder }: { cardId: number; podeResponder: boolean }) {
+export function CardConversa({ cardId, podeResponder, ehDono }: { cardId: number; podeResponder: boolean; ehDono: boolean }) {
   const [dados, setDados] = useState<Awaited<ReturnType<typeof crmApi.conversaDoCard>> | null>(null);
   const [texto, setTexto] = useState('');
   const [erro, setErro] = useState('');
@@ -49,7 +49,9 @@ export function CardConversa({ cardId, podeResponder }: { cardId: number; podeRe
         <div ref={fim} />
       </div>
       {erro && <div className="k-modal-erro" role="alert">{erro}</div>}
-      {podeResponder ? (
+      {dados.conversa.numero_wa?.funcao === 'pessoal' && !ehDono ? (
+        <p className="fx-dica">Só o dono responde pelo número pessoal. Você pode ler a conversa, mas não escrever por ele.</p>
+      ) : podeResponder ? (
         <form className="fx-linha" style={{ marginTop: 8 }} onSubmit={enviar}>
           <textarea className="k-textarea" rows={2} maxLength={4000} placeholder="Escreva a resposta…" value={texto} onChange={(e) => setTexto(e.target.value)} style={{ flex: 1 }} />
           <Botao escuro icone={Send} type="submit" disabled={enviando || !texto.trim()}>{enviando ? 'Enviando…' : 'Enviar'}</Botao>

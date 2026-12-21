@@ -510,6 +510,8 @@ export function PaginaAtendimentoWhatsapp({
   }
 
   const conv = detalhe?.conversa || null;
+  // número pessoal: pela tela, só o dono escreve (a API também recusa)
+  const soDonoNoPessoal = !!conv?.numero_id && sessao.usuario.papel !== 'dono' && numeros.find((n) => n.id === conv.numero_id)?.funcao === 'pessoal';
 
   return (
     <div className="space-y-4">
@@ -1110,7 +1112,12 @@ export function PaginaAtendimentoWhatsapp({
                   )}
                 </div>
 
-                <form onSubmit={(e) => void enviar(e)} className="relative flex items-end gap-2">
+                {soDonoNoPessoal && (
+                  <div className="rounded-2xl bg-[#f6f5f2] border border-black/[0.06] px-4 py-3 text-xs text-neutral-600" role="status">
+                    Só o dono responde pelo número pessoal. Você pode ler a conversa, mas não escrever por ele.
+                  </div>
+                )}
+                <form onSubmit={(e) => void enviar(e)} className={`relative flex items-end gap-2 ${soDonoNoPessoal ? 'hidden' : ''}`}>
                   {seletorAberto && modoComposer === 'mensagem' && (
                     <SeletorRespostas
                       respostas={respostas}
