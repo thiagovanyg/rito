@@ -30,7 +30,7 @@ async function contexto(u) {
       fases: fases.filter((x) => x.fluxo_id === f.id).map(({ id, nome, ativo }) => ({ id, nome, ativo })) }])),
     cat: await catalogo(),
     membros: new Set((await linhas('SELECT id FROM usuarios WHERE conta_id = $1 AND ativo', [u.conta_id])).map((x) => x.id)),
-    numeros: new Map((await linhas('SELECT id, nome, provedor, ativo, envia_automacao FROM wa_numeros ORDER BY id')).map((n) => [n.id, n])),
+    numeros: new Map((await linhas('SELECT id, nome, provedor, ativo, envia_automacao, funcao FROM wa_numeros ORDER BY id')).map((n) => [n.id, n])),
     oabs: new Set((await linhas('SELECT id FROM oabs_monitoradas')).map((o) => o.id)),
   };
 }
@@ -153,6 +153,9 @@ export async function rotasAutomacoes(req, caminho, corpo, u, params) {
   if ((r = caminho.match(/^\/api\/automacoes\/numeros\/(\d+)$/)) && m === 'PUT') {
     exigirDono(u);
     const liberado = booleano(corpo.envia_automacao, false);
+    if (liberado && (await linha('SELECT funcao FROM wa_numeros WHERE id = $1', [Number(r[1])]))?.funcao === 'pessoal') {
+      falha(409, 'O número pessoal nunca envia por automação nem por IA. Troque a função do número antes.');
+    }
     const n = await linha('UPDATE wa_numeros SET envia_automacao = $2 WHERE id = $1 RETURNING id, nome, envia_automacao', [Number(r[1]), liberado]);
     if (!n) falha(404, 'Número não encontrado.');
     await registrarAuditoria({ usuario: u, acao: 'automacao.numero', entidade: 'wa_numero', entidadeId: n.id, depois: { envia_automacao: liberado }, req });

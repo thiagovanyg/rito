@@ -66,6 +66,17 @@ async function acharCliente(numero) {
   return iguais.length === 1 ? iguais[0] : null;
 }
 
+// já é cliente ou lead? (pelo telefone, ignorando o 9º dígito e o +55; o jid sem telefone @lid não conta)
+async function contatoConhecido(jid, numero) {
+  const conv = await linha('SELECT id, cliente_id, lead_id FROM wa_conversas WHERE jid = $1', [jid]);
+  if (conv?.cliente_id || conv?.lead_id) return true;
+  const tel = numero || (String(jid).includes('@s.whatsapp.net') ? String(jid).split('@')[0] : null);
+  const chave = chaveTelefone(tel);
+  if (!chave) return false;
+  if (await acharCliente(tel)) return true;
+  return !!(await linha(`SELECT 1 FROM leads WHERE telefone IS NOT NULL AND right(regexp_replace(telefone, '\\D', '', 'g'), 8) = $1 LIMIT 1`, [chave.slice(2)]));
+}
+
 const nomeEscritorio = async () => (await linha('SELECT nome FROM contas WHERE id = conta_atual()'))?.nome || 'escritório';
 const primeiroNome = (n) => String(n || '').trim().split(/\s+/)[0] || '';
 
@@ -84,11 +95,16 @@ async function gravarWaId(mensagemId, waId) {
 
 // Grava e envia uma mensagem do escritório. autor: ia | modelo | equipe | sistema. resumoProcesso: conteúdo de processo
 // (a caixa de entrada mascara para quem não lê processo)
-export async function responder(contaId, conversa, texto, { autor, usuarioId = null, resumoProcesso = false } = {}) {
+export async function responder(contaId, conversa, texto, { autor, usuarioId = null, resumoProcesso = false, modelo = null } = {}) {
+  // número pessoal (E10): só pessoas mandam por ele. Nem automação, nem assistente, nem lembrete.
+  if (conversa.numero_id && autor !== 'equipe'
+    && (await linha('SELECT funcao FROM wa_numeros WHERE id = $1', [conversa.numero_id]))?.funcao === 'pessoal') {
+    throw Object.assign(new Error('O número pessoal nunca envia mensagem automática: só uma pessoa da equipe pode responder por ele.'), { status: 409 });
+  }
   const m = await linha(`INSERT INTO wa_mensagens (conversa_id, direcao, autor, usuario_id, texto, resumo_processo) VALUES ($1, 'saida', $2, $3, $4, $5) RETURNING *`,
     [conversa.id, autor, usuarioId, texto, resumoProcesso]);
   try {
-    const r = await enviarTexto(contaId, conversa.jid, texto, { mensagemId: m.id, numeroId: conversa.numero_id ?? null });
+    const r = await enviarTexto(contaId, conversa.jid, texto, { mensagemId: m.id, numeroId: conversa.numero_id ?? null, modelo });
     if (r.wa_id && await gravarWaId(m.id, r.wa_id)) m.wa_id = r.wa_id;
   } catch (e) {
     await query('UPDATE wa_mensagens SET erro = $2 WHERE id = $1', [m.id, e.message]);
@@ -137,6 +153,9 @@ export const automaticasNaHora = (conversaId) => linha(`SELECT count(*) FILTER (
 export async function receber(contaId, { jid, numero = null, nome = null, texto, waId = null, canal = 'whatsapp' }, { fetchFn, numeroId = null } = {}) {
   return comConta(contaId, async () => {
     if (waId && await linha('SELECT 1 FROM wa_mensagens WHERE wa_id = $1', [waId])) return { duplicada: true };
+    // número pessoal (E10): só grava conversa de quem já é cliente ou lead; o resto é ignorado (nada é gravado)
+    const funcao = numeroId ? (await linha('SELECT funcao FROM wa_numeros WHERE id = $1', [numeroId]))?.funcao : null;
+    if (funcao === 'pessoal' && !(await contatoConhecido(jid, numero))) return { ignorada: true, motivo: 'número pessoal: contato que não é cliente nem lead' };
     // Registro numa transação: o upsert trava a linha da conversa até o COMMIT, então duas primeiras mensagens
     // simultâneas do mesmo número entram uma depois da outra (antes, cada uma criava o seu lead). O envio da resposta
     // fica fora (rede lenta não segura a trava).
@@ -177,7 +196,7 @@ export async function receber(contaId, { jid, numero = null, nome = null, texto,
       conv = await linha(`UPDATE wa_conversas SET nao_lidas = nao_lidas + 1, status = 'aberta', resolvida_em = NULL, setor_id = $2
         WHERE id = $1 RETURNING *`, [conv.id, setorId]);
       const cliente = conv.cliente_id ? await linha('SELECT id, nome, whatsapp_autorizado FROM clientes WHERE id = $1 AND ativo', [conv.cliente_id]) : null;
-      const lead = cliente ? null : await registrarLead(conv, texto);
+      const lead = cliente || (funcao === 'pessoal' && !conv.lead_id) ? null : await registrarLead(conv, texto);
       return { conv, cliente, lead, mensagemId: recebida.id };
     });
     if (!reg) return { duplicada: true };
@@ -185,6 +204,13 @@ export async function receber(contaId, { jid, numero = null, nome = null, texto,
     // automações dos quadros (src/automacoes.js): só enfileira; uma falha aqui não derruba o atendimento
     await import('./automacoes.js').then((a) => a.aoReceberMensagem({ conversa: conv, mensagemId: reg.mensagemId }))
       .catch((e) => console.error('Automações (mensagem recebida):', e.message));
+    // número pessoal: a conversa fica registrada e só. Sem assistente, sem resposta automática, sem lead novo.
+    if (funcao === 'pessoal') return { acao: 'pessoal', lead_id: reg.lead?.lead_id ?? null };
+    // CRM (src/crm.js): lead novo vira cartão na fase inicial; uma falha aqui não derruba o atendimento
+    if (!cliente && reg.lead?.lead_id) {
+      await import('./crm.js').then((c) => c.aoNovoLead({ conversa: conv, leadId: reg.lead.lead_id, origem: canal === 'instagram' ? 'Instagram' : 'whatsapp' }))
+        .catch((e) => console.error('CRM (lead novo):', e.message));
+    }
     const cfg = await lerConfig();
     if (!cliente) {
       const triagem = await assistenteDeAtendimento(contaId, conv, texto, { fetchFn });

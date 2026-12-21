@@ -129,6 +129,9 @@ export async function salvarLead(contaId, l, { fetchFn } = {}) {
     JSON.stringify(respostas), l.created_time || null,
   ]);
   if (!novo) return { lead: await linha('SELECT * FROM leads WHERE meta_lead_id = $1', [String(l.id)]), novo: false };
+  // CRM (src/crm.js): o lead do anúncio também vira cartão na fase inicial; falha aqui não perde o lead
+  await import('./crm.js').then((c) => c.aoNovoLead({ conversa: { id: null, numero: String(telefone || '').replace(/\D/g, '') || null, nome: novo.nome, cliente_id: null, lead_id: novo.id },
+    leadId: novo.id, origem: `Anúncio${l.campaign_name ? ` · ${String(l.campaign_name).slice(0, 80)}` : ''}` })).catch((e) => console.error('CRM (lead do anúncio):', e.message));
   const cfg = await linhaMeta();
   if (cfg?.lead_whatsapp && telefone) await avisarLeadNoWhatsapp(contaId, novo, { fetchFn }).catch((e) => console.warn(`Meta (conta ${contaId}): aviso ao lead no WhatsApp falhou: ${e.message}`));
   return { lead: novo, novo: true };

@@ -12,7 +12,7 @@ import { banco, comConta, linha, linhas, query, transacao } from './db.js';
 import { falha, texto, inteiro, opcao, booleano } from './http.js';
 import { exigirDono } from './auth.js';
 import { cifrar, podeGuardarSegredos } from './segredos.js';
-import { GATEWAYS, camposDecifrados, enviar as enviarGateway, enviarMidia as enviarMidiaGateway, situacao } from './wa-provedores.js';
+import { GATEWAYS, camposDecifrados, enviarModelo as enviarModeloGateway, enviar as enviarGateway, enviarMidia as enviarMidiaGateway, situacao } from './wa-provedores.js';
 import { PROVEDORES_CONEXAO, validarUrlGateway, origemPublica } from './rotas-conexoes.js';
 import { comCargo } from './cargos.js';
 import { hashDoToken } from './webhook-whatsapp.js';
@@ -20,6 +20,9 @@ import { numeroDoJid } from './whatsapp.js';
 import { registrarAuditoria } from './auditoria.js';
 
 const PROVEDORES = ['simulador', ...GATEWAYS];
+// função do número (E10): o que ele faz no escritório. O pessoal nunca envia por automação nem IA.
+export const FUNCOES = { geral: 'Geral', pessoal: 'Pessoal (só registra conversas)', campanhas: 'Campanhas e anúncios (SDR)', posvenda: 'Pós-venda e acompanhamento' };
+export const limiteHoraPadrao = (funcao) => (funcao === 'posvenda' ? 20 : funcao === 'campanhas' ? 40 : 60);
 export const contextoNumero = (contaId, numeroId, prov) => `wa:numero:${contaId}:${numeroId}:${prov}`;
 const MAX_NUMEROS = 30;
 
@@ -31,7 +34,7 @@ export async function provedorDoNumero(contaId, numeroId) {
 }
 
 /** Resposta da equipe saindo pelo número da conversa. Devolve { wa_id } ou lança erro (gravado na mensagem). */
-export async function enviarPeloNumero(contaId, numeroId, jid, { texto: corpo = null, midia = null }) {
+export async function enviarPeloNumero(contaId, numeroId, jid, { texto: corpo = null, midia = null, modelo = null }) {
   const n = await comConta(contaId, () => provedorDoNumero(contaId, numeroId));
   if (!n || !n.ativo) throw Object.assign(new Error('O número do escritório desta conversa foi desligado. Ligue-o de novo ou responda por outro número.'), { status: 409 });
   if (n.provedor === 'simulador') {
@@ -40,6 +43,7 @@ export async function enviarPeloNumero(contaId, numeroId, jid, { texto: corpo = 
   }
   const destino = numeroDoJid(jid);
   if (!destino) throw Object.assign(new Error('Contato sem telefone conhecido: responda pelo celular.'), { status: 409 });
+  if (modelo && n.provedor === 'meta') return enviarModeloGateway(n.provedor, n.cfg, destino, modelo);
   return midia ? enviarMidiaGateway(n.provedor, n.cfg, destino, midia) : enviarGateway(n.provedor, n.cfg, destino, corpo);
 }
 
@@ -65,6 +69,8 @@ function apresentar(n, req, podeCadastrar) {
   }
   return {
     id: n.id, nome: n.nome, cor: n.cor, telefone: n.telefone, provedor: n.provedor, provedor_nome: def?.label || n.provedor,
+    funcao: n.funcao || 'geral', limite_hora: n.limite_hora ?? null, limite_hora_efetivo: n.limite_hora ?? limiteHoraPadrao(n.funcao),
+    max_textos_iguais: n.max_textos_iguais ?? null, envia_automacao: !!n.envia_automacao,
     ativo: n.ativo, conectado: n.conectado, setores: n.setores || [], conversas_abertas: n.conversas_abertas ?? 0,
     ...(podeCadastrar ? {
       campos,
@@ -83,6 +89,14 @@ function exigirCadastrar(u) {
   if (!comCargo(u)) exigirDono(u);
 }
 const podeCadastrar = (u) => u.papel === 'dono' || (comCargo(u) && u.cargo.permissoes.especiais.includes('conectar_whatsapp'));
+
+// função e limites de envio (vale para criar e editar). O pessoal não pode ser liberado para envio automático.
+function lerFuncao(corpo, atual = {}) {
+  const funcao = corpo.funcao !== undefined ? opcao(corpo.funcao, Object.keys(FUNCOES), { campo: 'a função do número' }) : (atual.funcao || 'geral');
+  const limite = corpo.limite_hora !== undefined ? (corpo.limite_hora === null || corpo.limite_hora === '' ? null : inteiro(corpo.limite_hora, { campo: 'o limite por hora', min: 1, max: 500 })) : (atual.limite_hora ?? null);
+  const iguais = corpo.max_textos_iguais !== undefined ? (corpo.max_textos_iguais === null || corpo.max_textos_iguais === '' ? null : inteiro(corpo.max_textos_iguais, { campo: 'o limite de textos iguais', min: 1, max: 50 })) : (atual.max_textos_iguais ?? null);
+  return { funcao, limite, iguais };
+}
 
 async function gravarSetores(numeroId, setores) {
   if (!Array.isArray(setores)) return;
@@ -146,9 +160,10 @@ export async function rotasNumeros(req, caminho, corpo, u) {
     const prov = opcao(corpo.provedor, PROVEDORES, { campo: 'o provedor', padrao: 'simulador' });
     if (prov === 'simulador' && process.env.NODE_ENV === 'production') falha(400, 'Simulador não existe em produção: escolha um provedor.');
     const token = crypto.randomBytes(24).toString('hex');
+    const fn = lerFuncao(corpo);
     const numero = await transacao(async () => {
-      const n = await linha('INSERT INTO wa_numeros (nome, cor, telefone, provedor, webhook_token) VALUES ($1, $2, $3, $4, $5) RETURNING *',
-        [nome, cor, telefone, prov, token]).catch((e) => { if (e.code === '23505') falha(409, 'Já existe um número com esse nome.'); throw e; });
+      const n = await linha('INSERT INTO wa_numeros (nome, cor, telefone, provedor, webhook_token, funcao, limite_hora, max_textos_iguais) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *',
+        [nome, cor, telefone, prov, token, fn.funcao, fn.limite, fn.iguais]).catch((e) => { if (e.code === '23505') falha(409, 'Já existe um número com esse nome.'); throw e; });
       const config = montarConfig(u.conta_id, n.id, prov, {}, corpo.campos);
       await query('UPDATE wa_numeros SET config = $2 WHERE id = $1', [n.id, JSON.stringify(config)]);
       await query('INSERT INTO wa_numero_rotas (token_hash, conta_id, numero_id) VALUES ($1, $2, $3)', [hashDoToken(token), u.conta_id, n.id]);
@@ -176,10 +191,13 @@ export async function rotasNumeros(req, caminho, corpo, u) {
     // trocou de provedor: as credenciais do anterior não servem (nem abririam: o contexto tem o provedor)
     const config = corpo.campos !== undefined || prov !== atual.provedor
       ? montarConfig(u.conta_id, id, prov, prov === atual.provedor ? atual.config : {}, corpo.campos) : atual.config;
+    const fn = lerFuncao(corpo, atual);
     await transacao(async () => {
       await query(`UPDATE wa_numeros SET nome = $2, cor = $3, telefone = $4, ativo = $5, provedor = $6, config = $7,
+        funcao = $8, limite_hora = $9, max_textos_iguais = $10,
+        envia_automacao = CASE WHEN $8 = 'pessoal' THEN false ELSE envia_automacao END,
         conectado = CASE WHEN $6 <> provedor OR NOT $5 THEN false ELSE conectado END WHERE id = $1`,
-      [id, nome, cor, telefone, ativo, prov, JSON.stringify(config)])
+      [id, nome, cor, telefone, ativo, prov, JSON.stringify(config), fn.funcao, fn.limite, fn.iguais])
         .catch((e) => { if (e.code === '23505') falha(409, 'Já existe um número com esse nome.'); throw e; });
       if (corpo.setores !== undefined) await gravarSetores(id, corpo.setores);
     });

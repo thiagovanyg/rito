@@ -34,7 +34,7 @@ export async function catalogo() {
 
 export const fasesDe = (fluxoId) => linhas('SELECT * FROM fluxo_fases WHERE fluxo_id = $1 ORDER BY posicao, id', [fluxoId]);
 
-async function buscarFluxo(id, u) {
+export async function buscarFluxo(id, u) {
   const f = await linha('SELECT * FROM fluxos WHERE id = $1', [id]);
   if (!f || !podeVerFluxo(u, f.config)) falha(404, 'Quadro não encontrado.');
   return f;

@@ -1,0 +1,163 @@
+// Rotas do CRM, do ZapSign e da conversa dentro do cartão (E10 do plano).
+//   /api/crm/config                       quadro e fase do lead novo, rodízio (só o responsável muda)
+//   /api/zapsign                          configuração do ZapSign (a chave nunca volta) · /modelos · /trocar-endereco
+//   /api/cards/:id/contrato               contratos do cartão · gerar · simular (modo simulado)
+//   /api/cards/:id/conversa               conversa do WhatsApp ligada ao cartão · /mensagens (a equipe responde)
+//   /api/whatsapp/inbox/:id/card          "Criar cartão" / "Ver cartão" a partir da conversa
+// O endereço público do ZapSign (/api/zapsign/webhook/<token>) fica em server.js.
+import { linha, linhas, query, transacao } from './db.js';
+import { booleano, falha, inteiro, texto } from './http.js';
+import { ehAdvogado, exigirDono } from './auth.js';
+import { registrarAuditoria } from './auditoria.js';
+import { comCargo, conversaNoAlcance, pode } from './cargos.js';
+import { podeVerFluxo } from './fluxos.js';
+import { buscarCard, buscarFluxo, catalogo, fasesDe } from './rotas-fluxos.js';
+import { origemPublica } from './rotas-conexoes.js';
+import { apresentarMensagem } from './atendimento.js';
+import { criarCartaoDoContato, lerConfigCrm } from './crm.js';
+import { apresentarConfig, contratosDoCard, gerarContrato, lerConfigZapsign, listarModelos, novoWebhookZapsign, salvarConfigZapsign, simularSituacao } from './zapsign.js';
+
+const apresentarCrm = (c) => ({ ativo: !!c.ativo, fluxo_id: c.fluxo_id, fase_id: c.fase_id, rodizio_ids: c.rodizio_ids || [], campo_telefone: c.campo_telefone, campo_origem: c.campo_origem });
+
+// cartão → conversa (a do cartão; senão a do lead; senão a mais recente do cliente), dentro do alcance de quem pede
+async function conversaDoCartao(card, u) {
+  let conv = null;
+  if (card.conversa_id) conv = await linha('SELECT * FROM wa_conversas WHERE id = $1', [card.conversa_id]);
+  if (!conv && card.lead_id) conv = await linha('SELECT * FROM wa_conversas WHERE lead_id = $1 ORDER BY id DESC LIMIT 1', [card.lead_id]);
+  if (!conv && card.cliente_id) conv = await linha('SELECT * FROM wa_conversas WHERE cliente_id = $1 ORDER BY ultima_entrada_em DESC NULLS LAST LIMIT 1', [card.cliente_id]);
+  if (!conv) return null;
+  if (comCargo(u) && !pode(u.cargo.permissoes, 'whatsapp', 'ver')) falha(403, 'Seu cargo não inclui o WhatsApp.');
+  if (!(await conversaNoAlcance(u, conv))) falha(404, 'Conversa não encontrada.');
+  return conv;
+}
+
+export async function rotasCrm(req, caminho, corpo, u) {
+  const m = req.method;
+  let r;
+
+  // ---------- CRM ----------
+  if (caminho === '/api/crm/config' && m === 'GET') return [200, { config: apresentarCrm(await lerConfigCrm()) }];
+  if (caminho === '/api/crm/config' && m === 'PUT') {
+    exigirDono(u);
+    const atual = await lerConfigCrm();
+    const ativo = corpo.ativo === undefined ? atual.ativo : booleano(corpo.ativo, false);
+    const fluxoId = corpo.fluxo_id === undefined ? atual.fluxo_id : (corpo.fluxo_id ? inteiro(corpo.fluxo_id, { campo: 'o quadro' }) : null);
+    let faseId = corpo.fase_id === undefined ? atual.fase_id : (corpo.fase_id ? inteiro(corpo.fase_id, { campo: 'a fase' }) : null);
+    if (fluxoId) {
+      const fluxo = await buscarFluxo(fluxoId, u);
+      if (!fluxo.ativo) falha(409, 'Este quadro está desativado.');
+      if (faseId && !(await fasesDe(fluxoId)).some((f) => f.id === faseId && f.ativo)) falha(400, 'Fase não encontrada neste quadro.');
+    } else faseId = null;
+    if (ativo && !fluxoId) falha(400, 'Escolha o quadro do CRM antes de ligar.');
+    let rodizio = atual.rodizio_ids || [];
+    if (corpo.rodizio_ids !== undefined) {
+      if (!Array.isArray(corpo.rodizio_ids) || corpo.rodizio_ids.length > 30) falha(400, 'O rodízio é uma lista de até 30 pessoas.');
+      rodizio = [...new Set(corpo.rodizio_ids.map((x) => inteiro(x, { campo: 'a pessoa do rodízio', min: 1 })))];
+      const ativos = new Set((await linhas('SELECT id FROM usuarios WHERE conta_id = conta_atual() AND ativo AND id = ANY($1::int[])', [rodizio])).map((x) => x.id));
+      if (rodizio.some((id) => !ativos.has(id))) falha(400, 'Alguém do rodízio não faz parte da equipe.');
+    }
+    const cat = await catalogo();
+    const campo = (v, atualV, rotulo) => {
+      if (v === undefined) return atualV;
+      const chave = v ? texto(v, { campo: rotulo, max: 100 }) : null;
+      if (chave && !cat.porChave.has(chave)) falha(400, `O campo "${chave}" não existe nos quadros.`);
+      return chave;
+    };
+    const campoTelefone = campo(corpo.campo_telefone, atual.campo_telefone, 'o campo do telefone') || 'whatsapp';
+    const campoOrigem = campo(corpo.campo_origem, atual.campo_origem, 'o campo da origem');
+    await query(`INSERT INTO crm_config (ativo, fluxo_id, fase_id, rodizio_ids, campo_telefone, campo_origem, atualizado_em) VALUES ($1, $2, $3, $4, $5, $6, now())
+      ON CONFLICT (conta_id) DO UPDATE SET ativo = $1, fluxo_id = $2, fase_id = $3, rodizio_ids = $4, campo_telefone = $5, campo_origem = $6, atualizado_em = now()`,
+    [ativo, fluxoId, faseId, rodizio, campoTelefone, campoOrigem]);
+    await registrarAuditoria({ usuario: u, acao: 'crm.config', entidade: 'crm', depois: { ativo, fluxo_id: fluxoId, fase_id: faseId, rodizio: rodizio.length }, req });
+    return [200, { config: apresentarCrm(await lerConfigCrm()) }];
+  }
+
+  // ---------- ZapSign: configuração ----------
+  if (caminho === '/api/zapsign' && m === 'GET') {
+    const cfg = await lerConfigZapsign();
+    return [200, { config: apresentarConfig(cfg, origemPublica(req), { podeVerEndereco: u.papel === 'dono' }) }];
+  }
+  if (caminho === '/api/zapsign' && m === 'PUT') {
+    exigirDono(u);
+    await salvarConfigZapsign(u.conta_id, corpo);
+    await registrarAuditoria({ usuario: u, acao: 'zapsign.config', entidade: 'zapsign', depois: { modo: corpo.modo ?? null, token_alterado: !!corpo.token, modelo: !!corpo.modelo_id }, req });
+    return [200, { config: apresentarConfig(await lerConfigZapsign(), origemPublica(req), { podeVerEndereco: true }) }];
+  }
+  if (caminho === '/api/zapsign/modelos' && m === 'POST') {
+    exigirDono(u);
+    return [200, { modelos: await listarModelos(u.conta_id, await lerConfigZapsign()) }];
+  }
+  if (caminho === '/api/zapsign/trocar-endereco' && m === 'POST') {
+    exigirDono(u);
+    if (!(await linha('SELECT 1 FROM zapsign_config'))) falha(409, 'Salve a configuração do ZapSign antes.');
+    await novoWebhookZapsign(u.conta_id);
+    await registrarAuditoria({ usuario: u, acao: 'zapsign.endereco.trocar', entidade: 'zapsign', req });
+    return [200, { config: apresentarConfig(await lerConfigZapsign(), origemPublica(req), { podeVerEndereco: true }) }];
+  }
+
+  // ---------- ZapSign: contrato do cartão ----------
+  if ((r = caminho.match(/^\/api\/cards\/(\d+)\/contrato$/)) && m === 'GET') {
+    const card = await buscarCard(Number(r[1]), u);
+    const cfg = await lerConfigZapsign();
+    return [200, { contratos: await contratosDoCard(card.id), zapsign: { pronto: apresentarConfig(cfg, '', { podeVerEndereco: false }).pronto, modo: cfg.modo } }];
+  }
+  if ((r = caminho.match(/^\/api\/cards\/(\d+)\/contrato$/)) && m === 'POST') {
+    const { contrato, simulado } = await gerarContrato(Number(r[1]), { usuario: u, req });
+    return [201, { contrato, simulado }];
+  }
+  if ((r = caminho.match(/^\/api\/cards\/(\d+)\/contrato\/simular$/)) && m === 'POST') {
+    const card = await buscarCard(Number(r[1]), u);
+    const acao = corpo.acao === 'recusar' ? 'recusar' : 'assinar';
+    return [200, await simularSituacao(u.conta_id, card.id, acao, { usuario: u, req })];
+  }
+
+  // ---------- conversa dentro do cartão ----------
+  if ((r = caminho.match(/^\/api\/cards\/(\d+)\/conversa$/)) && m === 'GET') {
+    const card = await buscarCard(Number(r[1]), u);
+    const conv = await conversaDoCartao(card, u);
+    if (!conv) return [200, { conversa: null, mensagens: [] }];
+    const msgs = await linhas(`SELECT w.*, us.nome AS usuario_nome FROM (SELECT * FROM wa_mensagens WHERE conversa_id = $1 ORDER BY id DESC LIMIT 200) w
+      LEFT JOIN usuarios us ON us.id = w.usuario_id ORDER BY w.id`, [conv.id]);
+    const numero = conv.numero_id ? await linha('SELECT id, nome, funcao, provedor FROM wa_numeros WHERE id = $1', [conv.numero_id]) : null;
+    return [200, { conversa: { id: conv.id, nome: conv.nome, numero: conv.numero, numero_wa: numero, nao_lidas: conv.nao_lidas }, mensagens: msgs.map((x) => apresentarMensagem(x, u)) }];
+  }
+  if ((r = caminho.match(/^\/api\/cards\/(\d+)\/conversa\/mensagens$/)) && m === 'POST') {
+    const card = await buscarCard(Number(r[1]), u);
+    const conv = await conversaDoCartao(card, u);
+    if (!conv) falha(404, 'Este cartão não tem conversa de WhatsApp.');
+    if (comCargo(u) && !pode(u.cargo.permissoes, 'whatsapp', 'criar')) falha(403, 'Seu cargo não permite responder no WhatsApp.');
+    const t = texto(corpo.texto, { campo: 'a mensagem', max: 4000, obrigatorio: true });
+    const { respostaDaEquipe } = await import('./atendimento.js');
+    const msg = await respostaDaEquipe(u.conta_id, conv.id, t, u.id);
+    if (msg.erro) falha(409, msg.erro, { mensagem: msg });
+    await registrarAuditoria({ usuario: u, acao: 'crm.cartao.mensagem', entidade: 'card', entidadeId: card.id, depois: { conversa_id: conv.id }, req });
+    return [201, { mensagem: msg }];
+  }
+
+  // ---------- "Criar cartão" / "Ver cartão" na conversa ----------
+  if ((r = caminho.match(/^\/api\/whatsapp\/inbox\/(\d+)\/card$/)) && m === 'GET') {
+    const conv = await linha('SELECT id, lead_id FROM wa_conversas WHERE id = $1', [Number(r[1])]);
+    if (!conv) falha(404, 'Conversa não encontrada.');
+    const cards = await linhas(`SELECT c.id, c.titulo, c.fluxo_id, f.nome AS fluxo_nome, fa.nome AS fase_nome, f.config AS fluxo_config
+      FROM cards c JOIN fluxos f ON f.id = c.fluxo_id JOIN fluxo_fases fa ON fa.id = c.fase_id
+      WHERE NOT c.arquivado AND (c.conversa_id = $1 OR ($2::int IS NOT NULL AND c.lead_id = $2)) ORDER BY c.id DESC LIMIT 5`, [conv.id, conv.lead_id]);
+    return [200, { cards: cards.filter((c) => podeVerFluxo(u, c.fluxo_config)).map(({ fluxo_config: _c, ...c }) => c) }];
+  }
+  if ((r = caminho.match(/^\/api\/whatsapp\/inbox\/(\d+)\/card$/)) && m === 'POST') {
+    const conv = await linha('SELECT * FROM wa_conversas WHERE id = $1', [Number(r[1])]);
+    if (!conv) falha(404, 'Conversa não encontrada.');
+    const cfg = await lerConfigCrm();
+    const fluxoId = corpo.fluxo_id ? inteiro(corpo.fluxo_id, { campo: 'o quadro' }) : cfg.fluxo_id;
+    if (!fluxoId) falha(400, 'Escolha o quadro do cartão.');
+    const fluxo = await buscarFluxo(fluxoId, u);
+    if (comCargo(u) && !pode(u.cargo.permissoes, 'fluxos', 'criar')) falha(403, 'Seu cargo não permite criar cartões.');
+    const faseId = corpo.fase_id ? inteiro(corpo.fase_id, { campo: 'a fase' }) : (fluxoId === cfg.fluxo_id ? cfg.fase_id : null);
+    const fases = (await fasesDe(fluxo.id)).filter((f) => f.ativo);
+    // mesma regra de criar cartão: quem não é advogado cria só na primeira fase
+    if (faseId && faseId !== fases[0]?.id && !ehAdvogado(u)) falha(403, 'Seu acesso cria cartões só na primeira fase.');
+    const feito = await criarCartaoDoContato({ fluxoId, faseId, conversa: conv, leadId: conv.lead_id, origem: 'whatsapp', usuario: u });
+    await registrarAuditoria({ usuario: u, acao: 'crm.cartao.criar', entidade: 'card', entidadeId: feito.id, depois: { conversa_id: conv.id, criado: feito.criado }, req });
+    return [feito.criado ? 201 : 200, { card_id: feito.id, criado: feito.criado }];
+  }
+  return null;
+}

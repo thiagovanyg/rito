@@ -18,6 +18,7 @@ import { assinar, postar, validarUrl } from './webhooks.js';
 import { validarValor, valorEmTexto, VINCULOS } from './fluxos.js';
 import { catalogo, fasesDe, gravar, inserirCard } from './rotas-fluxos.js';
 import { automaticasNaHora, chaveTelefone, limiteAutomaticasHora, responder } from './atendimento.js';
+import { limiteHoraPadrao } from './wa-numeros.js';
 import { condicoesAtendidas, preencher, UNIDADES, valorDoModelo } from './automacoes-regras.js';
 
 export const NIVEL_MAX = 5;
@@ -127,6 +128,42 @@ export async function aoReceberMensagem({ conversa, mensagemId }) {
     }
   }
   if (n) despertar(ctx().contaId);
+}
+
+/** Contrato assinado no ZapSign (chamado por src/zapsign.js, dentro de comConta): dispara "Um contrato é assinado". */
+export async function aoAssinarContrato({ cardId }) {
+  const card = await linha('SELECT id, fluxo_id, fase_id FROM cards WHERE id = $1', [cardId]);
+  if (!card) return 0;
+  let n = 0;
+  for (const a of await ativasDoTipo('documento_assinado')) {
+    if (a.fluxo_id !== card.fluxo_id || (a.gatilho.fase_id && a.gatilho.fase_id !== card.fase_id)) continue;
+    n += await enfileirar(a, { cardId: card.id, evento: { tipo: 'documento_assinado' } });
+  }
+  if (n) despertar(ctx().contaId);
+  return n;
+}
+
+/** Preenche campos do cartão pelo sistema (ZapSign, CRM), com histórico e aviso às automações. Chaves que não existem são ignoradas. */
+export async function gravarCamposDoSistema(cardId, valores) {
+  const cat = await catalogo();
+  const mudancas = [];
+  await transacao(async () => {
+    const card = await lerCard(cardId, { travar: true });
+    for (const [chave, bruto] of Object.entries(valores)) {
+      const campo = cat.porChave.get(chave);
+      if (!campo?.ativo || bruto === undefined) continue;
+      let valor;
+      try { valor = bruto === null ? null : valorParaCampo(campo, bruto); } catch (e) { if (e.status) continue; throw e; }
+      const antes = card.valores[chave] ?? null;
+      if (JSON.stringify(antes) === JSON.stringify(valor)) continue;
+      const novos = { ...card.valores };
+      if (valor === null) delete novos[chave]; else novos[chave] = valor;
+      card.valores = novos;
+      await gravar(card.id, { valores: novos });
+      await registrar(mudancas, card, 'campo', null, { de: valorEmTexto(antes), para: valorEmTexto(valor), dados: { chave, rotulo: campo.rotulo } });
+    }
+  });
+  await aoMudarCard(mudancas);
 }
 
 /** Intimações novas (chamado por src/intimacoes.js, dentro de comConta). */
@@ -363,6 +400,13 @@ const PASSOS = {
     return { texto: `Criou um cartão no quadro "${fluxo.nome}", fase "${fase.nome}".`, mudancas, cardId: novo.id };
   },
 
+  // contrato no ZapSign a partir do modelo cadastrado (src/zapsign.js); o link e a situação voltam para os campos do cartão
+  async zapsign_contrato(a, amb) {
+    const card = precisaCartao(amb);
+    const r = await (await import('./zapsign.js')).gerarContrato(card.id, { usuario: null });
+    return { texto: `Gerou o contrato no ZapSign${r.simulado ? ' (simulado)' : ''} e guardou o link no cartão.` };
+  },
+
   async criar_tarefa(a, amb, au) {
     const card = amb.card;
     let vencimento = a.prazo_dias_uteis === null ? null : await diaUtilDaqui(a.prazo_dias_uteis);
@@ -421,7 +465,8 @@ const PASSOS = {
 
   // só pelos números liberados e só para quem já escreveu para aquele número
   async whatsapp(a, amb, au, contaId, { e, i }) {
-    const numero = await linha('SELECT id, nome, provedor, ativo, envia_automacao FROM wa_numeros WHERE id = $1', [a.numero_id]);
+    const numero = await linha('SELECT id, nome, provedor, ativo, envia_automacao, funcao, limite_hora, max_textos_iguais FROM wa_numeros WHERE id = $1', [a.numero_id]);
+    if (numero?.funcao === 'pessoal') falha(409, 'O número pessoal nunca envia por automação nem por IA.');
     if (!numero?.ativo || !numero.envia_automacao) falha(409, 'O número escolhido está desligado ou não está liberado para envio automático.');
     let conversa = null;
     if (a.telefone_campo) {
@@ -448,8 +493,11 @@ const PASSOS = {
     } else if (await linha(`SELECT 1 FROM wa_mensagens WHERE conversa_id = $1 AND direcao = 'entrada' AND texto ~* $2 LIMIT 1`, [conversa.id, PEDIU_PARA_SAIR])) {
       falha(409, 'Nada foi enviado: o contato pediu para não receber mensagens.');
     }
+    // API oficial da Meta: depois de 24 h da última mensagem do contato só vai modelo aprovado (escolhido na ação)
+    let modeloMeta = null;
     if (numero.provedor === 'meta' && !(await linha(`SELECT 1 FROM wa_conversas WHERE id = $1 AND ultima_entrada_em > now() - interval '24 hours'`, [conversa.id]))) {
-      falha(409, 'Nada foi enviado: passaram mais de 24 horas da última mensagem do contato (a API da Meta só permite modelos aprovados).');
+      if (!a.modelo_meta) falha(409, 'Nada foi enviado: passaram mais de 24 horas da última mensagem do contato e a API da Meta só permite modelos aprovados. Escolha um modelo na automação.');
+      modeloMeta = { nome: a.modelo_meta.nome, idioma: a.modelo_meta.idioma, variaveis: a.modelo_meta.variaveis.map((v) => preencher(v, amb.resolver).trim().slice(0, 300) || '-') };
     }
     const texto = preencher(a.texto, amb.resolver).trim();
     if (!texto) falha(400, 'A mensagem ficou vazia.');
@@ -465,13 +513,23 @@ const PASSOS = {
     if ((await automaticasNaHora(conversa.id)).todas >= limiteAutomaticasHora()) {
       falha(409, 'Nada foi enviado: este contato já recebeu o máximo de mensagens automáticas por hora.');
     }
+    // ritmo do número (E10): teto por hora e nada de o mesmo texto para muita gente (parece disparo em massa)
+    const limite = numero.limite_hora ?? limiteHoraPadrao(numero.funcao);
+    const naHora = (await linha(`SELECT count(*)::int AS n FROM wa_mensagens m JOIN wa_conversas c ON c.id = m.conversa_id
+      WHERE c.numero_id = $1 AND m.direcao = 'saida' AND m.autor = 'sistema' AND m.criado_em > now() - interval '1 hour'`, [numero.id])).n;
+    if (naHora >= limite) throw new Adiar(600, `O número "${numero.nome}" já enviou ${limite} mensagens automáticas na última hora. Vai tentar de novo daqui a pouco.`);
+    const maxIguais = numero.max_textos_iguais ?? 3;
+    const iguais = (await linha(`SELECT count(DISTINCT m.conversa_id)::int AS n FROM wa_mensagens m JOIN wa_conversas c ON c.id = m.conversa_id
+      WHERE c.numero_id = $1 AND m.direcao = 'saida' AND m.autor = 'sistema' AND m.texto = $2 AND m.conversa_id <> $3
+        AND m.criado_em > now() - interval '24 hours'`, [numero.id, texto.slice(0, 2000), conversa.id])).n;
+    if (iguais >= maxIguais) falha(409, `Nada foi enviado: este mesmo texto já foi para ${iguais} contatos hoje pelo número "${numero.nome}". Use o nome ou outro dado da pessoa na mensagem, para não parecer disparo em massa.`);
     // intervalo entre envios do mesmo número (nada de rajada)
     const intervalo = intervaloWhatsapp();
     if (!(await linha(`UPDATE wa_numeros SET ultimo_envio_auto = now() WHERE id = $1
         AND (ultimo_envio_auto IS NULL OR ultimo_envio_auto <= now() - make_interval(secs => $2)) RETURNING id`, [numero.id, intervalo]))) {
       throw new Adiar(Math.max(1, intervalo), `Aguardando o intervalo entre mensagens do número "${numero.nome}".`);
     }
-    const m = await responder(contaId, conversa, texto.slice(0, 2000), { autor: 'sistema', resumoProcesso: !!amb.card?.processo_id });
+    const m = await responder(contaId, conversa, texto.slice(0, 2000), { autor: 'sistema', resumoProcesso: !!amb.card?.processo_id, modelo: modeloMeta });
     if (m.erro) falha(409, `A mensagem não saiu: ${m.erro}`);
     return { texto: `Mensagem enviada pelo número "${numero.nome}" para o contato de final ${String(conversa.numero || '').slice(-4)}.`,
       extra: { conversa_id: conversa.id, marca, ...(origem ? { origem } : {}) } };

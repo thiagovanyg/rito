@@ -177,6 +177,21 @@ export async function enviar(prov, cfg, numero, texto) {
   throw new ErroProvedor('Provedor desconhecido.', 400);
 }
 
+// Modelo de mensagem aprovado pela Meta (único jeito de falar com o contato depois de 24 h da última mensagem dele).
+// modelo: { nome, idioma, variaveis: [texto, ...] } (as variáveis entram em {{1}}, {{2}}... do corpo do modelo).
+export async function enviarModelo(prov, cfg, numero, modelo) {
+  if (prov !== 'meta') throw new ErroProvedor('Modelo aprovado só existe na API oficial da Meta.', 400);
+  const n = soDigitos(numero);
+  if (!n) throw new ErroProvedor('Número de destino inválido.', 400);
+  const parametros = (modelo.variaveis || []).map((v) => ({ type: 'text', text: String(v).slice(0, 300) }));
+  const r = conferir(prov, await requisitar(`${META_URL()}/${META_VERSAO()}/${enc(cfg.phoneNumberId)}/messages`, {
+    method: 'POST', headers: { Authorization: `Bearer ${cfg.token}` },
+    corpo: { messaging_product: 'whatsapp', recipient_type: 'individual', to: n, type: 'template',
+      template: { name: modelo.nome, language: { code: modelo.idioma || 'pt_BR' }, ...(parametros.length ? { components: [{ type: 'body', parameters: parametros }] } : {}) } },
+  }));
+  return { wa_id: r.json?.messages?.[0]?.id || null };
+}
+
 // ---------- envio de mídia ----------
 // midia: { tipo: imagem|video|audio|documento, mime, nome, buf, legenda, voz }. Voz = áudio OGG/Opus gravado na hora.
 // Formatos conferidos na documentação de cada provedor (Meta: upload + id; gateways: base64). Prazo maior (arquivo grande).

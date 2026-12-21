@@ -355,11 +355,11 @@ export async function sair(contaId) {
 }
 
 // Envia texto. Devolve { wa_id } ou lança erro (quem chama grava a falha na mensagem).
-export async function enviarTexto(contaId, jid, texto, { mensagemId = null, numeroId = null } = {}) {
+export async function enviarTexto(contaId, jid, texto, { mensagemId = null, numeroId = null, modelo = null } = {}) {
   // conversa do Direct do Instagram (src/meta.js): sai pela Send API da página, não pelo WhatsApp
   if (String(jid).startsWith('ig:')) return (await import('./meta.js')).enviarInstagram(contaId, jid, texto);
   // conversa que chegou por outro número do escritório: a resposta sai por ele (src/wa-numeros.js)
-  if (numeroId) return (await import('./wa-numeros.js')).enviarPeloNumero(contaId, numeroId, jid, { texto });
+  if (numeroId) return (await import('./wa-numeros.js')).enviarPeloNumero(contaId, numeroId, jid, { texto, modelo });
   const { modo, cfg } = await provedorDaConta(contaId);
   // Meta e gateways: o próprio provedor diz se está desconectado (a resposta vira o erro gravado na mensagem)
   if (GATEWAYS.includes(modo)) {

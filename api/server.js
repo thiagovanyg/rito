@@ -48,6 +48,8 @@ import { rotasAuditoria, registrarAuditoria } from './src/auditoria.js';
 import { rotasLgpd } from './src/rotas-lgpd.js';
 import { rotasConexoes } from './src/rotas-conexoes.js';
 import { rotaWebhookWhatsapp } from './src/webhook-whatsapp.js';
+import { rotasCrm } from './src/rotas-crm.js';
+import { acharWebhookZapsign, receberWebhookZapsign } from './src/zapsign.js';
 import { rotaWebhookMeta, rotasMeta } from './src/meta.js';
 import { rotasCerebro } from './src/cerebro.js';
 import { rotasAutos } from './src/autos.js';
@@ -88,7 +90,7 @@ function enviarHud(res, arquivo = 'index.html') {
   fs.createReadStream(path.join(PASTA, 'hud', arquivo)).on('error', () => res.destroy()).pipe(res);
 }
 
-const ROTAS_LOGADO = [rotasCargos, rotasNumeros, rotasChat, rotasCronograma, rotasNotificacoes, rotasSite, rotasCerebro, rotasAutos, rotasAcervo, rotasPeticoes, rotasMeta, rotasConta, rotasIntegracoes, rotasRadar, rotasJurimetria, rotasJurimetriaJuridica, rotasRelatorios, rotasIntimacoes, rotasSecretaria, rotasConexoes, rotasTriagem, rotasAtendimentoWhatsapp, rotasWhatsapp, rotasConsultas, rotasWebhooks, rotasCertificado, rotasMni, rotasColetor, rotasHonorarios, rotasDocumentos, rotasAuditoria, rotasLgpd, rotasCasos, rotasCobranca, rotasApontamentos, rotasDespesas, rotasCatalogos, rotasFaturas, rotasPecas, rotasLegislacao, rotasEquipes, rotasProcessos, rotasEscritorio, rotasAjustes, rotasIdentidade, rotasModeloQuadros, rotasPublicacoes, rotasCardJuridico, rotasFluxos, rotasAutomacoes, rotasBases];
+const ROTAS_LOGADO = [rotasCrm, rotasCargos, rotasNumeros, rotasChat, rotasCronograma, rotasNotificacoes, rotasSite, rotasCerebro, rotasAutos, rotasAcervo, rotasPeticoes, rotasMeta, rotasConta, rotasIntegracoes, rotasRadar, rotasJurimetria, rotasJurimetriaJuridica, rotasRelatorios, rotasIntimacoes, rotasSecretaria, rotasConexoes, rotasTriagem, rotasAtendimentoWhatsapp, rotasWhatsapp, rotasConsultas, rotasWebhooks, rotasCertificado, rotasMni, rotasColetor, rotasHonorarios, rotasDocumentos, rotasAuditoria, rotasLgpd, rotasCasos, rotasCobranca, rotasApontamentos, rotasDespesas, rotasCatalogos, rotasFaturas, rotasPecas, rotasLegislacao, rotasEquipes, rotasProcessos, rotasEscritorio, rotasAjustes, rotasIdentidade, rotasModeloQuadros, rotasPublicacoes, rotasCardJuridico, rotasFluxos, rotasAutomacoes, rotasBases];
 
 const LIMITE_UPLOAD_JSON = 8 * 1024 * 1024;
 // petição com anexos: até 15 MB de PDF (≈ 20 MB em base64), ver src/rotas-peticoes.js
@@ -184,7 +186,7 @@ function cors(req, res) {
 }
 
 // o token do webhook de entrada vai no endereço: nunca para o registro
-const semToken = (c) => c.replace(/\b(ent|pub)_[\w-]+/g, '$1_…');
+const semToken = (c) => c.replace(/\b(ent|pub|zap)_[\w-]+/g, '$1_…');
 
 export async function tratar(req, res) {
   let url, caminho;
@@ -264,6 +266,13 @@ export async function tratar(req, res) {
       }
       return enviar(res, 200, await receberPublicacoes(rota, texto));
     }
+    // ZapSign avisando que um contrato foi assinado, recusado ou venceu (sem login; o token no endereço diz o escritório)
+    if (caminho.startsWith('/api/zapsign/webhook/') && req.method === 'POST') {
+      verificarLimiteEscritaPublico(req, caminho);
+      const rota = await acharWebhookZapsign(caminho.slice('/api/zapsign/webhook/'.length)); // sem token válido, nem lê o que veio
+      const [status, resposta] = await receberWebhookZapsign(rota, await lerJson(req, 256 * 1024));
+      return enviar(res, status, resposta);
+    }
     // webhook de entrada das automações (sem login; o token no endereço diz para onde vai)
     if (caminho.startsWith('/api/entrada/') && req.method === 'POST') {
       verificarLimiteEscritaPublico(req, caminho);
@@ -326,7 +335,7 @@ export async function tratar(req, res) {
       || caminho.startsWith('/api/conexoes') || caminho.startsWith('/api/meta')
       // webhooks (destino de dados do escritório), IA (chave e conta), ajustes do escritório e LGPD (exportar ou
       // anonimizar um titular): um token vazado não pode desviar dados, trocar a IA nem apagar cliente
-      || (caminho.startsWith('/api/webhooks') && req.method !== 'GET') || (caminho.startsWith('/api/whatsapp/ia') && req.method !== 'GET')
+      || (/^\/api\/(crm|zapsign)(\/|$)/.test(caminho) && req.method !== 'GET') || (caminho.startsWith('/api/webhooks') && req.method !== 'GET') || (caminho.startsWith('/api/whatsapp/ia') && req.method !== 'GET')
       || (caminho === '/api/ajustes' && req.method !== 'GET') || (caminho === '/api/identidade' && req.method !== 'GET') || /^\/api\/clientes\/\d+\/(exportar|anonimizar)$/.test(caminho)
       || (CONFIGURAR_QUADRO.test(caminho) && req.method !== 'GET') || (caminho.startsWith('/api/automacoes') && req.method !== 'GET')
       // cargos (quem vê o quê) e números de WhatsApp (credenciais): só com login

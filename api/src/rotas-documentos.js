@@ -13,7 +13,7 @@ import { podeVerFluxo } from './fluxos.js';
 const PASTA_API = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const LIMITE_BYTES = 5 * 1024 * 1024; // 5 MB
 
-function pastaDocs() {
+export function pastaDocs() {
   return path.resolve(process.env.DOCS_PASTA || path.join(PASTA_API, '.documentos-privados'));
 }
 

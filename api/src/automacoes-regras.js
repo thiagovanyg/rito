@@ -15,6 +15,7 @@ export const GATILHOS = {
   agendado: 'Em um horário marcado',
   whatsapp_recebida: 'Chega mensagem no WhatsApp',
   intimacao_nova: 'Chega intimação nova',
+  documento_assinado: 'Um contrato é assinado (ZapSign)',
   webhook: 'Outro sistema envia dados (webhook)',
 };
 export const ACOES = {
@@ -27,14 +28,15 @@ export const ACOES = {
   comentar: 'Escrever um comentário',
   criar_compromisso: 'Marcar na agenda',
   whatsapp: 'Enviar mensagem de WhatsApp',
+  zapsign_contrato: 'Gerar contrato no ZapSign',
   webhook: 'Avisar outro sistema (webhook)',
   esperar: 'Esperar um tempo',
 };
 // já aparecem na tela, mas só funcionam quando a etapa delas ficar pronta
-export const EM_BREVE = { gatilhos: { documento_assinado: 'Documento assinado (ZapSign)' }, acoes: { agente_ia: 'Rodar um agente de IA' } };
+export const EM_BREVE = { gatilhos: {}, acoes: { agente_ia: 'Rodar um agente de IA' } };
 export const OPERADORES_AUTO = ['igual', 'diferente', 'preenchido', 'vazio', 'contem', 'maior', 'menor', 'antes_de', 'depois_de'];
 export const CAMPOS_FIXOS = { titulo: 'texto_curto', fase_id: 'numero', responsavel_id: 'responsavel', tags: 'tag', prazo: 'data' };
-export const ORIGENS = ['manual', 'automacao', 'webhook'];
+export const ORIGENS = ['manual', 'automacao', 'webhook', 'whatsapp'];
 export const BUSCAR_POR = ['telefone', 'cpf', 'id_externo'];
 export const UNIDADES = { minutos: 60000, horas: 3600000, dias: 86400000 };
 export const VARIAVEIS = ['hoje', 'card.titulo', 'card.fase', 'card.responsavel', 'card.prazo', 'card.id', 'cliente.nome',
@@ -191,6 +193,7 @@ export function lerGatilho(bruto, ctx) {
       if (numero && !ctx.numeros.has(numero)) falha(400, 'Número de WhatsApp não encontrado.');
       return { tipo, numero_id: numero || null };
     }
+    case 'documento_assinado': return { tipo, fase_id: fase() };
     case 'intimacao_nova': {
       const oab = inteiro(g.oab_id, { campo: 'a OAB' });
       if (oab && !ctx.oabs.has(oab)) falha(400, 'OAB não encontrada.');
@@ -275,17 +278,31 @@ function lerAcao(a, ctx) {
         titulo: modelo(ctx, a.titulo, 'Título do compromisso', { max: 200, obrigatorio: true }), em_dias_uteis: quantidade(a.em_dias_uteis ?? 0, 'Daqui a quantos dias úteis', 0, 365),
         hora: a.hora, responsavel_id: membroDe(ctx, a.responsavel_id) };
     }
+    case 'zapsign_contrato': return { tipo };
     case 'whatsapp': {
       const numero = inteiro(a.numero_id, { campo: 'o número que envia', obrigatorio: true });
       const n = ctx.numeros.get(numero);
       if (!n) falha(400, 'Número de WhatsApp não encontrado.');
+      if (n.funcao === 'pessoal') falha(400, `O número "${n.nome}" é pessoal: nenhuma automação nem IA envia por ele.`);
       if (!n.envia_automacao) falha(400, `O número "${n.nome}" não está liberado para envio automático.`);
+      // modelo aprovado pela Meta: usado só quando o contato está fora da janela de 24 h (API oficial)
+      let modeloMeta = null;
+      if (a.modelo_meta && (a.modelo_meta.nome || a.modelo_meta.idioma)) {
+        const nome = texto(a.modelo_meta.nome, { campo: 'o nome do modelo da Meta', max: 100, obrigatorio: true });
+        if (!/^[a-z0-9_]{1,100}$/.test(nome)) falha(400, 'O nome do modelo da Meta usa só letras minúsculas, números e _.');
+        const idioma = texto(a.modelo_meta.idioma || 'pt_BR', { campo: 'o idioma do modelo', max: 10 });
+        if (!/^[a-z]{2}(_[A-Z]{2})?$/.test(idioma)) falha(400, 'Idioma do modelo inválido (exemplo: pt_BR).');
+        const variaveis = (Array.isArray(a.modelo_meta.variaveis) ? a.modelo_meta.variaveis : []).slice(0, 10)
+          .map((v) => modelo(ctx, v, 'Variável do modelo', { max: 300, obrigatorio: true }));
+        modeloMeta = { nome, idioma, variaveis };
+      }
       let campoTelefone = a.telefone_campo || null;
       if (campoTelefone) {
         campoTelefone = campoDe(ctx, campoTelefone);
         if (ctx.cat.porChave.get(campoTelefone).tipo !== 'telefone') falha(400, 'O destinatário precisa ser um campo de telefone.');
       }
-      return { tipo, numero_id: numero, telefone_campo: campoTelefone, texto: modelo(ctx, a.texto, 'Mensagem', { max: 2000, obrigatorio: true }) };
+      return { tipo, numero_id: numero, telefone_campo: campoTelefone, texto: modelo(ctx, a.texto, 'Mensagem', { max: 2000, obrigatorio: true }),
+        ...(modeloMeta ? { modelo_meta: modeloMeta } : {}) };
     }
     case 'webhook': {
       let gravar = null;
