@@ -108,7 +108,7 @@ export async function montarComercial(u, { fluxoId = null, meses = 6 } = {}) {
   const nMeses = Math.min(Math.max(meses, 1), 24);
   const lista12 = ultimosMeses(mesDeHoje(), nMeses);
   const ganhosMes = new Map((await linhas(`SELECT to_char(c.entrou_na_fase_em AT TIME ZONE $3::text, 'YYYY-MM') AS mes, count(*)::int AS n, ${somaDe(4)} AS valor
-    FROM cards c WHERE c.fluxo_id = $1 AND c.fase_id = ANY($2::int[]) GROUP BY 1`, [fluxo.id, [...ganho], FUSO, ...extra])).map((x) => [x.mes, x]));
+    FROM cards c WHERE c.fluxo_id = $1 AND NOT c.arquivado AND c.fase_id = ANY($2::int[]) GROUP BY 1`, [fluxo.id, [...ganho], FUSO, ...extra])).map((x) => [x.mes, x]));
 
   return {
     quadros: lista, quadro: { id: fluxo.id, nome: fluxo.nome, campo_valor: campoValor ? campoValor.chave : null,
