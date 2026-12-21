@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Bot, ChevronLeft, ChevronRight, ExternalLink, History, Play, Plus, Power, Scale, Sparkles } from 'lucide-react';
 import type { SessaoRito } from '../lib/api';
 import {
-  agentesApi, type Agente, type ConfigAgente, type ConfigJusratio, type ExecucaoAgente, type OpcoesAgentes, type ResultadoAgente, type TipoAgente, type VersaoAgente,
+  agentesApi, type Agente, type ConfigAgente, type ProvedorIa, type ConfigJusratio, type ExecucaoAgente, type OpcoesAgentes, type ResultadoAgente, type TipoAgente, type VersaoAgente,
 } from '../lib/api-agentes';
 import { Abas, Botao, Campo, Modal, Pilula, Tabela, Topo, Vazio, dataBr } from '../ui/kit';
 import { mensagem } from '../components/fluxos/Modais';
@@ -21,7 +21,7 @@ const DICA_TIPO: Record<TipoAgente, string> = {
 const PASSOS = ['Tipo', 'Identidade', 'Conteúdo', 'Revisão'];
 
 const configVazia = (tipo: TipoAgente): ConfigAgente => ({
-  modelo_ia: 'claude-opus-5-5', esforco: 'medium',
+  provedor: 'claude', modelo_ia: 'claude-opus-5-5', esforco: 'medium',
   ...(tipo === 'peticionamento' ? { modulo: 'inaugurais', modelo_estilo_id: null, modelo_estilo_texto: '', instrucoes: '', usar_jurisprudencia: true } : {}),
   ...(tipo === 'atendimento' ? { avatar: '', wa_numero_id: null, prompt: '', acoes: ['passar_humano'], modelo: null } : {}),
   ...(tipo === 'analise' ? { tarefa: 'resumir_publicacao', instrucoes: '', campos_saida: [] } : {}),
@@ -52,14 +52,6 @@ export function PaginaAgentes({ sessao }: { sessao: SessaoRito }) {
       <Topo titulo="Agentes de IA" sub="Monte agentes que escrevem rascunhos, atendem e analisam. Quem decide e aprova é sempre uma pessoa."
         acoes={podeEditar && <Botao escuro icone={Plus} onClick={() => setEditor({ agente: null })}>Novo agente</Botao>} />
 
-      {!opcoes.ia.pronta && (
-        <div className={CAIXA} role="status">
-          <h3 className="font-medium">Falta ligar a IA do escritório</h3>
-          <p className="k-campo-dica">Os agentes usam o <b>Claude</b>. Em Configurações › WhatsApp › IA, escolha “Claude API”, cadastre a chave e o responsável pelo escritório autoriza o envio para a nuvem.
-            {opcoes.ia.provedor !== 'claude' && ' Hoje a IA escolhida é outra.'}{opcoes.ia.provedor === 'claude' && !opcoes.ia.tem_chave && ' Falta a chave.'}{opcoes.ia.provedor === 'claude' && opcoes.ia.tem_chave && !opcoes.ia.aceite_nuvem && ' Falta o aceite do responsável.'}</p>
-        </div>
-      )}
-
       <Tabela<Agente>
         colunas={[
           { id: 'nome', titulo: 'Agente', celula: (a) => <span className="font-medium">{a.nome}</span>, ordem: (a) => a.nome },
@@ -75,7 +67,7 @@ export function PaginaAgentes({ sessao }: { sessao: SessaoRito }) {
       <CaixaJusratio opcoes={opcoes} dono={dono} onMudou={carregar} />
 
       {editor && (
-        <EditorAgente agente={editor.agente} opcoes={opcoes} onFechar={() => setEditor(null)}
+        <EditorAgente agente={editor.agente} opcoes={opcoes} dono={dono} onMudouProvedor={carregar} onFechar={() => setEditor(null)}
           onSalvo={(a) => { setEditor(null); setAberto(a); void carregar(); }} />
       )}
       {aberto && !editor && (
@@ -142,7 +134,7 @@ function CaixaJusratio({ opcoes, dono, onMudou }: { opcoes: OpcoesAgentes; dono:
 }
 
 // ---------- criador em passos ----------
-function EditorAgente({ agente, opcoes, onFechar, onSalvo }: { agente: Agente | null; opcoes: OpcoesAgentes; onFechar: () => void; onSalvo: (a: Agente) => void }) {
+function EditorAgente({ agente, opcoes, dono, onMudouProvedor, onFechar, onSalvo }: { agente: Agente | null; opcoes: OpcoesAgentes; dono: boolean; onMudouProvedor: () => void; onFechar: () => void; onSalvo: (a: Agente) => void }) {
   const [passo, setPasso] = useState(agente ? 1 : 0);
   const [tipo, setTipo] = useState<TipoAgente>(agente?.tipo || 'peticionamento');
   const [nome, setNome] = useState(agente?.nome || '');
@@ -151,6 +143,8 @@ function EditorAgente({ agente, opcoes, onFechar, onSalvo }: { agente: Agente | 
   const [salvando, setSalvando] = useState(false);
   const mudar = (x: Partial<ConfigAgente>) => setCfg({ ...cfg, ...x });
   const escolherTipo = (t: TipoAgente) => { setTipo(t); setCfg(configVazia(t)); };
+  const provedor = opcoes.provedores.find((p) => p.id === (cfg.provedor || 'claude')) || opcoes.provedores[0];
+  const trocarProvedor = (id: string) => { const p = opcoes.provedores.find((x) => x.id === id); mudar({ provedor: id, modelo_ia: p?.modelo_padrao || '' }); };
   const alternar = (lista: string[] | undefined, v: string) => (lista?.includes(v) ? lista.filter((x) => x !== v) : [...(lista || []), v]);
 
   async function salvar() {
@@ -258,14 +252,31 @@ function EditorAgente({ agente, opcoes, onFechar, onSalvo }: { agente: Agente | 
 
         {passo === 3 && (
           <div className="space-y-3">
+            <Campo rotulo="Qual IA este agente usa">
+              <select value={provedor.id} onChange={(e) => trocarProvedor(e.target.value)}>
+                {opcoes.provedores.map((p) => <option key={p.id} value={p.id}>{p.nome}{p.pronto ? '' : ' — falta configurar'}</option>)}
+              </select>
+            </Campo>
             <div className="grid grid-cols-2 gap-3">
-              <Campo rotulo="Modelo de IA">
-                <select value={cfg.modelo_ia} onChange={(e) => mudar({ modelo_ia: e.target.value })}>{Object.entries(opcoes.modelos_ia).map(([v, r]) => <option key={v} value={v}>{r}</option>)}</select>
+              <Campo rotulo={provedor.id === 'claude' ? 'Modelo' : 'Modelo (escolha ou digite o nome exato)'}>
+                {provedor.id === 'claude' ? (
+                  <select value={cfg.modelo_ia} onChange={(e) => mudar({ modelo_ia: e.target.value })}>
+                    {provedor.modelos.map((m) => <option key={m} value={m}>{m === 'claude-opus-5-5' ? 'Claude Opus 5.5 (mais capaz)' : 'Claude Sonnet 5.5 (mais barato)'}</option>)}
+                  </select>
+                ) : (
+                  <>
+                    <input className="k-input" list="modelos-provedor" value={cfg.modelo_ia} maxLength={80} onChange={(e) => mudar({ modelo_ia: e.target.value })} />
+                    <datalist id="modelos-provedor">{provedor.modelos.map((m) => <option key={m} value={m} />)}</datalist>
+                  </>
+                )}
               </Campo>
-              <Campo rotulo="Esforço (mais esforço = mais cuidado, mais custo)">
-                <select value={cfg.esforco} onChange={(e) => mudar({ esforco: e.target.value })}><option value="low">Baixo</option><option value="medium">Médio</option><option value="high">Alto</option></select>
-              </Campo>
+              {provedor.id === 'claude' && (
+                <Campo rotulo="Esforço (mais esforço = mais cuidado, mais custo)">
+                  <select value={cfg.esforco} onChange={(e) => mudar({ esforco: e.target.value })}><option value="low">Baixo</option><option value="medium">Médio</option><option value="high">Alto</option></select>
+                </Campo>
+              )}
             </div>
+            <BlocoProvedor provedor={provedor} dono={dono} onMudou={onMudouProvedor} />
             {tipo === 'peticionamento' && (
               <label className="flex items-center gap-2 text-[13.5px]"><input type="checkbox" checked={cfg.usar_jurisprudencia !== false} onChange={(e) => mudar({ usar_jurisprudencia: e.target.checked })} />Pesquisar jurisprudência no Jusratio e citar só o que ele devolver</label>
             )}
@@ -277,6 +288,62 @@ function EditorAgente({ agente, opcoes, onFechar, onSalvo }: { agente: Agente | 
         )}
       </div>
     </Modal>
+  );
+}
+
+// ---------- chave e autorização da IA escolhida ----------
+// Uma chave por IA no escritório, reaproveitada por todos os agentes dela. Só o dono cola/troca e autoriza (a API confere).
+function BlocoProvedor({ provedor, dono, onMudou }: { provedor: ProvedorIa; dono: boolean; onMudou: () => void }) {
+  const [atual, setAtual] = useState<ProvedorIa>(provedor);
+  const [token, setToken] = useState('');
+  const [url, setUrl] = useState(provedor.url || '');
+  const [msg, setMsg] = useState<{ tom: 'ok' | 'erro'; texto: string } | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  useEffect(() => { setAtual(provedor); setUrl(provedor.url || ''); setToken(''); setMsg(null); }, [provedor]);
+
+  async function enviar(d: { token?: string; url?: string; aceite_nuvem?: boolean; apagar_token?: boolean }, ok: string) {
+    setMsg(null); setOcupado(true);
+    try { const r = await agentesApi.salvarProvedor(atual.id, d); setAtual(r.provedor); setToken(''); setMsg({ tom: 'ok', texto: ok }); onMudou(); } catch (e) { setMsg({ tom: 'erro', texto: mensagem(e) }); } finally { setOcupado(false); }
+  }
+  async function testar() {
+    setMsg(null); setOcupado(true);
+    try { const r = await agentesApi.testarProvedor(atual.id); setMsg({ tom: r.ok ? 'ok' : 'erro', texto: r.mensagem }); } catch (e) { setMsg({ tom: 'erro', texto: mensagem(e) }); } finally { setOcupado(false); }
+  }
+  const temChave = atual.sem_chave || !!atual.chave;
+  return (
+    <div className={CAIXA}>
+      <b>{atual.nome}</b> · {atual.pronto ? <Pilula tom="ok">Pronta para usar</Pilula> : <Pilula tom="alerta">Falta configurar</Pilula>}
+      {atual.aviso && <p className="k-campo-dica" role="note"><b>{atual.aviso}</b></p>}
+      {msg && <div className={msg.tom === 'ok' ? 'k-texto-ok' : 'k-modal-erro'} role={msg.tom === 'ok' ? 'status' : 'alert'}>{msg.texto}</div>}
+      {atual.sem_chave && <p className="k-campo-dica">Roda no próprio servidor do escritório: não precisa de chave nem de autorização. O sigilo continua valendo.</p>}
+      {!atual.sem_chave && !dono && (
+        <p className="k-campo-dica">{atual.pronto ? 'A chave e a autorização já estão cadastradas pelo responsável do escritório.' : 'Peça ao responsável pelo escritório para cadastrar a chave e autorizar o uso desta IA. Você pode salvar o agente; ele só roda depois disso.'}</p>
+      )}
+      {!atual.sem_chave && dono && (
+        <div className="space-y-3">
+          {atual.precisa_url && (
+            <Campo rotulo="Endereço da API (https://…/v1)">
+              <div className="flex gap-2"><input className="k-input flex-1" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://api.exemplo.com/v1" />
+                <Botao disabled={ocupado || !url.trim() || url === atual.url} onClick={() => void enviar({ url }, 'Endereço salvo. Autorize de novo o envio de dados para este endereço.')}>Salvar endereço</Botao></div>
+            </Campo>
+          )}
+          <Campo rotulo={atual.chave ? `Chave (hoje ${atual.chave}) — vale para todos os agentes desta IA` : `Chave da API${atual.onde_chave ? ` (crie em ${atual.onde_chave})` : ''}`}>
+            <div className="flex gap-2"><input className="k-input flex-1" type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} placeholder={atual.chave ? 'cole outra para trocar' : 'cole a chave aqui'} />
+              <Botao disabled={ocupado || !token.trim()} onClick={() => void enviar({ token }, 'Chave guardada (cifrada).')}>Guardar chave</Botao></div>
+          </Campo>
+          {atual.nuvem && (
+            <label className="flex items-start gap-2 text-[13.5px]">
+              <input type="checkbox" className="mt-1" disabled={ocupado || !temChave || (atual.precisa_url && !atual.url)} checked={atual.aceite_nuvem} onChange={(e) => void enviar({ aceite_nuvem: e.target.checked }, e.target.checked ? 'Envio autorizado para esta IA.' : 'Autorização retirada.')} />
+              <span>Autorizo enviar dados do escritório para {atual.nome}, na nuvem. CPF, nomes e contatos viram marcadores antes de sair. Vale só para esta IA.</span>
+            </label>
+          )}
+          <div className="flex gap-2 flex-wrap">
+            <Botao disabled={ocupado || !atual.pronto} onClick={() => void testar()}>Testar conexão</Botao>
+            {atual.chave && <Botao disabled={ocupado} onClick={() => void enviar({ apagar_token: true }, 'Chave apagada.')}>Apagar a chave</Botao>}
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -356,6 +423,7 @@ function Resultado({ r }: { r: ResultadoAgente }) {
         <>
           <p className="text-[13.5px]">Rascunho da peça nº {r.pecaId} criado. <b>Falta a revisão e a aprovação de um advogado.</b>{' '}
             <a className="underline inline-flex items-center gap-1" href="#/pecas">Abrir em Peças<ExternalLink className="w-3 h-3" /></a></p>
+          {res.cortado && <p className="k-modal-erro" role="alert">A IA parou no meio: o texto veio cortado. Revise com atenção ou rode de novo (um modelo com mais fôlego ajuda).</p>}
           {res.aviso_jusratio && <p className="k-campo-dica">Jusratio: {res.aviso_jusratio}</p>}
           {!!res.julgados?.length && (
             <div>
@@ -399,7 +467,7 @@ function Versoes({ id }: { id: number }) {
   return (
     <ul className="space-y-2 text-[13.5px]">
       {v.map((x) => <li key={x.versao} className={CAIXA}><b>Versão {x.versao}</b> · {dataBr(x.criado_em)}{x.criado_por_nome ? ` · ${x.criado_por_nome}` : ''}
-        <div className="k-campo-dica">{x.config.modelo_ia} · esforço {x.config.esforco}</div></li>)}
+        <div className="k-campo-dica">{x.config.provedor || 'claude'} · {x.config.modelo_ia}{(x.config.provedor || 'claude') === 'claude' ? ` · esforço ${x.config.esforco}` : ''}</div></li>)}
     </ul>
   );
 }

@@ -2,8 +2,12 @@
 import { api } from './api';
 
 export type TipoAgente = 'peticionamento' | 'atendimento' | 'analise';
+export interface ProvedorIa {
+  id: string; nome: string; nuvem: boolean; aviso: string | null; modelo_padrao: string; modelos: string[]; sem_chave: boolean; precisa_url: boolean;
+  onde_chave: string | null; chave: string | null; url: string | null; aceite_nuvem: boolean; pronto: boolean;
+}
 export interface ConfigAgente {
-  modelo_ia: string; esforco: string;
+  provedor?: string; modelo_ia: string; esforco: string;
   // peticionamento
   modulo?: string; modelo_estilo_id?: number | null; modelo_estilo_texto?: string; instrucoes?: string; usar_jurisprudencia?: boolean;
   // atendimento
@@ -16,11 +20,10 @@ export interface VersaoAgente { versao: number; config: ConfigAgente; criado_em:
 export interface ExecucaoAgente { id: number; versao: number; origem: string; situacao: string; saida_tipo: string | null; peca_id: number | null; erro: string | null; criado_em: string; usuario_nome: string | null; consultas_jusratio: number | null }
 export interface ConfigJusratio { ativo: boolean; chave: string | null; teto_por_peca: number }
 export interface OpcoesAgentes {
-  tipos: Record<string, string>; modulos: Record<string, string>; modelos_ia: Record<string, string>; esforcos: string[];
+  tipos: Record<string, string>; modulos: Record<string, string>; provedores: ProvedorIa[]; esforcos: string[];
   acoes: Record<string, string>; tarefas: Record<string, string>; modelos_atendimento: Record<string, string>;
   modelos_peca: Array<{ id: number; nome: string; tipo: string }>;
   numeros: Array<{ id: number; nome: string; funcao: string }>;
-  ia: { provedor: string; pronta: boolean; aceite_nuvem: boolean; tem_chave: boolean };
   jusratio: ConfigJusratio;
 }
 export interface ResultadoAgente {
@@ -41,6 +44,9 @@ export const agentesApi = {
   versoes: (id: number) => api<{ versoes: VersaoAgente[] }>(`/api/agentes/${id}/versoes`),
   execucoes: (id: number) => api<{ execucoes: ExecucaoAgente[] }>(`/api/agentes/${id}/execucoes`),
   testar: (id: number, d: { texto: string; tese?: string; telefone?: string }) => api<ResultadoAgente>(`/api/agentes/${id}/testar`, { method: 'POST', body: d }),
+  provedores: () => api<{ provedores: ProvedorIa[] }>('/api/agentes/provedores'),
+  salvarProvedor: (id: string, d: { token?: string; url?: string; aceite_nuvem?: boolean; apagar_token?: boolean }) => api<{ provedor: ProvedorIa }>(`/api/agentes/provedores/${id}`, { method: 'PUT', body: d }),
+  testarProvedor: (id: string) => api<{ ok: boolean; mensagem: string }>(`/api/agentes/provedores/${id}/testar`, { method: 'POST', body: {} }),
   jusratio: () => api<{ config: ConfigJusratio }>('/api/jusratio'),
   salvarJusratio: (d: { token?: string; ativo?: boolean; teto_por_peca?: number; apagar_token?: boolean }) => api<{ config: ConfigJusratio }>('/api/jusratio', { method: 'PUT', body: d }),
   testarJusratio: () => api<{ ok: boolean; mensagem?: string; ferramentas?: number; faltam?: string[]; saldo?: Array<{ nome: string; valor: number }> | null }>('/api/jusratio/testar', { method: 'POST', body: {} }),
