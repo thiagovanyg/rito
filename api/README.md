@@ -444,7 +444,7 @@ endereço interno (conferido na hora de conectar), sem redirecionamento; falhou,
 | `GET/POST /api/tokens` · `DELETE /api/tokens/:id` | `{ nome, escopo: leitura\|escrita, dias? }` (padrão 90 dias): devolve o token uma vez |
 
 Uso: `Authorization: Bearer ritopat_...`, servidor a servidor. O token age como quem o criou (mesmo papel, mesmos
-processos visíveis). `leitura` só faz GET; nenhum token cria token nem troca senha.
+processos visíveis). `leitura` só faz GET; nenhum token cria token nem troca senha. O escopo `mcp` (Claude) é criado em outra tela e só serve a `/api/mcp` (ver "Claude consultando o Rito").
 
 ### Comparação com o Escavador
 | Escavador | Rito |
@@ -672,6 +672,55 @@ Só o dono conecta. O cliente OAuth (ID e segredo) e o token de renovação fica
 - **Automações:** `drive_pasta`, `drive_enviar` e `google_evento`.
 - **Registro:** `GET /api/integracao-logs` e `GET /api/integracao-status` (só o dono): cada tentativa do Google e do ZapSign, onde falhou e como resolver; nunca guarda chave nem token.
 - Testes: `testes/google.test.js` (Google simulado e um Google falso por HTTP, sem rede e sem chave de verdade; `GOOGLE_API_TESTE` só vale fora de produção).
+
+## Claude consultando o Rito (MCP, só leitura) · E14
+
+O Claude (Claude Code, Claude Desktop ou claude.ai) consulta o Rito **com a identidade de quem criou o acesso**: mesmo cargo, mesmas regras de
+processo em sigilo e cartão restrito, mesmo "ver valores". **Não escreve nada** e **não entrega documentos nem conversas de WhatsApp**
+(as ferramentas nem existem). Tudo isto vem **desligado**.
+
+**Ligar (só o dono), em Configurações › Conectar ao Claude** (`GET/PUT /api/conectar-claude`):
+- ligar exige o **aceite**: o que o Claude consultar vai para a nuvem da Anthropic **sem** o filtro de sigilo do Rito (`src/sigilo.js` não se aplica
+  a este caminho);
+- o dono escolhe **quem pode criar acesso**, por papel (advogado, assistente, estagiário, secretaria) ou por cargo do escritório. Quem tem cargo próprio
+  vale pelo cargo; quem não tem, pelo papel. O dono sempre pode. Tirar alguém da lista, ou desligar, **revoga os acessos na hora**; além disso a
+  liberação é conferida a cada chamada.
+
+**Acesso pessoal** (`POST /api/conectar-claude/acessos`, `{ nome }`): é um token de `tokens_api` com escopo **`mcp`**, que vale **90 dias** (fixo), até 5
+ativos por pessoa. O valor (`ritopat_<id>_<segredo>`) **aparece uma vez**, na criação; no banco fica só o hash (sha-256). Cada um revoga o seu
+(`DELETE /api/conectar-claude/acessos/:id`); o dono revoga o de qualquer pessoa. Trocar a senha ou desativar a pessoa também revoga. O token `mcp` **só
+serve a `/api/mcp`** (todo o resto da API o recusa) e `/api/mcp` **só aceita** token `mcp` (token de leitura/escrita, cookie de login e chamadas com
+`Origin` de navegador são recusados). Criar, configurar e revogar exigem login, nunca token.
+
+**Protocolo:** MCP por HTTP (Streamable HTTP), JSON-RPC 2.0, `POST https://<RITO_URL_PUBLICA>/api/mcp` com `Authorization: Bearer <acesso>`; uma
+resposta JSON por pedido (sem lote, sem SSE; `GET` devolve 405). Fica em `/api/mcp` para o Caddy já repassar (`/api/*`). Sem biblioteca nova.
+`MCP_LIMITE_POR_MINUTO` (padrão 60) limita as chamadas **por acesso** (429 com `Retry-After`).
+
+**Ferramentas** (todas só leem, pelas mesmas rotas do painel, filtradas por uma lista fixa de campos): `buscar_cliente` (CPF/CNPJ só com os 3 últimos
+dígitos), `ver_processo` (id ou número CNJ), `movimentacoes_do_processo`, `listar_prazos`, `listar_quadros`, `listar_cartoes`, `ver_cartao` (comentário
+automático some se o cartão tem conversa de WhatsApp), `resumo_da_carteira` (só totais, sem nomes). Olhar pelo Claude **não** marca "processo
+compartilhado" como visto.
+
+**Auditoria:** cada chamada grava `mcp.chamada` (quem, ferramenta, `ok`, id do acesso, **nomes** dos campos usados) e, em `mcp.configurar`,
+`mcp.acesso_criar` e `mcp.acesso_revogar`; **nunca** o que foi buscado nem o que foi devolvido. Só o dono lê (`GET /api/auditoria?entidade=mcp`).
+
+**Conectar:**
+
+- *Claude Code* (terminal): depois de criar o acesso, a tela mostra o comando pronto:
+  ```bash
+  claude mcp add --transport http rito https://SEU-DOMINIO/api/mcp --header "Authorization: Bearer ritopat_..."
+  ```
+  O Rito não usa OAuth (só esse cabeçalho). Cuidado: o comando fica no histórico do terminal.
+- *claude.ai e Claude Desktop* (conector personalizado, confirmado na [documentação do claude.ai](https://claude.com/docs/connectors/custom/add-unlisted)): Configurações › Conectores
+  › Adicionar conector personalizado; URL `https://SEU-DOMINIO/api/mcp`; em **cabeçalhos de solicitação** (para chave ou token fixo, sem OAuth), nome `Authorization` e valor
+  `Bearer ritopat_...` (o claude.ai envia o valor exatamente como digitado: o `Bearer ` precisa estar no valor). Não dá para mudar o cabeçalho depois de salvo:
+  para trocar o acesso, remova o conector e adicione de novo. **Atenção:** em planos Team/Enterprise o conector é do dono da organização e **compartilhado**
+  por todos, e o acesso do Rito age como UMA pessoa. Nesse caso use o Claude Code, ou uma conta individual do claude.ai.
+  Não consegui conferir se o Claude Desktop usa exatamente a mesma janela de "Adicionar conector personalizado" do claude.ai; se não houver o campo de cabeçalho, use o Claude Code.
+- *Testar sem o Claude:* `curl -s https://SEU-DOMINIO/api/mcp -H "Authorization: Bearer ritopat_..." -H "Content-Type: application/json" -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`.
+
+Testes: `testes/mcp.test.js` (desligado por padrão e aceite, quem cria, token sem escopo/revogado/vencido/cookie, protocolo, estagiário e secretaria "iguais ao
+painel", R$ some sem "ver valores", dois escritórios, auditoria sem conteúdo, revogação, limite de frequência).
 
 ## Trocar a chave dos segredos (`RITO_CHAVE_SEGREDOS`)
 

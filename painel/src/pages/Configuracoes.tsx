@@ -3,6 +3,7 @@ import { Avatar, prepararFoto } from '../components/Avatar';
 import { ConfigWhatsApp, type AbaWhatsApp } from './WhatsApp';
 import { AbaIdentidade } from './IdentidadeVisual';
 import { AbaCrmContratos } from './CrmContratos';
+import { AbaConectarClaude } from './ConectarClaude';
 import { ConfigMeta } from '../components/ConfigMeta';
 import { Pagina, Topo } from '../ui/kit';
 import { FaturamentoConfig } from '../components/FaturamentoConfig';
@@ -49,10 +50,10 @@ import {
 
 // ---------------------------------------------------------------- utilidades e peças visuais
 
-type Aba = 'conta' | 'radar' | 'whatsapp' | 'meta' | 'site' | 'tokens' | 'webhooks' | 'integracoes' | 'cobranca' | 'identidade' | 'crm';
+type Aba = 'conta' | 'radar' | 'whatsapp' | 'meta' | 'site' | 'tokens' | 'claude' | 'webhooks' | 'integracoes' | 'cobranca' | 'identidade' | 'crm';
 const CURTO: Record<Aba, string> = {
   conta: 'Minha conta', cobranca: 'Cobrança', radar: 'Radar',
-  whatsapp: 'WhatsApp', meta: 'Instagram', site: 'Site', tokens: 'Tokens', webhooks: 'Webhooks', integracoes: 'Integrações', identidade: 'Identidade', crm: 'CRM e contratos',
+  whatsapp: 'WhatsApp', meta: 'Instagram', site: 'Site', tokens: 'Tokens', claude: 'Claude', webhooks: 'Webhooks', integracoes: 'Integrações', identidade: 'Identidade', crm: 'CRM e contratos',
 };
 
 const CLASSE_INPUT = 'w-full rounded-2xl border border-black/10 bg-[#faf9f7] px-3.5 py-2.5 text-sm';
@@ -252,6 +253,7 @@ export function PaginaConfiguracoes({
     ] },
     { titulo: 'Integrações', itens: [
       { id: 'tokens' as Aba, rotulo: 'Tokens de API', icone: <KeyRound className="w-4 h-4" />, ajuda: 'Chaves para outros sistemas lerem e escreverem no Rito.' },
+      { id: 'claude' as Aba, rotulo: 'Conectar ao Claude', icone: <Plug className="w-4 h-4" />, ajuda: 'O Claude consulta o Rito com o seu cargo, só lendo.' },
       ...(ehDono ? [
         { id: 'webhooks' as Aba, rotulo: 'Webhooks', icone: <IconeWebhook className="w-4 h-4" />, ajuda: 'Avisos automáticos para outros sistemas quando algo acontece.' },
         { id: 'integracoes' as Aba, rotulo: 'Integrações', icone: <Plug className="w-4 h-4" />, ajuda: 'Serviços conectados ao escritório.' },
@@ -304,6 +306,7 @@ export function PaginaConfiguracoes({
             {aba === 'identidade' && ehDono && <AbaIdentidade />}
             {aba === 'crm' && ehDono && <AbaCrmContratos />}
             {aba === 'tokens' && <AbaTokens />}
+            {aba === 'claude' && <AbaConectarClaude ehDono={ehDono} />}
             {aba === 'webhooks' && ehDono && <AbaWebhooks />}
             {aba === 'integracoes' && ehDono && <AbaIntegracoes />}
             {aba === 'cobranca' && podeGerirCobranca(sessao) && (
