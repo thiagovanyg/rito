@@ -656,6 +656,23 @@ revogada. O painel chama, com `Authorization: Bearer <chave>` (servidor a servid
 | `POST /api/integracao/whatsapp/saida/:id` | `{ ok: true, wa_id? }` ou `{ ok: false, erro }`: confirma. Sem confirmação em 2 min, a mensagem volta para a fila |
 | `GET/POST /api/integracoes` · `DELETE /api/integracoes/:id` | (com login, só o responsável) listar, gerar e revogar chaves |
 
+## Google Drive e Google Agenda (tela Integrações)
+
+Só o dono conecta. O cliente OAuth (ID e segredo) e o token de renovação ficam cifrados no banco (nada no `.env`). Escopos mínimos:
+`drive.file` (o Rito só vê o que ele mesmo criou), `calendar.events` e `calendar.calendarlist.readonly`.
+
+- **Conectar:** `PUT /api/google/modo` (`simulado` ou `real`), `PUT /api/google/cliente` (`client_id`, `client_secret`), `POST /api/google/conectar`
+  (devolve a URL do Google), `GET /api/google/retorno` (o Google volta aqui; a URL a cadastrar é `RITO_URL_PUBLICA` + `/api/google/retorno`),
+  `POST /api/google/desconectar` (apaga o token e avisa o Google). Modo `simulado` não sai do servidor (serve para ensaiar).
+- **Drive:** pasta `Clientes/<cliente>/<caso ou processo>/{Documentos, Protocolo, Peças}` (`POST /api/drive/pastas`); documentos recebidos no WhatsApp
+  esperam em `GET /api/drive/fila` e uma pessoa confirma em lote (`POST /api/drive/fila/confirmar`). O envio automático vem desligado.
+  Número pessoal: o documento só entra depois que a conversa virou cartão no CRM; nada é enviado por esse número.
+- **Agenda (Rito → Google):** compromissos futuros e prazos em aberto vão para a agenda escolhida (`PUT /api/google/agenda`, `POST /api/google/agenda/enviar-agora`;
+  também a cada rodada do monitor). Trazer eventos do Google para o Rito ainda não existe.
+- **Automações:** `drive_pasta`, `drive_enviar` e `google_evento`.
+- **Registro:** `GET /api/integracao-logs` e `GET /api/integracao-status` (só o dono): cada tentativa do Google e do ZapSign, onde falhou e como resolver; nunca guarda chave nem token.
+- Testes: `testes/google.test.js` (Google simulado e um Google falso por HTTP, sem rede e sem chave de verdade; `GOOGLE_API_TESTE` só vale fora de produção).
+
 ## Trocar a chave dos segredos (`RITO_CHAVE_SEGREDOS`)
 
 Troque se a chave vazou, se alguém que tinha acesso ao servidor saiu, ou periodicamente. Sem a chave antiga, os

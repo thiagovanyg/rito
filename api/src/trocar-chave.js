@@ -50,6 +50,15 @@ const ONDE = [
     },
   },
   {
+    nome: 'Google (cliente OAuth e token de renovação: Drive e Agenda)',
+    ler: () => linhas('SELECT conta_id, cliente_cifrado, token_cifrado FROM google_config'),
+    campos: (r) => [['cliente_cifrado', r.cliente_cifrado, CONTEXTO.google(r.conta_id)], ['token_cifrado', r.token_cifrado, CONTEXTO.google(r.conta_id, 'token')]],
+    gravar: (r, novos) => {
+      const cols = Object.keys(novos);
+      return query(`UPDATE google_config SET ${cols.map((c, i) => `${c} = $${i + 2}`).join(', ')} WHERE conta_id = $1`, [r.conta_id, ...cols.map((c) => novos[c])]);
+    },
+  },
+  {
     nome: 'Credenciais do PJe (senha e certificado A1)',
     ler: () => linhas('SELECT id, conta_id, usuario_id, senha_cifrada, pfx_cifrado, pfx_senha_cifrada FROM credenciais_mni'),
     // o 4º item é o contexto com que o valor pode ter sido gravado antes ("geral", das versões sem contexto do PJe):

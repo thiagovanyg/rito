@@ -429,3 +429,24 @@ test('ZapSign também aparece no registro: sucesso do contrato e erro de chave c
   assert.ok(ruim.length && /Cadastre a chave/.test(ruim[0].dica), 'o registro diz o que fazer');
   assert.ok(!JSON.stringify(ruim).includes('Bearer'));
 });
+
+test('troca da chave dos segredos: o cliente OAuth e o token do Google são regravados e continuam abrindo', async () => {
+  const { trocarChaveSegredos } = await import('../src/trocar-chave.js');
+  const { cifrar, decifrar, CONTEXTO } = await import('../src/segredos.js');
+  await ok(A, 'PUT', '/api/google/cliente', { client_id: 'id-de-rotacao', client_secret: 'segredo-de-rotacao' }, 200);
+  await sql('UPDATE google_config SET token_cifrado = $1', [cifrar('token-de-rotacao', CONTEXTO.google(ctx.conta, 'token'))]);
+  const atual = process.env.RITO_CHAVE_SEGREDOS;
+  try {
+    process.env.RITO_CHAVE_SEGREDOS_ANTIGA = atual;
+    process.env.RITO_CHAVE_SEGREDOS = 'chave-mestra-NOVA-do-google-0987654321';
+    const r = await trocarChaveSegredos({ aplicar: true });
+    assert.equal(r.ilegiveis.length, 0, JSON.stringify(r.ilegiveis));
+    delete process.env.RITO_CHAVE_SEGREDOS_ANTIGA;
+    const g = (await sql('SELECT cliente_cifrado, token_cifrado FROM google_config'))[0];
+    assert.equal(decifrar(g.token_cifrado, CONTEXTO.google(ctx.conta, 'token')), 'token-de-rotacao');
+    assert.equal(JSON.parse(decifrar(g.cliente_cifrado, CONTEXTO.google(ctx.conta))).segredo, 'segredo-de-rotacao');
+  } finally {
+    process.env.RITO_CHAVE_SEGREDOS = atual;
+    delete process.env.RITO_CHAVE_SEGREDOS_ANTIGA;
+  }
+});
