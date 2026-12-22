@@ -327,7 +327,7 @@ export async function rotasConta(req, caminho, corpo, u) {
     if (u.via_token) falha(403, 'Gerencie os tokens com login, não com outro token.');
     if (caminho === '/api/tokens' && req.method === 'GET') {
       const lista = await linhas(`SELECT id, nome, fim, escopo, expira_em, ultimo_uso, criado_em FROM tokens_api
-        WHERE usuario_id = $1 AND revogado_em IS NULL ORDER BY id DESC`, [u.id]);
+        WHERE usuario_id = $1 AND revogado_em IS NULL AND escopo <> 'mcp' ORDER BY id DESC`, [u.id]); // os do Claude ficam em Conectar ao Claude
       return [200, { tokens: lista.map((t) => ({ ...t, token: `ritopat_${t.id}_••••${t.fim}` })) }];
     }
     if (caminho === '/api/tokens' && req.method === 'POST') {

@@ -11,6 +11,7 @@ const ROTAS_SEM_LIMITE_GLOBAL = [
   '/api/integracao/',
   '/api/publico/webhook-whatsapp',
   '/api/coletor/agente/',
+  '/api/mcp', // o MCP do Claude tem limite próprio por acesso (src/mcp.js); POST ali só lê
 ];
 
 export function limiteEscritaConfig(env = process.env) {

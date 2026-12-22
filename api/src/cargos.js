@@ -119,6 +119,7 @@ export async function cargoDoUsuario(u) {
 // resto). Rota que não casa com nenhuma regra: recusada para quem tem cargo.
 const REGRAS = [
   [/^\/api\/(eu|termos)(\/|$)/, null],
+  [/^\/api\/conectar-claude(\/|$)/, null], // a própria rota confere: ligar é do dono; criar acesso depende do cargo liberado pelo dono
   [/^\/api\/busca$/, null], // a resposta é filtrada por módulo (filtrarResposta)
   [/^\/api\/notificacoes(\/lidas)?$/, null], // são os itens do Radar já recortados pelo cargo (filtrarRadar)
   [/^\/api\/site(\/|$)/, 'configuracoes'], // site do escritório (a escrita é só do responsável)

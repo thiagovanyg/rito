@@ -11,6 +11,8 @@ import { verificarLimiteEscritaPublico, verificarLimiteEscritaUsuario } from './
 import { rotasAuth, rotasConta, usuarioDaRequisicao, contextoProcessos } from './src/auth.js';
 import { rotasProcessos } from './src/rotas-processos.js';
 import { rotasEquipes } from './src/rotas-equipes.js';
+import { tratarMcp } from './src/mcp.js';
+import { rotasMcp } from './src/rotas-mcp.js';
 import { rotasCargos, cargoDoUsuario, comCargo, exigirCargo, filtrarResposta } from './src/cargos.js';
 import { rotasNumeros } from './src/wa-numeros.js';
 import { rotasChat } from './src/chat-interno.js';
@@ -93,7 +95,7 @@ function enviarHud(res, arquivo = 'index.html') {
   fs.createReadStream(path.join(PASTA, 'hud', arquivo)).on('error', () => res.destroy()).pipe(res);
 }
 
-const ROTAS_LOGADO = [rotasAgentes, rotasCrm, rotasGoogle, rotasCargos, rotasNumeros, rotasChat, rotasCronograma, rotasNotificacoes, rotasSite, rotasCerebro, rotasAutos, rotasAcervo, rotasPeticoes, rotasMeta, rotasConta, rotasIntegracoes, rotasRadar, rotasJurimetria, rotasJurimetriaJuridica, rotasPaineis, rotasRelatorios, rotasIntimacoes, rotasSecretaria, rotasConexoes, rotasTriagem, rotasAtendimentoWhatsapp, rotasWhatsapp, rotasConsultas, rotasWebhooks, rotasCertificado, rotasMni, rotasColetor, rotasHonorarios, rotasDocumentos, rotasAuditoria, rotasLgpd, rotasCasos, rotasCobranca, rotasApontamentos, rotasDespesas, rotasCatalogos, rotasFaturas, rotasPecas, rotasLegislacao, rotasEquipes, rotasProcessos, rotasEscritorio, rotasAjustes, rotasIdentidade, rotasModeloQuadros, rotasPublicacoes, rotasCardJuridico, rotasFluxos, rotasAutomacoes, rotasBases];
+const ROTAS_LOGADO = [rotasMcp, rotasAgentes, rotasCrm, rotasGoogle, rotasCargos, rotasNumeros, rotasChat, rotasCronograma, rotasNotificacoes, rotasSite, rotasCerebro, rotasAutos, rotasAcervo, rotasPeticoes, rotasMeta, rotasConta, rotasIntegracoes, rotasRadar, rotasJurimetria, rotasJurimetriaJuridica, rotasPaineis, rotasRelatorios, rotasIntimacoes, rotasSecretaria, rotasConexoes, rotasTriagem, rotasAtendimentoWhatsapp, rotasWhatsapp, rotasConsultas, rotasWebhooks, rotasCertificado, rotasMni, rotasColetor, rotasHonorarios, rotasDocumentos, rotasAuditoria, rotasLgpd, rotasCasos, rotasCobranca, rotasApontamentos, rotasDespesas, rotasCatalogos, rotasFaturas, rotasPecas, rotasLegislacao, rotasEquipes, rotasProcessos, rotasEscritorio, rotasAjustes, rotasIdentidade, rotasModeloQuadros, rotasPublicacoes, rotasCardJuridico, rotasFluxos, rotasAutomacoes, rotasBases];
 
 const LIMITE_UPLOAD_JSON = 8 * 1024 * 1024;
 // petição com anexos: até 15 MB de PDF (≈ 20 MB em base64), ver src/rotas-peticoes.js
@@ -190,6 +192,26 @@ function cors(req, res) {
 
 // o token do webhook de entrada vai no endereço: nunca para o registro
 const semToken = (c) => c.replace(/\b(ent|pub|zap)_[\w-]+/g, '$1_…');
+
+// Leitura feita pelo MCP (src/mcp.js): o MESMO caminho de uma requisição GET do painel, com a identidade de quem criou o
+// acesso: confere o cargo, roda a rota dentro de comConta (RLS) e passa pelo filtro de "ver valores". Só GET; `__mcp`
+// avisa as rotas para não deixar marca de "visto" (o Claude olhar não pode apagar o aviso da pessoa).
+async function executarLeitura(u, caminho, params) {
+  const reqInterna = { method: 'GET', url: caminho, headers: {}, socket: {}, usuarioId: u.id, __mcp: true };
+  const ctx = contextoProcessos(u);
+  u.cargo = await cargoDoUsuario(u);
+  if (comCargo(u)) await comConta(u.conta_id, () => exigirCargo(reqInterna, caminho, null, u), ctx);
+  let resposta = await comConta(u.conta_id, async () => {
+    for (const rotas of ROTAS_LOGADO) {
+      const r = await rotas(reqInterna, caminho, {}, u, params);
+      if (r) return r;
+    }
+    return null;
+  }, ctx);
+  if (!resposta) return [404, { erro: 'Não encontrado.' }];
+  if (comCargo(u)) resposta = await comConta(u.conta_id, () => filtrarResposta(u, caminho, 'GET', resposta), ctx);
+  return resposta;
+}
 
 export async function tratar(req, res) {
   let url, caminho;
@@ -323,6 +345,12 @@ export async function tratar(req, res) {
     if (!u) return enviar(res, 401, { erro: 'Entre na sua conta para continuar.' });
     req.usuarioId = u.id;
     verificarLimiteEscritaUsuario(req, u, caminho);
+    // Claude (MCP): o acesso com escopo "mcp" só serve a /api/mcp, e /api/mcp só aceita esse escopo (src/mcp.js)
+    if (caminho === '/api/mcp') {
+      const [status, resposta, cab] = await tratarMcp(req, corpo, u, (cam, params) => executarLeitura(u, cam, params));
+      return resposta === undefined ? (res.writeHead(status, { ...cabecalhosSeguranca(), ...cab }), res.end()) : enviar(res, status, resposta, cab);
+    }
+    if (u.via_token && u.escopo === 'mcp') return enviar(res, 403, { erro: 'Este acesso só serve ao Claude (MCP).' });
     // token de API só de leitura: só GET; nenhum token troca senha
     // token do Rito Coletor: só as rotas do coletor (src/coletor.js confere o resto)
     if (u.via_token && u.escopo === 'coletor' && !caminho.startsWith('/api/coletor/agente/')) return enviar(res, 403, { erro: 'Este token só serve ao Rito Coletor.' });

@@ -234,7 +234,7 @@ export async function rotasProcessos(req, caminho, corpo, u, params) {
       const resposta = { processo: apresentar(p, u, cli.get(id) || []) };
       if (ehJuridico(u)) { resposta.processo.valores = await valoresVisiveis(u, 'processo', p.valores); resposta.processo.origem_id = p.origem_id ?? null; }
       // abriu o processo que compartilharam com ele: sai do Radar
-      await query('UPDATE processo_acessos SET visto_em = now() WHERE processo_id = $1 AND usuario_id = $2 AND visto_em IS NULL', [id, u.id]);
+      if (!req.__mcp) await query('UPDATE processo_acessos SET visto_em = now() WHERE processo_id = $1 AND usuario_id = $2 AND visto_em IS NULL', [id, u.id]);
       if (ehJuridico(u)) {
         resposta.prazos = await linhas(`SELECT id, descricao, vencimento, situacao, responsavel_id FROM prazos
           WHERE processo_id = $1 AND situacao = 'aberto' ORDER BY vencimento`, [id]);
