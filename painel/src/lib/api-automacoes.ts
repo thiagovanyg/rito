@@ -21,6 +21,9 @@ export interface Condicoes { modo: 'todas' | 'qualquer'; itens: Condicao[] }
 export interface Acao {
   tipo: string;
   agente_id?: number | null;
+  /** Google (E13): campo que recebe o link da pasta; duração do evento em minutos */
+  campo_link?: string;
+  duracao_min?: number | string;
   entrada?: string;
   tese?: string;
   saida?: string;

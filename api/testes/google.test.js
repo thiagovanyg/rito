@@ -228,6 +228,7 @@ test('número pessoal: só entra na fila depois que a conversa vira cartão no C
   // 1) sem cartão: o documento do número pessoal NÃO entra na fila
   await chegar(pessoal.id, '92977770000', 'documento', { buf: PDF, nome: 'CNH.pdf' });
   assert.equal((await sql('SELECT count(*)::int AS n FROM drive_fila WHERE numero_pessoal'))[0].n, 0, 'sem cartão, nada entra');
+  assert.equal((await sql('SELECT count(*)::int AS n FROM wa_midias WHERE conversa_id = $1 AND criado_por IS NULL', [conv.id]))[0].n, 0, 'e o arquivo nem é guardado no servidor');
   // 2) a pessoa manda a conversa para o CRM: agora os documentos entram (esperando confirmação)
   await ok(A, 'POST', `/api/whatsapp/inbox/${conv.id}/card`, { fluxo_id: ctx.fluxo }, 201);
   await chegar(pessoal.id, '92977770000', 'documento', { buf: PDF, nome: 'CNH.pdf' });
@@ -413,4 +414,18 @@ test('desconectar apaga o token e as credenciais ficam como estão; só o dono',
   assert.deepEqual([c.token_cifrado, c.conectado_em, c.agenda_id, c.envio_automatico], [null, null, null, false]);
   assert.equal((await A('POST', '/api/drive/pastas', { cliente_id: ctx.cliente })).status, 409, 'depois de desconectar, nada vai ao Drive');
   assert.ok((await sql("SELECT 1 FROM auditoria WHERE acao = 'google.desconectar'")).length);
+});
+
+test('ZapSign também aparece no registro: sucesso do contrato e erro de chave com a dica', async () => {
+  await ok(A, 'PUT', '/api/zapsign', { modo: 'simulado', modelo_id: 'modelo-simulado' }, 200);
+  const card = await novoCard({ titulo: 'Contrato Fictício' });
+  await ok(A, 'POST', `/api/cards/${card.id}/contrato`, {}, 201).catch(async () => ok(A, 'POST', `/api/cards/${card.id}/contrato`, {}, 200));
+  const bom = (await ok(A, 'GET', '/api/integracao-logs?integracao=zapsign')).logs;
+  assert.ok(bom.some((l) => l.nivel === 'info' && /Contrato gerado/.test(l.mensagem)));
+  await ok(A, 'PUT', '/api/zapsign', { modo: 'sandbox' }, 200);
+  const r = await A('POST', '/api/zapsign/modelos', {});
+  assert.equal(r.status, 409);
+  const ruim = (await ok(A, 'GET', '/api/integracao-logs?integracao=zapsign&nivel=erro')).logs;
+  assert.ok(ruim.length && /Cadastre a chave/.test(ruim[0].dica), 'o registro diz o que fazer');
+  assert.ok(!JSON.stringify(ruim).includes('Bearer'));
 });

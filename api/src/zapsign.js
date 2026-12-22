@@ -24,6 +24,7 @@ import { ambiente, aoAssinarContrato, gravarCamposDoSistema, lerCard } from './a
 import { preencher } from './automacoes-regras.js';
 import { pastaDocs } from './rotas-documentos.js';
 import { registrarAuditoria } from './auditoria.js';
+import { registrarLog } from './integracao-log.js';
 
 export const MODOS = ['simulado', 'sandbox', 'producao'];
 const BASES = { sandbox: 'https://sandbox.api.zapsign.com.br/api/v1', producao: 'https://api.zapsign.com.br/api/v1' };
@@ -105,7 +106,19 @@ export function apresentarConfig(cfg, urlBase, { podeVerEndereco }) {
 }
 
 // ---------- conversa com o ZapSign ----------
+// Cada falha com o ZapSign vai para o registro da tela Integrações, com a dica de como resolver (sem chave nem conteúdo do contrato).
 async function chamar(contaId, cfg, metodo, caminho, corpo) {
+  try { return await chamarSemRegistro(contaId, cfg, metodo, caminho, corpo); } catch (e) {
+    const m = String(e.message || e);
+    const dica = /recusou a chave/.test(m) ? 'Em Configurações › CRM e contratos, cole de novo a chave da API e confira se o modo (teste ou produção) é o mesmo da conta no ZapSign.'
+      : /Não consegui falar/.test(m) ? 'Confira a internet do servidor e tente de novo em alguns minutos.'
+        : /Cadastre a chave/.test(m) ? 'Cadastre a chave da API em Configurações › CRM e contratos.'
+          : 'Confira o modelo do contrato e as variáveis em Configurações › CRM e contratos. Se repetir, peça ajuda com esta mensagem.';
+    await registrarLog({ integracao: 'zapsign', nivel: 'erro', etapa: `Falar com o ZapSign (${metodo} ${String(caminho).replace(/[0-9a-f-]{12,}/gi, '…').slice(0, 40)})`, mensagem: m, dica, detalhe: { modo: cfg.modo, status: e.status || 0 } });
+    throw e;
+  }
+}
+async function chamarSemRegistro(contaId, cfg, metodo, caminho, corpo) {
   const base = baseDe(cfg.modo);
   const chave = tokenDaApi(contaId, cfg);
   if (!base || !chave) falha(409, 'Cadastre a chave da API do ZapSign em Configurações › Integrações › ZapSign.');
@@ -193,6 +206,7 @@ export async function gerarContrato(cardId, { usuario = null, req = null, contaI
   await gravarCamposDoSistema(cardId, {
     [nomeCampo.status]: nomeCampo.status_enviado, [nomeCampo.link]: link, [nomeCampo.documento]: docToken,
   });
+  await registrarLog({ integracao: 'zapsign', nivel: 'info', etapa: 'Gerar contrato', mensagem: `Contrato gerado${simulado ? ' (simulado)' : ''} para o cartão ${cardId}.`, detalhe: { card_id: cardId, simulado }, usuarioId: usuario?.id ?? null });
   await registrarAuditoria({ usuario: usuario || { id: null, nome: 'Automação' }, acao: 'zapsign.contrato.gerar', entidade: 'card', entidadeId: cardId,
     depois: { contrato_id: contrato.id, simulado }, req });
   return { contrato, simulado };

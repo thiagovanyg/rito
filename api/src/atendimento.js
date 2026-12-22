@@ -361,6 +361,12 @@ async function assinar(texto, usuarioId) {
 // oferecido ao Google Drive (src/google.js: fila de confirmação, ou envio automático se o dono ligou). Áudio e vídeo não vão ao Drive.
 // Número pessoal: só entra na fila se a conversa já virou cartão no CRM (exceção do dono, 22/12/2026); nada é enviado POR esse número.
 async function guardarAnexoRecebido(contaId, conv, mensagemId, anexo, numeroPessoal, legenda) {
+  // sem Google conectado nada é guardado (o comportamento de antes); estranho mandando arquivo sem parar: no máximo 20 por conversa por dia
+  const { estaConectado, lerConfigGoogle, registrarDocumentoRecebido } = await import('./google.js');
+  if (!estaConectado(await lerConfigGoogle())) return;
+  if ((await linha(`SELECT count(*)::int AS n FROM wa_midias WHERE conversa_id = $1 AND criado_por IS NULL AND criado_em > now() - interval '1 day'`, [conv.id])).n >= 20) return;
+  const card = await linha(`SELECT id, cliente_id FROM cards WHERE NOT arquivado AND (conversa_id = $1 OR ($2::int IS NOT NULL AND lead_id = $2)) ORDER BY id DESC LIMIT 1`, [conv.id, conv.lead_id ?? null]);
+  if (numeroPessoal && !card) return; // número pessoal: só depois que a conversa virou cartão no CRM (nada é guardado antes)
   const { prepararMidia } = await import('./wa-midia.js');
   const m = prepararMidia(anexo.buf, anexo.nome || 'arquivo');
   if (!['imagem', 'documento'].includes(m.tipo)) return;
@@ -368,8 +374,6 @@ async function guardarAnexoRecebido(contaId, conv, mensagemId, anexo, numeroPess
   const md = await linha(`INSERT INTO wa_midias (conversa_id, tipo, mime, nome, tamanho, sha256, caminho, voz, criado_por) VALUES ($1,$2,$3,$4,$5,$6,$7,false,NULL) RETURNING id`,
     [conv.id, m.tipo, m.mime, m.nome, m.buf.length, sha256, caminho]);
   await query('UPDATE wa_mensagens SET midia_id = $2 WHERE id = $1', [mensagemId, md.id]);
-  const card = await linha(`SELECT id, cliente_id FROM cards WHERE NOT arquivado AND (conversa_id = $1 OR ($2::int IS NOT NULL AND lead_id = $2)) ORDER BY id DESC LIMIT 1`, [conv.id, conv.lead_id ?? null]);
-  const { registrarDocumentoRecebido } = await import('./google.js');
   await registrarDocumentoRecebido({ fonte: 'midia', fonteId: md.id, cardId: card?.id ?? null, clienteId: conv.cliente_id ?? card?.cliente_id ?? null, conversaId: conv.id, nome: m.nome, mime: m.mime,
     tamanho: m.buf.length, legenda: anexo.legenda || (legenda && !/^\(mensagem sem texto/.test(legenda) ? legenda : null), numeroPessoal });
 }

@@ -37,6 +37,7 @@ import {
   MessagesSquare,
   Workflow,
   HeartHandshake,
+  Plug,
 } from 'lucide-react';
 import { authApi, radarApi, type Notificacao, type SessaoRito } from './lib/api';
 import { atendimentoWhatsappApi } from './lib/api-atendimento';
@@ -48,6 +49,7 @@ import { RadarInicio, type SecaoDestino } from './components/RadarInicio';
 import { AREA_DE, areaDe } from './components/AbasDaArea';
 import { PaginaJurimetria } from './pages/Jurimetria';
 import { PaginaPaineis } from './pages/Paineis';
+import { PaginaIntegracoes } from './pages/Integracoes';
 import { PaginaProcedimentos } from './pages/Procedimentos';
 import { EVENTO_QUADRO, EVENTO_QUADROS_MUDOU, irParaQuadro, quadroDoEndereco } from './lib/quadros';
 import { fluxosApi, type FluxoComFases } from './lib/api-fluxos';
@@ -138,6 +140,7 @@ const MENU: ItemMenu[] = [
   { id: 'equipe', rotulo: 'Pessoas e acessos', grupo: 'escritorio', icone: UserCog, visivel: (s) => s.permissoes.admin },
   { id: 'cargos', rotulo: 'Cargos', grupo: 'escritorio', icone: BadgeCheck, visivel: (s) => s.permissoes.admin },
   { id: 'auditoria', rotulo: 'Auditoria', grupo: 'escritorio', icone: ShieldCheck, visivel: (s) => s.permissoes.admin },
+  { id: 'integracoes', rotulo: 'Integrações', grupo: 'escritorio', icone: Plug, visivel: (s) => s.permissoes.admin },
   { id: 'chat', rotulo: 'Chat da equipe', grupo: 'escritorio', icone: MessagesSquare, visivel: () => true },
   { id: 'pedagio', rotulo: 'Pedágio', grupo: 'escritorio', icone: HeartHandshake, visivel: () => CONTRIBUIDORES.length > 0 },
   { id: 'configuracoes', rotulo: 'Configurações', grupo: 'escritorio', icone: Settings, visivel: () => true },
@@ -1001,6 +1004,7 @@ export function App() {
               {secao === 'relatorios' && <PaginaRelatorios sessao={sessao} />}
               {secao === 'jurimetria' && <Pagina><PaginaJurimetria /></Pagina>}
               {secao === 'paineis' && <PaginaPaineis />}
+              {secao === 'integracoes' && <PaginaIntegracoes />}
             </>
           )}
         </main>

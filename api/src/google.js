@@ -459,7 +459,7 @@ export async function pastaDe(entidade, id) {
 /** Envia bytes para uma subpasta do destino. */
 async function enviarArquivo(dados, { nome, mime, buf, subpasta }) {
   const { cfg, contaId } = await exigirConexao();
-  if (buf.length > 16 * 1024 * 1024) throw new ErroGoogle('O arquivo é maior que 16 MB.', { codigo: 'arquivo_grande', status: 413 });
+  if (buf.length > 16 * 1024 * 1024) falha(413, `O arquivo é maior que 16 MB. ${DICAS.arquivo_grande}`);
   const pasta = await garantirPasta(dados);
   const sub = pasta.subpastas[subpasta] || pasta.subpastas[cfg.subpastas[0]] || pasta.pasta_id;
   return emFila(contaId, () => registrando('google_drive', 'Enviar arquivo ao Drive', () => clienteDe(contaId, cfg).enviar({ nome: nomeDePasta(nome, 'documento'), mime, buf, pai: sub }),
@@ -562,6 +562,7 @@ export async function enviarDaFila(id, { usuario = null, automatico = false, aju
   } catch (e) {
     const msg = String(e.message || e).slice(0, 300);
     await query(`UPDATE drive_fila SET situacao = 'erro', erro = $2, decidido_por = $3, decidido_em = now() WHERE id = $1`, [id, msg, usuario?.id ?? null]);
+    if (e instanceof ErroGoogle) falha(e.status, e.message);
     throw e;
   }
   return linha('SELECT * FROM drive_fila WHERE id = $1', [id]);
@@ -670,6 +671,15 @@ export async function criarEventoAvulso({ titulo, inicio, duracaoMin = 60, descr
   const ev = { summary: String(titulo).slice(0, 200), description: String(descricao || 'Criado por uma automação do Rito.').slice(0, 1000), start: { dateTime: ini.toISOString(), timeZone: FUSO || 'America/Sao_Paulo' },
     end: { dateTime: new Date(ini.getTime() + duracaoMin * 60000).toISOString(), timeZone: FUSO || 'America/Sao_Paulo' } };
   return emFila(contaId, () => registrando('google_agenda', 'Criar evento (automação)', () => clienteDe(contaId, cfg).salvarEvento(cfg.agenda_id, ev, null)));
+}
+
+/** Rodada do monitor: manda a agenda de cada escritório que ligou o envio. Uma falha num escritório não impede os outros. */
+export async function sincronizarAgendasDeTodos() {
+  const { banco, comConta } = await import('./db.js');
+  const contas = (await banco().query('SELECT id FROM contas WHERE ativo ORDER BY id')).rows;
+  for (const c of contas) {
+    await comConta(c.id, () => sincronizarAgenda()).catch((e) => console.error(`Google Agenda (conta ${c.id}):`, e.message));
+  }
 }
 
 // ---------- status para a tela Integrações ----------

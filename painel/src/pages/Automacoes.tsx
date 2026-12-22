@@ -162,6 +162,7 @@ const acaoNova = (tipo: string): Acao => ({
   criar_card: { tipo, titulo: '', valores: [], so_sem_cartao: true },
   criar_tarefa: { tipo, titulo: '', prazo_dias_uteis: 1 },
   criar_compromisso: { tipo, titulo: '', em_dias_uteis: 1, hora: '09:00', tipo_compromisso: 'outro' },
+  google_evento: { tipo, titulo: '', em_dias_uteis: 1, hora: '09:00', duracao_min: 60 },
   webhook: { tipo, url: 'https://', campos: [], gravar: null },
   esperar: { tipo, quantidade: 1, unidade: 'dias' },
   agente_ia: { tipo, agente_id: null, entrada: '{{titulo}}', tese: '', saida: 'comentario', campo: '' },
@@ -517,6 +518,29 @@ function Editor({ detalhe, opcoes, automacao, onFechar, onSalva }: {
               {a.tipo === 'ativar_cliente' && <span className="k-campo-dica">Cria o cliente e abre o caso com o nome do cartão, o CPF, o telefone e o tipo de ação (campos escolhidos em Configurações › CRM e contratos › Ativação). Se o CPF já existe, usa o cliente que já está cadastrado. Só preenche o que está vazio na ficha.</span>}
               {a.tipo === 'pedir_documentos' && <span className="k-campo-dica">Anota no cartão os documentos da lista do tipo de ação (a lista é sua, em Configurações › CRM e contratos › Ativação). Se você escolheu um campo de texto para a lista, ele fica com o que ainda falta; use-o numa ação de WhatsApp com {'{{campo.documentos_pendentes}}'}.</span>}
               {a.tipo === 'zapsign_contrato' && <span className="k-campo-dica">Cria o contrato no ZapSign com o modelo e as variáveis cadastrados em Configurações › CRM e contratos, e guarda o link e a situação nos campos do cartão. Não envia nada ao cliente: use uma ação de WhatsApp em seguida.</span>}
+              {a.tipo === 'drive_pasta' && (
+                <>
+                  <span className="k-campo-dica">Cria (ou reaproveita) a pasta do cliente ou do caso no Google Drive, com as subpastas configuradas em Integrações › Google. Sem cliente no cartão, usa “Sem cliente cadastrado”.</span>
+                  <Campo rotulo="Guardar o link da pasta no campo (opcional)">
+                    <select className="k-input" value={a.campo_link || ''} onChange={(e) => acao(i, { campo_link: e.target.value || undefined })}>
+                      <option value="">(não guardar)</option>
+                      {opcoes.campos.filter((c) => c.tipo === 'link' || c.tipo === 'texto_curto').map((c) => <option key={c.chave} value={c.chave}>{c.rotulo}</option>)}
+                    </select>
+                  </Campo>
+                </>
+              )}
+              {a.tipo === 'drive_enviar' && <span className="k-campo-dica">Envia ao Google Drive os arquivos anexados ao cartão (os que já foram não vão de novo). O Google precisa estar conectado em Integrações › Google.</span>}
+              {a.tipo === 'google_evento' && (
+                <>
+                  <Campo rotulo="Título do evento"><input className="k-input" required maxLength={200} value={a.titulo || ''} onChange={(e) => acao(i, { titulo: e.target.value })} /></Campo>
+                  <div className="fx-duas">
+                    <Campo rotulo="Daqui a quantos dias úteis"><input className="k-input" type="number" min={0} max={365} required value={a.em_dias_uteis ?? 0} onChange={(e) => acao(i, { em_dias_uteis: e.target.value })} /></Campo>
+                    <Campo rotulo="Horário"><input className="k-input" type="time" required value={a.hora || ''} onChange={(e) => acao(i, { hora: e.target.value })} /></Campo>
+                    <Campo rotulo="Duração (minutos)"><input className="k-input" type="number" min={5} max={1440} value={a.duracao_min ?? 60} onChange={(e) => acao(i, { duracao_min: e.target.value })} /></Campo>
+                  </div>
+                  <span className="k-campo-dica">Cria o evento na agenda escolhida em Integrações › Google.</span>
+                </>
+              )}
               {a.tipo === 'webhook' && (
                 <>
                   <Campo rotulo="Endereço do outro sistema (https://)"><input className="k-input" type="url" required value={a.url || ''} onChange={(e) => acao(i, { url: e.target.value })} /></Campo>

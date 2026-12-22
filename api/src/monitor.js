@@ -163,7 +163,8 @@ let timer = null;
 export function iniciarMonitor({ intervaloMin = Number(process.env.MONITOR_INTERVALO_MIN) || 10 } = {}) {
   if (timer || process.env.MONITOR === '0') return;
   const agendar = () => { estado.proxima_rodada = new Date(Date.now() + intervaloMin * 60000).toISOString(); };
-  timer = setInterval(() => { agendar(); rodada().catch((e) => { estado.ultimo_erro = e.message; console.error('Monitor:', e.message); }); }, intervaloMin * 60000);
+  const agendaGoogle = () => import('./google.js').then((g) => g.sincronizarAgendasDeTodos()).catch((e) => console.error('Google Agenda:', e.message));
+  timer = setInterval(() => { agendar(); rodada().catch((e) => { estado.ultimo_erro = e.message; console.error('Monitor:', e.message); }); void agendaGoogle(); }, intervaloMin * 60000);
   timer.unref();
   agendar();
   // primeira rodada logo depois de subir
