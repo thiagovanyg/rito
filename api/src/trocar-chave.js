@@ -59,6 +59,39 @@ const ONDE = [
     },
   },
   {
+    nome: 'ZapSign (token da API)',
+    ler: () => linhas('SELECT conta_id, token_cifrado FROM zapsign_config WHERE token_cifrado IS NOT NULL'),
+    campos: (r) => [['token_cifrado', r.token_cifrado, CONTEXTO.zapsign(r.conta_id)]],
+    gravar: (r, novos) => query('UPDATE zapsign_config SET token_cifrado = $1 WHERE conta_id = $2', [novos.token_cifrado, r.conta_id]),
+  },
+  {
+    nome: 'Jusratio (chave de pesquisa de jurisprudência)',
+    ler: () => linhas('SELECT conta_id, token_cifrado FROM jusratio_config WHERE token_cifrado IS NOT NULL'),
+    campos: (r) => [['token_cifrado', r.token_cifrado, CONTEXTO.jusratio(r.conta_id)]],
+    gravar: (r, novos) => query('UPDATE jusratio_config SET token_cifrado = $1 WHERE conta_id = $2', [novos.token_cifrado, r.conta_id]),
+  },
+  {
+    nome: 'Chaves de IA por provedor',
+    ler: () => linhas('SELECT id, conta_id, provedor, chave_cifrada FROM ia_provedores WHERE chave_cifrada IS NOT NULL'),
+    campos: (r) => [['chave_cifrada', r.chave_cifrada, CONTEXTO.iaProvedor(r.conta_id, r.provedor)]],
+    gravar: (r, novos) => query('UPDATE ia_provedores SET chave_cifrada = $1 WHERE id = $2', [novos.chave_cifrada, r.id]),
+  },
+  {
+    // credenciais de cada número de WhatsApp (src/wa-numeros.js, contexto do número; igual a contextoNumero())
+    nome: 'Credenciais dos números de WhatsApp',
+    ler: () => linhas("SELECT id, conta_id, provedor, config FROM wa_numeros WHERE config <> '{}'::jsonb"),
+    campos: (r) => Object.entries(r.config || {}).filter(([k, v]) => k.endsWith('_cifrado') && v)
+      .map(([k, v]) => [k, v, `wa:numero:${r.conta_id}:${r.id}:${r.provedor}`]),
+    gravar: (r, novos) => query('UPDATE wa_numeros SET config = config || $1::jsonb WHERE id = $2', [JSON.stringify(novos), r.id]),
+  },
+  {
+    // mensagens do chat da equipe (src/chat-interno.js, contexto da sala; igual a contexto())
+    nome: 'Chat da equipe (mensagens cifradas)',
+    ler: () => linhas('SELECT id, conta_id, sala, texto FROM chat_mensagens'),
+    campos: (r) => [['texto', r.texto, `chat:conta:${r.conta_id}:${r.sala}`]],
+    gravar: (r, novos) => query('UPDATE chat_mensagens SET texto = $1 WHERE id = $2', [novos.texto, r.id]),
+  },
+  {
     nome: 'Credenciais do PJe (senha e certificado A1)',
     ler: () => linhas('SELECT id, conta_id, usuario_id, senha_cifrada, pfx_cifrado, pfx_senha_cifrada FROM credenciais_mni'),
     // o 4º item é o contexto com que o valor pode ter sido gravado antes ("geral", das versões sem contexto do PJe):

@@ -430,21 +430,41 @@ test('ZapSign também aparece no registro: sucesso do contrato e erro de chave c
   assert.ok(!JSON.stringify(ruim).includes('Bearer'));
 });
 
-test('troca da chave dos segredos: o cliente OAuth e o token do Google são regravados e continuam abrindo', async () => {
+test('troca da chave dos segredos: Google, ZapSign, Jusratio, IA por provedor, números de WhatsApp e chat são regravados e abrem com a chave nova', async () => {
   const { trocarChaveSegredos } = await import('../src/trocar-chave.js');
   const { cifrar, decifrar, CONTEXTO } = await import('../src/segredos.js');
+  const c = ctx.conta;
   await ok(A, 'PUT', '/api/google/cliente', { client_id: 'id-de-rotacao', client_secret: 'segredo-de-rotacao' }, 200);
-  await sql('UPDATE google_config SET token_cifrado = $1', [cifrar('token-de-rotacao', CONTEXTO.google(ctx.conta, 'token'))]);
+  await sql('UPDATE google_config SET token_cifrado = $1', [cifrar('token-de-rotacao', CONTEXTO.google(c, 'token'))]);
+  await sql('INSERT INTO zapsign_config (modo, token_cifrado) VALUES ($1, $2) ON CONFLICT (conta_id) DO UPDATE SET token_cifrado = EXCLUDED.token_cifrado', ['simulado', cifrar('zap-rotacao', CONTEXTO.zapsign(c))]);
+  await sql('INSERT INTO jusratio_config (token_cifrado) VALUES ($1) ON CONFLICT (conta_id) DO UPDATE SET token_cifrado = EXCLUDED.token_cifrado', [cifrar('jusmcp_rotacao-123', CONTEXTO.jusratio(c))]);
+  await sql('INSERT INTO ia_provedores (provedor, chave_cifrada) VALUES ($1, $2) ON CONFLICT (conta_id, provedor) DO UPDATE SET chave_cifrada = EXCLUDED.chave_cifrada', ['claude', cifrar('chave-ia-rotacao', CONTEXTO.iaProvedor(c, 'claude'))]);
+  const [num] = await sql("INSERT INTO wa_numeros (nome, provedor) VALUES ('Número de rotação', 'zapi') RETURNING id");
+  const ctxNum = `wa:numero:${c}:${num.id}:zapi`;
+  await sql('UPDATE wa_numeros SET config = $1::jsonb WHERE id = $2', [JSON.stringify({ token_cifrado: cifrar('token-numero-rotacao', ctxNum), instancia: 'aberta' }), num.id]);
+  const [usuario] = await sql('SELECT id FROM usuarios ORDER BY id LIMIT 1');
+  const ctxChat = `chat:conta:${c}:escritorio`;
+  const [msg] = await sql("INSERT INTO chat_mensagens (sala, autor_id, texto) VALUES ('escritorio', $1, $2) RETURNING id", [usuario.id, cifrar('mensagem de rotação', ctxChat)]);
   const atual = process.env.RITO_CHAVE_SEGREDOS;
   try {
     process.env.RITO_CHAVE_SEGREDOS_ANTIGA = atual;
-    process.env.RITO_CHAVE_SEGREDOS = 'chave-mestra-NOVA-do-google-0987654321';
+    process.env.RITO_CHAVE_SEGREDOS = 'chave-mestra-NOVA-completa-0987654321';
     const r = await trocarChaveSegredos({ aplicar: true });
     assert.equal(r.ilegiveis.length, 0, JSON.stringify(r.ilegiveis));
-    delete process.env.RITO_CHAVE_SEGREDOS_ANTIGA;
-    const g = (await sql('SELECT cliente_cifrado, token_cifrado FROM google_config'))[0];
-    assert.equal(decifrar(g.token_cifrado, CONTEXTO.google(ctx.conta, 'token')), 'token-de-rotacao');
-    assert.equal(JSON.parse(decifrar(g.cliente_cifrado, CONTEXTO.google(ctx.conta))).segredo, 'segredo-de-rotacao');
+    delete process.env.RITO_CHAVE_SEGREDOS_ANTIGA; // só a chave nova: tudo precisa abrir
+    const um = async (consulta, vals) => (await sql(consulta, vals))[0];
+    const g = await um('SELECT cliente_cifrado, token_cifrado FROM google_config');
+    assert.equal(decifrar(g.token_cifrado, CONTEXTO.google(c, 'token')), 'token-de-rotacao');
+    assert.equal(JSON.parse(decifrar(g.cliente_cifrado, CONTEXTO.google(c))).segredo, 'segredo-de-rotacao');
+    assert.equal(decifrar((await um('SELECT token_cifrado FROM zapsign_config')).token_cifrado, CONTEXTO.zapsign(c)), 'zap-rotacao');
+    assert.equal(decifrar((await um('SELECT token_cifrado FROM jusratio_config')).token_cifrado, CONTEXTO.jusratio(c)), 'jusmcp_rotacao-123');
+    assert.equal(decifrar((await um("SELECT chave_cifrada FROM ia_provedores WHERE provedor = 'claude'")).chave_cifrada, CONTEXTO.iaProvedor(c, 'claude')), 'chave-ia-rotacao');
+    const n = await um('SELECT config FROM wa_numeros WHERE id = $1', [num.id]);
+    assert.equal(decifrar(n.config.token_cifrado, ctxNum), 'token-numero-rotacao');
+    assert.equal(n.config.instancia, 'aberta', 'campos sem segredo ficam como estavam');
+    assert.equal(decifrar((await um('SELECT texto FROM chat_mensagens WHERE id = $1', [msg.id])).texto, ctxChat), 'mensagem de rotação');
+    // rodar de novo não tem mais nada a regravar
+    assert.equal((await trocarChaveSegredos()).regravados, 0);
   } finally {
     process.env.RITO_CHAVE_SEGREDOS = atual;
     delete process.env.RITO_CHAVE_SEGREDOS_ANTIGA;
