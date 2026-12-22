@@ -122,6 +122,19 @@ export function numeroDoJid(jid) {
 }
 const ehConversaIndividual = (jid) => !!jid && !jid.endsWith('@g.us') && jid !== 'status@broadcast' && !jid.endsWith('@newsletter') && !jid.endsWith('@broadcast');
 
+// Foto ou documento recebido pelo QR (Baileys): baixa para o Rito oferecer ao Google Drive. Se não der (arquivo grande, erro), a mensagem
+// segue sem o anexo: o atendimento nunca fica esperando por isso.
+async function baixarAnexo(m) {
+  const doc = m.message?.documentMessage; const img = m.message?.imageMessage;
+  const alvo = doc || img;
+  if (!alvo || Number(alvo.fileLength || 0) > 16 * 1024 * 1024) return null;
+  try {
+    const b = await import('baileys');
+    const buf = await b.downloadMediaMessage(m, 'buffer', {});
+    return buf?.length ? { buf, nome: doc?.fileName || (img ? 'foto.jpg' : 'arquivo'), legenda: doc?.caption || img?.caption || null } : null;
+  } catch (e) { console.error('WhatsApp (baixar anexo):', e.message); return null; }
+}
+
 // ---------- Baileys (opcional) ----------
 let baileys = null;
 async function carregarBaileys() {
@@ -214,7 +227,7 @@ async function conectarQr(contaId) {
       if (!texto) continue;
       // conta nova do WhatsApp pode vir com endereço "@lid" (sem telefone); o telefone vem no campo alternativo
       const numero = [jid, m.key.remoteJidAlt, m.key.senderPn].map(numeroDoJid).find(Boolean) || null;
-      aoReceber(contaId, { jid, numero, nome: m.pushName || null, texto: texto.slice(0, 4000), waId: m.key.id })
+      baixarAnexo(m).then((anexo) => aoReceber(contaId, { jid, numero, nome: m.pushName || null, texto: texto.slice(0, 4000), waId: m.key.id, ...(anexo ? { anexo } : {}) }))
         .catch((e) => console.error('WhatsApp (receber):', e.message));
     }
   });

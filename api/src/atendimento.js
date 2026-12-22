@@ -151,7 +151,7 @@ export const automaticasNaHora = (conversaId) => linha(`SELECT count(*) FILTER (
 
 // Ponto de entrada: mensagem recebida (do WhatsApp real ou do simulador). Roda fora de requisição: usa comConta.
 // numeroId: por qual número do escritório chegou (src/wa-numeros.js); null = o número principal (Conexões)
-export async function receber(contaId, { jid, numero = null, nome = null, texto, waId = null, canal = 'whatsapp' }, { fetchFn, numeroId = null } = {}) {
+export async function receber(contaId, { jid, numero = null, nome = null, texto, waId = null, canal = 'whatsapp', anexo = null }, { fetchFn, numeroId = null } = {}) {
   return comConta(contaId, async () => {
     if (waId && await linha('SELECT 1 FROM wa_mensagens WHERE wa_id = $1', [waId])) return { duplicada: true };
     // número pessoal (E10): só grava conversa de quem já é cliente ou lead; o resto é ignorado (nada é gravado)
@@ -202,6 +202,8 @@ export async function receber(contaId, { jid, numero = null, nome = null, texto,
     });
     if (!reg) return { duplicada: true };
     const { conv, cliente } = reg;
+    // documento ou foto que o contato mandou: guarda o arquivo e põe na fila do Google Drive (E13). Falha aqui nunca derruba o atendimento
+    if (anexo?.buf) await guardarAnexoRecebido(contaId, conv, reg.mensagemId, anexo, funcao === 'pessoal', texto).catch((e) => console.error('Drive (anexo recebido):', e.message));
     // automações dos quadros (src/automacoes.js): só enfileira; uma falha aqui não derruba o atendimento
     await import('./automacoes.js').then((a) => a.aoReceberMensagem({ conversa: conv, mensagemId: reg.mensagemId }))
       .catch((e) => console.error('Automações (mensagem recebida):', e.message));
@@ -353,6 +355,23 @@ async function assinar(texto, usuarioId) {
   const semTitulo = (n) => String(n || '').trim().replace(/^((dr|dra|sr|sra|srta)\.?\s+)+/i, '');
   const nome = ligado && usuarioId ? primeiroNome(semTitulo((await linha('SELECT nome FROM usuarios WHERE id = $1', [usuarioId]))?.nome)) : '';
   return nome && !texto.startsWith(`*${nome}:*`) ? `*${nome}:* ${texto}` : texto;
+}
+
+// Anexo que o CONTATO mandou (foto ou documento): tipo conferido pelos bytes, guardado como a mídia da equipe, ligado à mensagem e
+// oferecido ao Google Drive (src/google.js: fila de confirmação, ou envio automático se o dono ligou). Áudio e vídeo não vão ao Drive.
+// Número pessoal: só entra na fila se a conversa já virou cartão no CRM (exceção do dono, 22/12/2026); nada é enviado POR esse número.
+async function guardarAnexoRecebido(contaId, conv, mensagemId, anexo, numeroPessoal, legenda) {
+  const { prepararMidia } = await import('./wa-midia.js');
+  const m = prepararMidia(anexo.buf, anexo.nome || 'arquivo');
+  if (!['imagem', 'documento'].includes(m.tipo)) return;
+  const { sha256, caminho } = await gravarArquivo(contaId, m.buf, m.ext);
+  const md = await linha(`INSERT INTO wa_midias (conversa_id, tipo, mime, nome, tamanho, sha256, caminho, voz, criado_por) VALUES ($1,$2,$3,$4,$5,$6,$7,false,NULL) RETURNING id`,
+    [conv.id, m.tipo, m.mime, m.nome, m.buf.length, sha256, caminho]);
+  await query('UPDATE wa_mensagens SET midia_id = $2 WHERE id = $1', [mensagemId, md.id]);
+  const card = await linha(`SELECT id, cliente_id FROM cards WHERE NOT arquivado AND (conversa_id = $1 OR ($2::int IS NOT NULL AND lead_id = $2)) ORDER BY id DESC LIMIT 1`, [conv.id, conv.lead_id ?? null]);
+  const { registrarDocumentoRecebido } = await import('./google.js');
+  await registrarDocumentoRecebido({ fonte: 'midia', fonteId: md.id, cardId: card?.id ?? null, clienteId: conv.cliente_id ?? card?.cliente_id ?? null, conversaId: conv.id, nome: m.nome, mime: m.mime,
+    tamanho: m.buf.length, legenda: anexo.legenda || (legenda && !/^\(mensagem sem texto/.test(legenda) ? legenda : null), numeroPessoal });
 }
 
 // Equipe manda mídia (áudio, imagem, vídeo, documento) já conferida por src/wa-midia.js. A legenda vai assinada; o áudio

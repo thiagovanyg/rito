@@ -50,6 +50,7 @@ import { rotasLgpd } from './src/rotas-lgpd.js';
 import { rotasConexoes } from './src/rotas-conexoes.js';
 import { rotaWebhookWhatsapp } from './src/webhook-whatsapp.js';
 import { rotasCrm } from './src/rotas-crm.js';
+import { rotasGoogle } from './src/rotas-google.js';
 import { rotasAgentes } from './src/rotas-agentes.js';
 import { acharWebhookZapsign, receberWebhookZapsign } from './src/zapsign.js';
 import { rotaWebhookMeta, rotasMeta } from './src/meta.js';
@@ -92,7 +93,7 @@ function enviarHud(res, arquivo = 'index.html') {
   fs.createReadStream(path.join(PASTA, 'hud', arquivo)).on('error', () => res.destroy()).pipe(res);
 }
 
-const ROTAS_LOGADO = [rotasAgentes, rotasCrm, rotasCargos, rotasNumeros, rotasChat, rotasCronograma, rotasNotificacoes, rotasSite, rotasCerebro, rotasAutos, rotasAcervo, rotasPeticoes, rotasMeta, rotasConta, rotasIntegracoes, rotasRadar, rotasJurimetria, rotasJurimetriaJuridica, rotasPaineis, rotasRelatorios, rotasIntimacoes, rotasSecretaria, rotasConexoes, rotasTriagem, rotasAtendimentoWhatsapp, rotasWhatsapp, rotasConsultas, rotasWebhooks, rotasCertificado, rotasMni, rotasColetor, rotasHonorarios, rotasDocumentos, rotasAuditoria, rotasLgpd, rotasCasos, rotasCobranca, rotasApontamentos, rotasDespesas, rotasCatalogos, rotasFaturas, rotasPecas, rotasLegislacao, rotasEquipes, rotasProcessos, rotasEscritorio, rotasAjustes, rotasIdentidade, rotasModeloQuadros, rotasPublicacoes, rotasCardJuridico, rotasFluxos, rotasAutomacoes, rotasBases];
+const ROTAS_LOGADO = [rotasAgentes, rotasCrm, rotasGoogle, rotasCargos, rotasNumeros, rotasChat, rotasCronograma, rotasNotificacoes, rotasSite, rotasCerebro, rotasAutos, rotasAcervo, rotasPeticoes, rotasMeta, rotasConta, rotasIntegracoes, rotasRadar, rotasJurimetria, rotasJurimetriaJuridica, rotasPaineis, rotasRelatorios, rotasIntimacoes, rotasSecretaria, rotasConexoes, rotasTriagem, rotasAtendimentoWhatsapp, rotasWhatsapp, rotasConsultas, rotasWebhooks, rotasCertificado, rotasMni, rotasColetor, rotasHonorarios, rotasDocumentos, rotasAuditoria, rotasLgpd, rotasCasos, rotasCobranca, rotasApontamentos, rotasDespesas, rotasCatalogos, rotasFaturas, rotasPecas, rotasLegislacao, rotasEquipes, rotasProcessos, rotasEscritorio, rotasAjustes, rotasIdentidade, rotasModeloQuadros, rotasPublicacoes, rotasCardJuridico, rotasFluxos, rotasAutomacoes, rotasBases];
 
 const LIMITE_UPLOAD_JSON = 8 * 1024 * 1024;
 // petição com anexos: até 15 MB de PDF (≈ 20 MB em base64), ver src/rotas-peticoes.js
@@ -337,7 +338,7 @@ export async function tratar(req, res) {
       || caminho.startsWith('/api/conexoes') || caminho.startsWith('/api/meta')
       // webhooks (destino de dados do escritório), IA (chave e conta), ajustes do escritório e LGPD (exportar ou
       // anonimizar um titular): um token vazado não pode desviar dados, trocar a IA nem apagar cliente
-      || (/^\/api\/(crm|zapsign|ativacao)(\/|$)/.test(caminho) && req.method !== 'GET') || (caminho.startsWith('/api/webhooks') && req.method !== 'GET') || (caminho.startsWith('/api/whatsapp/ia') && req.method !== 'GET')
+      || (/^\/api\/(crm|zapsign|ativacao|google|drive)(\/|$)/.test(caminho) && req.method !== 'GET') || /^\/api\/(google|integracao-status|integracao-logs)(\/|$)/.test(caminho) || (caminho.startsWith('/api/webhooks') && req.method !== 'GET') || (caminho.startsWith('/api/whatsapp/ia') && req.method !== 'GET')
       || (caminho === '/api/ajustes' && req.method !== 'GET') || (caminho === '/api/identidade' && req.method !== 'GET') || /^\/api\/clientes\/\d+\/(exportar|anonimizar)$/.test(caminho)
       || (CONFIGURAR_QUADRO.test(caminho) && req.method !== 'GET') || (caminho.startsWith('/api/automacoes') && req.method !== 'GET')
       // cargos (quem vê o quê) e números de WhatsApp (credenciais): só com login
@@ -386,6 +387,8 @@ export async function tratar(req, res) {
       if (ehEscrita) invalidarConta(u.conta_id);
     }
     if (!resposta) return enviar(res, 404, { erro: 'Rota não encontrada.' });
+    // retorno do Google (OAuth): volta para uma tela do próprio painel; o destino é sempre fixo no código, nunca vem do pedido
+    if (resposta[0] === 302 && typeof resposta[1]?.__redirecionar === 'string' && resposta[1].__redirecionar.startsWith('/#')) return enviar(res, 302, undefined, { Location: resposta[1].__redirecionar });
     // o que sai para quem tem cargo: só as conversas do alcance, só os grupos da busca que ele vê, sem R$ se não pode
     if (comCargo(u)) resposta = await comConta(u.conta_id, () => filtrarResposta(u, caminho, req.method, resposta), ctxProcessos);
     if (chave && resposta[0] === 200) {

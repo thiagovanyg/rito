@@ -31,6 +31,8 @@ export const CONTEXTO = {
   zapsign: (contaId) => `zapsign:conta:${contaId}`,
   // chave de integração do Jusratio (pesquisa de jurisprudência, servidor MCP)
   jusratio: (contaId) => `jusratio:conta:${contaId}`,
+  // cliente OAuth (sem sufixo) e token de renovação ('token') do Google Drive/Agenda
+  google: (contaId, parte = 'cliente') => `google:${parte}:conta:${contaId}`,
   iaProvedor: (contaId, provedor) => `ia:provedor:${provedor}:conta:${contaId}`,
 };
 const GERAL = 'geral'; // quem não passa contexto

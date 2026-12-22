@@ -491,6 +491,30 @@ const PASSOS = {
     return { texto: `Marcou na agenda para ${dia.split('-').reverse().join('/')} às ${a.hora}.` };
   },
 
+  // Google Drive (E13): pasta do cliente/caso do cartão, arquivos do cartão e evento na agenda. Sem Google conectado, o passo falha com a dica de como resolver.
+  async drive_pasta(a, amb) {
+    const card = precisaCartao(amb);
+    const { garantirPasta } = await import('./google.js');
+    const p = await garantirPasta({ cardId: card.id });
+    if (a.campo_link) await gravarCamposDoSistema(card.id, { [a.campo_link]: p.link });
+    return { texto: `${p.nova ? 'Criou' : 'Reaproveitou'} a pasta no Drive${a.campo_link ? ' e guardou o link no cartão' : ''}: ${p.link}` };
+  },
+  async drive_enviar(a, amb) {
+    const card = precisaCartao(amb);
+    const { enviarArquivosDoCartao } = await import('./google.js');
+    const r = await enviarArquivosDoCartao(card.id, { usuario: null });
+    if (r.erros.length && !r.enviados) falha(502, `Nenhum arquivo foi ao Drive: ${r.erros[0]}`);
+    return { texto: `Enviou ${r.enviados} arquivo(s) ao Drive${r.ja_enviados ? ` (${r.ja_enviados} já estavam lá)` : ''}${r.erros.length ? `; ${r.erros.length} com erro (veja Integrações)` : ''}.` };
+  },
+  async google_evento(a, amb) {
+    const dia = await diaUtilDaqui(a.em_dias_uteis);
+    const titulo = preencher(a.titulo, amb.resolver).trim().slice(0, 200) || 'Compromisso';
+    const quando = (await linha('SELECT ($1::timestamp)::timestamptz AS t', [`${dia} ${a.hora}`])).t;
+    const { criarEventoAvulso } = await import('./google.js');
+    await criarEventoAvulso({ titulo, inicio: quando, duracaoMin: a.duracao_min });
+    return { texto: `Criou o evento no Google Agenda para ${dia.split('-').reverse().join('/')} às ${a.hora}.` };
+  },
+
   // Agente de IA (src/agentes.js): o texto sai pelo sigilo; peça vira RASCUNHO (aprovação é de advogado); tudo no histórico do cartão
   async agente_ia(a, amb, au, contaId) {
     const card = precisaCartao(amb);

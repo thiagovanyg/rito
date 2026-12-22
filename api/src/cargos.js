@@ -141,6 +141,8 @@ const REGRAS = [
   [/^\/api\/(intimacoes|oabs|publicacoes|controladoria)(\/|$)/, 'intimacoes'],
   [/^\/api\/(pecas|peticoes|legislacao|agentes)(\/|$)/, 'pecas'],
   [/^\/api\/jusratio(\/|$)/, 'configuracoes'],
+  [/^\/api\/(google|integracao-status|integracao-logs)(\/|$)/, 'configuracoes'], // Google e a tela Integrações (a API ainda exige o dono)
+  [/^\/api\/drive(\/|$)/, 'documentos'], // pastas e fila do Drive
   [/^\/api\/(honorarios|despesas|faturas|apontamentos|financeiro|faturamento|tabelas-honorarios|tipos-despesa|tipos-atividade|categorias-profissionais)(\/|$)/, 'financeiro'],
   [/^\/api\/(relatorios|jurimetria|paineis)(\/|$)/, 'relatorios'],
   [/^\/api\/chat(\/|$)/, 'chat'],

@@ -29,6 +29,9 @@ export const ACOES = {
   criar_compromisso: 'Marcar na agenda',
   whatsapp: 'Enviar mensagem de WhatsApp',
   zapsign_contrato: 'Gerar contrato no ZapSign',
+  drive_pasta: 'Criar pasta no Google Drive',
+  drive_enviar: 'Enviar os arquivos do cartão ao Google Drive',
+  google_evento: 'Criar evento no Google Agenda',
   ativar_cliente: 'Cadastrar cliente e abrir o caso (Ativação)',
   pedir_documentos: 'Pedir os documentos do tipo de ação',
   agente_ia: 'Rodar um agente de IA',
@@ -281,7 +284,13 @@ function lerAcao(a, ctx) {
         titulo: modelo(ctx, a.titulo, 'Título do compromisso', { max: 200, obrigatorio: true }), em_dias_uteis: quantidade(a.em_dias_uteis ?? 0, 'Daqui a quantos dias úteis', 0, 365),
         hora: a.hora, responsavel_id: membroDe(ctx, a.responsavel_id) };
     }
-    case 'zapsign_contrato': case 'ativar_cliente': case 'pedir_documentos': return { tipo };
+    case 'zapsign_contrato': case 'ativar_cliente': case 'pedir_documentos': case 'drive_enviar': return { tipo };
+    case 'drive_pasta': return { tipo, ...(a.campo_link ? { campo_link: campoDe(ctx, a.campo_link, { protegido: true }) } : {}) }; // o link da pasta pode ir para um campo do cartão
+    case 'google_evento': {
+      if (!HORA.test(a.hora || '')) falha(400, 'Informe o horário do evento (por exemplo, 14:00).');
+      return { tipo, titulo: modelo(ctx, a.titulo, 'Título do evento', { max: 200, obrigatorio: true }), em_dias_uteis: quantidade(a.em_dias_uteis ?? 0, 'Daqui a quantos dias úteis', 0, 365),
+        hora: a.hora, duracao_min: quantidade(a.duracao_min ?? 60, 'Duração (minutos)', 5, 1440) };
+    }
     case 'agente_ia': {
       const agenteId = inteiro(a.agente_id, { campo: 'o agente', obrigatorio: true });
       const ag = ctx.agentes?.get(agenteId);
@@ -348,6 +357,7 @@ export function camposCitados({ gatilho, condicoes, acoes }) {
     for (const v of a.valores || []) { chaves.add(v.campo); doTexto(v.valor); }
     for (const c of a.campos || []) chaves.add(c);
     if (a.gravar) chaves.add(a.gravar.campo);
+    if (a.campo_link) chaves.add(a.campo_link);
   }
   return chaves;
 }
