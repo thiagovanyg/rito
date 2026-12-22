@@ -227,7 +227,7 @@ export async function tratar(req, res) {
   }
   // Registro das recusas nas telas sensíveis (login, credencial do PJe, coletor, MNI): rota, código, motivo e usuário.
   // Nunca o corpo (senha, CPF, certificado) nem o e-mail. Sem isso, "o advogado tentou e não foi" não deixava rastro.
-  if (/^\/api\/(auth|mni|coletor|tokens|processos\/\d+\/mni)/.test(caminho)) {
+  if (/^\/api\/(auth|mni|coletor|tokens|mcp|conectar-claude|processos\/\d+\/mni)/.test(caminho)) {
     res.on('finish', () => {
       if (res.statusCode < 400 || caminho === '/api/coletor/agente/proxima') return;
       console.warn(`[recusa] ${req.method} ${caminho.replace(/ritopat_\w+/g, 'ritopat_…')} ${res.statusCode} usuario=${req.usuarioId ?? '-'} ${res.motivoRecusa || ''}`);
