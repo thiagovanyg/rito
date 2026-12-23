@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { publicacoesApi, type Vigilancia } from '../lib/api-intimacoes';
 import {
   Activity,
   AlertTriangle,
@@ -345,6 +346,14 @@ export function RadarInicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }
   // secretaria (e cargo sem Processos) não vê prazos: a tela não fala deles
   const juridico = sessao.permissoes.juridico;
   const vePrazos = juridico && cargoPode(sessao, 'processos');
+  const [vigia, setVigia] = useState<Vigilancia | null>(null);
+  useEffect(() => {
+    if (!juridico) return;
+    publicacoesApi.vigilancia().then((r) => setVigia(r.vigilancia)).catch(() => setVigia(null));
+  }, [juridico]);
+  // consultado há menos de 2 dias e sem erro em todas as OABs vigiadas
+  const djenOk = !!vigia?.oabs.length
+    && vigia.oabs.every((o) => !o.erro && !!o.consultado_em && Date.now() - Date.parse(o.consultado_em) < 48 * 3600000);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
   const [acaoEmCurso, setAcaoEmCurso] = useState<string | null>(null);
@@ -666,7 +675,7 @@ export function RadarInicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }
             }
             onAbrir={() => onIrPara(vePrazos ? 'prazos' : 'agenda')}
           />
-          <div className="sl-bancada-grade">
+          <div className="sl-bancada-grade" data-poucos={juridico ? undefined : ''}>
             {vePrazos && <button type="button" className="sl-interno" onClick={() => onIrPara('prazos')}>
               <div className="sl-interno-cab">
                 <span className="sl-mini-icone"><Hourglass className="w-3.5 h-3.5" /></span>
@@ -697,6 +706,7 @@ export function RadarInicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }
                 <MiniTrilha dias={trilhaAudiencias} />
               </div>
             </button>
+            {juridico && <>
             <button type="button" className="sl-interno" onClick={() => onIrPara('intimacoes')}>
               <div className="sl-interno-cab">
                 <span className="sl-mini-icone"><Inbox className="w-3.5 h-3.5" /></span>
@@ -710,7 +720,11 @@ export function RadarInicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }
                 {intimacoesPorTribunal.length > 0 ? (
                   <MiniSegmentos partes={intimacoesPorTribunal} />
                 ) : (
-                  itensRadar && <span className="sl-interno-nota">caixa limpa</span>
+                  itensRadar && vigia && (
+                    <span className="sl-interno-nota" data-tom={djenOk ? undefined : 'urgente'}>
+                      {djenOk ? 'caixa limpa' : vigia.oabs.length ? 'consulta a conferir' : 'nenhuma OAB vigiada'}
+                    </span>
+                  )
                 )}
               </div>
             </button>
@@ -731,11 +745,12 @@ export function RadarInicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }
                 />
               </div>
             </button>
+            </>}
           </div>
         </article>
 
         {/* ========== Mesa · Tribuna · Cartório ========== */}
-        <div className="sl-piso">
+        <div className="sl-piso" data-sem-mesa={vePrazos ? undefined : ''}>
           {vePrazos && <article className="sl-card">
             <CabecalhoCard
               icone={<FileText className="w-4 h-4" />}
@@ -749,12 +764,12 @@ export function RadarInicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }
                   <li key={p.id} className="sl-linha">
                     <span className="sl-data">{formatarDataDiaMes(p.vencimento)}</span>
                     <div className="min-w-0 flex-1">
-                      <div className="sl-linha-titulo">{p.descricao}</div>
+                      <div className="sl-linha-titulo sl-linha-titulo-duplo">{p.descricao}</div>
                       <div className="sl-linha-meta">{p.cliente_nome || 'Sem cliente'}</div>
+                      {/* a etiqueta só informa; cumprir é sempre no botão escrito */}
+                      <span className="sl-pilula mt-1.5 inline-block" data-tom={rel.tom}>{rel.texto}</span>
                     </div>
-                    {/* a etiqueta só informa; cumprir é sempre no botão escrito */}
-                    <div className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-2">
-                      <span className="sl-pilula" data-tom={rel.tom}>{rel.texto}</span>
+                    <div className="shrink-0">
                       {sessao.permissoes.advogado && (
                         <button
                           type="button"
@@ -1005,7 +1020,7 @@ export function RadarInicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }
             onClick={() => setPautaAberta((v) => !v)}
             aria-expanded={pautaAberta}
           >
-            {pautaAberta ? 'Recolher pauta' : `Pauta completa · ${pautaFiltrada.length}`}
+            {pautaAberta ? 'Recolher pauta' : `Pauta completa · ${itensRadar ? pautaFiltrada.length : '—'}`}
             <ChevronDown className={`w-3.5 h-3.5 transition-transform ${pautaAberta ? 'rotate-180' : ''}`} />
           </button>
         </div>
