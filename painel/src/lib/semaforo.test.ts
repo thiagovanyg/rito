@@ -1,37 +1,71 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { semaforoPorDias, semaforoPorGravidade } from './semaforo.ts';
+import { corDaPeca, corDoItem, semaforoPorDias, semaforoPorGravidade, TOM_DA_COR } from './semaforo.ts';
 
-test('régua de dias: limites do vermelho, amarelo e verde', () => {
-  assert.equal(semaforoPorDias(-3).cor, 'vermelho');
-  assert.equal(semaforoPorDias(-3).rotulo, 'Atrasado 3d');
-  assert.equal(semaforoPorDias(0).cor, 'vermelho');
-  assert.equal(semaforoPorDias(0).rotulo, 'Hoje');
-  assert.equal(semaforoPorDias(1).cor, 'vermelho');
-  assert.equal(semaforoPorDias(1).rotulo, 'Amanhã');
-  assert.equal(semaforoPorDias(2).cor, 'amarelo');
-  assert.equal(semaforoPorDias(5).cor, 'amarelo');
-  assert.equal(semaforoPorDias(6).cor, 'verde');
-  assert.equal(semaforoPorDias(5).rotulo, 'Em 5 dias');
+test('régua de dias: -1, 0, 1, 2, 3 e 4 dias', () => {
+  const casos: Array<[number, string, string]> = [
+    [-1, 'vermelho', 'Atrasado 1d'],
+    [0, 'vermelho', 'Hoje'],
+    [1, 'laranja', 'Amanhã'],
+    [2, 'amarelo', 'Em 2 dias'],
+    [3, 'amarelo', 'Em 3 dias'],
+    [4, 'azul', 'Em 4 dias'],
+  ];
+  for (const [dias, cor, rotulo] of casos) {
+    assert.equal(semaforoPorDias(dias).cor, cor, `cor com ${dias} dia(s)`);
+    assert.equal(semaforoPorDias(dias).rotulo, rotulo, `texto com ${dias} dia(s)`);
+  }
 });
 
-test('cumprido é sempre verde; sem prazo é neutro', () => {
-  assert.equal(semaforoPorDias(-10, { cumprido: true }).cor, 'verde');
+test('sem data é cinza; cumprido é verde, mesmo atrasado', () => {
   assert.equal(semaforoPorDias(null).cor, 'neutro');
   assert.equal(semaforoPorDias(undefined).tom, undefined);
+  assert.equal(semaforoPorDias(Number.NaN).rotulo, 'Sem prazo');
+  assert.equal(semaforoPorDias(-10, { cumprido: true }).cor, 'verde');
+  assert.equal(semaforoPorDias(4, { cumprido: true, rotuloCumprido: 'Concluída' }).rotulo, 'Concluída');
 });
 
-test('tom da Pilula acompanha a cor', () => {
+test('nenhum prazo aberto sai verde, por mais longe que vença', () => {
+  for (let dias = -400; dias <= 400; dias++) assert.notEqual(semaforoPorDias(dias).cor, 'verde', `${dias} dias`);
+});
+
+test('cada cor tem o seu tom de pílula', () => {
   assert.equal(semaforoPorDias(0).tom, 'urgente');
+  assert.equal(semaforoPorDias(1).tom, 'laranja');
   assert.equal(semaforoPorDias(3).tom, 'alerta');
-  assert.equal(semaforoPorDias(9).tom, 'ok');
+  assert.equal(semaforoPorDias(9).tom, 'azul');
+  assert.equal(TOM_DA_COR.verde, 'ok');
 });
 
-test('gravidade do Radar', () => {
+test('gravidade do Radar: baixa é cinza', () => {
   assert.equal(semaforoPorGravidade('critica').cor, 'vermelho');
   assert.equal(semaforoPorGravidade('Crítica').cor, 'vermelho');
   assert.equal(semaforoPorGravidade('alta').cor, 'vermelho');
   assert.equal(semaforoPorGravidade('media').cor, 'amarelo');
-  assert.equal(semaforoPorGravidade('baixa').cor, 'verde');
+  assert.equal(semaforoPorGravidade('baixa').cor, 'neutro');
   assert.equal(semaforoPorGravidade('xyz').cor, 'neutro');
+});
+
+test('item do Radar: prazo e tarefa seguem os dias, não a gravidade', () => {
+  assert.equal(corDoItem('prazo', 'alta', 1), 'laranja');
+  assert.equal(corDoItem('prazo', 'media', 2), 'amarelo');
+  assert.equal(corDoItem('prazo', 'baixa', 9), 'azul');
+  assert.equal(corDoItem('tarefa', 'alta', -2), 'vermelho');
+});
+
+test('item do Radar: publicação e contato novos são amarelos; dado negativo é vermelho', () => {
+  assert.equal(corDoItem('intimacao', 'critica', null), 'amarelo');
+  assert.equal(corDoItem('movimentacao', 'alta', null), 'amarelo');
+  assert.equal(corDoItem('lead', 'critica', null), 'amarelo');
+  assert.equal(corDoItem('compromisso', 'alta', null), 'amarelo');
+  assert.equal(corDoItem('novo_processo', 'alta', null), 'vermelho');
+  assert.equal(corDoItem('documento', 'baixa', null), 'neutro');
+});
+
+test('peça: rascunho cinza, revisão amarelo, pronta azul, protocolada verde', () => {
+  assert.equal(corDaPeca('rascunho'), 'neutro');
+  assert.equal(corDaPeca('revisao'), 'amarelo');
+  assert.equal(corDaPeca('pronta'), 'azul');
+  assert.equal(corDaPeca('protocolada'), 'verde');
+  assert.equal(corDaPeca('arquivada'), 'neutro');
 });

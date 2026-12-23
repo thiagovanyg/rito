@@ -83,7 +83,7 @@ export function Grupo({ icone: I, titulo, meio, extra, onAbrir, escuro, cartao, 
 
 export function Kpi({ icone: I, rotulo, valor, unidade, nota, tom, escuro, onClick }: {
   icone?: Icone; rotulo: ReactNode; valor: ReactNode; unidade?: ReactNode; nota?: ReactNode;
-  tom?: 'urgente' | 'ok' | 'alerta'; escuro?: boolean; onClick?: () => void;
+  tom?: 'urgente' | 'laranja' | 'alerta' | 'azul' | 'ok'; escuro?: boolean; onClick?: () => void;
 }) {
   const conteudo = (
     <>
@@ -144,7 +144,7 @@ export function Abas<T extends string>({ opcoes, valor, onChange }: {
   );
 }
 
-export function Pilula({ tom, children, semPonto }: { tom?: 'ok' | 'urgente' | 'urgente-cheio' | 'alerta' | 'suave'; children: ReactNode; semPonto?: boolean }) {
+export function Pilula({ tom, children, semPonto }: { tom?: 'ok' | 'urgente' | 'urgente-cheio' | 'laranja' | 'alerta' | 'azul' | 'suave'; children: ReactNode; semPonto?: boolean }) {
   return <span className="k-pilula" data-tom={tom} data-sem-ponto={semPonto}>{children}</span>;
 }
 

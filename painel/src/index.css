@@ -76,6 +76,30 @@ html.tema-escuro .rito-palco {
    Radar · Sala de audiência (linguagem clean)
    grupos cinza · cards brancos internos · 1 card café em foco
    ========================================================= */
+/* Semáforo (lib/semaforo.ts): fixo, não muda com a cor do escritório.
+   --sem-X é a cor de texto e ponto; --sem-X-vivo, a do fundo claro; --sem-sobre, o texto escrito em cima da cor cheia. */
+:root {
+  --sem-vermelho: #d92d20;
+  --sem-laranja: #b84d00;
+  --sem-laranja-vivo: #f97316;
+  --sem-amarelo: #876500;
+  --sem-amarelo-vivo: #f5c400;
+  --sem-azul: #1d5fc4;
+  --sem-verde: #0f9d58;
+  --sem-sobre: #ffffff;
+}
+/* no tema escuro e nos cartões escuros do tema claro */
+html.tema-escuro, .sl-tribuna, .k-kpi-escuro, .k-grupo-escuro {
+  --sem-vermelho: #ff6b5e;
+  --sem-laranja: #ff9d45;
+  --sem-laranja-vivo: #ff9d45;
+  --sem-amarelo: #f5d442;
+  --sem-amarelo-vivo: #f5d442;
+  --sem-azul: #74b0ff;
+  --sem-verde: #3ddc84;
+  --sem-sobre: #16181d;
+}
+
 .sl-palco {
   --sl-grupo: #ebebe8;
   --sl-interno: #ffffff;
@@ -89,11 +113,6 @@ html.tema-escuro .rito-palco {
   --sl-alerta: #d98a2b;
   --sl-ok: #3f9a62;
   --sl-bege: #e6e0d6;
-  /* Semáforo (E02b): fixo, não muda com a cor do escritório */
-  --sem-vermelho: #d92d20;
-  --sem-amarelo: #b7791f;
-  --sem-amarelo-vivo: #f5b301;
-  --sem-verde: #0f9d58;
 
   display: flex;
   flex-direction: column;
@@ -113,10 +132,6 @@ html.tema-escuro .sl-palco {
   --sl-alerta: #eaa54f;
   --sl-ok: #6cc28c;
   --sl-bege: #2b2f38;
-  --sem-vermelho: #ff6b5e;
-  --sem-amarelo: #f5c542;
-  --sem-amarelo-vivo: #f5c542;
-  --sem-verde: #3ddc84;
 }
 
 .sl-texto-suave { color: var(--sl-suave); }
