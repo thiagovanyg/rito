@@ -4,6 +4,7 @@
 //   POST /api/notificacoes/lidas    { chaves?: string[] }  sem chaves = marca todas as que aparecem agora
 import { linhas, query } from './db.js';
 import { falha } from './http.js';
+import { ehJuridico } from './auth.js';
 import { radarDe } from './radar.js';
 
 const MAX_ITENS = 60;
@@ -11,7 +12,8 @@ export const chaveDe = (i) => `${i.id}|${i.quando || ''}`.slice(0, 200);
 
 async function itensDe(u, req) {
   const radar = await radarDe(u, req, { de: 'todos', dias: 7 });
-  return radar.itens.slice(0, MAX_ITENS);
+  // secretaria não vê prazos: o sino não afirma nada sobre eles ("vencido há 5 dias")
+  return radar.itens.filter((i) => ehJuridico(u) || i.tipo !== 'prazo').slice(0, MAX_ITENS);
 }
 
 export async function rotasNotificacoes(req, caminho, corpo, u) {

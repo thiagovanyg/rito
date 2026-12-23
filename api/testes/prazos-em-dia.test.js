@@ -160,6 +160,11 @@ test('secretaria: a API recusa ver, contar, cumprir e reabrir prazo', async () =
   }
   const [z] = await comoDono('SELECT situacao FROM prazos WHERE id = $1', [ctx.esquecido]);
   assert.equal(z.situacao, 'aberto', 'nada mudou');
+  // o sino dela não fala de prazo
+  const sino = await SEC('GET', '/api/notificacoes');
+  assert.equal(sino.status, 200);
+  assert.equal(sino.corpo.itens.filter((x) => x.tipo === 'prazo').length, 0);
+  assert.ok((await A('GET', '/api/notificacoes')).corpo.itens.some((x) => x.tipo === 'prazo'), 'o do dono continua falando');
   // no Radar dela o prazo não traz conteúdo nem ação
   const radar = await SEC('GET', '/api/radar?de=todos');
   for (const i of (radar.corpo.itens || []).filter((x) => x.tipo === 'prazo')) {
