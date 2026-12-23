@@ -7,6 +7,8 @@ import { ehJuridico } from './auth.js';
 import { exigirFaturar } from './rotas-cobranca.js';
 import { podeVerFluxo } from './fluxos.js';
 import { hoje } from './datas.js';
+import { prazosEmDia } from './prazos-em-dia.js';
+import { equipeDoPedido } from './rotas-equipes.js';
 
 const escLike = (s) => s.replace(/[%_\\]/g, '\\$&');
 const n = (v) => Number(v || 0);
@@ -135,7 +137,7 @@ async function financeiro(u, params) {
   };
 }
 
-async function relatorios(u, params) {
+async function relatorios(u, params, equipe) {
   const { de, ate, hojeIso } = periodo(params);
   const meses = mesesEntre(de, ate);
   const out = { periodo: { de, ate }, meses };
@@ -179,9 +181,12 @@ async function relatorios(u, params) {
     const processos = await linhas(`SELECT COALESCE(upper(tribunal), '—') AS tribunal, count(*)::int AS total,
         count(*) FILTER (WHERE arquivado_em IS NULL)::int AS ativos
       FROM processos GROUP BY 1 ORDER BY 2 DESC`);
+    // o percentual é o mesmo do Radar e da Jurimetria: sempre os últimos 30 dias, qualquer que seja o período escolhido
+    const emDia = await prazosEmDia({ equipe });
     out.prazos = {
       ...prazos,
-      taxa_no_prazo: prazos.cumpridos ? Math.round((prazos.no_prazo / prazos.cumpridos) * 1000) / 10 : null,
+      taxa_no_prazo: emDia.percentual,
+      em_dia: emDia,
       por_mes: meses.map((mes) => {
         const r = prazosMes.find((x) => x.mes === mes);
         return { mes, cumpridos: r?.cumpridos || 0, perdidos: r?.perdidos || 0 };
@@ -266,7 +271,7 @@ async function buscaGlobal(u, params) {
 export async function rotasRelatorios(req, caminho, _corpo, u, params) {
   if (req.method !== 'GET') return null;
   if (caminho === '/api/financeiro/resumo') return [200, await financeiro(u, params)];
-  if (caminho === '/api/relatorios') return [200, await relatorios(u, params)];
+  if (caminho === '/api/relatorios') return [200, await relatorios(u, params, equipeDoPedido(req))];
   if (caminho === '/api/busca') return [200, await buscaGlobal(u, params)];
   return null;
 }

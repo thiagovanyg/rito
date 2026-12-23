@@ -6,6 +6,8 @@
 import { linha, linhas } from './db.js';
 import { exigirAdvogado } from './auth.js';
 import { hoje as hojeLocal, somarDias } from './datas.js';
+import { prazosEmDia } from './prazos-em-dia.js';
+import { equipeDoPedido } from './rotas-equipes.js';
 
 const PARADO_DIAS = 90; // sem andamento há mais de ~90 dias
 const TOP_CLIENTES = 5; // concentração: tamanho do topo (anônimo)
@@ -49,7 +51,7 @@ function dias(v) {
 
 // ---------- montagem (consulta o banco dentro do contexto da conta) ----------
 
-export async function montarJurimetria(u, { agora = Date.now() } = {}) {
+export async function montarJurimetria(u, { agora = Date.now(), equipe = null } = {}) {
   const hoje = hojeLocal(new Date(agora));
   const em7 = somarDias(hoje, 7);
   const em30 = somarDias(hoje, 30);
@@ -106,13 +108,12 @@ export async function montarJurimetria(u, { agora = Date.now() } = {}) {
       count(*) FILTER (WHERE situacao = 'aberto' AND vencimento BETWEEN $1 AND $2)::int AS a_vencer_7,
       count(*) FILTER (WHERE situacao = 'aberto' AND vencimento BETWEEN $1 AND $3)::int AS a_vencer_30
     FROM prazos`, [hoje, em7, em30]);
-  // "perdido" só é marcado à mão: prazo vencido que ficou aberto também conta como fora do prazo (senão o indicador
-  // dava 100% com prazos estourados). Sem base para o cálculo, null (não 0%).
+  // o percentual é o mesmo do Radar e dos Relatórios (prazos-em-dia.js); as contagens acima são de todo o período
   const concluidos = p.cumpridos + p.perdidos;
-  const base = concluidos + p.vencidos_abertos;
+  const emDia = await prazosEmDia({ equipe });
   const prazos = {
     n: p.n, cumpridos: p.cumpridos, perdidos: p.perdidos, abertos: p.abertos, vencidos_abertos: p.vencidos_abertos,
-    concluidos, pct_no_prazo: base > 0 ? fatia(p.cumpridos, base) : null,
+    concluidos, pct_no_prazo: emDia.percentual, em_dia: emDia,
     a_vencer_7: p.a_vencer_7, a_vencer_30: p.a_vencer_30,
   };
 
@@ -157,5 +158,5 @@ export async function montarJurimetria(u, { agora = Date.now() } = {}) {
 export async function rotasJurimetria(req, caminho, corpo, u, _params) {
   if (req.method !== 'GET' || caminho !== '/api/jurimetria') return null;
   exigirAdvogado(u); // só dono/advogado
-  return [200, await montarJurimetria(u)];
+  return [200, await montarJurimetria(u, { equipe: equipeDoPedido(req) })];
 }

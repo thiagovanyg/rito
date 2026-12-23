@@ -10,6 +10,7 @@ import { lerAjustes } from './ajustes.js';
 import { equipeDoPedido } from './rotas-equipes.js';
 import { exigirFaturar } from './rotas-cobranca.js';
 import { valoresVisiveis } from './rotas-bases.js';
+import { prazosEmDia } from './prazos-em-dia.js';
 
 // ---------- CPF / CNPJ ----------
 function cpfValido(c) {
@@ -193,6 +194,11 @@ export async function rotasEscritorio(req, caminho, corpo, u, params) {
       calendario: calendario ? { fonte: calendario.fonte_url, fontes: calendario.fontes, conferido_em: calendario.conferido_em } : null,
       avisos: avisosDoCalendario(calendario, tribunal, inicio, vencimento),
       observacao: 'Vencimento estimado: feriados locais e suspensões de expediente do tribunal podem mudar a data. Confira no tribunal.' }];
+  }
+
+  if (caminho === '/api/prazos/em-dia' && m === 'GET') {
+    exigirJuridico(u);
+    return [200, { em_dia: await prazosEmDia({ equipe: equipeDoPedido(req) }) }];
   }
 
   if (caminho === '/api/prazos' && m === 'GET') {
