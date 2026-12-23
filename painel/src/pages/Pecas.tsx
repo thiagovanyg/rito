@@ -98,7 +98,7 @@ import {
 import { ModelosPecas } from './ModelosPecas';
 import './pecas.css';
 
-import { Botao, Busca, Grupo, Pilula, Tabela, Topo, Vazio } from '../ui/kit';
+import { Botao, Busca, FalhaAoCarregar, Grupo, Pilula, Tabela, Topo, Vazio } from '../ui/kit';
 import { PaginaPeticoes } from './Peticoes';
 const SITUACOES: Record<SituacaoPeca, { rotulo: string; tom: string }> = {
   rascunho: { rotulo: 'Rascunho', tom: 'bg-[#f3f1ec] text-neutral-600' },
@@ -126,6 +126,7 @@ export function PaginaPecas({ sessao, buscaGlobal, inicial = 'pecas' }: { sessao
   const [pecas, setPecas] = useState<PecaResumo[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
+  const [falhou, setFalhou] = useState(false);
   const [aberta, setAberta] = useState<number | null>(() => Number(new URLSearchParams(window.location.search).get('peca')) || null);
   const [config, setConfig] = useState<{ config: ConfigPecas; padrao: ConfigPecas } | null>(null);
   const [nova, setNova] = useState(false);
@@ -139,8 +140,8 @@ export function PaginaPecas({ sessao, buscaGlobal, inicial = 'pecas' }: { sessao
   const carregar = useCallback(() => {
     pecasApi
       .listar()
-      .then((r) => { setPecas(r.pecas); setErro(null); })
-      .catch((e) => setErro(mensagemDe(e, 'Não foi possível carregar as peças.')))
+      .then((r) => { setPecas(r.pecas); setFalhou(false); setErro(null); })
+      .catch(() => setFalhou(true)) // sem resposta, nada de "Nenhuma peça ainda"
       .finally(() => setCarregando(false));
   }, []);
   useEffect(() => {
@@ -192,12 +193,14 @@ export function PaginaPecas({ sessao, buscaGlobal, inicial = 'pecas' }: { sessao
 
       <Grupo icone={vista === 'pecas' ? IconeFileText : IconeSend} titulo={vista === 'pecas' ? 'Peças' : 'Petições'} pasta meio={vista === 'pecas' ? <Busca valor={buscaLocal} onChange={setBuscaLocal} placeholder="Título, processo ou cliente" /> : undefined} extra={
         <nav className="k-abas" aria-label="Peças e petições">
-          <button type="button" data-ativo={vista === 'pecas'} onClick={() => setVista('pecas')}>Peças<span>{pecas.length}</span></button>
+          <button type="button" data-ativo={vista === 'pecas'} onClick={() => setVista('pecas')}>Peças<span>{falhou || carregando ? '—' : pecas.length}</span></button>
           <button type="button" data-ativo={vista === 'peticoes'} onClick={() => setVista('peticoes')}>Petições</button>
         </nav>
       }>
         {vista === 'peticoes' ? <PaginaPeticoes sessao={sessao} embutida /> : carregando ? (
           <div className="k-tabela-caixa"><div className="k-vazio">Carregando…</div></div>
+        ) : falhou ? (
+          <FalhaAoCarregar oQue="as peças" onTentar={() => { setCarregando(true); carregar(); }} />
         ) : (
           <Tabela
             colunas={[

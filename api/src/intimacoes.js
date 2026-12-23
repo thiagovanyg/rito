@@ -16,7 +16,7 @@ import { consultarTermo } from './termos.js';
 import { emitir } from './webhooks.js';
 import { travarPublicacoes, adotarDoDjen, marcarParecidas, espalharFontes } from './publicacoes.js';
 
-const DIAS_PRIMEIRA_OAB = 30;      // 1ª consulta de uma OAB: últimos 30 dias
+export const DIAS_PRIMEIRA_OAB = 30;      // 1ª consulta de uma OAB: últimos 30 dias
 const DIAS_NOVAS_NA_PRIMEIRA = 5;  // ...mas só as dos últimos 5 dias entram como novas (o resto, como lidas)
 const HORAS_ENTRE_CONSULTAS = 6;   // o DJEN publica nos dias úteis; 4 consultas por dia bastam
 // comunicações só informativas: gravadas como lidas (aparecem no processo, não ocupam o Radar)

@@ -3,15 +3,15 @@
 import { useSyncExternalStore } from 'react';
 import { notificacoesApi, type Notificacao } from './api';
 
-interface Estado { itens: Notificacao[]; naoLidas: number; erro: string | null }
-let estado: Estado = { itens: [], naoLidas: 0, erro: null };
+interface Estado { itens: Notificacao[]; naoLidas: number; erro: string | null; carregado: boolean }
+let estado: Estado = { itens: [], naoLidas: 0, erro: null, carregado: false };
 const ouvintes = new Set<() => void>();
 function definir(novo: Partial<Estado>) { estado = { ...estado, ...novo }; ouvintes.forEach((f) => f()); }
 
 export async function carregarNotificacoes() {
   try {
     const r = await notificacoesApi.listar();
-    definir({ itens: r.itens, naoLidas: r.nao_lidas, erro: null });
+    definir({ itens: r.itens, naoLidas: r.nao_lidas, erro: null, carregado: true });
   } catch (e) {
     definir({ erro: e instanceof Error ? e.message : 'Não deu para carregar.' });
   }
@@ -30,7 +30,7 @@ export function marcarNotificacoes(filtro?: (n: Notificacao) => boolean) {
   notificacoesApi.marcar(filtro ? [...chaves] : undefined).catch(() => void carregarNotificacoes());
 }
 
-export function zerarNotificacoes() { definir({ itens: [], naoLidas: 0, erro: null }); }
+export function zerarNotificacoes() { definir({ itens: [], naoLidas: 0, erro: null, carregado: false }); }
 
 export function useNotificacoes(): Estado {
   return useSyncExternalStore((f) => { ouvintes.add(f); return () => { ouvintes.delete(f); }; }, () => estado);

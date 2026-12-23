@@ -331,7 +331,14 @@ export interface EnvioNaoLido {
 }
 export interface ConfigControladoria { fluxo_id: number | null; fase_id: number | null; criar_processo: boolean; usar_ia: boolean }
 
+/** o DJEN está sendo consultado? Por OAB vigiada, o período já coberto (desde/até). */
+export interface Vigilancia {
+  automatica: boolean;
+  oabs: Array<{ id: number; numero: string; uf: string; consultado_em: string | null; erro: string | null; desde: string | null; ate: string | null }>;
+}
+
 export const publicacoesApi = {
+  vigilancia: () => api<{ vigilancia: Vigilancia }>('/api/publicacoes/vigilancia'),
   fontes: () => api<{ fontes: FontePublicacao[] }>('/api/publicacoes/fontes'),
   criarFonte: (nome: string) => api<{ fonte: FontePublicacao; endereco: string }>('/api/publicacoes/fontes', { method: 'POST', body: { nome } }),
   novoEndereco: (id: number) => api<{ endereco: string }>(`/api/publicacoes/fontes/${id}/endereco`, { method: 'POST', body: {} }),

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import {
   AlertTriangle,
   BadgeCheck,
@@ -36,6 +36,7 @@ import {
   publicacoesApi,
   termosApi,
   type AparicaoTermo,
+  type Vigilancia,
   type DetalheIntimacao,
   type IntimacaoResumo,
   type OabMonitorada,
@@ -44,7 +45,7 @@ import {
 } from '../lib/api-intimacoes';
 import { formatarDataCurta, hojeIso, somarDiasIso } from '../lib/format';
 
-import { Abas, Botao, Busca, Chips, Grupo, Tabela, Topo } from '../ui/kit';
+import { Abas, Botao, Busca, Chips, FalhaAoCarregar, Grupo, Tabela, Topo } from '../ui/kit';
 import { PainelConferencia, PainelFontes } from './Conferencia';
 import { ConfigPje } from './ConfigPje';
 import { AutorizacoesCertificado } from '../components/AutorizacoesCertificado';
@@ -88,6 +89,16 @@ export function PaginaIntimacoes({ sessao, buscaGlobal }: { sessao: SessaoRito; 
   const veJurimetria = podeAdvogar && cargoPode(sessao, 'relatorios') && cargoPode(sessao, 'processos');
   const [aba, setAba] = useState<AbaMonitoramento>('publicacoes');
   const [visao, setVisao] = useState<'linha' | 'conferencia' | 'nomes'>('linha');
+  const [vigia, setVigia] = useState<Vigilancia | null>(null);
+  const [vigiaFalhou, setVigiaFalhou] = useState(false);
+  const veConteudo = sessao.permissoes.juridico;
+  const carregarVigia = useCallback(() => {
+    if (!veConteudo) return;
+    publicacoesApi.vigilancia()
+      .then((r) => { setVigia(r.vigilancia); setVigiaFalhou(false); })
+      .catch(() => { setVigia(null); setVigiaFalhou(true); });
+  }, [veConteudo]);
+  useEffect(() => { carregarVigia(); }, [carregarVigia, aba]);
 
   if (!sessao.permissoes.juridico) {
     return (
@@ -107,6 +118,7 @@ export function PaginaIntimacoes({ sessao, buscaGlobal }: { sessao: SessaoRito; 
   return (
     <div className="space-y-5">
       <Topo titulo="Monitoramento" />
+      <FaixaVigilancia vigia={vigia} falhou={vigiaFalhou} onTentar={carregarVigia} />
       <Abas
         opcoes={[
           { id: 'publicacoes' as const, rotulo: 'Publicações' },
@@ -132,7 +144,7 @@ export function PaginaIntimacoes({ sessao, buscaGlobal }: { sessao: SessaoRito; 
             valor={visao}
             onChange={setVisao}
           />
-          {visao === 'linha' && <AbaIntimacoes podeAdvogar={podeAdvogar} buscaGlobal={buscaGlobal} setAviso={setAviso} setErro={setErro} />}
+          {visao === 'linha' && <AbaIntimacoes vigia={vigia} podeAdvogar={podeAdvogar} buscaGlobal={buscaGlobal} setAviso={setAviso} setErro={setErro} />}
           {visao === 'conferencia' && podeAdvogar && <PainelConferencia setAviso={setAviso} setErro={setErro} />}
           {visao === 'nomes' && <AbaTermos gestao={false} podeAdvogar={podeAdvogar} buscaGlobal={buscaGlobal} setAviso={setAviso} setErro={setErro} />}
         </>
@@ -233,19 +245,48 @@ function Selos({ i }: { i: IntimacaoResumo }) {
 }
 
 // ---------------------------------------------------------------- aba: intimações
+/** A faixa do alto: o DJEN está mesmo sendo consultado? Vermelha quando há motivo para desconfiar. */
+function FaixaVigilancia({ vigia, falhou, onTentar }: { vigia: Vigilancia | null; falhou: boolean; onTentar: () => void }) {
+  if (falhou) return <FalhaAoCarregar oQue="a situação da consulta ao DJEN (não dá para saber se as publicações estão sendo vigiadas)" onTentar={onTentar} />;
+  if (!vigia) return <div className="k-aviso">Conferindo a consulta ao DJEN…</div>;
+  const datas = vigia.oabs.map((o) => o.consultado_em);
+  // a mais atrasada das OABs manda: "com sucesso" vale para todas
+  const ultima = datas.length && datas.every(Boolean) ? [...(datas as string[])].sort((x, y) => Date.parse(x) - Date.parse(y))[0] : null;
+  const comErro = vigia.oabs.filter((o) => o.erro);
+  const atrasada = !!ultima && Date.now() - Date.parse(ultima) > 48 * 3600000;
+  const alerta = !vigia.oabs.length || !ultima || comErro.length > 0 || atrasada || !vigia.automatica;
+  return (
+    <div className="k-aviso flex-col !items-start !gap-1" data-tom={alerta ? 'urgente' : undefined} role={alerta ? 'alert' : 'status'}>
+      <span className="font-semibold">
+        {!vigia.oabs.length
+          ? 'Nenhuma OAB vigiada: o Rito não está procurando publicações.'
+          : `Última consulta com sucesso no DJEN: ${ultima ? quando(ultima) : 'nunca'}${atrasada ? ' (há mais de 2 dias)' : ''}`}
+      </span>
+      <span>
+        {vigia.oabs.length > 0 && <>OABs vigiadas: {vigia.oabs.map((o) => `${o.numero}/${o.uf}`).join(', ')} · </>}
+        Consulta automática: {vigia.automatica ? 'ligada' : 'desligada (só consulta quando alguém pede)'}
+      </span>
+      {comErro.map((o) => <span key={o.id}>A consulta da OAB {o.numero}/{o.uf} teve problema: {o.erro}</span>)}
+    </div>
+  );
+}
+
 function AbaIntimacoes({
   podeAdvogar,
+  vigia,
   buscaGlobal,
   setAviso,
   setErro,
 }: {
   podeAdvogar: boolean;
+  vigia: Vigilancia | null;
   buscaGlobal: string;
   setAviso: Avisar;
   setErro: Avisar;
 }) {
   const [lista, setLista] = useState<IntimacaoResumo[]>([]);
   const [carregando, setCarregando] = useState(true);
+  const [falhou, setFalhou] = useState(false); // sem resposta, nada de "sem publicação"
   const [soNovas, setSoNovas] = useState(false);
   // últimos N dias (atalhos) ou um intervalo De/Até escolhido, sempre de no máximo 1 ano
   const [dias, setDias] = useState(14);
@@ -260,6 +301,10 @@ function AbaIntimacoes({
   const [processoId, setProcessoId] = useState('');
   const [oabId, setOabId] = useState('');
   const desde = datas ? datas.de : somarDiasIso(hoje, 1 - dias);
+  // "sem publicação" só quando todas as OABs vigiadas (ou a escolhida) têm consulta que cobre o dia
+  const vigiadas = (vigia?.oabs || []).filter((o) => !oabId || o.id === Number(oabId));
+  const consultado = (d: string) => vigiadas.length > 0 && vigiadas.every((o) => !!o.desde && !!o.ate && d >= o.desde && d <= o.ate);
+  const semItens = (d: string) => (!consultado(d) ? 'não consultado' : soNovas || semProcesso || processoId ? 'nenhuma neste filtro' : 'sem publicação');
   const ate = datas?.ate || hoje;
   const problemaDoPeriodo = !desde ? 'Informe a data inicial (De).'
     : ate < desde ? 'A data final (Até) não pode vir antes da inicial (De).'
@@ -299,8 +344,10 @@ function AbaIntimacoes({
       setAntes(r.antes);
       setDepois(r.depois);
       setHoje(r.hoje);
-    } catch (e) {
-      setErro(mensagemDe(e, 'Erro ao carregar as intimações.'));
+      setFalhou(false);
+    } catch {
+      setFalhou(true);
+      setLista([]);
     } finally {
       setCarregando(false);
     }
@@ -453,12 +500,14 @@ function AbaIntimacoes({
         {problemaDoPeriodo && <div className="k-aviso" data-tom="urgente">{problemaDoPeriodo}</div>}
       </div>
 
-      {!problemaDoPeriodo && (<>
+      {!problemaDoPeriodo && falhou && <FalhaAoCarregar oQue="as publicações" onTentar={() => void carregar()} />}
+
+      {!problemaDoPeriodo && !falhou && (<>
       <div className="flex flex-wrap items-center gap-2">
         <Chips opcoes={[{ id: 'cartoes', rotulo: 'Cartões' }, { id: 'tabela', rotulo: 'Tabela' }]} valor={modo} onChange={setModo} />
         <span className="text-xs text-neutral-500">
-          {filtrada.length} {filtrada.length === 1 ? 'publicação' : 'publicações'}{datas ? ` de ${formatarDataCurta(desde)} a ${formatarDataCurta(ate)}` : ` nos últimos ${dias} dias`}
-          {filtrada.length !== lista.length ? ` (de ${lista.length})` : ''}
+          {carregando && lista.length === 0 ? 'Carregando…' : <>{filtrada.length} {filtrada.length === 1 ? 'publicação' : 'publicações'}{datas ? ` de ${formatarDataCurta(desde)} a ${formatarDataCurta(ate)}` : ` nos últimos ${dias} dias`}
+          {filtrada.length !== lista.length ? ` (de ${lista.length})` : ''}</>}
         </span>
       </div>
       {antes.novas > 0 && antes.nova_mais_antiga && (
@@ -489,7 +538,7 @@ function AbaIntimacoes({
               {porDia(filtrada, ate, desde).map(([dia, itens]) => (
                 <div key={dia}>
                   <h3 className="text-[13px] font-medium px-3 py-1">
-                    {nomeDoDia(dia, hoje)} <span className="k-suave font-normal">· {formatarDataCurta(dia)} · {itens.length === 0 ? 'sem publicação' : `${itens.length} ${itens.length === 1 ? 'publicação' : 'publicações'}`}</span>
+                    {nomeDoDia(dia, hoje)} <span className="k-suave font-normal">· {formatarDataCurta(dia)} · {itens.length === 0 ? semItens(dia) : `${itens.length} ${itens.length === 1 ? 'publicação' : 'publicações'}`}</span>
                   </h3>
                   {itens.length > 0 && modo === 'tabela' && (
                     <Tabela
@@ -1095,13 +1144,15 @@ function AbaOabs({
   const [usuarioId, setUsuarioId] = useState('');
   const [equipe, setEquipe] = useState<MembroEquipe[]>([]);
   const [ocupado, setOcupado] = useState<number | 'nova' | null>(null);
+  const [falhou, setFalhou] = useState(false);
 
   async function carregar(silencioso = false) {
     if (!silencioso) setCarregando(true);
     try {
       setOabs((await oabsApi.listar()).oabs);
-    } catch (e) {
-      setErro(mensagemDe(e, 'Erro ao carregar as OABs.'));
+      setFalhou(false);
+    } catch {
+      setFalhou(true);
     } finally {
       setCarregando(false);
     }
@@ -1213,11 +1264,13 @@ function AbaOabs({
       )}
 
       <section className="card-superficie rounded-[26px] p-6">
-        <h2 className="text-sm font-semibold text-[#1c2026] mb-4">OABs monitoradas ({filtradas.length})</h2>
+        <h2 className="text-sm font-semibold text-[#1c2026] mb-4">OABs monitoradas ({falhou || carregando ? '—' : filtradas.length})</h2>
         {carregando && oabs.length === 0 ? (
           <div className="py-12 flex justify-center text-neutral-400">
             <Loader2 className="w-5 h-5 animate-spin" />
           </div>
+        ) : falhou ? (
+          <FalhaAoCarregar oQue="as OABs monitoradas" onTentar={() => void carregar()} />
         ) : filtradas.length === 0 ? (
           <Vazio
             icone={<BadgeCheck className="w-8 h-8" />}
@@ -1463,14 +1516,17 @@ function AbaTermos({
   const [carregando, setCarregando] = useState(true);
   const [ocupado, setOcupado] = useState<string | null>(null);
 
+  const [falhou, setFalhou] = useState(false);
+
   async function carregar(silencioso = false) {
     if (!silencioso) setCarregando(true);
     try {
       const [t, a] = await Promise.all([termosApi.listar(), termosApi.aparicoes(soNovas)]);
       setTermos(t.termos);
       setAparicoes(a.aparicoes);
-    } catch (e) {
-      setErro(mensagemDe(e, 'Erro ao carregar os nomes monitorados.'));
+      setFalhou(false);
+    } catch {
+      setFalhou(true);
     } finally {
       setCarregando(false);
     }
@@ -1569,6 +1625,8 @@ function AbaTermos({
             <div className="py-12 flex justify-center text-neutral-400">
               <Loader2 className="w-5 h-5 animate-spin" />
             </div>
+          ) : falhou ? (
+            <FalhaAoCarregar oQue="os nomes monitorados" onTentar={() => void carregar()} />
           ) : termosF.length === 0 ? (
             <Vazio icone={<UserSearch className="w-8 h-8" />} titulo="Nenhum nome monitorado" texto="Monitore o nome de um cliente cadastrado." />
           ) : (
@@ -1631,13 +1689,17 @@ function AbaTermos({
 
         {!gestao && <section className="card-superficie rounded-[26px] p-6">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-            <h2 className="text-sm font-semibold text-[#1c2026]">Onde o nome apareceu ({aparicoesF.length})</h2>
+            <h2 className="text-sm font-semibold text-[#1c2026]">Onde o nome apareceu ({falhou || carregando ? '—' : aparicoesF.length})</h2>
             <label className="inline-flex items-center gap-2 text-xs font-medium text-neutral-700 cursor-pointer">
               <input type="checkbox" checked={soNovas} onChange={(e) => setSoNovas(e.target.checked)} className="accent-[#1c2026]" />
               Só novas (processo não cadastrado)
             </label>
           </div>
-          {aparicoesF.length === 0 ? (
+          {falhou ? (
+            <FalhaAoCarregar oQue="onde os nomes apareceram" onTentar={() => void carregar()} />
+          ) : carregando ? (
+            <div className="py-12 flex justify-center text-neutral-400"><Loader2 className="w-5 h-5 animate-spin" /></div>
+          ) : aparicoesF.length === 0 ? (
             <Vazio
               icone={<Bell className="w-8 h-8" />}
               titulo="Nenhuma aparição"

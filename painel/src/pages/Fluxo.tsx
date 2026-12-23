@@ -389,7 +389,7 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
                 <div className="fx-coluna-cab">
                   <i />
                   <span className="truncate" title={f.descricao || f.nome}>{f.nome}</span>
-                  <small>{col?.quantidade ?? 0}</small>
+                  <small>{col?.quantidade ?? '—'}</small>
                   {podeConfigurar && (
                     <>
                       <button type="button" title="Configurar o formulário desta fase" aria-label={`Formulário da fase ${f.nome}`}

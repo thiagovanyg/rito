@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Loader2, RefreshCw } from 'lucide-react';
-import { Botao, Migalha, Topo } from '../ui/kit';
+import { Botao, FalhaAoCarregar, Migalha, Topo } from '../ui/kit';
 import { ErroApi, type SessaoRito } from '../lib/api';
 import { peticoesApi, type Peticao } from '../lib/api-peticoes';
 import { CartaoPeticao, ConfirmarProtocolo, EditorPeticao } from '../components/Peticionar';
@@ -68,7 +68,7 @@ export function PaginaPeticoes({ sessao, embutida }: { sessao: SessaoRito; embut
       </nav>
 
       {aviso && <p className="flex items-center gap-1.5 rounded-xl bg-[#dff2ea] px-3 py-2 text-xs text-[#174f3d]"><CheckCircle2 className="h-3.5 w-3.5 shrink-0" /> {aviso}</p>}
-      {erro && <p className="rounded-xl bg-[#f3f1ec] px-3 py-2 text-xs text-[var(--r-acento)]">{erro}</p>}
+      {erro && lista !== null && <p className="rounded-xl bg-[#f3f1ec] px-3 py-2 text-xs text-[var(--r-acento)]">{erro}</p>}
 
       {editando && (
         <section className="card-superficie rounded-[26px] p-5">
@@ -77,7 +77,7 @@ export function PaginaPeticoes({ sessao, embutida }: { sessao: SessaoRito; embut
         </section>
       )}
 
-      {lista === null ? (
+      {lista === null && erro ? <FalhaAoCarregar oQue="as petições" onTentar={() => void carregar()} /> : lista === null ? (
         <p className="flex items-center gap-2 text-xs text-neutral-400"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Carregando…</p>
       ) : lista.length === 0 ? (
         <section className="card-superficie rounded-[26px] p-6 text-center text-sm text-neutral-500">

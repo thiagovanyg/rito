@@ -1,4 +1,4 @@
-import { Pagina, Topo } from '../ui/kit';
+import { FalhaAoCarregar, Pagina, Topo } from '../ui/kit';
 import { SeletorCliente } from '../components/SeletorCliente';
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import {
@@ -1056,6 +1056,7 @@ function AbaTarefas({ sessao, buscaGlobal, clientes, processos, equipe }: PropsA
   const [situacao, setSituacao] = useState<SituacaoTarefa | 'todas'>('aberta');
   const [soMinhas, setSoMinhas] = useState(false);
   const [tarefas, setTarefas] = useState<Tarefa[]>([]);
+  const [falhou, setFalhou] = useState(false);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -1079,8 +1080,10 @@ function AbaTarefas({ sessao, buscaGlobal, clientes, processos, equipe }: PropsA
     try {
       const r = await tarefasApi.listar(situacao, juridico && soMinhas);
       setTarefas(r.tarefas);
-    } catch (err) {
-      setErro(erroTexto(err, 'Erro ao carregar tarefas.'));
+      setFalhou(false);
+    } catch {
+      setFalhou(true);
+      setTarefas([]);
     } finally {
       setCarregando(false);
     }
@@ -1222,7 +1225,8 @@ function AbaTarefas({ sessao, buscaGlobal, clientes, processos, equipe }: PropsA
           {carregando && tarefas.length === 0 && (
             <div className="py-10 text-center text-sm text-neutral-500">Carregando tarefas...</div>
           )}
-          {!carregando && filtradas.length === 0 && (
+          {!carregando && falhou && <FalhaAoCarregar oQue="as tarefas" onTentar={() => void carregar()} />}
+          {!carregando && !falhou && filtradas.length === 0 && (
             <div className="py-10 text-center text-sm text-neutral-500">Nenhuma tarefa encontrada.</div>
           )}
           {filtradas.map((t) => {

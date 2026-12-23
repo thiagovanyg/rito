@@ -6,7 +6,7 @@ import {
 } from '../lib/api-intimacoes';
 import { fluxosApi, type FluxoComFases } from '../lib/api-fluxos';
 import { formatarDataCurta } from '../lib/format';
-import { Botao, Campo, Grupo, Pilula, Tabela, Vazio } from '../ui/kit';
+import { Botao, Campo, FalhaAoCarregar, Grupo, Pilula, Tabela, Vazio } from '../ui/kit';
 
 const falhou = (e: unknown) => (e instanceof Error ? e.message : 'Não foi possível.');
 const mes = (m: string) => m.split('-').reverse().join('/');
@@ -30,15 +30,16 @@ function ListaSo({ titulo, itens }: { titulo: string; itens: PublicacaoConferida
 type Avisos = { setAviso: (m: string | null) => void; setErro: (m: string | null) => void };
 
 export function PainelConferencia({ setAviso, setErro }: Avisos) {
-  const [conf, setConf] = useState<ConferenciaFonte[]>([]);
+  const [conf, setConf] = useState<ConferenciaFonte[] | null>(null); // nulo: sem resposta
+  const [semResposta, setSemResposta] = useState(false);
   const [naoLidos, setNaoLidos] = useState<EnvioNaoLido[]>([]);
   const [datas, setDatas] = useState<PublicacaoConferida[]>([]);
 
   const carregar = useCallback(async () => {
     try {
       const [c, n] = await Promise.all([publicacoesApi.conferencia(), publicacoesApi.naoLidos()]);
-      setConf(c.fontes); setDatas(c.datas_a_conferir); setNaoLidos(n.recebidas);
-    } catch (e) { setErro(falhou(e)); }
+      setConf(c.fontes); setDatas(c.datas_a_conferir); setNaoLidos(n.recebidas); setSemResposta(false);
+    } catch { setSemResposta(true); }
   }, [setErro]);
   useEffect(() => { void carregar(); }, [carregar]);
 
@@ -73,7 +74,9 @@ export function PainelConferencia({ setAviso, setErro }: Avisos) {
         </Grupo>
       )}
 
-      {conf.length === 0 ? (
+      {semResposta ? <FalhaAoCarregar oQue="a conferência entre fontes" onTentar={() => void carregar()} /> : !conf ? (
+        <div className="k-grupo"><div className="k-vazio">Carregando…</div></div>
+      ) : conf.length === 0 ? (
         <Vazio titulo="Ainda não há o que comparar">A comparação começa quando a primeira fonte além do DJEN enviar publicações.</Vazio>
       ) : conf.map((c) => (
         <Grupo key={c.fonte} titulo={`DJEN × ${c.nome}`}>

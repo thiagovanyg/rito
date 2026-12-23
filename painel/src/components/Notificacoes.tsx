@@ -25,7 +25,7 @@ function quandoTexto(q?: string | null): string {
 
 export function Notificacoes({ onAbrir, versao }: { onAbrir: (item: Notificacao) => void; versao?: number }) {
   const [aberto, setAberto] = useState(false);
-  const { itens, naoLidas, erro } = useNotificacoes();
+  const { itens, naoLidas, erro, carregado } = useNotificacoes();
   const [filtro, setFiltro] = useState<'nao_lidas' | 'todas'>('nao_lidas');
   const [carregando, setCarregando] = useState(false);
   const caixa = useRef<HTMLDivElement>(null);
@@ -93,7 +93,7 @@ export function Notificacoes({ onAbrir, versao }: { onAbrir: (item: Notificacao)
             {!erro && !visiveis.length && (
               <div className="k-notif-vazio">
                 <BellOff className="w-5 h-5" strokeWidth={1.6} />
-                {carregando ? 'Carregando…' : filtro === 'nao_lidas' ? 'Tudo lido por aqui.' : 'Nenhuma notificação.'}
+                {carregando || !carregado ? 'Carregando…' : filtro === 'nao_lidas' ? 'Tudo lido por aqui.' : 'Nenhuma notificação.'}
               </div>
             )}
             {visiveis.map((i) => {

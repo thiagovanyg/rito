@@ -11,7 +11,7 @@ import { fasesDe } from './rotas-fluxos.js';
 import { hashDoToken, novoToken, processarRecebida, juntar, separar, confirmarData } from './publicacoes.js';
 import { CAMPOS_DO_MAPA } from './publicacoes-regras.js';
 import { conferencia, datasAConferir, lerConfig } from './controladoria.js';
-import { consultarAgora, consultandoDjen, estadoDjen } from './intimacoes.js';
+import { consultarAgora, consultandoDjen, estadoDjen, DIAS_PRIMEIRA_OAB } from './intimacoes.js';
 
 const exigirDono = (u) => { if (u.papel !== 'dono') falha(403, 'Só o responsável pelo escritório muda isto.'); };
 
@@ -58,6 +58,22 @@ export async function rotasPublicacoes(req, caminho, corpo, u, params) {
     }
     await registrarAuditoria({ usuario: u, acao: `publicacao.${decisao[2]}`, entidade: 'intimacao', entidadeId: id, depois: resposta, req });
     return [200, resposta];
+  }
+
+  // A faixa do Monitoramento: o DJEN está mesmo sendo consultado? Para cada OAB vigiada, o período já coberto
+  // (de/até). Dia fora dele aparece como "não consultado", nunca como "sem publicação".
+  if (caminho === '/api/publicacoes/vigilancia' && m === 'GET') {
+    exigirJuridico(u);
+    const oabs = await linhas(`SELECT o.id, o.numero, o.uf, o.consultado_em, o.ultimo_erro, o.ultima_data,
+        coalesce((SELECT min(c.criado_em) FROM consultas_publicacao c WHERE c.tipo = 'oab' AND c.alvo_id = o.id AND c.ok), o.criado_em) AS primeira
+      FROM oabs_monitoradas o WHERE o.ativo ORDER BY o.uf, o.numero`);
+    return [200, { vigilancia: {
+      automatica: process.env.MONITOR !== '0',
+      oabs: oabs.map((o) => ({ id: o.id, numero: o.numero, uf: o.uf, consultado_em: o.consultado_em, erro: o.ultimo_erro,
+        // a 1ª consulta volta DIAS_PRIMEIRA_OAB dias; o cursor (ultima_data) só avança até onde veio sem buraco
+        desde: o.ultima_data ? somarDias(hojeLocal(new Date(o.primeira)), -DIAS_PRIMEIRA_OAB) : null,
+        ate: o.ultima_data ? String(o.ultima_data).slice(0, 10) : null })),
+    } }];
   }
 
   if (caminho === '/api/publicacoes/fontes' && m === 'GET') {

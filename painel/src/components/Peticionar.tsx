@@ -8,6 +8,7 @@ import { ErroApi } from '../lib/api';
 import { arquivoEmBase64 } from '../lib/api-pje';
 import { api } from '../lib/api';
 import { abrirPdf, peticoesApi, type ArquivoEnvio, type Peticao, type Preparo, type PrazoAberto, type SituacaoPeticao, type TipoDocumento } from '../lib/api-peticoes';
+import { FalhaAoCarregar } from '../ui/kit';
 
 const mensagem = (e: unknown, padrao: string) => (e instanceof ErroApi || e instanceof Error ? e.message : padrao);
 const dataHora = (iso: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '');
@@ -352,7 +353,7 @@ export function Peticionar({ processoId, advogado, aprova }: { processoId: numbe
       )}
       {aviso && <p className="flex items-center gap-1.5 rounded-xl bg-[#dff2ea] px-3 py-2 text-[11px] text-[#174f3d]"><CheckCircle2 className="h-3.5 w-3.5 shrink-0" /> {aviso}</p>}
       {erro && <p className="rounded-xl bg-[#f3f1ec] px-3 py-2 text-[11px] text-[var(--r-acento)]">{erro}</p>}
-      {lista === null ? <p className="flex items-center gap-2 text-xs text-neutral-400"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Carregando…</p>
+      {lista === null && erro ? <FalhaAoCarregar oQue="as petições" onTentar={() => { setErro(null); void carregar(); }} /> : lista === null ? <p className="flex items-center gap-2 text-xs text-neutral-400"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Carregando…</p>
         : lista.length === 0 && !editor ? <p className="text-xs text-neutral-500">Nenhuma petição por aqui ainda.</p>
         : lista.map((p) => (
           <div key={p.id} className="border-t border-black/[0.05] pt-3 first:border-0 first:pt-0">

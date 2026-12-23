@@ -172,3 +172,24 @@ test('estagiária vê o número, mas não cumpre', async () => {
   assert.equal((await EST('GET', '/api/prazos/em-dia')).status, 200);
   assert.equal((await EST('POST', `/api/prazos/${ctx.esquecido}/cumprir`, {})).status, 403);
 });
+
+test('vigilância do DJEN: diz o período coberto por OAB; sem consulta que deu certo, nada é coberto', async () => {
+  let r = await A('GET', '/api/publicacoes/vigilancia');
+  assert.equal(r.status, 200, JSON.stringify(r.corpo));
+  assert.deepEqual(r.corpo.vigilancia.oabs, []);
+  assert.equal(r.corpo.vigilancia.automatica, false); // MONITOR=0 neste teste
+
+  const [{ conta_id }] = await comoDono(`SELECT conta_id FROM usuarios WHERE email = 'ana@alfa.test'`);
+  const [o] = await comoDono(`INSERT INTO oabs_monitoradas (conta_id, numero, uf, ultimo_erro) VALUES ($1, '12345', 'SP', 'HTTP 403') RETURNING id`, [conta_id]);
+  r = await A('GET', '/api/publicacoes/vigilancia');
+  assert.deepEqual([r.corpo.vigilancia.oabs[0].desde, r.corpo.vigilancia.oabs[0].ate, r.corpo.vigilancia.oabs[0].erro], [null, null, 'HTTP 403']);
+
+  await comoDono(`UPDATE oabs_monitoradas SET ultima_data = $2, consultado_em = now(), ultimo_erro = NULL WHERE id = $1`, [o.id, dia(-2)]);
+  await comoDono(`INSERT INTO consultas_publicacao (conta_id, tipo, alvo_id, rotulo, ok, novas) VALUES ($1, 'oab', $2, 'OAB 12345/SP', true, 0)`, [conta_id, o.id]);
+  r = await A('GET', '/api/publicacoes/vigilancia');
+  const v = r.corpo.vigilancia.oabs[0];
+  assert.deepEqual([v.desde, v.ate], [dia(-30), dia(-2)]); // hoje e ontem ficam como "não consultado"
+
+  assert.equal((await B('GET', '/api/publicacoes/vigilancia')).corpo.vigilancia.oabs.length, 0, 'outro escritório não vê');
+  assert.equal((await SEC('GET', '/api/publicacoes/vigilancia')).status, 403);
+});
