@@ -9,7 +9,7 @@ import { intimacoesApi, type IntimacaoResumo } from '../lib/api-intimacoes';
 import { peticoesApi, type Peticao } from '../lib/api-peticoes';
 import { diffDiasIso, hojeIso, somarDiasIso } from '../lib/format';
 import { Busca, Chips, dataBr, FalhaAoCarregar, Grupo, Pagina, Pilula, Tabela, Topo, Vazio, type Coluna } from '../ui/kit';
-import { AvisoDesfazer, type PrazoCumprido } from '../components/AvisoDesfazer';
+import { AvisoDesfazer, type PrazoMudado } from '../components/AvisoDesfazer';
 import { PaginaPrazos } from './Prazos';
 
 type Tipo = 'prazo' | 'intimacao' | 'peticao';
@@ -52,7 +52,7 @@ export function PaginaPraFazer({ sessao, onAtualizarResumo }: { sessao: SessaoRi
   const [falhas, setFalhas] = useState<Partial<Record<Fonte, { motivo: string | null }>>>({});
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
-  const [desfazer, setDesfazer] = useState<PrazoCumprido | null>(null);
+  const [desfazer, setDesfazer] = useState<PrazoMudado | null>(null);
 
   async function carregar() {
     const [z, c, i, t] = await Promise.allSettled([
@@ -81,12 +81,12 @@ export function PaginaPraFazer({ sessao, onAtualizarResumo }: { sessao: SessaoRi
 
   async function cumprir(id: number, descricao: string) {
     setErro(null);
-    try { await prazosApi.cumprir(id); setDesfazer({ id, descricao }); await depoisDeMudar(); }
+    try { await prazosApi.cumprir(id); setDesfazer({ id, descricao, acao: 'cumprido' }); await depoisDeMudar(); }
     catch (e) { setErro(e instanceof ErroApi ? e.message : 'Não foi possível cumprir o prazo.'); }
   }
-  async function reabrir(id: number) {
+  async function reabrir(id: number, descricao: string) {
     setErro(null);
-    try { await prazosApi.reabrir(id); setDesfazer(null); await depoisDeMudar(); }
+    try { await prazosApi.reabrir(id); setDesfazer({ id, descricao, acao: 'reaberto' }); await depoisDeMudar(); }
     catch (e) { setErro(e instanceof ErroApi ? e.message : 'Não foi possível reabrir o prazo.'); }
   }
   async function marcarLida(id: number) {
@@ -157,7 +157,7 @@ export function PaginaPraFazer({ sessao, onAtualizarResumo }: { sessao: SessaoRi
     { id: 'acao', titulo: '', classe: 'k-acao', celula: (f) => (
       <div className="flex gap-1.5 justify-end">
         {f.tipo === 'prazo' && advogado && !f.cumprido && <button type="button" className="sl-btn-escuro sl-btn-mini" onClick={() => void cumprir(f.id, f.titulo)}><Check className="w-3.5 h-3.5" /> Cumprir</button>}
-        {f.cumprido && advogado && <button type="button" className="sl-btn-escuro sl-btn-mini" onClick={() => void reabrir(f.id)}><RotateCcw className="w-3.5 h-3.5" /> Reabrir</button>}
+        {f.cumprido && advogado && <button type="button" className="sl-btn-escuro sl-btn-mini" onClick={() => void reabrir(f.id, f.titulo)}><RotateCcw className="w-3.5 h-3.5" /> Reabrir</button>}
         {f.tipo === 'intimacao' && <button type="button" className="sl-btn-escuro sl-btn-mini" onClick={() => void marcarLida(f.id)}><Check className="w-3.5 h-3.5" /> Lida</button>}
         {f.processo_id
           ? <button type="button" className="sl-btn-claro sl-btn-mini border border-[var(--sl-linha)]" onClick={() => abrirProcesso(f.processo_id!)}>Processo <ArrowRight className="w-3.5 h-3.5" /></button>
@@ -207,7 +207,7 @@ export function PaginaPraFazer({ sessao, onAtualizarResumo }: { sessao: SessaoRi
           </Grupo>
         </>
       )}
-      {desfazer && <AvisoDesfazer key={desfazer.id} prazo={desfazer} onDesfeito={() => { void depoisDeMudar(); }} onFechar={() => setDesfazer(null)} />}
+      {desfazer && <AvisoDesfazer key={`${desfazer.acao}-${desfazer.id}`} prazo={desfazer} onDesfeito={() => { void depoisDeMudar(); }} onFechar={() => setDesfazer(null)} />}
     </Pagina>
   );
 }

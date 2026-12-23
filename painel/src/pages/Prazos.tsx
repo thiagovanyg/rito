@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { semaforoPorDias, type CorSemaforo } from '../lib/semaforo';
-import { AvisoDesfazer, type PrazoCumprido } from '../components/AvisoDesfazer';
+import { AvisoDesfazer, type PrazoMudado } from '../components/AvisoDesfazer';
 import {
   AlertTriangle,
   CalendarClock,
@@ -105,7 +105,7 @@ export function PaginaPrazos({ sessao, buscaGlobal, onAtualizarResumo, embutida 
   const [erro, setErro] = useState<string | null>(null);
   const [carregado, setCarregado] = useState(false);
   const [semAcesso, setSemAcesso] = useState<string | null>(null);
-  const [desfazer, setDesfazer] = useState<PrazoCumprido | null>(null);
+  const [desfazer, setDesfazer] = useState<PrazoMudado | null>(null);
 
   // Modal de criação
   const [modalNovo, setModalNovo] = useState(false);
@@ -279,7 +279,7 @@ export function PaginaPrazos({ sessao, buscaGlobal, onAtualizarResumo, embutida 
     const descricao = prazos.find((p) => p.id === id)?.descricao || 'prazo';
     try {
       await prazosApi.cumprir(id);
-      setDesfazer({ id, descricao });
+      setDesfazer({ id, descricao, acao: 'cumprido' });
       await carregar();
     } catch (err) {
       setErro(err instanceof ErroApi ? err.message : 'Erro ao cumprir prazo.');
@@ -288,9 +288,10 @@ export function PaginaPrazos({ sessao, buscaGlobal, onAtualizarResumo, embutida 
 
   async function reabrirPrazo(id: number) {
     setErro(null);
+    const descricao = prazos.find((p) => p.id === id)?.descricao || 'prazo';
     try {
       await prazosApi.reabrir(id);
-      setDesfazer(null);
+      setDesfazer({ id, descricao, acao: 'reaberto' });
       await carregar();
     } catch (err) {
       setErro(err instanceof ErroApi ? err.message : 'Erro ao reabrir prazo.');
@@ -321,14 +322,14 @@ export function PaginaPrazos({ sessao, buscaGlobal, onAtualizarResumo, embutida 
         {carregando
           ? <div className="k-tabela-caixa"><div className="k-vazio">Carregando…</div></div>
           : <FalhaAoCarregar oQue="os prazos" motivo={semAcesso} onTentar={() => void carregar()} />}
-        {desfazer && <AvisoDesfazer key={desfazer.id} prazo={desfazer} onDesfeito={() => void carregar()} onFechar={() => setDesfazer(null)} />}
+        {desfazer && <AvisoDesfazer key={`${desfazer.acao}-${desfazer.id}`} prazo={desfazer} onDesfeito={() => void carregar()} onFechar={() => setDesfazer(null)} />}
       </div>
     );
   }
 
   return (
     <div className="space-y-5">
-      {desfazer && <AvisoDesfazer key={desfazer.id} prazo={desfazer} onDesfeito={() => void carregar()} onFechar={() => setDesfazer(null)} />}
+      {desfazer && <AvisoDesfazer key={`${desfazer.acao}-${desfazer.id}`} prazo={desfazer} onDesfeito={() => void carregar()} onFechar={() => setDesfazer(null)} />}
       {!embutida && <Topo linha={<Migalha para="processos" rotulo="Processos" />} titulo="Prazos" />}
       {!embutida && <div className="k-grade k-g4">
         <Kpi icone={CalendarClock} rotulo="Em aberto" valor={metricas.abertos} />

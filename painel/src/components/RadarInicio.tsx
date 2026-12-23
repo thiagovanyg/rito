@@ -44,7 +44,7 @@ import {
   somarDiasIso,
 } from '../lib/format';
 import { FalhaAoCarregar } from '../ui/kit';
-import { AvisoDesfazer, type PrazoCumprido } from './AvisoDesfazer';
+import { AvisoDesfazer, type PrazoMudado } from './AvisoDesfazer';
 
 export type SecaoDestino =
   | 'bases'
@@ -341,7 +341,7 @@ export function RadarInicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }
   const [totalLeads, setTotalLeads] = useState<number | null>(null);
   const [medida, setMedida] = useState<PrazosEmDia | null>(null);
   const [falhas, setFalhas] = useState<string[]>([]);
-  const [desfazer, setDesfazer] = useState<PrazoCumprido | null>(null);
+  const [desfazer, setDesfazer] = useState<PrazoMudado | null>(null);
   const pedido = useRef(0);
   // secretaria (e cargo sem Processos) não vê prazos: a tela não fala deles
   const juridico = sessao.permissoes.juridico;
@@ -488,7 +488,7 @@ export function RadarInicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }
     setAcaoEmCurso(`prazo:${prazoId}`);
     try {
       await prazosApi.cumprir(prazoId);
-      setDesfazer({ id: prazoId, descricao });
+      setDesfazer({ id: prazoId, descricao, acao: 'cumprido' });
       await carregar();
     } catch (err) {
       setErro(err instanceof ErroApi ? err.message : 'Não foi possível cumprir o prazo.');
@@ -538,7 +538,7 @@ export function RadarInicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }
     try {
       if (tipo === 'prazo') {
         await prazosApi.cumprir(id);
-        setDesfazer({ id, descricao: item.titulo });
+        setDesfazer({ id, descricao: item.titulo, acao: 'cumprido' });
       } else if (tipo === 'lead') {
         await leadsApi.virarCliente(id);
       } else if (tipo === 'intimacao') {
@@ -627,7 +627,7 @@ export function RadarInicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }
       {!carregando && falhas.length > 0 && (
         <FalhaAoCarregar oQue={falhas.join(', ')} onTentar={() => void carregar()} />
       )}
-      {desfazer && <AvisoDesfazer key={desfazer.id} prazo={desfazer} onDesfeito={() => void carregar()} onFechar={() => setDesfazer(null)} />}
+      {desfazer && <AvisoDesfazer key={`${desfazer.acao}-${desfazer.id}`} prazo={desfazer} onDesfeito={() => void carregar()} onFechar={() => setDesfazer(null)} />}
 
       <section className="sl-palco">
         {/* ========== Abertura da sessão (centralizada, eixo da sala) ========== */}

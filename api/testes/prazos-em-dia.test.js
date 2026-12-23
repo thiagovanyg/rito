@@ -144,6 +144,42 @@ test('cumprir e desfazer (reabrir) ficam na auditoria', async () => {
   assert.deepEqual(acoes.slice(-2), ['prazo.cumprir', 'prazo.reabrir']);
 });
 
+test('desfazer a reabertura devolve a data original do cumprimento', async () => {
+  const lerPrazo = async (id) => (await comoDono(`SELECT situacao, cumprido_em, cumprido_por, antes_de_reabrir FROM prazos WHERE id = ${id}`))[0];
+  const id = await prazo('Reaberto sem querer', dia(-5));
+  await cumpridoEm(id, dia(-6)); // no prazo; se o desfazer gravasse a data de hoje, viraria atraso
+  await comoDono(`UPDATE prazos SET cumprido_por = (SELECT id FROM usuarios WHERE email = 'ana@alfa.test') WHERE id = ${id}`);
+  const original = await lerPrazo(id);
+  assert.ok(original.cumprido_por);
+  const antes = await tresTelas();
+  const ir = (s, acao, corpo = {}) => s('POST', `/api/prazos/${id}/${acao}`, corpo);
+
+  assert.equal((await ir(A, 'reabrir')).corpo.prazo.situacao, 'aberto');
+  assert.equal((await ir(A, 'reabrir')).status, 200, 'clique repetido não perde o que foi guardado');
+  assert.equal((await ir(B, 'desfazer-reabertura')).status, 404, 'outro escritório não alcança');
+  for (const s of [EST, SEC]) assert.equal((await ir(s, 'desfazer-reabertura')).status, 403, 'só advogado');
+  const r = await ir(A, 'desfazer-reabertura', { cumprido_em: '2020-01-01' }); // data mandada pela tela é ignorada
+  assert.equal(r.status, 200);
+  const voltou = await lerPrazo(id);
+  assert.equal(voltou.situacao, 'cumprido');
+  assert.equal(new Date(voltou.cumprido_em).getTime(), new Date(original.cumprido_em).getTime());
+  assert.equal(voltou.cumprido_por, original.cumprido_por);
+  assert.equal((await tresTelas()).no_prazo, antes.no_prazo);
+  assert.equal((await ir(A, 'desfazer-reabertura')).status, 409, 'só vale uma vez');
+
+  // adiado depois de reaberto: o vencimento é outro, não dá mais para desfazer
+  await ir(A, 'reabrir');
+  assert.equal((await ir(A, 'adiar', { vencimento: dia(5), motivo: 'teste' })).status, 200);
+  assert.equal((await ir(A, 'desfazer-reabertura')).status, 409);
+
+  // marcado como perdido também volta como estava
+  const p = await prazo('Perdido reaberto', dia(-3));
+  for (const acao of ['perdido', 'reabrir', 'desfazer-reabertura']) assert.equal((await A('POST', `/api/prazos/${p}/${acao}`, {})).status, 200);
+  assert.equal((await lerPrazo(p)).situacao, 'perdido');
+  const acoes = await comoDono(`SELECT acao FROM auditoria WHERE acao = 'prazo.desfazer-reabertura' AND entidade_id = '${id}'`);
+  assert.equal(acoes.length, 1);
+});
+
 test('o outro escritório não entra na conta', async () => {
   const r = await B('GET', '/api/prazos/em-dia');
   assert.equal(r.status, 200);

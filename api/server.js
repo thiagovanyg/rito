@@ -154,7 +154,7 @@ function resumirParaAuditoria(caminho, metodo, dados) {
   if (/^\/api\/processos\/\d+$/.test(caminho) && metodo === 'DELETE') return { acao: 'processo.arquivar', entidade: 'processo', entidadeId: caminho.split('/').pop(), depois: { arquivado: true } };
   if (/^\/api\/processos\/\d+\/compartilhar(\/\d+)?$/.test(caminho)) return { acao: metodo === 'DELETE' ? 'processo.descompartilhar' : 'processo.compartilhar', entidade: 'processo', entidadeId: caminho.split('/')[3] };
   if (caminho === '/api/prazos' && metodo === 'POST') return { acao: 'prazo.criar', entidade: 'prazo', entidadeId: dados?.prazo?.id, depois: { prazo_id: dados?.prazo?.id, vencimento: dados?.prazo?.vencimento } };
-  if (/^\/api\/prazos\/\d+\/(cumprir|adiar|reabrir|perdido)$/.test(caminho) && metodo === 'POST') {
+  if (/^\/api\/prazos\/\d+\/(cumprir|adiar|reabrir|desfazer-reabertura|perdido)$/.test(caminho) && metodo === 'POST') {
     const [, , , id, ac] = caminho.split('/');
     return { acao: `prazo.${ac}`, entidade: 'prazo', entidadeId: id, depois: { situacao: dados?.situacao || dados?.prazo?.situacao, vencimento: dados?.prazo?.vencimento } };
   }

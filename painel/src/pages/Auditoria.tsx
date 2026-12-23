@@ -22,6 +22,7 @@ const ROTULO_ACAO: Record<string, string> = {
   'prazo.cumprir': 'Prazo cumprido',
   'prazo.adiar': 'Prazo adiado',
   'prazo.reabrir': 'Prazo reaberto',
+  'prazo.desfazer-reabertura': 'Reabertura do prazo desfeita',
   'prazo.perdido': 'Prazo marcado como perdido',
   'documento.upload': 'Documento salvo no cofre',
   'documento.adendo': 'Adendo imutável anexado',

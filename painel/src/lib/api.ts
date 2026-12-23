@@ -762,6 +762,8 @@ export const prazosApi = {
     api<{ id: number; situacao: string }>(`/api/prazos/${id}/cumprir`, { method: 'POST', body: {} }),
   reabrir: (id: number) =>
     api<{ prazo: Prazo }>(`/api/prazos/${id}/reabrir`, { method: 'POST', body: {} }),
+  desfazerReabertura: (id: number) =>
+    api<{ prazo: Prazo }>(`/api/prazos/${id}/desfazer-reabertura`, { method: 'POST', body: {} }),
   adiar: (id: number, vencimento: string, motivo: string) =>
     api<{ prazo: Prazo }>(`/api/prazos/${id}/adiar`, {
       method: 'POST',

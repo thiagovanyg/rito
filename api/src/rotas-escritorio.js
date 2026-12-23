@@ -253,7 +253,7 @@ export async function rotasEscritorio(req, caminho, corpo, u, params) {
     return [201, { prazo }];
   }
 
-  if ((r = caminho.match(/^\/api\/prazos\/(\d+)\/(cumprir|perdido|reabrir|adiar|historico)$/))) {
+  if ((r = caminho.match(/^\/api\/prazos\/(\d+)\/(cumprir|perdido|reabrir|desfazer-reabertura|adiar|historico)$/))) {
     if (r[2] === 'historico') exigirJuridico(u); else exigirAdvogado(u);
     const id = Number(r[1]);
     const acao = r[2];
@@ -273,7 +273,21 @@ export async function rotasEscritorio(req, caminho, corpo, u, params) {
       return [200, { id, situacao: 'perdido', saiu_do_radar: true }];
     }
     if (acao === 'reabrir') {
-      return [200, { prazo: await linha(`UPDATE prazos SET situacao = 'aberto', cumprido_em = NULL, cumprido_por = NULL WHERE id = $1 RETURNING *`, [id]) }];
+      // guarda o que havia antes, para o "Desfazer"; reabrir o que já está aberto (clique repetido) não mexe em nada
+      const reaberto = await linha(`UPDATE prazos SET situacao = 'aberto', cumprido_em = NULL, cumprido_por = NULL,
+          antes_de_reabrir = jsonb_build_object('situacao', situacao, 'cumprido_em', cumprido_em, 'cumprido_por', cumprido_por)
+        WHERE id = $1 AND situacao <> 'aberto' RETURNING *`, [id]);
+      return [200, { prazo: reaberto || z }];
+    }
+    if (acao === 'desfazer-reabertura') {
+      // volta à situação anterior com a data original, que só o servidor conhece (a tela não manda data)
+      const prazo = await linha(`UPDATE prazos SET situacao = antes_de_reabrir->>'situacao',
+          cumprido_em = (antes_de_reabrir->>'cumprido_em')::timestamptz,
+          cumprido_por = (SELECT us.id FROM usuarios us WHERE us.id = (antes_de_reabrir->>'cumprido_por')::int),
+          antes_de_reabrir = NULL
+        WHERE id = $1 AND situacao = 'aberto' AND antes_de_reabrir IS NOT NULL RETURNING *`, [id]);
+      if (!prazo) falha(409, 'Não dá mais para desfazer: o prazo mudou depois de reaberto.');
+      return [200, { prazo }];
     }
     if (acao === 'adiar') {
       const novo = data(corpo.vencimento, { campo: 'o novo vencimento', obrigatorio: true });
@@ -282,7 +296,7 @@ export async function rotasEscritorio(req, caminho, corpo, u, params) {
       const prazo = await transacao(async () => {
         await query(`INSERT INTO prazos_historico (prazo_id, vencimento_antes, vencimento_depois, motivo, usuario_id) VALUES ($1, $2, $3, $4, $5)`,
           [id, z.vencimento, novo, motivo, u.id]);
-        return linha('UPDATE prazos SET vencimento = $2 WHERE id = $1 RETURNING *', [id, novo]);
+        return linha('UPDATE prazos SET vencimento = $2, antes_de_reabrir = NULL WHERE id = $1 RETURNING *', [id, novo]);
       });
       return [200, { prazo }];
     }

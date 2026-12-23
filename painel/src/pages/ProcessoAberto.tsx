@@ -34,7 +34,7 @@ import { Peticionar } from '../components/Peticionar';
 import { ModalEditarProcesso, SecaoCapa, SecaoClientes, SecaoEquipe, SecaoResumoCliente } from './ProcessoDetalhe';
 import { EquipeDoProcesso } from '../components/EquipeDoProcesso';
 import { Botao, Migalha, Pagina, Pilula, Topo } from '../ui/kit';
-import { AvisoDesfazer, type PrazoCumprido } from '../components/AvisoDesfazer';
+import { AvisoDesfazer, type PrazoMudado } from '../components/AvisoDesfazer';
 import { TrabalhoDoProcesso } from '../components/TrabalhoDoProcesso';
 
 const mensagemDe = (e: unknown, padrao: string) => (e instanceof ErroApi || e instanceof Error ? e.message : padrao);
@@ -80,7 +80,7 @@ export function ProcessoAberto({ id, sessao, clientes, onVoltar, onArquivado, on
   const [aba, setAba] = useState<'capa' | 'clientes' | 'equipe'>('capa');
   const [modalEditar, setModalEditar] = useState(false);
   const [ocupado, setOcupado] = useState<string | null>(null);
-  const [desfazer, setDesfazer] = useState<PrazoCumprido | null>(null);
+  const [desfazer, setDesfazer] = useState<PrazoMudado | null>(null);
   const antes = useRef<{ andamentos: number; publicacoes: number } | null>(null);
   const juridico = sessao.permissoes.juridico;
   const advogado = sessao.permissoes.advogado;
@@ -269,7 +269,7 @@ export function ProcessoAberto({ id, sessao, clientes, onVoltar, onArquivado, on
       )}
 
       {aviso && <Alerta tipo="ok" onFechar={() => setAviso(null)}>{aviso}</Alerta>}
-      {desfazer && <AvisoDesfazer key={desfazer.id} prazo={desfazer} onDesfeito={() => { setAviso(null); void carregar(); onAtualizarResumo?.(); }} onFechar={() => setDesfazer(null)} />}
+      {desfazer && <AvisoDesfazer key={`${desfazer.acao}-${desfazer.id}`} prazo={desfazer} onDesfeito={() => { setAviso(null); void carregar(); onAtualizarResumo?.(); }} onFechar={() => setDesfazer(null)} />}
       {erro && <Alerta tipo="erro" onFechar={() => setErro(null)}>{erro}</Alerta>}
       {an.alertas.map((a) => <Alerta key={a} tipo="atencao">{a}</Alerta>)}
 
@@ -389,7 +389,7 @@ export function ProcessoAberto({ id, sessao, clientes, onVoltar, onArquivado, on
                 <span className="flex shrink-0 items-center gap-2">
                   <span className={`tabular-nums ${z.situacao === 'perdido' ? 'text-red-700' : 'text-neutral-600'}`}>{dataBr(String(z.vencimento).slice(0, 10))}{z.situacao !== 'aberto' ? ` · ${z.situacao}` : ''}</span>
                   {z.situacao === 'aberto' && advogado && (
-                    <button type="button" disabled={ocupado === `cumprir:${z.id}`} onClick={() => void agir(`cumprir:${z.id}`, async () => { await prazosApi.cumprir(z.id); setDesfazer({ id: z.id, descricao: z.descricao }); }, 'Prazo cumprido.')}
+                    <button type="button" disabled={ocupado === `cumprir:${z.id}`} onClick={() => void agir(`cumprir:${z.id}`, async () => { await prazosApi.cumprir(z.id); setDesfazer({ id: z.id, descricao: z.descricao, acao: 'cumprido' }); }, 'Prazo cumprido.')}
                       className="rounded-full bg-[#17191e] px-2.5 py-1 text-[11px] font-medium text-white cursor-pointer disabled:opacity-50">Cumprir</button>
                   )}
                 </span>
