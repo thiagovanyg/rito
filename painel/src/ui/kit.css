@@ -231,6 +231,21 @@ button.k-kpi:hover { transform: translateY(-2px); box-shadow: 0 14px 30px -20px 
 }
 .k-aviso[data-tom='urgente'] { color: var(--sem-vermelho); }
 .k-aviso[data-tom='ok'] { color: var(--sem-verde); }
+.k-falha { flex-wrap: wrap; align-items: center; text-align: left; }
+.k-falha-botao { border: 1px solid currentColor; border-radius: 999px; padding: 4px 14px; font-weight: 600; cursor: pointer; }
+
+/* "Desfazer" depois de cumprir: fica na tela até fechar; no celular, acima da barra de baixo */
+.k-desfazer {
+  position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(96px + env(safe-area-inset-bottom, 0px)); z-index: 90;
+  display: flex; align-items: center; gap: 12px; width: max-content; max-width: calc(100vw - 24px);
+  padding: 10px 12px 10px 18px; border-radius: 18px; font-size: 13.5px;
+  background: #16181d; color: #ffffff; border: 1px solid rgba(255, 255, 255, 0.22); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+}
+.k-desfazer span { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.k-desfazer button { flex: none; cursor: pointer; border-radius: 999px; }
+.k-desfazer button[data-acao] { background: #ffffff; color: #16181d; padding: 6px 14px; font-weight: 600; }
+.k-desfazer button:disabled { opacity: 0.6; cursor: wait; }
+@media (min-width: 1024px) { .k-desfazer { bottom: 24px; } }
 
 /* ---------- campos de formulário ---------- */
 .k-campo { display: flex; flex-direction: column; gap: 6px; min-width: 0; }

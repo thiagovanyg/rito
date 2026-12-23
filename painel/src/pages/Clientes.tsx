@@ -18,7 +18,7 @@ import { CampanhasMeta } from '../components/CampanhasMeta';
 import { PaginaDocumentos } from './Documentos';
 import { VerContrato } from '../components/VerContrato';
 import {
- Avatar, Busca, Campo, Chips, dataBr, Grupo, Kpi, Modal, Pagina, Pilula, reais, Tabela, Topo, Vazio, type Coluna,
+ Avatar, Busca, Campo, Chips, dataBr, FalhaAoCarregar, Grupo, Kpi, Modal, Pagina, Pilula, reais, Tabela, Topo, Vazio, type Coluna,
 } from '../ui/kit';
 
 interface Props {
@@ -42,6 +42,7 @@ export function PaginaClientes({ sessao, onAtualizarResumo, onAbrirCaso, cliente
   const [aba] = useState<'clientes' | 'contatos' | 'documentos' | 'campanhas'>(abaInicial);
   const [clientes, setClientes] = useState<Cliente[] | null>(null);
   const [leads, setLeads] = useState<Lead[]>([]);
+  const [falha, setFalha] = useState<{ clientes?: boolean; leads?: boolean }>({});
   const [busca, setBusca] = useState('');
   const [buscaLead, setBuscaLead] = useState('');
   const [situacao, setSituacao] = useState<'ativos' | 'inativos' | 'todos'>('ativos');
@@ -56,14 +57,11 @@ export function PaginaClientes({ sessao, onAtualizarResumo, onAbrirCaso, cliente
   useEffect(() => { if (clienteInicial) setAberto(clienteInicial); }, [clienteInicial]);
 
   const carregar = useCallback(async () => {
-    try {
-      const [c, l] = await Promise.all([clientesApi.listar('', 'todos', 500), leadsApi.listar('abertos').catch(() => ({ leads: [] }))]);
-      setClientes(c.clientes);
-      setLeads(l.leads);
-    } catch (e) {
-      setErro(erroMsg(e, 'Não foi possível carregar os clientes.'));
-      setClientes([]);
-    }
+    const [c, l] = await Promise.allSettled([clientesApi.listar('', 'todos', 500), leadsApi.listar('abertos')]);
+    // sem resposta, nada de "0 clientes" nem "nenhum atrasado": clientes fica nulo e a tela mostra a falha
+    setClientes(c.status === 'fulfilled' ? c.value.clientes : null);
+    setLeads(l.status === 'fulfilled' ? l.value.leads : []);
+    setFalha({ clientes: c.status === 'rejected', leads: l.status === 'rejected' });
   }, []);
   useEffect(() => { void carregar(); }, [carregar]);
 
@@ -186,7 +184,11 @@ export function PaginaClientes({ sessao, onAtualizarResumo, onAbrirCaso, cliente
       {aviso && <div className="k-aviso" data-tom="ok"><Check className="w-4 h-4 mt-0.5" />{aviso}</div>}
       {erro && <div className="k-aviso" data-tom="urgente"><ShieldAlert className="w-4 h-4 mt-0.5" />{erro}</div>}
 
-      {aba === 'clientes' && (<>
+      {aba === 'clientes' && clientes === null && (falha.clientes
+        ? <FalhaAoCarregar oQue="os clientes" onTentar={() => { setFalha({}); void carregar(); }} />
+        : <div className="k-grupo"><div className="k-vazio">Carregando clientes…</div></div>)}
+
+      {aba === 'clientes' && clientes !== null && (<>
         <div className="k-grade k-g4">
           <Kpi icone={Users} rotulo="Clientes ativos" valor={ativos.length} nota={`${lista.length - ativos.length} inativos · ${ativos.filter((c) => c.tipo_pessoa === 'PJ').length} PJ`}
             onClick={() => { setSegmento('todos'); setSituacao('ativos'); }} />
@@ -249,7 +251,9 @@ export function PaginaClientes({ sessao, onAtualizarResumo, onAbrirCaso, cliente
         </Grupo>
       </>)}
 
-      {aba === 'contatos' && (
+      {aba === 'contatos' && falha.leads && <FalhaAoCarregar oQue="os contatos" onTentar={() => { setFalha({}); void carregar(); }} />}
+
+      {aba === 'contatos' && !falha.leads && (
         <Grupo pasta icone={UserPlus} titulo="Esperando resposta" meio={<Busca valor={buscaLead} onChange={setBuscaLead} placeholder="Nome, telefone ou e-mail" />}><Tabela colunas={colLeads} linhas={leadsVisiveis} reiniciarCom={buscaLead} chave={(l) => l.id} rotulo="contatos" porPagina={25}
           vazio={<Vazio icone={UserPlus} titulo="Nenhum contato na fila">Quem preencher o formulário do site ou chamar no WhatsApp aparece aqui.</Vazio>} /></Grupo>
       )}
@@ -281,7 +285,7 @@ function PaginaDoCliente({ id, sessao, onVoltar, onEditar, onAbrirCaso, recarreg
   recarregarLista: () => Promise<void>; form: Cliente | 'novo' | null; fecharForm: () => void;
 }) {
   const [ficha, setFicha] = useState<FichaCliente | null>(null);
-  const [prazos, setPrazos] = useState<Prazo[]>([]);
+  const [prazos, setPrazos] = useState<Prazo[] | null>(null); // nulo: não carregou
   const [honorarios, setHonorarios] = useState<Honorario[]>([]);
   const [contratoAberto, setContratoAberto] = useState<Honorario | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -294,7 +298,7 @@ function PaginaDoCliente({ id, sessao, onVoltar, onEditar, onAbrirCaso, recarreg
     try {
       const [f, p, h] = await Promise.all([
         clientesApi.ficha(id),
-        juridico ? prazosApi.listar('aberto', id).then((r) => r.prazos).catch(() => []) : Promise.resolve([]),
+        juridico ? prazosApi.listar('aberto', id).then((r) => r.prazos).catch(() => null) : Promise.resolve([]),
         financeiro ? honorariosApi.listar(id).then((r) => r.honorarios).catch(() => []) : Promise.resolve([]),
       ]);
       setFicha(f); setPrazos(p); setHonorarios(h);
@@ -313,7 +317,7 @@ function PaginaDoCliente({ id, sessao, onVoltar, onEditar, onAbrirCaso, recarreg
   const c = ficha.cliente;
   const emAberto = honorarios.reduce((s, h) => s + (h.em_aberto_centavos || 0), 0);
   const recebido = honorarios.reduce((s, h) => s + (h.recebido_centavos || 0), 0);
-  const atrasados = prazos.filter((p) => p.vencimento < hojeIso()).length;
+  const atrasados = (prazos || []).filter((p) => p.vencimento < hojeIso()).length;
   const pendentes = ficha.documentos_pendentes.filter((d) => d.situacao === 'pendente');
 
   async function alternarAtivo() {
@@ -363,8 +367,8 @@ function PaginaDoCliente({ id, sessao, onVoltar, onEditar, onAbrirCaso, recarreg
       <Grupo icone={FolderOpen} titulo="Resumo">
         <div className="k-grade k-g4">
           <Kpi icone={Briefcase} rotulo="Processos" valor={ficha.processos.length} nota={`${ficha.processos.filter((p) => !p.arquivado).length} ativos`} />
-          <Kpi icone={CalendarClock} rotulo="Prazos em aberto" valor={juridico ? prazos.length : '—'} tom={atrasados ? 'urgente' : undefined}
-            nota={!juridico ? 'sem acesso ao jurídico' : atrasados ? `${atrasados} atrasado${atrasados > 1 ? 's' : ''}` : 'nada atrasado'} />
+          <Kpi icone={CalendarClock} rotulo="Prazos em aberto" valor={juridico && prazos ? prazos.length : '—'} tom={atrasados ? 'urgente' : undefined}
+            nota={!juridico ? 'sem acesso ao jurídico' : !prazos ? 'não consegui carregar' : atrasados ? `${atrasados} atrasado${atrasados > 1 ? 's' : ''}` : 'nada atrasado'} />
           <Kpi escuro icone={Receipt} rotulo="A receber" valor={financeiro ? reais(emAberto, true) : '—'} nota={financeiro ? `${reais(recebido, true)} já recebido` : 'sem acesso ao financeiro'} />
           <Kpi icone={FileText} rotulo="Documentos pendentes" valor={pendentes.length} tom={pendentes.length ? 'alerta' : 'ok'} nota={pendentes.length ? 'aguardando o cliente' : 'nada pendente'} />
         </div>
@@ -393,7 +397,7 @@ function PaginaDoCliente({ id, sessao, onVoltar, onEditar, onAbrirCaso, recarreg
 
           {juridico && (
             <Grupo icone={CalendarClock} titulo="Prazos em aberto">
-              {prazos.length ? (
+              {!prazos ? <FalhaAoCarregar oQue="os prazos deste cliente" onTentar={() => void carregar()} /> : prazos.length ? (
                 <div className="k-lista">
                   {prazos.map((p) => {
                     const sem = semaforoPorDias(diffDiasIso(p.vencimento));

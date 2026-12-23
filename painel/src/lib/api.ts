@@ -311,6 +311,20 @@ export interface Prazo {
   cumprido_em?: string | null;
 }
 
+/** a conta única de "prazos em dia" (Radar, Jurimetria e Relatórios) */
+export interface PrazosEmDia {
+  percentual: number | null; // null: nenhum prazo para medir
+  meta: number;
+  abaixo_da_meta: boolean;
+  no_prazo: number;
+  com_atraso: number;
+  perdidos: number;
+  vencidos_abertos: number;
+  total: number;
+  dias: number;
+  definicao: string;
+}
+
 export interface HistoricoPrazo {
   vencimento_antes: string;
   vencimento_depois: string;
@@ -727,6 +741,7 @@ export const prazosApi = {
     if (clienteId !== undefined) q.set('cliente', String(clienteId));
     return api<{ prazos: Prazo[] }>(`/api/prazos?${q.toString()}`, { porEquipe: opcoes.porEquipe });
   },
+  emDia: () => api<{ em_dia: PrazosEmDia }>('/api/prazos/em-dia', { porEquipe: true }),
   calcular: (dados: { inicio: string; dias: number; dias_uteis: boolean }) =>
     api<{
       vencimento: string;

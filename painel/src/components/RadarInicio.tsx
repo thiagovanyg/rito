@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import {
   api,
+  cargoPode,
   clientesApi,
   ErroApi,
   intimacoesApi,
@@ -29,6 +30,7 @@ import {
   radarApi,
   type ItemRadar,
   type Prazo,
+  type PrazosEmDia,
   type ProcessoResumo,
   type SessaoRito,
 } from '../lib/api';
@@ -40,6 +42,8 @@ import {
   saudacao,
   somarDiasIso,
 } from '../lib/format';
+import { FalhaAoCarregar } from '../ui/kit';
+import { AvisoDesfazer, type PrazoCumprido } from './AvisoDesfazer';
 
 export type SecaoDestino =
   | 'bases'
@@ -328,11 +332,19 @@ function Mostrador({ quando, progresso }: { quando: string | null | undefined; p
 export function RadarInicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }: Props) {
   const [escopo, setEscopo] = useState<'todos' | 'eu'>('todos');
   const [pautaAberta, setPautaAberta] = useState(false);
-  const [itens, setItens] = useState<ItemRadar[]>([]);
-  const [prazos, setPrazos] = useState<Prazo[]>([]);
-  const [processos, setProcessos] = useState<ProcessoResumo[]>([]);
-  const [totalClientes, setTotalClientes] = useState(0);
-  const [totalLeads, setTotalLeads] = useState(0);
+  // nulo = ainda sem resposta confirmada (carregando ou falhou): sem resposta, a tela não afirma nada
+  const [itensRadar, setItensRadar] = useState<ItemRadar[] | null>(null);
+  const [listaPrazos, setPrazos] = useState<Prazo[] | null>(null);
+  const [listaProcessos, setProcessos] = useState<ProcessoResumo[] | null>(null);
+  const [totalClientes, setTotalClientes] = useState<number | null>(null);
+  const [totalLeads, setTotalLeads] = useState<number | null>(null);
+  const [medida, setMedida] = useState<PrazosEmDia | null>(null);
+  const [falhas, setFalhas] = useState<string[]>([]);
+  const [desfazer, setDesfazer] = useState<PrazoCumprido | null>(null);
+  const pedido = useRef(0);
+  // secretaria (e cargo sem Processos) não vê prazos: a tela não fala deles
+  const juridico = sessao.permissoes.juridico;
+  const vePrazos = juridico && cargoPode(sessao, 'processos');
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
   const [acaoEmCurso, setAcaoEmCurso] = useState<string | null>(null);
@@ -340,38 +352,51 @@ export function RadarInicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }
   const [cnjCopiado, setCnjCopiado] = useState(false);
 
   async function carregar() {
+    const meu = ++pedido.current;
     setCarregando(true);
     setErro(null);
-    try {
-      const [rad, clis, lds, procs, przs] = await Promise.all([
-        radarApi.listar(escopo, 14),
-        clientesApi.listar().catch(() => ({ clientes: [] })),
-        leadsApi.listar('abertos').catch(() => ({ leads: [] })),
-        sessao.permissoes.juridico
-          ? processosApi.listar('', { porEquipe: true }).catch(() => ({ processos: [] }))
-          : Promise.resolve({ processos: [] }),
-        sessao.permissoes.juridico
-          ? prazosApi.listar('todos', undefined, { porEquipe: true }).catch(() => ({ prazos: [] }))
-          : Promise.resolve({ prazos: [] }),
-      ]);
-      setItens(Array.isArray(rad?.itens) ? rad.itens : []);
-      setTotalClientes(clis.clientes.length);
-      setTotalLeads(lds.leads.length);
-      setProcessos(procs.processos);
-      setPrazos(przs.prazos);
-      onAtualizarResumo?.();
-    } catch (err) {
-      setErro(err instanceof ErroApi ? err.message : 'Erro ao carregar o Radar.');
-    } finally {
-      setCarregando(false);
-    }
+    setFalhas([]);
+    const [rad, clis, lds, procs, przs, dia] = await Promise.allSettled([
+      radarApi.listar(escopo, 14),
+      clientesApi.listar(),
+      leadsApi.listar('abertos'),
+      juridico ? processosApi.listar('', { porEquipe: true }) : Promise.resolve({ processos: [] as ProcessoResumo[] }),
+      vePrazos ? prazosApi.listar('todos', undefined, { porEquipe: true }) : Promise.resolve({ prazos: [] as Prazo[] }),
+      vePrazos ? prazosApi.emDia() : Promise.resolve(null),
+    ]);
+    if (meu !== pedido.current) return; // chegou depois de outro pedido
+    const nao: string[] = [];
+    const ler = <T,>(oQue: string, r: PromiseSettledResult<T>): T | null => {
+      if (r.status === 'fulfilled') return r.value;
+      // 403 é falta de acesso, não falha: o bloco só fica sem número
+      if (!(r.reason instanceof ErroApi && r.reason.status === 403)) nao.push(oQue);
+      return null;
+    };
+    const radar = ler('a pauta', rad);
+    setItensRadar(radar ? (Array.isArray(radar.itens) ? radar.itens : []) : null);
+    setPrazos(ler('os prazos', przs)?.prazos ?? null);
+    setMedida(ler('a medida de prazos em dia', dia)?.em_dia ?? null);
+    setTotalClientes(ler('os clientes', clis)?.clientes.length ?? null);
+    setTotalLeads(ler('os contatos', lds)?.leads.length ?? null);
+    setProcessos(ler('os processos', procs)?.processos ?? null);
+    setFalhas(nao);
+    setCarregando(false);
+    onAtualizarResumo?.();
   }
 
   useEffect(() => {
+    setItensRadar(null); // o que veio do outro escopo não vale para este
     void carregar();
   }, [escopo]);
 
   const hoje = hojeIso();
+  // para as contas: vazio enquanto não há resposta. Na tela, quem decide o que afirmar é o "nulo" acima.
+  const itens = useMemo(() => (itensRadar || []).filter((i) => vePrazos || i.tipo !== 'prazo'), [itensRadar, vePrazos]);
+  const prazos = useMemo(() => listaPrazos || [], [listaPrazos]);
+  const processos = useMemo(() => listaProcessos || [], [listaProcessos]);
+  const semResposta = carregando ? 'carregando…' : 'não carregou';
+  const nPrazos = (n: number) => (listaPrazos ? n : '—');
+  const nItens = (n: number) => (itensRadar ? n : '—');
 
   const prazosAbertos = useMemo(
     () =>
@@ -380,7 +405,6 @@ export function RadarInicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }
         .sort((a, b) => a.vencimento.localeCompare(b.vencimento)),
     [prazos],
   );
-  const prazosCumpridos = useMemo(() => prazos.filter((p) => p.situacao === 'cumprido').length, [prazos]);
   const atrasados = useMemo(
     () => prazosAbertos.filter((p) => diffDiasIso(p.vencimento) < 0).length,
     [prazosAbertos],
@@ -436,12 +460,6 @@ export function RadarInicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }
   const totalSemana = semana.reduce((s, d) => s + d.prazos + d.aud, 0);
   const maxDia = Math.max(2, ...semana.map((d) => Math.max(d.prazos, d.aud)));
 
-  const emDia = useMemo(() => {
-    const total = prazosAbertos.length + prazosCumpridos;
-    if (!total) return 100;
-    return Math.round(((total - atrasados) / total) * 100);
-  }, [prazosAbertos.length, prazosCumpridos, atrasados]);
-
   const pautaFiltrada = useMemo(() => {
     const q = buscaGlobal.trim().toLowerCase();
     if (!q) return itens;
@@ -457,10 +475,11 @@ export function RadarInicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }
     });
   }, [itens, buscaGlobal]);
 
-  async function cumprirPrazo(prazoId: number) {
+  async function cumprirPrazo(prazoId: number, descricao: string) {
     setAcaoEmCurso(`prazo:${prazoId}`);
     try {
       await prazosApi.cumprir(prazoId);
+      setDesfazer({ id: prazoId, descricao });
       await carregar();
     } catch (err) {
       setErro(err instanceof ErroApi ? err.message : 'Não foi possível cumprir o prazo.');
@@ -510,6 +529,7 @@ export function RadarInicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }
     try {
       if (tipo === 'prazo') {
         await prazosApi.cumprir(id);
+        setDesfazer({ id, descricao: item.titulo });
       } else if (tipo === 'lead') {
         await leadsApi.virarCliente(id);
       } else if (tipo === 'intimacao') {
@@ -595,6 +615,10 @@ export function RadarInicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }
           <span>{erro}</span>
         </div>
       )}
+      {!carregando && falhas.length > 0 && (
+        <FalhaAoCarregar oQue={falhas.join(', ')} onTentar={() => void carregar()} />
+      )}
+      {desfazer && <AvisoDesfazer key={desfazer.id} prazo={desfazer} onDesfeito={() => void carregar()} onFechar={() => setDesfazer(null)} />}
 
       <section className="sl-palco">
         {/* ========== Abertura da sessão (centralizada, eixo da sala) ========== */}
@@ -640,24 +664,24 @@ export function RadarInicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }
                 ))}
               </div>
             }
-            onAbrir={() => onIrPara('prazos')}
+            onAbrir={() => onIrPara(vePrazos ? 'prazos' : 'agenda')}
           />
           <div className="sl-bancada-grade">
-            <button type="button" className="sl-interno" onClick={() => onIrPara('prazos')}>
+            {vePrazos && <button type="button" className="sl-interno" onClick={() => onIrPara('prazos')}>
               <div className="sl-interno-cab">
                 <span className="sl-mini-icone"><Hourglass className="w-3.5 h-3.5" /></span>
                 Prazos para hoje
               </div>
               <div className="sl-interno-base">
                 <div>
-                  <div className="sl-num">{vencemHoje + atrasados}</div>
-                  <div className="sl-interno-nota" data-tom={atrasados > 0 ? 'urgente' : 'neutro'}>
-                    {atrasados > 0 ? `${atrasados} atrasado${atrasados === 1 ? '' : 's'}` : 'nenhum atrasado'}
+                  {carregando && !listaPrazos ? <span className="sl-esqueleto" aria-label="Carregando" /> : <div className="sl-num">{nPrazos(vencemHoje)}</div>}
+                  <div className="sl-interno-nota" data-tom={!listaPrazos || atrasados > 0 ? 'urgente' : 'neutro'}>
+                    {!listaPrazos ? semResposta : atrasados > 0 ? `e ${atrasados} atrasado${atrasados === 1 ? '' : 's'}` : 'nenhum atrasado'}
                   </div>
                 </div>
-                <MiniColunas valores={seriePrazos.vals} destaques={[0, 1]} rotulos={seriePrazos.rot} />
+                {listaPrazos && <MiniColunas valores={seriePrazos.vals} destaques={[0, 1]} rotulos={seriePrazos.rot} />}
               </div>
-            </button>
+            </button>}
             <button type="button" className="sl-interno" onClick={() => onIrPara('agenda')}>
               <div className="sl-interno-cab">
                 <span className="sl-mini-icone"><CalendarDays className="w-3.5 h-3.5" /></span>
@@ -665,9 +689,9 @@ export function RadarInicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }
               </div>
               <div className="sl-interno-base">
                 <div>
-                  <div className="sl-num">{audiencias.length}</div>
+                  <div className="sl-num">{nItens(audiencias.length)}</div>
                   <div className="sl-interno-nota">
-                    {proximaAudiencia?.quando ? `próxima ${formatarDataDiaMes(proximaAudiencia.quando)}` : 'nenhuma marcada'}
+                    {!itensRadar ? semResposta : proximaAudiencia?.quando ? `próxima ${formatarDataDiaMes(proximaAudiencia.quando)}` : 'nenhuma marcada'}
                   </div>
                 </div>
                 <MiniTrilha dias={trilhaAudiencias} />
@@ -680,13 +704,13 @@ export function RadarInicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }
               </div>
               <div className="sl-interno-base">
                 <div>
-                  <div className="sl-num">{intimacoes.length}</div>
-                  <div className="sl-interno-nota">no DJEN</div>
+                  <div className="sl-num">{nItens(intimacoes.length)}</div>
+                  <div className="sl-interno-nota">{itensRadar ? 'no DJEN' : semResposta}</div>
                 </div>
                 {intimacoesPorTribunal.length > 0 ? (
                   <MiniSegmentos partes={intimacoesPorTribunal} />
                 ) : (
-                  <span className="sl-interno-nota">caixa limpa</span>
+                  itensRadar && <span className="sl-interno-nota">caixa limpa</span>
                 )}
               </div>
             </button>
@@ -697,8 +721,8 @@ export function RadarInicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }
               </div>
               <div className="sl-interno-base">
                 <div>
-                  <div className="sl-num">{movNovas}</div>
-                  <div className="sl-interno-nota">em {processos.length} processos</div>
+                  <div className="sl-num">{listaProcessos ? movNovas : '—'}</div>
+                  <div className="sl-interno-nota">{listaProcessos ? `em ${processos.length} processos` : semResposta}</div>
                 </div>
                 <MiniColunas
                   valores={andamentosPorProcesso.map((p) => p.n)}
@@ -712,7 +736,7 @@ export function RadarInicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }
 
         {/* ========== Mesa · Tribuna · Cartório ========== */}
         <div className="sl-piso">
-          <article className="sl-card">
+          {vePrazos && <article className="sl-card">
             <CabecalhoCard
               icone={<FileText className="w-4 h-4" />}
               titulo="Sua mesa"
@@ -728,23 +752,27 @@ export function RadarInicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }
                       <div className="sl-linha-titulo">{p.descricao}</div>
                       <div className="sl-linha-meta">{p.cliente_nome || 'Sem cliente'}</div>
                     </div>
-                    <button
-                      type="button"
-                      className="sl-pilula sl-pilula-acao"
-                      data-tom={rel.tom}
-                      disabled={acaoEmCurso === `prazo:${p.id}`}
-                      onClick={() => void cumprirPrazo(p.id)}
-                      title="Marcar como cumprido"
-                    >
-                      <span className="sl-pilula-normal">{rel.texto}</span>
-                      <span className="sl-pilula-hover">Cumprir</span>
-                    </button>
+                    {/* a etiqueta só informa; cumprir é sempre no botão escrito */}
+                    <div className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-2">
+                      <span className="sl-pilula" data-tom={rel.tom}>{rel.texto}</span>
+                      {sessao.permissoes.advogado && (
+                        <button
+                          type="button"
+                          className="sl-btn-escuro sl-btn-mini"
+                          disabled={acaoEmCurso === `prazo:${p.id}`}
+                          onClick={() => void cumprirPrazo(p.id, p.descricao)}
+                        >
+                          Cumprir
+                        </button>
+                      )}
+                    </div>
                   </li>
                 );
               })}
-              {prazosAbertos.length === 0 && <li className="sl-vazio">Mesa limpa. Nenhum prazo aberto.</li>}
+              {!listaPrazos && <li className="sl-vazio">{carregando ? <><span className="sl-esqueleto sl-esqueleto-linha" /><span className="sl-esqueleto sl-esqueleto-linha" /></> : 'Não consegui carregar os prazos.'}</li>}
+              {listaPrazos && prazosAbertos.length === 0 && <li className="sl-vazio">Mesa limpa. Nenhum prazo aberto.</li>}
             </ul>
-          </article>
+          </article>}
 
           <article
             className="sl-card sl-tribuna"
@@ -800,7 +828,7 @@ export function RadarInicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }
                     </button>
                   )}
                   <div className="sl-tribuna-acoes">
-                    {ACAO_TIPO[naTribuna.tipo] && (
+                    {ACAO_TIPO[naTribuna.tipo] && (naTribuna.tipo !== 'prazo' || sessao.permissoes.advogado) && (
                       <button
                         type="button"
                         className="sl-btn-escuro"
@@ -834,7 +862,11 @@ export function RadarInicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }
                 )}
               </>
             ) : (
-              <p className="sl-vazio">Nada pendente. A sessão está em ordem.</p>
+              <p className="sl-vazio">
+                {!itensRadar
+                  ? (carregando ? <span className="sl-esqueleto sl-esqueleto-linha" aria-label="Carregando" /> : 'Não consegui carregar a pauta.')
+                  : vePrazos ? 'Nada pendente. A sessão está em ordem.' : 'Nada na sua fila agora.'}
+              </p>
             )}
           </article>
 
@@ -881,7 +913,7 @@ export function RadarInicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }
                   </button>
                 </li>
               ))}
-              {publicacoes.length === 0 && <li className="sl-vazio">Nenhuma publicação nova.</li>}
+              {publicacoes.length === 0 && <li className="sl-vazio">{itensRadar ? 'Nenhuma publicação nova.' : carregando ? <span className="sl-esqueleto sl-esqueleto-linha" aria-label="Carregando" /> : 'Não consegui carregar as publicações.'}</li>}
             </ul>
           </article>
         </div>
@@ -894,16 +926,16 @@ export function RadarInicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }
               titulo="Pauta da semana"
               extra={
                 <span className="sl-legenda">
-                  <i data-tipo="prazo" /> prazos <i data-tipo="aud" /> audiências
+                  {vePrazos && <><i data-tipo="prazo" /> prazos </>}<i data-tipo="aud" /> audiências
                 </span>
               }
               onAbrir={() => onIrPara('agenda')}
             />
             <div className="flex items-baseline gap-2 mt-4">
-              <span className="sl-num">{totalSemana}</span>
+              <span className="sl-num">{itensRadar && listaPrazos ? totalSemana : '—'}</span>
               <span className="sl-texto-suave text-[14px]">compromissos nos próximos 7 dias</span>
             </div>
-            <div className="sl-semana">
+            {itensRadar && listaPrazos && <div className="sl-semana">
               {semana.map((d) => {
                 const alturaP = d.prazos ? 26 + (d.prazos / maxDia) * 86 : 0;
                 const alturaA = d.aud ? 26 + (d.aud / maxDia) * 86 : 0;
@@ -925,7 +957,7 @@ export function RadarInicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }
                   </button>
                 );
               })}
-            </div>
+            </div>}
           </article>
 
           <article className="sl-card">
@@ -935,29 +967,34 @@ export function RadarInicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }
               onAbrir={() => onIrPara('clientes')}
             />
             <div className="flex items-baseline gap-2 mt-4">
-              <span className="sl-num">{totalClientes}</span>
+              <span className="sl-num">{totalClientes ?? '—'}</span>
               <span className="sl-texto-suave text-[14px]">
-                clientes · {processos.length} processos
+                clientes{juridico && listaProcessos ? ` · ${processos.length} processos` : ''}
               </span>
             </div>
             <div className="sl-juri" aria-hidden="true">
-              {Array.from({ length: Math.min(totalClientes, 14) }, (_, k) => (
+              {Array.from({ length: Math.min(totalClientes || 0, 14) }, (_, k) => (
                 <i key={`c${k}`} />
               ))}
-              {Array.from({ length: Math.min(totalLeads, 4) }, (_, k) => (
+              {Array.from({ length: Math.min(totalLeads || 0, 4) }, (_, k) => (
                 <i key={`l${k}`} data-novo="true" />
               ))}
             </div>
             <div className="sl-rodape-card">
-              <span>
-                <i className="sl-ponto" data-tom="ok" /> {emDia}% dos prazos em dia
-              </span>
-              {totalLeads > 0 && (
+              {vePrazos && (
+                <span>
+                  {!medida ? `prazos em dia: ${semResposta}`
+                    : medida.percentual === null ? 'sem prazo para medir ainda'
+                      : <><i className="sl-ponto" data-tom={medida.abaixo_da_meta ? 'urgente' : 'ok'} /> {medida.percentual.toLocaleString('pt-BR')}% dos prazos em dia · {medida.abaixo_da_meta ? 'abaixo da ' : ''}meta de {medida.meta}%</>}
+                </span>
+              )}
+              {!!totalLeads && totalLeads > 0 && (
                 <button type="button" onClick={() => onIrPara('clientes')}>
                   <i className="sl-ponto" data-tom="urgente" /> {totalLeads} novos contatos
                 </button>
               )}
             </div>
+            {vePrazos && medida && <p className="sl-texto-suave mt-2 text-[11.5px]">{medida.definicao}</p>}
           </article>
         </div>
 

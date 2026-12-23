@@ -227,7 +227,7 @@ export async function rotasEscritorio(req, caminho, corpo, u, params) {
       FROM prazos z LEFT JOIN processos p ON p.id = z.processo_id LEFT JOIN clientes c ON c.id = z.cliente_id
       LEFT JOIN usuarios r ON r.id = z.responsavel_id
       ${f.length ? `WHERE ${f.join(' AND ')}` : ''}
-      ORDER BY z.situacao = 'aberto' DESC, z.vencimento >= $${iHoje}::date - 7 DESC, z.vencimento LIMIT 500`, vals) }];
+      ORDER BY ${situacao === 'cumprido' ? 'z.cumprido_em DESC NULLS LAST,' : ''} z.situacao = 'aberto' DESC, z.vencimento >= $${iHoje}::date - 7 DESC, z.vencimento LIMIT 500`, vals) }];
   }
 
   if (caminho === '/api/prazos' && m === 'POST') {

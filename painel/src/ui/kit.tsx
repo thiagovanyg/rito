@@ -1,6 +1,6 @@
 // Kit do painel: componentes com a linguagem do Radar (ver ui/kit.css).
 import { useEffect, useMemo, useState, type ButtonHTMLAttributes, type ComponentType, type ReactNode } from 'react';
-import { ArrowLeft, ArrowUpRight, ChevronLeft, ChevronRight, Inbox, Search, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ArrowUpRight, ChevronLeft, ChevronRight, Inbox, Search, X } from 'lucide-react';
 import { iniciais, tomAvatar } from '../lib/format';
 import './kit.css';
 
@@ -153,6 +153,18 @@ export function Avatar({ nome, tamanho = 36 }: { nome?: string | null; tamanho?:
     <span className={`sl-avatar ${tomAvatar(nome || '?')}`} style={{ width: tamanho, height: tamanho, fontSize: tamanho * 0.3 }}>
       {iniciais(nome)}
     </span>
+  );
+}
+
+/** Falha ao carregar: aparece no lugar da lista. Nunca mostrar "vazio" ou "em dia" quando não veio resposta.
+ *  `motivo` é o texto da recusa da API (sem acesso): aí não há o que tentar de novo. */
+export function FalhaAoCarregar({ oQue, onTentar, motivo }: { oQue: string; onTentar?: () => void; motivo?: string | null }) {
+  return (
+    <div className="k-aviso k-falha" data-tom="urgente" role="alert">
+      <AlertTriangle className="w-4 h-4 shrink-0" />
+      <span>{motivo || `Não consegui carregar ${oQue}.`}</span>
+      {!motivo && onTentar && <button type="button" className="k-falha-botao" onClick={onTentar}>Tentar de novo</button>}
+    </div>
   );
 }
 

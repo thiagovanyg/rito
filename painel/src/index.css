@@ -383,6 +383,10 @@ html.tema-escuro .sl-palco {
 }
 .sl-pilula[data-tom="urgente"] { background: var(--sl-acento); border-color: transparent; color: #fff; }
 .sl-pilula[data-tom="alerta"] { color: var(--sl-alerta); border-color: color-mix(in srgb, var(--sl-alerta) 35%, transparent); }
+/* bloco cinza: ainda não veio resposta (nada de "0" ou "em dia" antes da hora) */
+.sl-esqueleto { display: inline-block; width: 72px; height: 34px; border-radius: 10px; background: color-mix(in srgb, var(--sl-suave) 24%, transparent); animation: sl-pulsar 1.2s ease-in-out infinite; }
+.sl-esqueleto-linha { display: block; width: 100%; height: 14px; margin: 8px 0; }
+@keyframes sl-pulsar { 50% { opacity: 0.45; } }
 .sl-pilula-acao { cursor: pointer; min-width: 92px; text-align: center; transition: all 180ms ease; }
 .sl-pilula-hover { display: none; }
 .sl-pilula-acao:hover { background: var(--sl-tinta); color: var(--sl-interno); border-color: transparent; }
