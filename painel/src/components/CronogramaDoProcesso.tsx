@@ -67,7 +67,7 @@ export function CronogramaDoProcesso({ processoId, advogado }: { processoId: num
             <span><b>{r.concluidas}</b> de {r.total} etapas</span>
             {r.atual && <span>agora: <b>{r.atual.nome}</b></span>}
             {r.fim_previsto && <span>fim previsto <b>{dataBr(r.fim_previsto)}</b></span>}
-            {desvio !== 0 && <Pilula tom={desvio > 0 ? 'urgente' : 'ok'}>{desvio > 0 ? `+${desvio}` : desvio} dias do plano</Pilula>}
+            {desvio !== 0 && <Pilula tom={desvio > 0 ? 'urgente' : 'azul'}>{desvio > 0 ? `+${desvio}` : desvio} dias do plano</Pilula>}
             {r.atrasadas > 0 && <Pilula tom="urgente">{r.atrasadas} atrasada{r.atrasadas > 1 ? 's' : ''}</Pilula>}
           </div>
         )}
@@ -128,7 +128,7 @@ export function CronogramaDoProcesso({ processoId, advogado }: { processoId: num
                 <div className="k-crono-datas">
                   <span>{e.status === 'concluida' ? 'concluída' : 'prevista'} <b>{dataBr(e.status === 'concluida' ? e.data_realizada : e.data_prevista)}</b></span>
                   {e.data_prometida && <small>prometida {dataBr(e.data_prometida)}</small>}
-                  {e.desvio_dias !== 0 && <small data-tom={e.desvio_dias > 0 ? 'urgente' : 'ok'}>{e.desvio_dias > 0 ? '+' : ''}{e.desvio_dias} d do plano</small>}
+                  {e.desvio_dias !== 0 && <small data-tom={e.desvio_dias > 0 ? 'urgente' : 'azul'}>{e.desvio_dias > 0 ? '+' : ''}{e.desvio_dias} d do plano</small>}
                 </div>
                 {advogado && (
                   <div className="k-crono-acoes">

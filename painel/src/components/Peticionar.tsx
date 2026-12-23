@@ -8,7 +8,9 @@ import { ErroApi } from '../lib/api';
 import { arquivoEmBase64 } from '../lib/api-pje';
 import { api } from '../lib/api';
 import { abrirPdf, peticoesApi, type ArquivoEnvio, type Peticao, type Preparo, type PrazoAberto, type SituacaoPeticao, type TipoDocumento } from '../lib/api-peticoes';
-import { FalhaAoCarregar } from '../ui/kit';
+import { FalhaAoCarregar, Pilula } from '../ui/kit';
+import { diffDiasIso } from '../lib/format';
+import { semaforoPorDias, type TomPilula } from '../lib/semaforo';
 
 const mensagem = (e: unknown, padrao: string) => (e instanceof ErroApi || e instanceof Error ? e.message : padrao);
 const dataHora = (iso: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '');
@@ -17,12 +19,12 @@ const tamanho = (n: number) => (n > 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1
 const LIMITE = 5 * 1024 * 1024;
 const hojeIso = () => new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
 
-export const SITUACAO: Record<SituacaoPeticao, [string, string]> = {
-  rascunho: ['Rascunho', 'bg-[#f3f1ec] text-neutral-600'],
-  enviando: ['Enviando', 'bg-[var(--r-sup-3)] text-[var(--r-tinta)]'],
-  protocolada: ['Protocolada', 'bg-[#dff2ea] text-[#174f3d]'],
-  recusada: ['Recusada', 'bg-[#f3f1ec] text-[var(--r-acento)]'],
-  incerta: ['Conferir no PJe', 'bg-[#f3f1ec] text-neutral-600'],
+export const SITUACAO: Record<SituacaoPeticao, [string, TomPilula]> = {
+  rascunho: ['Rascunho', undefined],
+  enviando: ['Enviando', 'azul'],
+  protocolada: ['Protocolada', 'ok'],
+  recusada: ['Recusada', 'urgente'],
+  incerta: ['Conferir no PJe', 'alerta'],
 };
 export const botaoSec = 'inline-flex items-center gap-1.5 rounded-full border border-black/10 bg-white px-3 py-1.5 text-xs font-medium text-neutral-700 hover:border-black/25 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
 const botaoPri = 'inline-flex items-center gap-1.5 rounded-full bg-[#1c2026] px-4 py-2 text-xs font-semibold text-white hover:bg-black transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
@@ -276,9 +278,11 @@ export function CartaoPeticao({ p, advogado, aprova, mostrarProcesso, onEditar, 
   p: Peticao; advogado: boolean; aprova: boolean; onAprovada: () => void; mostrarProcesso?: boolean;
   onEditar: () => void; onProtocolar: () => void; onApagar: () => void; onErro: (m: string) => void;
 }) {
-  const [rotulo, tom] = SITUACAO[p.situacao];
+  // rascunho já aprovado = pronta para protocolar
+  const [rotulo, tom]: [string, TomPilula] = p.situacao === 'rascunho' && p.aprovacao ? ['Pronta para protocolar', 'azul'] : SITUACAO[p.situacao];
   const editavel = ['rascunho', 'recusada'].includes(p.situacao);
   const vencido = p.prazo?.situacao === 'aberto' && p.prazo.vencimento && p.prazo.vencimento < hojeIso();
+  const corPrazo = p.prazo ? semaforoPorDias(p.prazo.vencimento ? diffDiasIso(p.prazo.vencimento.slice(0, 10)) : null, { cumprido: p.prazo.situacao === 'cumprido' }) : null;
   return (
     <div className="space-y-1.5">
       <div className="flex items-start justify-between gap-2">
@@ -289,7 +293,7 @@ export function CartaoPeticao({ p, advogado, aprova, mostrarProcesso, onEditar, 
               className="font-mono text-[11px] text-[#1c2026] hover:underline cursor-pointer">{p.numero_cnj}</button>
           )}
         </div>
-        <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${tom}`}>{rotulo}</span>
+        <Pilula tom={tom}>{rotulo}</Pilula>
       </div>
       <p className="text-[11px] text-neutral-500">
         {p.arquivos.length} arquivo{p.arquivos.length > 1 ? 's' : ''}{p.paginas ? `, ${p.paginas} pág.` : ''} · {p.situacao === 'protocolada'
@@ -297,8 +301,8 @@ export function CartaoPeticao({ p, advogado, aprova, mostrarProcesso, onEditar, 
           : `criada ${dataHora(p.criado_em)}${p.criado_por ? ` por ${p.criado_por}` : ''}`}
       </p>
       {p.prazo && (
-        <p className={`flex items-center gap-1 text-[11px] ${vencido ? 'text-[var(--r-acento)]' : 'text-neutral-500'}`}>
-          <CalendarClock className="h-3 w-3" /> {p.prazo.situacao === 'cumprido' ? 'Cumpriu' : 'Cumpre'} “{p.prazo.descricao}”{p.prazo.vencimento ? ` · ${vencido ? 'venceu' : 'vence'} ${dataCurta(p.prazo.vencimento)}` : ''}
+        <p className={`flex items-center gap-1 text-[11px] ${corPrazo?.tom ? `k-texto-${corPrazo.tom}` : 'text-neutral-500'}`}>
+          <CalendarClock className="h-3 w-3" /> {p.prazo.situacao === 'cumprido' ? 'Cumpriu' : 'Cumpre'} “{p.prazo.descricao}”{p.prazo.vencimento ? ` · ${vencido ? 'venceu' : 'vence'} ${dataCurta(p.prazo.vencimento)}` : ''}{p.prazo.situacao === 'aberto' && corPrazo && p.prazo.vencimento ? ` (${corPrazo.rotulo.toLowerCase()})` : ''}
         </p>
       )}
       {p.situacao !== 'protocolada' && <p className="text-[11px] text-neutral-500">{p.aprovacao ? `Versão final aprovada por ${p.aprovacao.por ?? 'advogado'}` : 'Aguardando aprovação de um advogado'}</p>}

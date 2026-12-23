@@ -40,7 +40,7 @@ export function VerContrato({ contrato: h, onFechar }: { contrato: Honorario; on
               <span className="k-suave text-[13px]">Combinado</span>
               <div className="text-[28px] tracking-[-0.03em] tabular-nums">{reais(h.valor_total_centavos)}</div>
             </div>
-            {h.situacao === 'quitado' ? <Pilula tom="ok">Quitado</Pilula> : h.situacao === 'cancelado' ? <Pilula tom="suave">Cancelado</Pilula> : h.atrasado ? <Pilula tom="urgente">Atrasado</Pilula> : <Pilula>Em aberto</Pilula>}
+            {h.situacao === 'quitado' ? <Pilula tom="ok">Quitado</Pilula> : h.situacao === 'cancelado' ? <Pilula tom="suave">Cancelado</Pilula> : h.atrasado ? <Pilula tom="urgente">Atrasado</Pilula> : <Pilula tom="azul">Em aberto</Pilula>}
           </div>
           <div>
             <div className="flex justify-between text-[13px] mb-1.5"><span>Recebido {reais(h.recebido_centavos)}</span><span className="k-suave">falta {reais(h.em_aberto_centavos)}</span></div>

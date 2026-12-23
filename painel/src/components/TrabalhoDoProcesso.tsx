@@ -3,7 +3,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { CheckCircle2, ExternalLink, FileSignature, Gavel, Plus } from 'lucide-react';
 import { ErroApi, pecasApi, type PecaResumo } from '../lib/api';
 import { intimacoesApi, type IntimacaoResumo } from '../lib/api-intimacoes';
-import { FalhaAoCarregar } from '../ui/kit';
+import { FalhaAoCarregar, Pilula } from '../ui/kit';
+import { corDaPeca, TOM_DA_COR } from '../lib/semaforo';
 
 const dataBr = (iso?: string | null) => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : '—');
 const SITUACAO_PECA: Record<string, string> = { rascunho: 'Rascunho', revisao: 'Em revisão', pronta: 'Pronta', protocolada: 'Protocolada' };
@@ -53,7 +54,7 @@ export function TrabalhoDoProcesso({ processoId, numeroCnj, juridico, onMudou }:
           <button key={p.id} type="button" onClick={() => abrirPeca(p.id)}
             className="flex w-full items-center justify-between gap-2 border-t border-black/[0.05] py-2 text-left text-xs first:border-0 cursor-pointer hover:opacity-80">
             <span className="min-w-0"><span className="block truncate font-medium text-[#1c2026]">{p.titulo}</span><span className="text-neutral-400">atualizada {dataBr(p.atualizado_em)}{p.atualizado_por_nome ? ` por ${p.atualizado_por_nome}` : ''}</span></span>
-            <span className="shrink-0 rounded-full border border-black/[0.08] px-2 py-0.5 text-[11px]">{SITUACAO_PECA[p.situacao] || p.situacao}</span>
+            <Pilula tom={TOM_DA_COR[corDaPeca(p.situacao)]}>{SITUACAO_PECA[p.situacao] || p.situacao}</Pilula>
           </button>
         ))}
       </section>

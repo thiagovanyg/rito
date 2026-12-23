@@ -31,7 +31,6 @@ import {
   diffDiasIso,
   formatarDataCurta,
   formatarDataDiaMes,
-  formatarRelativoPrazo,
   gradeCalendarioMes,
   hojeIso,
   iniciais,
@@ -62,19 +61,27 @@ const MESES_PT = [
 ];
 const DIAS_SEMANA_CURTO = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 
-// Cores pelo semáforo único (lib/semaforo.ts): vermelho = atrasado/hoje/amanhã, amarelo = 2 a 5 dias, verde = cumprido ou folgado.
+// Cores pelo semáforo único (lib/semaforo.ts). A legenda embaixo do calendário diz o que cada uma quer dizer.
 const ESTILO_SEMAFORO: Record<CorSemaforo, { card: string; badge: string }> = {
   vermelho: {
     card: 'bg-[color-mix(in_srgb,var(--sem-vermelho)_12%,var(--sl-interno))] border-[color-mix(in_srgb,var(--sem-vermelho)_45%,transparent)] text-[var(--sl-tinta)]',
-    badge: 'bg-[var(--sem-vermelho)] text-white',
+    badge: 'bg-[var(--sem-vermelho)] text-[var(--sem-sobre)]',
+  },
+  laranja: {
+    card: 'bg-[color-mix(in_srgb,var(--sem-laranja-vivo)_17%,var(--sl-interno))] border-[color-mix(in_srgb,var(--sem-laranja-vivo)_60%,transparent)] text-[var(--sl-tinta)]',
+    badge: 'bg-[var(--sem-laranja)] text-[var(--sem-sobre)]',
   },
   amarelo: {
     card: 'bg-[color-mix(in_srgb,var(--sem-amarelo-vivo)_18%,var(--sl-interno))] border-[color-mix(in_srgb,var(--sem-amarelo-vivo)_55%,transparent)] text-[var(--sl-tinta)]',
     badge: 'bg-[var(--sem-amarelo-vivo)] text-[#3b2a00]',
   },
+  azul: {
+    card: 'bg-[color-mix(in_srgb,var(--sem-azul)_11%,var(--sl-interno))] border-[color-mix(in_srgb,var(--sem-azul)_40%,transparent)] text-[var(--sl-tinta)]',
+    badge: 'bg-[var(--sem-azul)] text-[var(--sem-sobre)]',
+  },
   verde: {
     card: 'bg-[color-mix(in_srgb,var(--sem-verde)_13%,var(--sl-interno))] border-[color-mix(in_srgb,var(--sem-verde)_45%,transparent)] text-[var(--sl-tinta)]',
-    badge: 'bg-[var(--sem-verde)] text-white',
+    badge: 'bg-[var(--sem-verde)] text-[var(--sem-sobre)]',
   },
   neutro: {
     card: 'bg-[var(--r-sup-3)] border-[var(--r-borda-forte)] text-[var(--r-tinta)]',
@@ -82,10 +89,18 @@ const ESTILO_SEMAFORO: Record<CorSemaforo, { card: string; badge: string }> = {
   },
 };
 
+const LEGENDA: Array<[CorSemaforo, string]> = [
+  ['vermelho', 'atrasado ou hoje'], ['laranja', 'amanhã'], ['amarelo', 'em 2 ou 3 dias'], ['azul', 'em mais de 3 dias'], ['verde', 'cumprido'],
+];
+
+/** Situação do prazo em uma frase curta, a mesma em qualquer visão do calendário. */
+function situacaoPrazo(p: Prazo) {
+  if (p.situacao === 'perdido') return { cor: 'vermelho' as const, rotulo: 'Perdido' };
+  return semaforoPorDias(diffDiasIso(p.vencimento), { cumprido: p.situacao === 'cumprido' });
+}
+
 function estiloCartaoPrazo(p: Prazo): { card: string; badge: string } {
-  if (p.situacao === 'perdido') return ESTILO_SEMAFORO.vermelho;
-  const sem = semaforoPorDias(diffDiasIso(p.vencimento), { cumprido: p.situacao === 'cumprido' });
-  return ESTILO_SEMAFORO[sem.cor];
+  return ESTILO_SEMAFORO[situacaoPrazo(p).cor];
 }
 
 export function PaginaPrazos({ sessao, buscaGlobal, onAtualizarResumo, embutida }: Props & { embutida?: boolean }) {
@@ -363,7 +378,7 @@ export function PaginaPrazos({ sessao, buscaGlobal, onAtualizarResumo, embutida 
                   <h3 className="text-base font-semibold leading-snug">{proximoPrazo.descricao}</h3>
                   <p className="text-xs text-teal-100/80 mt-1">
                     {formatarDataCurta(proximoPrazo.vencimento)} ·{' '}
-                    {formatarRelativoPrazo(proximoPrazo.vencimento).texto}
+                    {situacaoPrazo(proximoPrazo).rotulo}
                   </p>
                   {(proximoPrazo.cliente_nome || proximoPrazo.numero_cnj) && (
                     <p className="text-[11px] text-teal-100/70 mt-1 truncate">
@@ -564,6 +579,7 @@ export function PaginaPrazos({ sessao, buscaGlobal, onAtualizarResumo, embutida 
                             key={p.id}
                             type="button"
                             onClick={() => setSelecionadoId(p.id)}
+                            title={`${situacaoPrazo(p).rotulo}: ${p.descricao}`}
                             className={`w-full text-left rounded-lg border px-1.5 py-1 text-[10px] leading-tight transition cursor-pointer truncate ${st.card} ${
                               ativo ? 'ring-2 ring-[#1c2026]' : ''
                             }`}
@@ -584,6 +600,14 @@ export function PaginaPrazos({ sessao, buscaGlobal, onAtualizarResumo, embutida 
                   </div>
                 ))}
               </div>
+            </div>
+          )}
+
+          {visao !== 'lista' && (
+            <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-neutral-500" aria-label="O que cada cor quer dizer">
+              {LEGENDA.map(([cor, texto]) => (
+                <span key={cor} className="inline-flex items-center gap-1.5"><i data-cor={cor} className="w-2 h-2 rounded-full bg-[var(--cor)]" />{texto}</span>
+              ))}
             </div>
           )}
 
@@ -612,10 +636,12 @@ export function PaginaPrazos({ sessao, buscaGlobal, onAtualizarResumo, embutida 
                           key={p.id}
                           type="button"
                           onClick={() => setSelecionadoId(p.id)}
+                          title={situacaoPrazo(p).rotulo}
                           className={`w-full text-left rounded-xl border p-2 text-xs transition cursor-pointer ${st.card} ${
                             selecionadoId === p.id ? 'ring-2 ring-[#1c2026]' : ''
                           }`}
                         >
+                          <div className="text-[10px] font-semibold opacity-80">{situacaoPrazo(p).rotulo}</div>
                           <div className="font-semibold leading-snug">{p.descricao}</div>
                           {p.cliente_nome && <div className="text-[10px] opacity-80 mt-1 truncate">{p.cliente_nome}</div>}
                         </button>
@@ -638,7 +664,6 @@ export function PaginaPrazos({ sessao, buscaGlobal, onAtualizarResumo, embutida 
                 </div>
               )}
               <Paginado itens={filtrados} rotulo="prazos">{(visFiltrados) => visFiltrados.map((p) => {
-                const rel = formatarRelativoPrazo(p.vencimento);
                 const st = estiloCartaoPrazo(p);
                 return (
                   <button
@@ -661,7 +686,7 @@ export function PaginaPrazos({ sessao, buscaGlobal, onAtualizarResumo, embutida 
                     </div>
                     <div className="text-right shrink-0">
                       <span className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-medium ${st.badge}`}>
-                        {p.situacao === 'cumprido' ? 'Cumprido' : rel.texto}
+                        {situacaoPrazo(p).rotulo}
                       </span>
                       <div className="text-[11px] text-neutral-400 mt-0.5 tabular-nums">
                         {formatarDataCurta(p.vencimento)}
@@ -680,9 +705,7 @@ export function PaginaPrazos({ sessao, buscaGlobal, onAtualizarResumo, embutida 
             <h3 className="text-sm font-semibold text-[#1c2026]">Detalhes do prazo</h3>
             {selecionado && (
               <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${estiloCartaoPrazo(selecionado).badge}`}>
-                {selecionado.situacao === 'aberto'
-                  ? formatarRelativoPrazo(selecionado.vencimento).texto
-                  : selecionado.situacao}
+                {situacaoPrazo(selecionado).rotulo}
               </span>
             )}
           </div>

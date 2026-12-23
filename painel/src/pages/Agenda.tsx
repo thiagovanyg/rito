@@ -1,4 +1,5 @@
-import { FalhaAoCarregar, Pagina, Topo } from '../ui/kit';
+import { FalhaAoCarregar, Pagina, Pilula, Topo } from '../ui/kit';
+import { semaforoPorDias } from '../lib/semaforo';
 import { SeletorCliente } from '../components/SeletorCliente';
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import {
@@ -49,7 +50,6 @@ import {
   diffDiasIso,
   formatarDataCurta,
   formatarDataDiaMes,
-  formatarRelativoPrazo,
   hojeIso,
   iniciais,
   somarDiasIso,
@@ -65,7 +65,7 @@ const ROTULO_TIPO: Record<TipoCompromisso, string> = {
 };
 const ESTILO_TIPO: Record<TipoCompromisso, string> = {
   atendimento: 'bg-[var(--r-sup-3)] border-[var(--r-borda-forte)] text-[var(--r-tinta)]',
-  audiencia: 'bg-[color-mix(in_srgb,var(--sl-acento)_12%,transparent)] border-[color-mix(in_srgb,var(--sl-acento)_30%,transparent)] text-[var(--sl-acento)]',
+  audiencia: 'bg-[color-mix(in_srgb,var(--sl-cafe)_12%,transparent)] border-[color-mix(in_srgb,var(--sl-cafe)_35%,transparent)] text-[color-mix(in_srgb,var(--sl-cafe)_55%,var(--sl-tinta))]',
   pericia: 'bg-[var(--r-sup-3)] border-[var(--r-borda-forte)] text-[#2f343c]',
   outro: 'bg-[#f3f1ec] border-black/[0.08] text-[#1c2026]',
 };
@@ -83,21 +83,16 @@ const ROTULO_SITUACAO: Record<SituacaoCompromisso, string> = {
 };
 const ESTILO_SITUACAO: Record<SituacaoCompromisso, string> = {
   agendado: 'bg-[var(--k-campo)] text-[var(--sl-tinta)]',
-  confirmado: 'bg-[var(--sem-verde)] text-white',
+  confirmado: 'bg-[var(--sem-azul)] text-[var(--sem-sobre)]',
   remarcar: 'bg-[var(--sem-amarelo-vivo)] text-[#3b2a00]',
   cancelado: 'bg-neutral-500/15 text-neutral-600',
-  realizado: 'bg-[#1c2026]/10 text-[#1c2026]',
+  realizado: 'bg-[var(--sem-verde)] text-[var(--sem-sobre)]',
 };
 const ROTULO_FILA: Record<string, string> = {
   pendente: 'Lembrete na fila',
   enviada: 'Lembrete enviado',
   erro: 'Lembrete com erro',
   cancelada: 'Lembrete cancelado',
-};
-const ROTULO_SITUACAO_TAREFA: Record<SituacaoTarefa, string> = {
-  aberta: 'Aberta',
-  concluida: 'Concluída',
-  cancelada: 'Cancelada',
 };
 const DIAS_SEMANA_CURTO = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 
@@ -604,8 +599,8 @@ function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: P
             <div className="k-agenda-resumo">
               <span><b>{metricas.total}</b> {visao === 'semana' ? 'na semana' : 'no período'}</span>
               <span><b>{metricas.audiencias}</b> audiências e perícias</span>
-              {metricas.confirmados > 0 && <span className="k-texto-ok"><b>{metricas.confirmados}</b> confirmados</span>}
-              {metricas.remarcar > 0 && <span className="k-texto-urgente"><b>{metricas.remarcar}</b> pediram remarcação</span>}
+              {metricas.confirmados > 0 && <span className="k-texto-azul"><b>{metricas.confirmados}</b> confirmados</span>}
+              {metricas.remarcar > 0 && <span className="k-texto-alerta"><b>{metricas.remarcar}</b> pediram remarcação</span>}
             </div>
             <div className="flex flex-wrap items-center gap-3">
               <label className="inline-flex items-center gap-2 cursor-pointer">
@@ -651,7 +646,7 @@ function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: P
               {carregando && lista.length === 0 && <div className="k-agenda-carregando">Carregando a agenda…</div>}
             </div>
           )}
-          {visao === 'semana' && <div className="k-agenda-legenda"><i data-tipo="atendimento" />Atendimento<i data-tipo="audiencia" />Audiência<i data-tipo="pericia" />Perícia<i data-tipo="outro" />Outro</div>}
+          {visao === 'semana' && <div className="k-agenda-legenda"><i data-tipo="atendimento" />Atendimento<i data-tipo="audiencia" />Audiência<i data-tipo="pericia" />Perícia<i data-tipo="outro" />Outro<i data-marca="confirmado" />Confirmado<i data-marca="remarcar" />Pediu remarcação</div>}
 
           {visao === 'lista' && (
             <div className="space-y-2">
@@ -1185,7 +1180,7 @@ function AbaTarefas({ sessao, buscaGlobal, clientes, processos, equipe }: PropsA
               {juridico
                 ? 'Tarefas de toda a equipe.'
                 : 'Você vê as tarefas que são suas e as que ainda não têm responsável.'}
-              {atrasadas > 0 && <span className="text-red-600 font-medium"> · {atrasadas} atrasada(s)</span>}
+              {atrasadas > 0 && <span className="k-texto-urgente"> · {atrasadas} atrasada(s)</span>}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -1230,13 +1225,9 @@ function AbaTarefas({ sessao, buscaGlobal, clientes, processos, equipe }: PropsA
             <div className="py-10 text-center text-sm text-neutral-500">Nenhuma tarefa encontrada.</div>
           )}
           {filtradas.map((t) => {
-            const rel = t.vencimento && t.situacao === 'aberta' ? formatarRelativoPrazo(t.vencimento) : null;
-            const tom =
-              rel?.tom === 'critico'
-                ? 'bg-[var(--sl-acento)]/15 text-[var(--sl-acento)]'
-                : rel?.tom === 'alerta'
-                  ? 'bg-amber-600/15 text-amber-800'
-                  : 'bg-blue-600/10 text-blue-800';
+            const sem = t.situacao === 'cancelada'
+              ? { rotulo: 'Cancelada', tom: 'suave' as const }
+              : semaforoPorDias(t.vencimento ? diffDiasIso(t.vencimento.slice(0, 10)) : null, { cumprido: t.situacao === 'concluida', rotuloCumprido: 'Concluída' });
             const mexe = podeMexer(t);
             const ocupado = ocupadoId === t.id;
             return (
@@ -1285,13 +1276,7 @@ function AbaTarefas({ sessao, buscaGlobal, clientes, processos, equipe }: PropsA
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <div className="text-right">
-                    {rel ? (
-                      <span className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-medium ${tom}`}>{rel.texto}</span>
-                    ) : t.situacao !== 'aberta' ? (
-                      <span className="inline-block rounded-full px-2.5 py-0.5 text-[11px] font-medium bg-neutral-500/10 text-neutral-600">
-                        {ROTULO_SITUACAO_TAREFA[t.situacao]}
-                      </span>
-                    ) : null}
+                    <Pilula tom={sem.tom}>{t.situacao === 'aberta' && !t.vencimento ? 'Sem data' : sem.rotulo}</Pilula>
                     {t.vencimento && (
                       <div className="text-[11px] text-neutral-400 mt-0.5 tabular-nums">{formatarDataCurta(t.vencimento)}</div>
                     )}

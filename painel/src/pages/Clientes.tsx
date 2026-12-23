@@ -165,7 +165,7 @@ export function PaginaClientes({ sessao, onAtualizarResumo, onAbrirCaso, cliente
     { id: 'contato', titulo: 'Telefone / e-mail', celula: (l) => <span className="k-suave">{[l.telefone, l.email].filter(Boolean).join(' · ') || '—'}</span> },
     { id: 'origem', titulo: 'Origem', celula: (l) => <Pilula semPonto>{ORIGEM[l.origem] || l.origem}{l.campanha_nome ? ` · ${l.campanha_nome}` : ''}</Pilula> },
     { id: 'quando', titulo: 'Chegou', celula: (l) => <span className="k-suave tabular-nums">{dataBr(l.ultima_entrada_em)}</span> },
-    { id: 'sit', titulo: 'Situação', celula: (l) => (l.situacao === 'novo' ? <Pilula tom="urgente">Novo</Pilula> : <Pilula>Em atendimento</Pilula>) },
+    { id: 'sit', titulo: 'Situação', celula: (l) => (l.situacao === 'novo' ? <Pilula tom="alerta">Novo</Pilula> : <Pilula tom="azul">Em atendimento</Pilula>) },
     { id: 'acoes', titulo: '', classe: 'k-acao', celula: (l) => (
       <div className="flex gap-2 justify-end">
         <button type="button" className="sl-btn-escuro sl-btn-mini" onClick={() => void virarCliente(l)}><UserCheck className="w-3.5 h-3.5" /> Virar cliente</button>
@@ -350,7 +350,7 @@ function PaginaDoCliente({ id, sessao, onVoltar, onEditar, onAbrirCaso, recarreg
         <button type="button" className="sl-btn-claro" onClick={onVoltar}><ArrowLeft className="w-4 h-4" /> Clientes</button>
       </div>
       <Topo
-        linha={<><Avatar nome={c.nome} tamanho={44} /><Pilula semPonto>{c.tipo_pessoa === 'PJ' ? 'Pessoa jurídica' : 'Pessoa física'}</Pilula>{c.ativo ? <Pilula tom="ok">Ativo</Pilula> : <Pilula tom="suave">Inativo</Pilula>}</>}
+        linha={<><Avatar nome={c.nome} tamanho={44} /><Pilula semPonto>{c.tipo_pessoa === 'PJ' ? 'Pessoa jurídica' : 'Pessoa física'}</Pilula>{c.ativo ? <Pilula tom="azul">Ativo</Pilula> : <Pilula tom="suave">Inativo</Pilula>}</>}
         titulo={c.nome}
         sub={[c.cpf_cnpj ? formatarCpfCnpj(c.cpf_cnpj) : null, c.criado_em ? `cliente desde ${dataBr(c.criado_em)}` : null].filter(Boolean).join(' · ')}
         acoes={<>
@@ -370,7 +370,7 @@ function PaginaDoCliente({ id, sessao, onVoltar, onEditar, onAbrirCaso, recarreg
           <Kpi icone={CalendarClock} rotulo="Prazos em aberto" valor={juridico && prazos ? prazos.length : '—'} tom={atrasados ? 'urgente' : undefined}
             nota={!juridico ? 'sem acesso ao jurídico' : !prazos ? 'não consegui carregar' : atrasados ? `${atrasados} atrasado${atrasados > 1 ? 's' : ''}` : 'nada atrasado'} />
           <Kpi escuro icone={Receipt} rotulo="A receber" valor={financeiro ? reais(emAberto, true) : '—'} nota={financeiro ? `${reais(recebido, true)} já recebido` : 'sem acesso ao financeiro'} />
-          <Kpi icone={FileText} rotulo="Documentos pendentes" valor={pendentes.length} tom={pendentes.length ? 'alerta' : 'ok'} nota={pendentes.length ? 'aguardando o cliente' : 'nada pendente'} />
+          <Kpi icone={FileText} rotulo="Documentos pendentes" valor={pendentes.length} tom={pendentes.length ? 'alerta' : undefined} nota={pendentes.length ? 'aguardando o cliente' : 'nada pendente'} />
         </div>
       </Grupo>
 
@@ -386,7 +386,7 @@ function PaginaDoCliente({ id, sessao, onVoltar, onEditar, onAbrirCaso, recarreg
                     <button key={p.id} type="button" className="k-linha" onClick={() => abrirProcesso(p.id)}>
                       <span className="sl-mini-icone"><Briefcase className="w-[15px] h-[15px]" strokeWidth={1.7} /></span>
                       <span className="k-linha-corpo"><b className="k-mono">{p.numero_cnj}</b><small>{(p.tribunal || '').toUpperCase()} · polo {p.polo}</small></span>
-                      {p.arquivado ? <Pilula tom="suave">Arquivado</Pilula> : <Pilula tom="ok">Ativo</Pilula>}
+                      {p.arquivado ? <Pilula tom="suave">Arquivado</Pilula> : <Pilula tom="azul">Ativo</Pilula>}
                       <ArrowRight className="w-4 h-4 k-suave" />
                     </button>
                   ))}
@@ -425,7 +425,7 @@ function PaginaDoCliente({ id, sessao, onVoltar, onEditar, onAbrirCaso, recarreg
                         <span className="block tabular-nums text-[14px]">{reais(h.em_aberto_centavos)}</span>
                         <span className="block text-[12px] k-suave">em aberto</span>
                       </span>
-                      {h.situacao === 'quitado' ? <Pilula tom="ok">Quitado</Pilula> : h.atrasado ? <Pilula tom="urgente">Atrasado</Pilula> : <Pilula>Em aberto</Pilula>}
+                      {h.situacao === 'quitado' ? <Pilula tom="ok">Quitado</Pilula> : h.atrasado ? <Pilula tom="urgente">Atrasado</Pilula> : <Pilula tom="azul">Em aberto</Pilula>}
                     </button>
                   ))}
                 </div>
@@ -470,7 +470,7 @@ function PaginaDoCliente({ id, sessao, onVoltar, onEditar, onAbrirCaso, recarreg
                 {ficha.tarefas.map((t) => (
                   <div key={t.id} className="k-linha">
                     <span className="k-linha-corpo"><b>{t.titulo}</b><small>{t.vencimento ? `até ${dataBr(t.vencimento)}` : 'sem data'}</small></span>
-                    <Pilula tom={t.situacao === 'feita' ? 'ok' : undefined}>{t.situacao}</Pilula>
+                    <PilulaTarefa vencimento={t.vencimento} situacao={t.situacao} />
                   </div>
                 ))}
               </div>
@@ -514,6 +514,13 @@ function PaginaDoCliente({ id, sessao, onVoltar, onEditar, onAbrirCaso, recarreg
 }
 
 // ---------------- novo / editar ----------------
+/** Situação da tarefa na cor da régua única (lib/semaforo.ts). */
+function PilulaTarefa({ vencimento, situacao }: { vencimento?: string | null; situacao: string }) {
+  if (situacao === 'cancelada') return <Pilula tom="suave">Cancelada</Pilula>;
+  const s = semaforoPorDias(vencimento ? diffDiasIso(vencimento.slice(0, 10)) : null, { cumprido: situacao === 'concluida', rotuloCumprido: 'Concluída' });
+  return <Pilula tom={s.tom}>{situacao === 'aberta' && !vencimento ? 'Sem data' : s.rotulo}</Pilula>;
+}
+
 function FormCliente({ cliente, onFechar, onSalvo }: { cliente: Cliente | null; onFechar: () => void; onSalvo: (c: Cliente, novo: boolean) => void | Promise<void> }) {
   const [tipo, setTipo] = useState<'PF' | 'PJ'>(cliente?.tipo_pessoa || 'PF');
   const [nome, setNome] = useState(cliente?.nome || '');

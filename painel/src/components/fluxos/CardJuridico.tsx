@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { api, cargoPode, type SessaoRito } from '../../lib/api';
 import { Botao, Campo, dataBr, Pilula } from '../../ui/kit';
+import { corDaPeca, TOM_DA_COR } from '../../lib/semaforo';
 import { mensagem } from './Modais';
 
 interface PecaDoCard { id: number; titulo: string; situacao: string; aprovada: boolean; aprovada_por: string | null; aprovada_em: string | null }
@@ -59,7 +60,7 @@ export function CardJuridico({ cardId, sessao, numeroProcesso, onMudou }: {
             <button type="button" className="underline cursor-pointer" onClick={() => abrirPeca(p.id)}>{p.titulo}</button>
             <small>{p.aprovada ? `aprovada por ${p.aprovada_por || 'advogado'}${p.aprovada_em ? ` em ${dataBr(p.aprovada_em.slice(0, 10))}` : ''}` : 'sem aprovação'}</small>
           </div>
-          <Pilula tom={p.aprovada || p.situacao === 'protocolada' ? 'ok' : 'suave'}>{SITUACAO[p.situacao] || p.situacao}</Pilula>
+          <Pilula tom={TOM_DA_COR[corDaPeca(p.situacao === 'protocolada' ? 'protocolada' : p.aprovada ? 'pronta' : p.situacao)]}>{SITUACAO[p.situacao] || p.situacao}</Pilula>
         </div>
       ))}
       {pode('pecas', 'criar') && (

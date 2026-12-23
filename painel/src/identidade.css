@@ -41,7 +41,6 @@ html[data-identidade]:not(.tema-escuro) :is(
   .k-haste:not([data-serie]):not([data-zero='true']),
   .k-legenda i:not([data-serie]),
   .k-rank-trilho i:not([data-tom]),
-  .k-crono-etapa[data-status='andamento']:not([data-atrasada='true']) .k-crono-barra,
   .k-notif-ponto,
   .k-marca[data-ativo='true']
 ) {

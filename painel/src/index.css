@@ -100,6 +100,15 @@ html.tema-escuro, .sl-tribuna, .k-kpi-escuro, .k-grupo-escuro {
   --sem-sobre: #16181d;
 }
 
+[data-cor='vermelho'] { --cor: var(--sem-vermelho); }
+[data-cor='laranja'] { --cor: var(--sem-laranja); }
+[data-cor='amarelo'] { --cor: var(--sem-amarelo-vivo); }
+[data-cor='azul'] { --cor: var(--sem-azul); }
+[data-cor='verde'] { --cor: var(--sem-verde); }
+[data-cor='neutro'] { --cor: var(--sl-suave); }
+/* amarelo vivo é claro demais para letra: no texto usa o amarelo escuro */
+.sl-pilula[data-cor='amarelo'] { --cor: var(--sem-amarelo); }
+
 .sl-palco {
   --sl-grupo: #ebebe8;
   --sl-interno: #ffffff;
@@ -312,7 +321,7 @@ html.tema-escuro .sl-palco {
   font-size: 12.5px;
   color: var(--sl-suave);
 }
-.sl-interno-nota[data-tom="urgente"] { color: var(--sl-acento); }
+.sl-interno-nota[data-tom="urgente"] { color: var(--sem-vermelho); }
 
 /* Piso: mesa · tribuna · cartório */
 .sl-piso {
@@ -405,8 +414,7 @@ html.tema-escuro .sl-palco {
   border: 1px solid var(--sl-linha);
   white-space: nowrap;
 }
-.sl-pilula[data-tom="urgente"] { background: var(--sl-acento); border-color: transparent; color: #fff; }
-.sl-pilula[data-tom="alerta"] { color: var(--sl-alerta); border-color: color-mix(in srgb, var(--sl-alerta) 35%, transparent); }
+
 /* bloco cinza: ainda não veio resposta (nada de "0" ou "em dia" antes da hora) */
 .sl-esqueleto { display: inline-block; width: 72px; height: 34px; border-radius: 10px; background: color-mix(in srgb, var(--sl-suave) 24%, transparent); animation: sl-pulsar 1.2s ease-in-out infinite; }
 .sl-esqueleto-linha { display: block; width: 100%; height: 14px; margin: 8px 0; }
@@ -577,8 +585,7 @@ html.tema-escuro .sl-palco {
   border-radius: 50%;
   background: rgba(238, 236, 250, 0.6);
 }
-.sl-tribuna-status[data-tom="urgente"] i { background: var(--sl-acento); box-shadow: 0 0 0 3px color-mix(in srgb, var(--sl-acento) 30%, transparent); }
-.sl-tribuna-status[data-tom="alerta"] i { background: var(--sl-alerta); }
+.sl-tribuna-status[data-cor] i { background: var(--cor); box-shadow: 0 0 0 3px color-mix(in srgb, var(--cor) 30%, transparent); }
 .sl-tribuna-titulo {
   margin-top: 12px;
   font-size: 21px;
@@ -661,8 +668,7 @@ html.tema-escuro .sl-palco {
   flex-shrink: 0;
   background: rgba(238, 236, 250, 0.4);
 }
-.sl-tribuna-fila i[data-urgencia="critica"] { background: var(--sl-acento); }
-.sl-tribuna-fila i[data-urgencia="alta"] { background: var(--sl-alerta); }
+.sl-tribuna-fila i[data-cor] { background: var(--cor); }
 .sl-tribuna-fila em {
   font-style: normal;
   font-size: 11.5px;
@@ -843,9 +849,7 @@ html.tema-escuro .sl-palco [data-tipo="aud"] { background: #9d8ad6; }
   flex-shrink: 0;
   background: var(--sl-suave);
 }
-.sl-ponto[data-tom="urgente"] { background: var(--sl-acento); }
-.sl-ponto[data-tom="alerta"] { background: var(--sl-alerta); }
-.sl-ponto[data-tom="ok"] { background: var(--sl-ok); }
+.sl-ponto[data-cor] { background: var(--cor); }
 
 .rito-vidro {
   background: rgba(255, 255, 255, 0.78);
@@ -1427,7 +1431,7 @@ html.tema-escuro .sl-palco {
 .sl-interno:hover .sl-g-cheio { fill: var(--sl-tinta); }
 .sl-segmentos-barra { height: 4px; gap: 4px; }
 .sl-segmentos [data-i="1"] { background: var(--sl-tinta); }
-.sl-pilula[data-tom="urgente"] { background: transparent; color: var(--sl-acento); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sl-acento) 45%, transparent); }
+.sl-pilula[data-cor] { background: transparent; color: var(--cor); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cor) 45%, transparent); font-weight: 600; }
 
 /* Semana: hastes finas com ponta, em vez de pílulas gordas */
 .sl-dia-barras { gap: 6px; }
@@ -1441,7 +1445,12 @@ html.tema-escuro .sl-palco [data-tipo="aud"] { background: var(--sl-tinta); }
 /* Carteira: pontos pequenos */
 .sl-juri { gap: 10px; grid-template-columns: repeat(16, minmax(0, 1fr)); }
 .sl-juri i { opacity: 1; background: var(--sl-tinta); transform: scale(0.62); }
-.sl-juri i[data-novo="true"] { box-shadow: inset 0 0 0 2.5px var(--sl-acento); }
+.sl-juri i[data-novo="true"] { box-shadow: inset 0 0 0 2.5px var(--sem-amarelo-vivo); }
+/* semáforo nos desenhos do Radar (a cor vem de data-cor) */
+.sl-m-arco[data-cor] { stroke: var(--cor); }
+.sl-g-barra[data-cor] { fill: var(--cor); }
+.sl-palco .sl-dia-barras i[data-tipo="prazo"][data-cor] { background: var(--cor); }
+.sl-palco .sl-legenda i[data-tipo="prazo"] { background: conic-gradient(var(--sem-vermelho) 0 25%, var(--sem-laranja-vivo) 0 50%, var(--sem-amarelo-vivo) 0 75%, var(--sem-azul) 0); }
 
 /* =========================================================
    Telas do painel no mesmo acabamento do Radar

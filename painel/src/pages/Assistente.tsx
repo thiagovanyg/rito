@@ -20,19 +20,19 @@ const quando = (iso: string | null) => (iso ? new Date(iso).toLocaleString('pt-B
 const linhasDe = (s: string) => s.split('\n').map((x) => x.trim()).filter(Boolean);
 const virgulas = (s: string) => s.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
 
-const ETAPAS: Array<{ id: EtapaFunil; nome: string; tom?: 'ok' | 'urgente' | 'alerta' | 'suave' }> = [
+const ETAPAS: Array<{ id: EtapaFunil; nome: string; tom?: 'ok' | 'urgente' | 'alerta' | 'azul' | 'suave' }> = [
   { id: 'triagem', nome: 'Em triagem' },
   { id: 'qualificado', nome: 'Qualificados', tom: 'suave' },
-  { id: 'reuniao', nome: 'Reunião marcada', tom: 'ok' },
+  { id: 'reuniao', nome: 'Reunião marcada', tom: 'azul' },
   { id: 'equipe', nome: 'Com a equipe', tom: 'alerta' },
-  { id: 'novo', nome: 'Sem triagem', tom: 'suave' },
+  { id: 'novo', nome: 'Sem triagem', tom: 'alerta' },
   { id: 'cliente', nome: 'Viraram cliente', tom: 'ok' },
   { id: 'perdido', nome: 'Perdidos', tom: 'suave' },
 ];
 const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 // temperatura (só para a equipe): quente tende a fechar logo; frio pede pouca prioridade
-const TEMP: Record<Temperatura, { rotulo: string; tom: 'urgente' | 'alerta' | 'suave'; icone: typeof Flame }> = {
-  quente: { rotulo: 'Quente', tom: 'urgente', icone: Flame },
+const TEMP: Record<Temperatura, { rotulo: string; tom: 'laranja' | 'alerta' | 'suave'; icone: typeof Flame }> = {
+  quente: { rotulo: 'Quente', tom: 'laranja', icone: Flame },
   morno: { rotulo: 'Morno', tom: 'alerta', icone: ThermometerSun },
   frio: { rotulo: 'Frio', tom: 'suave', icone: Snowflake },
 };
@@ -259,14 +259,14 @@ function Funil({ dados, onMudou, onErro }: { dados: PainelTriagem; onMudou: () =
                         <SeloTemperatura t={l.temperatura} />
                       </span>
                       <span className="block text-[12px] opacity-60">{[l.area, l.origem === 'instagram' ? 'Instagram' : l.origem === 'whatsapp' ? 'WhatsApp' : l.origem].filter(Boolean).join(' · ')}</span>
-                      {l.reuniao_em && <span className="block text-[12px] text-emerald-800">Reunião: {quando(l.reuniao_em)}</span>}
+                      {l.reuniao_em && <span className="block text-[12px] k-texto-azul">Reunião: {quando(l.reuniao_em)}</span>}
                       {l.documentos_recebidos > 0 && <span className="flex items-center gap-1 text-[12px] opacity-60"><Paperclip className="w-3 h-3" /> {l.documentos_recebidos} {l.documentos_recebidos === 1 ? 'arquivo' : 'arquivos'}</span>}
                     </button>
                     {aberto === l.id && (
                       <div className="space-y-2 border-t border-black/5 pt-2">
                         {!!l.temperatura_motivos?.length && (
                           <ul className="space-y-0.5 text-[12px]">
-                            {l.temperatura_motivos.map((m, k) => <li key={k} className={m.pontos < 0 ? 'text-sky-800' : 'text-red-800'}>{m.pontos > 0 ? `+${m.pontos}` : m.pontos} · {m.motivo}</li>)}
+                            {l.temperatura_motivos.map((m, k) => <li key={k} className={m.pontos < 0 ? 'text-[var(--sem-vermelho)]' : 'k-suave'}>{m.pontos > 0 ? `+${m.pontos}` : m.pontos} · {m.motivo}</li>)}
                           </ul>
                         )}
                         {l.resumo ? <pre className="max-h-56 overflow-y-auto whitespace-pre-wrap font-sans text-[12px] opacity-80">{l.resumo}</pre> : <p className="text-[12px] opacity-50">Sem triagem ainda.</p>}

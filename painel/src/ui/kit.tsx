@@ -339,7 +339,7 @@ export function Legenda({ series }: { series: Array<{ nome: string; tom?: '2' | 
   return <div className="k-legenda">{series.map((s) => <span key={s.nome}><i data-serie={s.tom} />{s.nome}</span>)}</div>;
 }
 
-export function Ranking({ itens, formatar = String, tom }: { itens: Array<{ nome: string; valor: number; nota?: string }>; formatar?: (n: number) => string; tom?: 'urgente' }) {
+export function Ranking({ itens, formatar = String, tom }: { itens: Array<{ nome: string; valor: number; nota?: string }>; formatar?: (n: number) => string; tom?: 'urgente' | 'azul' }) {
   const max = Math.max(1, ...itens.map((i) => i.valor));
   if (!itens.length) return <div className="k-vazio">Sem dados no período.</div>;
   return (

@@ -46,6 +46,7 @@ import {
 import { formatarDataCurta, hojeIso, somarDiasIso } from '../lib/format';
 
 import { Abas, Botao, Busca, Chips, FalhaAoCarregar, Grupo, Tabela, Topo } from '../ui/kit';
+import { PilulaPrazo } from '../components/PilulaPrazo';
 import { PainelConferencia, PainelFontes } from './Conferencia';
 import { ConfigPje } from './ConfigPje';
 import { AutorizacoesCertificado } from '../components/AutorizacoesCertificado';
@@ -230,6 +231,11 @@ function porDia(itens: IntimacaoResumo[], ate: string, desde: string): Array<[st
   return [...mapa].sort((a, b) => b[0].localeCompare(a[0]));
 }
 
+/** Publicação não lida: amarelo, com a palavra junto. */
+function SeloNova() {
+  return <span className="mr-1 inline-block shrink-0 rounded-full px-1.5 py-px text-[10px] font-semibold text-[var(--sem-amarelo)] bg-[color-mix(in_srgb,var(--sem-amarelo-vivo)_20%,transparent)]">nova</span>;
+}
+
 function Selos({ i }: { i: IntimacaoResumo }) {
   return (
     <>
@@ -238,7 +244,7 @@ function Selos({ i }: { i: IntimacaoResumo }) {
       {i.republicada && <span className={`${selo} bg-[var(--k-campo)] text-[var(--sl-suave)]`}><Repeat className="w-3 h-3" /> republicada</span>}
       {i.copias > 0 && <span className={`${selo} bg-[var(--k-campo)] text-[var(--sl-suave)]`} title="Outras publicações com o mesmo texto"><Copy className="w-3 h-3" /> +{i.copias}</span>}
       {i.principal_id && <span className={`${selo} bg-[var(--k-campo)] text-[var(--sl-suave)]`}>cópia</span>}
-      {i.tem_prazo && <span className={`${selo} bg-[var(--k-campo)] text-[var(--sl-ok)]`}>com prazo</span>}
+      {i.tem_prazo && <span className={`${selo} bg-[var(--k-campo)] text-[var(--sem-azul)]`}>com prazo</span>}
       {!i.processo_id && <span className={`${selo} bg-[var(--k-campo)] text-[var(--sl-tinta)]`}>sem processo</span>}
     </>
   );
@@ -511,14 +517,14 @@ function AbaIntimacoes({
         </span>
       </div>
       {antes.novas > 0 && antes.nova_mais_antiga && (
-        <div className="k-aviso flex flex-wrap items-center gap-2" data-tom="urgente">
+        <div className="k-aviso flex flex-wrap items-center gap-2" data-tom="alerta">
           <span>Há {antes.novas} {antes.novas === 1 ? 'publicação não lida' : 'publicações não lidas'} antes deste período.</span>
           <Botao onClick={() => irAte(antes.nova_mais_antiga!.slice(0, 10))}>Mostrar</Botao>
         </div>
       )}
 
       {depois.total > 0 && (
-        <div className="k-aviso flex flex-wrap items-center gap-2" data-tom={depois.novas ? 'urgente' : undefined}>
+        <div className="k-aviso flex flex-wrap items-center gap-2" data-tom={depois.novas ? 'alerta' : undefined}>
           <span>
             Há {depois.total} {depois.total === 1 ? 'publicação' : 'publicações'} depois deste período
             {depois.novas ? ` (${depois.novas} ${depois.novas === 1 ? 'não lida' : 'não lidas'})` : ''}.
@@ -544,7 +550,7 @@ function AbaIntimacoes({
                     <Tabela
                       linhas={itens} chave={(i) => i.id} rotulo="publicações" ativo={selecionada} onLinha={(i) => void abrir(i.id)} porPagina={50}
                       colunas={[
-                        { id: 'trib', titulo: 'Tribunal', celula: (i) => <>{i.nova && <span className="inline-block w-2 h-2 mr-1 rounded-full bg-[var(--sl-acento)]" aria-label="nova" />}{i.sigla_tribunal || '—'}</> },
+                        { id: 'trib', titulo: 'Tribunal', celula: (i) => <>{i.nova && <SeloNova />}{i.sigla_tribunal || '—'}</> },
                         { id: 'num', titulo: 'Processo', celula: (i) => i.numero_cnj || '—' },
                         { id: 'partes', titulo: 'Partes', celula: (i) => partesDe(i) || '—' },
                         { id: 'tipo', titulo: 'Tipo', celula: (i) => [i.tipo_comunicacao, i.tipo_documento].filter(Boolean).join(' · ') || 'Comunicação' },
@@ -565,7 +571,7 @@ function AbaIntimacoes({
                             }`}
                           >
                             <div className="flex items-center gap-1.5 flex-wrap">
-                              {i.nova && <span className="w-2 h-2 rounded-full bg-[var(--sl-acento)]" aria-label="nova" />}
+                              {i.nova && <SeloNova />}
                               <span className="text-xs font-semibold text-[var(--sl-tinta)]">{i.sigla_tribunal || '—'}</span>
                               <span className="text-[11px] text-neutral-500">publ. {formatarDataCurta(i.data_publicacao || i.data_disponibilizacao)}</span>
                               <span className="ml-auto flex gap-1 flex-wrap">
@@ -851,7 +857,7 @@ function DetalheView({
           <div className="font-semibold">Prazos criados desta intimação</div>
           {d.prazos.map((z) => (
             <div key={z.id}>
-              {z.descricao} · vence {formatarDataCurta(z.vencimento)} · {z.situacao}
+              {z.descricao} · vence {formatarDataCurta(z.vencimento)} <PilulaPrazo vencimento={String(z.vencimento)} situacao={z.situacao} />
             </div>
           ))}
         </div>

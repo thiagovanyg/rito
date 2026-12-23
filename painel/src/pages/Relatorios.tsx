@@ -63,12 +63,12 @@ export function PaginaRelatorios(_: { sessao: SessaoRito }) {
             <Kpi escuro icone={CalendarClock} rotulo="Prazos em dia (30 dias)" valor={r.prazos.taxa_no_prazo == null ? '—' : `${r.prazos.taxa_no_prazo.toLocaleString('pt-BR')}%`}
               nota={r.prazos.taxa_no_prazo == null ? 'sem prazo para medir ainda' : `${r.prazos.em_dia.abaixo_da_meta ? 'abaixo da meta' : 'meta'} de ${r.prazos.em_dia.meta}% · ${r.prazos.em_dia.no_prazo} de ${r.prazos.em_dia.total}`} />
           ) : <Kpi escuro icone={Users} rotulo="Clientes ativos" valor={r?.clientes.ativos ?? '—'} nota={`${r?.clientes.todos ?? 0} no total`} />}
-          <Kpi icone={AlertTriangle} rotulo="Prazos atrasados agora" valor={r?.prazos ? r.prazos.atrasados : '—'} tom={r?.prazos?.atrasados ? 'urgente' : 'ok'}
+          <Kpi icone={AlertTriangle} rotulo="Prazos atrasados agora" valor={r?.prazos ? r.prazos.atrasados : '—'} tom={r?.prazos?.atrasados ? 'urgente' : undefined}
             nota={r?.prazos ? `${r.prazos.abertos} em aberto` : 'sem acesso ao jurídico'} />
           <Kpi icone={Clock} rotulo="Horas lançadas" valor={r?.produtividade ? horasMin(totalHoras) : '—'}
             nota={r?.produtividade ? `${r.produtividade.por_pessoa.length} pessoa${r.produtividade.por_pessoa.length === 1 ? '' : 's'}` : 'só para quem fatura'} />
           <Kpi icone={Wallet} rotulo="Recebido no período" valor={r?.financeiro ? reais(entradas, true) : '—'}
-            nota={r?.financeiro ? `${reais(saidas, true)} em despesas` : 'só para quem fatura'} tom={r?.financeiro ? 'ok' : undefined} />
+            nota={r?.financeiro ? `${reais(saidas, true)} em despesas` : 'só para quem fatura'} tom={saidas ? 'urgente' : undefined} />
       </div>
 
       {r?.prazos && <p className="k-suave text-xs">Prazos em dia: {r.prazos.em_dia.definicao} Vale sempre os últimos 30 dias, qualquer que seja o período escolhido.</p>}
@@ -100,7 +100,7 @@ export function PaginaRelatorios(_: { sessao: SessaoRito }) {
               { id: 'ab', titulo: 'Em aberto', classe: 'k-num', celula: (p) => p.abertos },
               { id: 'atr', titulo: 'Atrasados', classe: 'k-num', celula: (p) => (p.atrasados ? <span className="k-texto-urgente">{p.atrasados}</span> : 0) },
               { id: 'perd', titulo: 'Perdidos', classe: 'k-num', celula: (p) => (p.perdidos ? <span className="k-texto-urgente">{p.perdidos}</span> : 0) },
-              { id: 'sit', titulo: '', classe: 'k-acao', celula: (p) => (p.atrasados ? <Pilula tom="urgente">Atenção</Pilula> : <Pilula tom="ok">Em dia</Pilula>) },
+              { id: 'sit', titulo: '', classe: 'k-acao', celula: (p) => (p.atrasados ? <Pilula tom="urgente">Atenção</Pilula> : p.abertos ? <Pilula tom="azul">Em dia</Pilula> : <Pilula tom={p.cumpridos ? 'ok' : undefined}>{p.cumpridos ? 'Tudo cumprido' : 'Sem prazo'}</Pilula>) },
             ]}
           />
         </Grupo>
@@ -134,11 +134,11 @@ export function PaginaRelatorios(_: { sessao: SessaoRito }) {
       {r?.financeiro && (
         <div className="k-grade k-g-2-1">
           <Grupo cartao icone={Wallet} titulo="Recebido e gasto por mês" destaque={<>{reais(entradas, true)}<small>recebido · {reais(saidas, true)} em despesas</small></>} extra={<>
-            <Legenda series={[{ nome: 'Recebido' }, { nome: 'Despesas', tom: '2' }]} />
+            <Legenda series={[{ nome: 'Recebido' }, { nome: 'Despesas', tom: 'urgente' }]} />
             {csvBtn(() => baixarCsv(`financeiro-por-mes_${sufixo}.csv`, ['Mês', 'Recebido (R$)', 'Despesas (R$)'],
               r.financeiro!.entradas_por_mes.map((m, i) => [m.mes, (m.valor / 100).toFixed(2).replace('.', ','), (r.financeiro!.saidas_por_mes[i].valor / 100).toFixed(2).replace('.', ',')])))}
           </>}>
-            <GraficoHastes series={[{ nome: 'Recebido' }, { nome: 'Despesas', tom: '2' }]} atual={mesAtual} formatar={(n) => reais(n)}
+            <GraficoHastes series={[{ nome: 'Recebido' }, { nome: 'Despesas', tom: 'urgente' }]} atual={mesAtual} formatar={(n) => reais(n)}
               dados={r.financeiro.entradas_por_mes.map((m, i) => ({ rotulo: rotuloMes(m.mes), valores: [m.valor, r.financeiro!.saidas_por_mes[i].valor] }))} />
           </Grupo>
           <Grupo cartao icone={Users} titulo="Quem mais pagou" destaque={reais(r.financeiro.receita_por_cliente.reduce((t, c) => t + c.total, 0), true)}>

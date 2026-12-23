@@ -5,6 +5,8 @@ import {
   Bell, BellOff, Briefcase, CalendarClock, CheckCheck, FileText, Gavel, Hourglass, MessageCircle, Receipt, UserPlus, X,
 } from 'lucide-react';
 import { type Notificacao } from '../lib/api';
+import { diffDiasIso } from '../lib/format';
+import { corDoItem } from '../lib/semaforo';
 import { carregarNotificacoes, marcarNotificacoes, useNotificacoes } from '../lib/notificacoes-estado';
 
 const ICONE: Record<string, typeof Bell> = {
@@ -100,7 +102,7 @@ export function Notificacoes({ onAbrir, versao }: { onAbrir: (item: Notificacao)
               const I = ICONE[i.tipo] || Bell;
               const cliente = typeof i.cliente === 'object' && i.cliente ? i.cliente.nome : typeof i.cliente === 'string' ? i.cliente : null;
               return (
-                <button key={i.chave} type="button" className="k-notif-item" data-lida={i.lida || undefined} data-urgencia={i.urgencia} onClick={() => abrir(i)}>
+                <button key={i.chave} type="button" className="k-notif-item" data-lida={i.lida || undefined} data-cor={corDoItem(i.tipo, i.urgencia, (i.tipo === 'prazo' || i.tipo === 'tarefa') && i.quando ? diffDiasIso(i.quando.slice(0, 10)) : null)} onClick={() => abrir(i)}>
                   <span className="k-notif-icone"><I className="w-4 h-4" strokeWidth={1.8} /></span>
                   <span className="k-notif-corpo">
                     <span className="k-notif-item-titulo">{i.titulo}</span>

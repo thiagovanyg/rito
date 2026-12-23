@@ -44,6 +44,7 @@ import {
   somarDiasIso,
 } from '../lib/format';
 import { FalhaAoCarregar } from '../ui/kit';
+import { corDoItem, semaforoPorDias, type CorSemaforo } from '../lib/semaforo';
 import { AvisoDesfazer, type PrazoMudado } from './AvisoDesfazer';
 
 export type SecaoDestino =
@@ -145,12 +146,13 @@ function siglaDe(item: ItemRadar): string {
   return item.tipo === 'movimentacao' ? 'DJ' : 'DJ';
 }
 
-function prazoRelativo(vencimento: string): { texto: string; tom: 'urgente' | 'alerta' | 'neutro' } {
-  const d = diffDiasIso(vencimento);
-  if (d < 0) return { texto: `${Math.abs(d)}d atrasado`, tom: 'urgente' };
-  if (d === 0) return { texto: 'hoje', tom: 'urgente' };
-  if (d === 1) return { texto: 'amanhã', tom: 'alerta' };
-  return { texto: `em ${d} dias`, tom: 'neutro' };
+/** Dias até o vencimento de um item do Radar; só prazo e tarefa têm vencimento. */
+function diasDoItem(i: { tipo: string; quando?: string | null }): number | null {
+  return (i.tipo === 'prazo' || i.tipo === 'tarefa') && i.quando ? diffDiasIso(i.quando.slice(0, 10)) : null;
+}
+
+function corDe(i: { tipo: string; urgencia: string; quando?: string | null }): CorSemaforo {
+  return corDoItem(i.tipo, i.urgencia, diasDoItem(i));
 }
 
 /** Cabeçalho padrão dos cards: ícone em círculo + título + atalho */
@@ -182,11 +184,12 @@ function CabecalhoCard({
 /** Colunas arredondadas compactas (vazias viram "pílula" bege) */
 function MiniColunas({
   valores,
-  destaques = [],
+  cores = [],
   rotulos,
 }: {
   valores: number[];
-  destaques?: number[];
+  /** cor do semáforo de cada coluna; sem cor = coluna comum */
+  cores?: Array<CorSemaforo | undefined>;
   rotulos?: string[];
 }) {
   const w = 140;
@@ -199,7 +202,7 @@ function MiniColunas({
     <svg viewBox={`0 0 ${w} ${h}`} className="sl-mini-grafico" aria-hidden="true">
       {valores.map((v, i) => {
         const alt = v > 0 ? Math.max(10, (v / max) * h) : bw;
-        const classe = v === 0 ? 'sl-g-vazio' : destaques.includes(i) ? 'sl-g-acento' : 'sl-g-cheio';
+        const classe = v === 0 ? 'sl-g-vazio' : 'sl-g-cheio';
         return (
           <rect
             key={i}
@@ -209,6 +212,7 @@ function MiniColunas({
             height={alt}
             rx={bw / 2}
             className={`sl-g-barra ${classe}`}
+            data-cor={v === 0 ? undefined : cores[i]}
             style={{ animationDelay: `${i * 35}ms` }}
           >
             {rotulos?.[i] && <title>{rotulos[i]}</title>}
@@ -283,7 +287,7 @@ function MiniSegmentos({ partes }: { partes: Array<[string, number]> }) {
 }
 
 /** Mostrador da tribuna: data em destaque dentro de um anel com marcações */
-function Mostrador({ quando, progresso }: { quando: string | null | undefined; progresso: number }) {
+function Mostrador({ quando, progresso, cor }: { quando: string | null | undefined; progresso: number; cor: CorSemaforo }) {
   const r = 50;
   const c = 2 * Math.PI * r;
   const dia = quando ? quando.slice(8, 10) : null;
@@ -311,6 +315,7 @@ function Mostrador({ quando, progresso }: { quando: string | null | undefined; p
           cy="64"
           r={r}
           className="sl-m-arco"
+          data-cor={cor}
           strokeDasharray={c}
           strokeDashoffset={c * (1 - progresso)}
           transform="rotate(-90 64 64)"
@@ -573,12 +578,7 @@ export function RadarInicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }
     if (d <= 0) return 1;
     return Math.max(0.12, 1 - d / 14);
   })();
-  const tomTribuna = (() => {
-    if (!naTribuna) return 'neutro';
-    if (naTribuna.urgencia === 'critica') return 'urgente';
-    if (naTribuna.urgencia === 'alta') return 'alerta';
-    return 'neutro';
-  })();
+  const corTribuna: CorSemaforo = naTribuna ? corDe(naTribuna) : 'neutro';
   async function copiarCnj(cnj: string) {
     try {
       await navigator.clipboard.writeText(cnj);
@@ -688,7 +688,7 @@ export function RadarInicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }
                     {!listaPrazos ? semResposta : atrasados > 0 ? `e ${atrasados} atrasado${atrasados === 1 ? '' : 's'}` : 'nenhum atrasado'}
                   </div>
                 </div>
-                {listaPrazos && <MiniColunas valores={seriePrazos.vals} destaques={[0, 1]} rotulos={seriePrazos.rot} />}
+                {listaPrazos && <MiniColunas valores={seriePrazos.vals} cores={seriePrazos.vals.map((_, i) => semaforoPorDias(i - 1).cor)} rotulos={seriePrazos.rot} />}
               </div>
             </button>}
             <button type="button" className="sl-interno" onClick={() => onIrPara('agenda')}>
@@ -740,7 +740,7 @@ export function RadarInicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }
                 </div>
                 <MiniColunas
                   valores={andamentosPorProcesso.map((p) => p.n)}
-                  destaques={[0]}
+                  cores={['amarelo']}
                   rotulos={andamentosPorProcesso.map((p) => `${p.cnj}: ${p.n}`)}
                 />
               </div>
@@ -759,7 +759,7 @@ export function RadarInicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }
             />
             <ul className="sl-lista">
               {prazosAbertos.slice(0, 5).map((p) => {
-                const rel = prazoRelativo(p.vencimento);
+                const rel = semaforoPorDias(diffDiasIso(p.vencimento));
                 return (
                   <li key={p.id} className="sl-linha">
                     <span className="sl-data">{formatarDataDiaMes(p.vencimento)}</span>
@@ -767,7 +767,7 @@ export function RadarInicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }
                       <div className="sl-linha-titulo sl-linha-titulo-duplo">{p.descricao}</div>
                       <div className="sl-linha-meta">{p.cliente_nome || 'Sem cliente'}</div>
                       {/* a etiqueta só informa; cumprir é sempre no botão escrito */}
-                      <span className="sl-pilula mt-1.5 inline-block" data-tom={rel.tom}>{rel.texto}</span>
+                      <span className="sl-pilula mt-1.5 inline-block" data-cor={rel.cor}>{rel.rotulo}</span>
                     </div>
                     <div className="shrink-0">
                       {sessao.permissoes.advogado && (
@@ -821,8 +821,8 @@ export function RadarInicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }
             {naTribuna ? (
               <>
                 <div className="sl-tribuna-corpo" key={naTribuna.id}>
-                  <Mostrador quando={naTribuna.quando} progresso={progressoTribuna} />
-                  <span className="sl-tribuna-status" data-tom={tomTribuna}>
+                  <Mostrador quando={naTribuna.quando} progresso={progressoTribuna} cor={corTribuna} />
+                  <span className="sl-tribuna-status" data-cor={corTribuna}>
                     <i />
                     {LABEL_TIPO[naTribuna.tipo] || naTribuna.tipo}
                     {naTribuna.motivo ? ` · ${naTribuna.motivo}` : ''}
@@ -868,9 +868,9 @@ export function RadarInicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }
                     <span className="sl-tribuna-fila-rotulo">A seguir</span>
                     {fila.map((i, k) => (
                       <button key={i.id} type="button" onClick={() => irTribuna(k + 1)}>
-                        <i data-urgencia={i.urgencia} />
+                        <i data-cor={corDe(i)} />
                         <span className="truncate flex-1 text-left">{i.titulo}</span>
-                        <em>{LABEL_TIPO[i.tipo] || i.tipo}</em>
+                        <em>{LABEL_TIPO[i.tipo] || i.tipo}{diasDoItem(i) === null ? '' : ` · ${semaforoPorDias(diasDoItem(i)).rotulo}`}</em>
                       </button>
                     ))}
                   </div>
@@ -951,7 +951,8 @@ export function RadarInicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }
               <span className="sl-texto-suave text-[14px]">compromissos nos próximos 7 dias</span>
             </div>
             {itensRadar && listaPrazos && <div className="sl-semana">
-              {semana.map((d) => {
+              {semana.map((d, emDias) => {
+                const situacao = semaforoPorDias(emDias);
                 const alturaP = d.prazos ? 26 + (d.prazos / maxDia) * 86 : 0;
                 const alturaA = d.aud ? 26 + (d.aud / maxDia) * 86 : 0;
                 return (
@@ -961,12 +962,12 @@ export function RadarInicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }
                     className="sl-dia"
                     data-hoje={d.ehHoje}
                     onClick={() => onIrPara('agenda')}
-                    title={`${d.prazos} prazo(s) · ${d.aud} audiência(s)`}
+                    title={`${situacao.rotulo}: ${d.prazos} prazo(s) · ${d.aud} audiência(s)`}
                   >
                     <span className="sl-dia-barras">
                       {d.prazos + d.aud === 0 && <i data-tipo="livre" />}
                       {d.aud > 0 && <i data-tipo="aud" style={{ height: alturaA }}>{d.aud}</i>}
-                      {d.prazos > 0 && <i data-tipo="prazo" style={{ height: alturaP }}>{d.prazos}</i>}
+                      {d.prazos > 0 && <i data-tipo="prazo" data-cor={situacao.cor} style={{ height: alturaP }}>{d.prazos}</i>}
                     </span>
                     <span className="sl-dia-nome">{d.ehHoje ? 'hoje' : `${d.dia} ${d.num}`}</span>
                   </button>
@@ -1000,12 +1001,12 @@ export function RadarInicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }
                 <span>
                   {!medida ? `prazos em dia: ${semResposta}`
                     : medida.percentual === null ? 'sem prazo para medir ainda'
-                      : <><i className="sl-ponto" data-tom={medida.abaixo_da_meta ? 'urgente' : 'ok'} /> {medida.percentual.toLocaleString('pt-BR')}% dos prazos em dia · {medida.abaixo_da_meta ? 'abaixo da ' : ''}meta de {medida.meta}%</>}
+                      : <><i className="sl-ponto" data-cor={medida.abaixo_da_meta ? 'vermelho' : 'azul'} /> {medida.percentual.toLocaleString('pt-BR')}% dos prazos em dia · {medida.abaixo_da_meta ? 'abaixo da ' : ''}meta de {medida.meta}%</>}
                 </span>
               )}
               {!!totalLeads && totalLeads > 0 && (
                 <button type="button" onClick={() => onIrPara('clientes')}>
-                  <i className="sl-ponto" data-tom="urgente" /> {totalLeads} novos contatos
+                  <i className="sl-ponto" data-cor="amarelo" /> {totalLeads} novos contatos
                 </button>
               )}
             </div>
@@ -1030,7 +1031,7 @@ export function RadarInicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }
             <ul className="sl-lista">
               {pautaFiltrada.map((i) => (
                 <li key={i.id} className="sl-linha">
-                  <i className="sl-ponto" data-tom={i.urgencia === 'critica' ? 'urgente' : i.urgencia === 'alta' ? 'alerta' : 'neutro'} />
+                  <i className="sl-ponto" data-cor={corDe(i)} />
                   <button
                     type="button"
                     className="min-w-0 flex-1 text-left cursor-pointer"

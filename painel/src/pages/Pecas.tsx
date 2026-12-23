@@ -99,13 +99,10 @@ import { ModelosPecas } from './ModelosPecas';
 import './pecas.css';
 
 import { Botao, Busca, FalhaAoCarregar, Grupo, Pilula, Tabela, Topo, Vazio } from '../ui/kit';
+import { corDaPeca, TOM_DA_COR } from '../lib/semaforo';
 import { PaginaPeticoes } from './Peticoes';
-const SITUACOES: Record<SituacaoPeca, { rotulo: string; tom: string }> = {
-  rascunho: { rotulo: 'Rascunho', tom: 'bg-[#f3f1ec] text-neutral-600' },
-  revisao: { rotulo: 'Em revisão', tom: 'bg-[#f3f1ec] text-neutral-600' },
-  pronta: { rotulo: 'Pronta', tom: 'bg-[#dff2ea] text-[#174f3d]' },
-  protocolada: { rotulo: 'Protocolada', tom: 'bg-[var(--r-sup-3)] text-[var(--r-tinta)]' },
-  arquivada: { rotulo: 'Arquivada', tom: 'bg-[#f3f1ec] text-neutral-500' },
+const SITUACOES: Record<SituacaoPeca, string> = {
+  rascunho: 'Rascunho', revisao: 'Em revisão', pronta: 'Pronta', protocolada: 'Protocolada', arquivada: 'Arquivada',
 };
 const TOM_NIVEL: Record<NivelConferencia, string> = {
   erro: 'bg-red-100 text-red-800',
@@ -207,7 +204,7 @@ export function PaginaPecas({ sessao, buscaGlobal, inicial = 'pecas' }: { sessao
               { id: 'peca', titulo: 'Peça', ordem: (p: PecaResumo) => p.titulo, celula: (p: PecaResumo) => <span className="font-medium">{p.titulo}</span> },
               { id: 'proc', titulo: 'Processo / cliente', celula: (p: PecaResumo) => <span className="k-suave tabular-nums text-[13px]">{p.numero_cnj ?? p.cliente_nome ?? 'sem processo'}</span> },
               { id: 'sit', titulo: 'Situação', ordem: (p: PecaResumo) => p.situacao, celula: (p: PecaResumo) => (
-                <Pilula tom={p.situacao === 'pronta' || p.situacao === 'protocolada' ? 'ok' : p.situacao === 'arquivada' ? 'suave' : undefined}>{SITUACOES[p.situacao].rotulo}</Pilula>
+                <Pilula tom={TOM_DA_COR[corDaPeca(p.situacao)]}>{SITUACOES[p.situacao]}</Pilula>
               ) },
               { id: 'quando', titulo: 'Atualizada', ordem: (p: PecaResumo) => p.atualizado_em || '', celula: (p: PecaResumo) => (
                 <span className="k-suave text-[13px]">{quando(p.atualizado_em)}{p.atualizado_por_nome ? ` · ${p.atualizado_por_nome}` : ''}</span>
@@ -653,7 +650,7 @@ function Editor(props: {
         <select value={situacao} onChange={(e) => { const s = e.target.value as SituacaoPeca; setSituacao(s); situacaoRef.current = s; void salvar(s); }}
           aria-label="Situação" className="rounded-full border border-black/10 bg-white px-3 py-1.5 text-xs">
           {(['rascunho', 'revisao', 'pronta', 'protocolada'] as const).filter((s) => s === 'rascunho' || s === 'revisao' || s === situacao)
-            .map((s) => <option key={s} value={s}>{SITUACOES[s].rotulo}</option>)}
+            .map((s) => <option key={s} value={s}>{SITUACOES[s]}</option>)}
         </select>
         {props.aprova && situacao !== 'pronta' && situacao !== 'protocolada' && <button type="button" onClick={() => void aprovar()} className={botaoSecundario}><ShieldCheck className="w-3.5 h-3.5" /> Aprovar versão final</button>}
         <a href={pecasApi.urlDocx(id)} download onClick={() => void salvar()} className={botaoSecundario}><Download className="w-3.5 h-3.5" /> .docx</a>

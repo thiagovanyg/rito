@@ -42,15 +42,6 @@ export function formatarDataDiaMes(iso?: string | null): string {
   return `${d} ${meses[Number(m) - 1] ?? m}`;
 }
 
-export function formatarRelativoPrazo(vencimento: string): { texto: string; tom: 'critico' | 'alerta' | 'normal' } {
-  const diff = diffDiasIso(vencimento);
-  if (diff < 0) return { texto: `Atrasado ${Math.abs(diff)}d`, tom: 'critico' };
-  if (diff === 0) return { texto: 'Vence hoje', tom: 'critico' };
-  if (diff === 1) return { texto: 'Vence amanhã', tom: 'alerta' };
-  if (diff <= 3) return { texto: `Em ${diff} dias`, tom: 'alerta' };
-  return { texto: `Em ${diff} dias`, tom: 'normal' };
-}
-
 export function formatarCpfCnpj(doc?: string | null): string {
   if (!doc) return '—';
   const alnum = doc.toUpperCase().replace(/[^A-Z0-9]/g, '');

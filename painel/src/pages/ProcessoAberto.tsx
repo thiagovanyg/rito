@@ -34,6 +34,7 @@ import { Peticionar } from '../components/Peticionar';
 import { ModalEditarProcesso, SecaoCapa, SecaoClientes, SecaoEquipe, SecaoResumoCliente } from './ProcessoDetalhe';
 import { EquipeDoProcesso } from '../components/EquipeDoProcesso';
 import { Botao, Migalha, Pagina, Pilula, Topo } from '../ui/kit';
+import { PilulaPrazo } from '../components/PilulaPrazo';
 import { AvisoDesfazer, type PrazoMudado } from '../components/AvisoDesfazer';
 import { TrabalhoDoProcesso } from '../components/TrabalhoDoProcesso';
 
@@ -223,7 +224,7 @@ export function ProcessoAberto({ id, sessao, clientes, onVoltar, onArquivado, on
           <span className="k-suave">·</span>
           <Pilula semPonto>{p.tribunal ? p.tribunal.toUpperCase() : 'Sem DataJud'}</Pilula>
           {p.grau && <Pilula semPonto tom="suave">{p.grau}</Pilula>}
-          <Pilula tom={faseEncerrada ? 'suave' : 'ok'}>{s.fase.rotulo}</Pilula>
+          <Pilula tom={faseEncerrada ? 'suave' : 'azul'}>{s.fase.rotulo}</Pilula>
           <span className="truncate max-w-[520px]">{[p.classe, p.orgao_julgador].filter(Boolean).join(' · ')}</span>
         </>}
         titulo={<span className="tabular-nums">{p.numero_cnj}</span>}
@@ -387,7 +388,8 @@ export function ProcessoAberto({ id, sessao, clientes, onVoltar, onArquivado, on
               <div key={z.id} className="flex items-center justify-between gap-2 border-t border-black/[0.05] py-2 text-xs first:border-0">
                 <span className={z.situacao === 'aberto' ? 'text-[#1c2026]' : 'text-neutral-400 line-through'}>{z.descricao}</span>
                 <span className="flex shrink-0 items-center gap-2">
-                  <span className={`tabular-nums ${z.situacao === 'perdido' ? 'text-red-700' : 'text-neutral-600'}`}>{dataBr(String(z.vencimento).slice(0, 10))}{z.situacao !== 'aberto' ? ` · ${z.situacao}` : ''}</span>
+                  <span className="tabular-nums text-neutral-600">{dataBr(String(z.vencimento).slice(0, 10))}</span>
+                  <PilulaPrazo vencimento={String(z.vencimento)} situacao={z.situacao} />
                   {z.situacao === 'aberto' && advogado && (
                     <button type="button" disabled={ocupado === `cumprir:${z.id}`} onClick={() => void agir(`cumprir:${z.id}`, async () => { await prazosApi.cumprir(z.id); setDesfazer({ id: z.id, descricao: z.descricao, acao: 'cumprido' }); }, 'Prazo cumprido.')}
                       className="rounded-full bg-[#17191e] px-2.5 py-1 text-[11px] font-medium text-white cursor-pointer disabled:opacity-50">Cumprir</button>

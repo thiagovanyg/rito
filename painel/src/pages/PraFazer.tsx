@@ -1,7 +1,7 @@
 // PRA FAZER — prazos abertos, intimações novas e petições a protocolar numa lista só.
 // O calendário de prazos é outra forma de ver a mesma coisa (botão Lista | Calendário).
 // Regra: o que não carregou aparece como falha, nunca como lista vazia ("Nada pendente").
-import { semaforoPorDias } from '../lib/semaforo';
+import { semaforoPorDias, type TomPilula } from '../lib/semaforo';
 import { useEffect, useState } from 'react';
 import { AlertTriangle, ArrowRight, CalendarClock, Check, Gavel, ListChecks, Lock, RotateCcw, Send } from 'lucide-react';
 import { ErroApi, prazosApi, type Prazo, type SessaoRito } from '../lib/api';
@@ -22,7 +22,7 @@ interface Item {
   data: string;
   titulo: string;
   sub: string;
-  situacao: { rotulo: string; tom?: 'urgente' | 'alerta' | 'ok' };
+  situacao: { rotulo: string; tom?: TomPilula };
   ordem: string;
   cumprido?: boolean;
 }
@@ -119,13 +119,13 @@ export function PaginaPraFazer({ sessao, onAtualizarResumo }: { sessao: SessaoRi
       chave: `int-${i.id}`, tipo: 'intimacao', id: i.id, processo_id: i.processo_id, data: (i.data_disponibilizacao || '').slice(0, 10),
       ordem: (i.data_disponibilizacao || '').slice(0, 10),
       titulo: i.resumo || i.tipo_comunicacao || 'Intimação', sub: [i.numero_cnj, i.sigla_tribunal, i.nome_orgao].filter(Boolean).join(' · '),
-      situacao: { rotulo: i.tem_prazo ? 'Nova · com prazo' : 'Nova', tom: i.tem_prazo ? 'urgente' : undefined },
+      situacao: { rotulo: i.tem_prazo ? 'Nova · com prazo' : 'Nova', tom: 'alerta' },
     })),
     ...peticoes.map((t): Item => ({
       chave: `pet-${t.id}`, tipo: 'peticao', id: t.id, processo_id: t.processo_id, data: (t.enviado_em || t.criado_em || '').slice(0, 10),
       ordem: t.prazo?.vencimento || (t.criado_em || '').slice(0, 10),
       titulo: t.titulo, sub: [t.numero_cnj, t.tribunal?.toUpperCase(), t.mensagem].filter(Boolean).join(' · '),
-      situacao: t.situacao === 'recusada' ? { rotulo: 'Recusada', tom: 'urgente' } : t.situacao === 'incerta' ? { rotulo: 'Conferir no PJe', tom: 'alerta' } : { rotulo: 'A protocolar' },
+      situacao: t.situacao === 'recusada' ? { rotulo: 'Recusada', tom: 'urgente' } : t.situacao === 'incerta' ? { rotulo: 'Conferir no PJe', tom: 'alerta' } : { rotulo: 'A protocolar', tom: t.aprovacao ? 'azul' : undefined },
     })),
   ].sort((x, y) => x.ordem.localeCompare(y.ordem));
   // cumpridos: o mais recente primeiro (a API já devolve assim), para achar o que acabou de ser marcado
