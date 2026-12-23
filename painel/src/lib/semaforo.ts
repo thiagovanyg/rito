@@ -40,6 +40,12 @@ export function semaforoPorDias(dias: number | null | undefined, opcoes: { cumpr
   return montar('azul', `Em ${dias} dias`);
 }
 
+/** Cartão de quadro: em fase de conclusão está feito (verde) e em fase de perda está encerrado (cinza), mesmo com a data passada. */
+export function semaforoDoCard(dias: number | null | undefined, fase: { conclusao?: boolean; perda?: boolean } = {}): SituacaoSemaforo {
+  if (fase.perda) return montar('neutro', 'Encerrado');
+  return semaforoPorDias(dias, { cumprido: fase.conclusao, rotuloCumprido: 'Concluído' });
+}
+
 /** Gravidade do Radar: crítica/alta = vermelho; média = amarelo; baixa = cinza. */
 export function semaforoPorGravidade(gravidade: string | null | undefined): SituacaoSemaforo {
   const g = (gravidade || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');

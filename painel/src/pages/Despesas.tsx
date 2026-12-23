@@ -32,7 +32,7 @@ const ROTULO = 'block space-y-1 text-[11px] font-medium text-neutral-600';
 
 const CHIP: Record<SituacaoApontamento, { rotulo: string; cls: string }> = {
   aberto: { rotulo: 'Em aberto', cls: 'bg-[#f3f1ec] text-neutral-600' },
-  aprovado: { rotulo: 'Aprovada', cls: 'bg-[#dff2ea] text-[#174f3d]' },
+  aprovado: { rotulo: 'Aprovada', cls: 'bg-[color-mix(in_srgb,var(--sem-azul)_12%,transparent)] text-[var(--sem-azul)]' },
   glosado: { rotulo: 'Glosada', cls: 'bg-red-50 text-red-700' },
   faturado: { rotulo: 'Faturada', cls: 'bg-[var(--r-sup-3)] text-[var(--r-tinta)]' },
 };

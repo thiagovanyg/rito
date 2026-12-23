@@ -5,7 +5,7 @@ import { cargoPode, type SessaoRito } from '../../lib/api';
 import { fluxosApi, type DetalheCard, type DetalheFluxo, type EventoCard, type FluxoComFases, type Valores } from '../../lib/api-fluxos';
 import { mostrarValor, mudancas, prazoDoCard } from '../../lib/fluxos';
 import { diffDiasIso } from '../../lib/format';
-import { semaforoPorDias } from '../../lib/semaforo';
+import { semaforoDoCard, semaforoPorDias } from '../../lib/semaforo';
 import { Abas, Botao, Campo, dataBr, Modal, Pilula, Vazio } from '../../ui/kit';
 import { arquivoEmBase64, CamposFormulario, paraRascunho, Vinculo, type Opcao } from './CamposFormulario';
 import { CardJuridico } from './CardJuridico';
@@ -105,10 +105,10 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
   const outros = detalhe.campos.filter((c) => !naFase.has(c.id) && (inicial.has(c.id) || original[c.chave] !== undefined))
     .map((c, n) => ({ campo_id: c.id, obrigatorio: false, visivel_se: null, posicao: n }));
   const prazo = prazoDoCard(card);
-  const sit = semaforoPorDias(prazo ? diffDiasIso(prazo) : null);
   const fase = detalhe.fases.find((f) => f.id === card.fase_id);
 
   const { restringir_movimento, fases_perda } = detalhe.fluxo.config;
+  const sit = semaforoDoCard(prazo ? diffDiasIso(prazo) : null, { conclusao: fase?.conclusao, perda: fases_perda?.includes(card.fase_id) });
   const permitida = (para: number) => !card.arquivado && para !== card.fase_id
     && (!restringir_movimento || detalhe.transicoes.some((t) => t.de === card.fase_id && t.para === para));
   /** clique na linha do tempo: move direto; se faltar algo (obrigatório ou motivo), abre o formulário */

@@ -8,7 +8,7 @@ import type { SessaoRito } from '../lib/api';
 import { fluxosApi, type CampoFluxo, type Card, type DetalheFluxo, type Fase, type FluxoComFases, type GrupoDuplicado } from '../lib/api-fluxos';
 import { mostrarValor, prazoDoCard, reaisDe } from '../lib/fluxos';
 import { diffDiasIso } from '../lib/format';
-import { semaforoPorDias } from '../lib/semaforo';
+import { semaforoDoCard } from '../lib/semaforo';
 import { Avatar, baixarCsv, Botao, Busca, Campo, dataBr, Modal, Pilula, Tabela, Topo, Vazio, type Coluna } from '../ui/kit';
 import { EntradaCampo, type Opcao } from '../components/fluxos/CamposFormulario';
 import { CardDetalhe } from '../components/fluxos/CardDetalhe';
@@ -22,10 +22,10 @@ const FILTROS_VAZIOS: Record<string, string> = {};
 
 interface ColunaCards { cards: Card[]; quantidade: number; soma?: number }
 
-function PrazoPilula({ card }: { card: Card }) {
+function PrazoPilula({ card, conclusao, perda }: { card: Card; conclusao?: boolean; perda?: boolean }) {
   const prazo = prazoDoCard(card);
   if (!prazo) return null;
-  const s = semaforoPorDias(diffDiasIso(prazo));
+  const s = semaforoDoCard(diffDiasIso(prazo), { conclusao, perda });
   return <Pilula tom={s.tom}>{s.rotulo}</Pilula>;
 }
 
@@ -233,6 +233,10 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
         .map((v) => (typeof v === 'string' && /^[=+\-@]/.test(v) ? `'${v}` : v))));
   }
 
+  const desfecho = (faseId: number) => ({
+    conclusao: detalhe.fases.find((f) => f.id === faseId)?.conclusao, perda: fluxo.config.fases_perda?.includes(faseId),
+  });
+
   const colunasTabela: Coluna<Card>[] = [
     { id: 'sel', titulo: '', largura: 36, celula: (c) => (
       <input type="checkbox" aria-label={`Selecionar ${c.titulo}`} checked={marcados.has(c.id)} onClick={(e) => e.stopPropagation()}
@@ -240,7 +244,7 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
     { id: 'titulo', titulo: 'Título', celula: (c) => c.titulo, ordem: (c) => c.titulo },
     { id: 'fase', titulo: 'Fase', celula: (c) => c.fase_nome, ordem: (c) => fases.findIndex((f) => f.id === c.fase_id) },
     { id: 'resp', titulo: 'Responsável', celula: (c) => c.responsavel_nome || '—', ordem: (c) => c.responsavel_nome || '' },
-    { id: 'prazo', titulo: 'Prazo', celula: (c) => <PrazoPilula card={c} />, ordem: (c) => prazoDoCard(c) || '9999' },
+    { id: 'prazo', titulo: 'Prazo', celula: (c) => <PrazoPilula card={c} {...desfecho(c.fase_id)} />, ordem: (c) => prazoDoCard(c) || '9999' },
     ...noLayout.map((campo): Coluna<Card> => ({ id: campo.chave, titulo: campo.rotulo, celula: (c) => valorDe(c, campo), ordem: (c) => valorDe(c, campo) })),
     { id: 'atualizado', titulo: 'Atualizado', celula: (c) => new Date(c.atualizado_em).toLocaleDateString('pt-BR'), ordem: (c) => c.atualizado_em },
   ];
@@ -411,7 +415,7 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
                       )}
                       {(c.tags.length > 0 || c.formulario_pendente || prazoDoCard(c)) && (
                         <div className="fx-linha">
-                          <PrazoPilula card={c} />
+                          <PrazoPilula card={c} {...desfecho(c.fase_id)} />
                           {c.formulario_pendente && <Pilula tom="alerta"><AlertCircle className="w-3 h-3 inline" /> Formulário pendente</Pilula>}
                           {c.tags.map((t) => <Pilula key={t} tom="suave" semPonto>{t}</Pilula>)}
                         </div>

@@ -136,7 +136,7 @@ export function RevisaoDespesas({ sessao, onAbrirCaso, onAviso, onErro }: Props)
                           </>
                         ) : (
                           <>
-                            <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${d.situacao === 'glosado' ? 'bg-red-50 text-red-700' : 'bg-[#dff2ea] text-[#174f3d]'}`}>{d.situacao === 'glosado' ? 'Glosada' : 'Aprovada'}</span>
+                            <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${d.situacao === 'glosado' ? 'bg-red-50 text-red-700' : 'bg-[color-mix(in_srgb,var(--sem-azul)_12%,transparent)] text-[var(--sem-azul)]'}`}>{d.situacao === 'glosado' ? 'Glosada' : 'Aprovada'}</span>
                             <button type="button" onClick={() => void executar(() => despesasApi.reabrir(d.id), 'Despesa reaberta.')} className="inline-flex items-center gap-1 rounded-full border border-black/[0.08] px-3 py-1.5 text-[11px] cursor-pointer"><RotateCcw className="w-3 h-3" /> Reabrir</button>
                           </>
                         )}

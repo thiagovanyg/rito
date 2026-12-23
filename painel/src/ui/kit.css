@@ -876,6 +876,7 @@ html.tema-escuro .k-cartao { box-shadow: none; }
 .k-notif-item:hover { background: var(--k-hover); }
 .k-notif-icone { width: 32px; height: 32px; border-radius: 999px; display: grid; place-items: center; background: var(--k-campo); color: var(--sl-tinta); flex: none; }
 .k-notif-item[data-cor]:not([data-lida]):not([data-cor='neutro']) .k-notif-icone { background: color-mix(in srgb, var(--cor) 14%, transparent); color: var(--cor); }
+.k-notif-item[data-cor='laranja'] { --cor: var(--sem-laranja); }
 .k-notif-item[data-cor='amarelo'] { --cor: var(--sem-amarelo); }
 .k-notif-corpo { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
 .k-notif-item-titulo { font-size: 13.5px; color: var(--sl-tinta); font-weight: 500; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { corDaPeca, corDoItem, semaforoPorDias, semaforoPorGravidade, TOM_DA_COR } from './semaforo.ts';
+import { corDaPeca, corDoItem, semaforoDoCard, semaforoPorDias, semaforoPorGravidade, TOM_DA_COR } from './semaforo.ts';
 
 test('régua de dias: -1, 0, 1, 2, 3 e 4 dias', () => {
   const casos: Array<[number, string, string]> = [
@@ -68,4 +68,10 @@ test('peça: rascunho cinza, revisão amarelo, pronta azul, protocolada verde', 
   assert.equal(corDaPeca('pronta'), 'azul');
   assert.equal(corDaPeca('protocolada'), 'verde');
   assert.equal(corDaPeca('arquivada'), 'neutro');
+});
+
+test('cartão concluído é verde e o perdido é cinza, mesmo com a data passada', () => {
+  assert.deepEqual([semaforoDoCard(-5, { conclusao: true }).cor, semaforoDoCard(-5, { conclusao: true }).rotulo], ['verde', 'Concluído']);
+  assert.deepEqual([semaforoDoCard(-5, { conclusao: true, perda: true }).cor, semaforoDoCard(-5, { perda: true }).rotulo], ['neutro', 'Encerrado']);
+  for (const dias of [-5, 0, 1, 3, 9, null]) assert.deepEqual(semaforoDoCard(dias, { conclusao: false }), semaforoPorDias(dias));
 });

@@ -34,6 +34,7 @@ import { Peticionar } from '../components/Peticionar';
 import { ModalEditarProcesso, SecaoCapa, SecaoClientes, SecaoEquipe, SecaoResumoCliente } from './ProcessoDetalhe';
 import { EquipeDoProcesso } from '../components/EquipeDoProcesso';
 import { Botao, Migalha, Pagina, Pilula, Topo } from '../ui/kit';
+import { diffDiasIso } from '../lib/format';
 import { PilulaPrazo } from '../components/PilulaPrazo';
 import { AvisoDesfazer, type PrazoMudado } from '../components/AvisoDesfazer';
 import { TrabalhoDoProcesso } from '../components/TrabalhoDoProcesso';
@@ -212,6 +213,8 @@ export function ProcessoAberto({ id, sessao, clientes, onVoltar, onArquivado, on
       </div>
     );
   }
+  // vencido ou vence hoje: o vermelho da régua (lib/semaforo.ts)
+  const prazosUrgentes = an.prazos.filter((z) => z.situacao === 'aberto' && diffDiasIso(String(z.vencimento)) <= 0).length;
 
   const { processo: p, situacao: s, contagem: c } = an;
   const faseEncerrada = ['transitado', 'baixado', 'arquivado'].includes(s.fase.codigo);
@@ -401,9 +404,11 @@ export function ProcessoAberto({ id, sessao, clientes, onVoltar, onArquivado, on
 
           <section className="card-superficie space-y-3 rounded-[26px] p-5">
             <h2 className="flex items-center gap-2 text-base font-semibold text-[#1c2026]"><BellRing className="h-4 w-4 text-neutral-500" /> Pede atenção <span className="text-sm font-normal text-neutral-400">({an.pede_atencao.length})</span></h2>
-            {an.pede_atencao.length === 0 ? (
-              <p className="flex items-center gap-2 rounded-2xl bg-[#dff2ea] px-3 py-2 text-xs text-[#174f3d]"><CheckCircle2 className="h-3.5 w-3.5" /> Nada pendente identificado nos últimos 60 dias.</p>
-            ) : an.pede_atencao.map((e) => (
+            {an.pede_atencao.length === 0 ? (prazosUrgentes > 0 ? (
+              <p className="flex items-center gap-2 rounded-2xl bg-[color-mix(in_srgb,var(--sem-vermelho)_10%,transparent)] px-3 py-2 text-xs font-medium text-[var(--sem-vermelho)]"><Clock3 className="h-3.5 w-3.5 shrink-0" /> {prazosUrgentes === 1 ? '1 prazo vencido ou que vence hoje' : `${prazosUrgentes} prazos vencidos ou que vencem hoje`}: veja em “Prazos do processo”.</p>
+            ) : (
+              <p className="rounded-2xl bg-[#f3f1ec] px-3 py-2 text-xs text-neutral-600">Nenhum andamento ou publicação dos últimos 60 dias pede atenção.</p>
+            )) : an.pede_atencao.map((e) => (
               <button key={`${e.origem}-${e.id}`} type="button" onClick={() => irPara(e)} className="w-full rounded-2xl border border-black/[0.06] bg-[#faf9f7] p-3 text-left transition hover:border-black/25 cursor-pointer">
                 <div className="flex items-center gap-1.5 text-[11px]"><b className="tabular-nums text-[#1c2026]">{dataBr(e.data)}</b>{e.rotulo && <span className={`rounded-full px-2 py-0.5 font-semibold ${TOM_TIPO[e.tipo ?? ''] ?? 'bg-[#f3f1ec]'}`}>{e.rotulo}</span>}</div>
                 <p className="mt-1 text-xs font-medium text-[#1c2026]">{e.nome}</p>

@@ -101,12 +101,13 @@ html.tema-escuro, .sl-tribuna, .k-kpi-escuro, .k-grupo-escuro {
 }
 
 [data-cor='vermelho'] { --cor: var(--sem-vermelho); }
-[data-cor='laranja'] { --cor: var(--sem-laranja); }
+[data-cor='laranja'] { --cor: var(--sem-laranja-vivo); }
 [data-cor='amarelo'] { --cor: var(--sem-amarelo-vivo); }
 [data-cor='azul'] { --cor: var(--sem-azul); }
 [data-cor='verde'] { --cor: var(--sem-verde); }
 [data-cor='neutro'] { --cor: var(--sl-suave); }
-/* amarelo vivo é claro demais para letra: no texto usa o amarelo escuro */
+/* amarelo e laranja vivos são claros demais para letra: no texto usa o tom escuro */
+.sl-pilula[data-cor='laranja'] { --cor: var(--sem-laranja); }
 .sl-pilula[data-cor='amarelo'] { --cor: var(--sem-amarelo); }
 
 .sl-palco {
