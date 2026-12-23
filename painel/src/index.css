@@ -725,7 +725,7 @@ html.tema-escuro .sl-g-cheio + .sl-g-num { fill: #16181d; }
   transform-origin: left;
 }
 @keyframes slCrescerX { from { transform: scaleX(0.2); opacity: 0; } }
-.sl-segmentos [data-i="0"] { background: var(--sl-acento); }
+.sl-segmentos [data-i="0"] { background: var(--sem-amarelo-vivo); }
 .sl-segmentos [data-i="1"] { background: var(--sl-tinta); }
 .sl-segmentos [data-i="2"] { background: var(--sl-suave); }
 .sl-segmentos [data-i="3"] { background: var(--sl-bege); }

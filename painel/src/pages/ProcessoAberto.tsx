@@ -407,7 +407,7 @@ export function ProcessoAberto({ id, sessao, clientes, onVoltar, onArquivado, on
               <button key={`${e.origem}-${e.id}`} type="button" onClick={() => irPara(e)} className="w-full rounded-2xl border border-black/[0.06] bg-[#faf9f7] p-3 text-left transition hover:border-black/25 cursor-pointer">
                 <div className="flex items-center gap-1.5 text-[11px]"><b className="tabular-nums text-[#1c2026]">{dataBr(e.data)}</b>{e.rotulo && <span className={`rounded-full px-2 py-0.5 font-semibold ${TOM_TIPO[e.tipo ?? ''] ?? 'bg-[#f3f1ec]'}`}>{e.rotulo}</span>}</div>
                 <p className="mt-1 text-xs font-medium text-[#1c2026]">{e.nome}</p>
-                <p className="text-[11px] text-[var(--r-acento)]">{e.motivo}</p>
+                <p className="text-[11px] text-[var(--sem-amarelo)]">{e.motivo}</p>
               </button>
             ))}
           </section>

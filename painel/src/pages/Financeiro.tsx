@@ -188,10 +188,13 @@ export function PaginaFinanceiro({ sessao, onAbrirCliente, filtroInicial = 'tudo
     const listaMeses: Array<{ mes: string; valor: number }> = [];
     const d = new Date(`${inicio(Number(periodo)).slice(0, 7)}-01T12:00:00Z`);
     while (d.toISOString().slice(0, 7) <= hojeIso().slice(0, 7)) { const k = d.toISOString().slice(0, 7); listaMeses.push({ mes: k, valor: meses.get(k) || 0 }); d.setUTCMonth(d.getUTCMonth() + 1); }
+    // cliente com parcela vencida não é "a receber em dia": vermelho, e escrito
+    const comAtraso = new Set(contratos.filter((c) => c.situacao === 'aberto' && c.atrasado).map((c) => c.cliente_nome || 'Sem cliente'));
     return {
       recebidoCliente: soma((resumo?.lancamentos || []).filter((l) => l.tipo === 'entrada'), (l) => l.cliente_nome || 'Sem cliente', (l) => l.valor),
       receberCliente: soma(contratos.filter((c) => c.situacao === 'aberto'), (c) => c.cliente_nome || 'Sem cliente', (c) => c.em_aberto_centavos,
-        (_, n) => `${n} contrato${n > 1 ? 's' : ''}`),
+        (_, n) => `${n} contrato${n > 1 ? 's' : ''}`)
+        .map((i) => comAtraso.has(i.nome) ? { ...i, tom: 'urgente' as const, aviso: 'com atraso' } : i),
       despesaTipo: soma(despesas.filter((x) => x.situacao !== 'glosado'), (x) => x.tipo_despesa_nome || 'Sem tipo', (x) => x.valor_centavos,
         (_, n) => `${n} lançamento${n > 1 ? 's' : ''}`),
       horasPessoa: soma(horas.filter((a) => a.situacao !== 'glosado'), (a) => a.usuario_nome, (a) => a.minutos),
