@@ -60,8 +60,8 @@ export function PaginaRelatorios(_: { sessao: SessaoRito }) {
 
       <div className="k-grade k-g4">
           {r?.prazos ? (
-            <Kpi escuro icone={CalendarClock} rotulo="Prazos cumpridos no prazo" valor={r.prazos.taxa_no_prazo == null ? '—' : `${r.prazos.taxa_no_prazo.toLocaleString('pt-BR')}%`}
-              nota={`${r.prazos.cumpridos} cumpridos · ${r.prazos.perdidos} perdidos`} />
+            <Kpi escuro icone={CalendarClock} rotulo="Prazos em dia (30 dias)" valor={r.prazos.taxa_no_prazo == null ? '—' : `${r.prazos.taxa_no_prazo.toLocaleString('pt-BR')}%`}
+              nota={r.prazos.taxa_no_prazo == null ? 'sem prazo para medir ainda' : `${r.prazos.em_dia.abaixo_da_meta ? 'abaixo da meta' : 'meta'} de ${r.prazos.em_dia.meta}% · ${r.prazos.em_dia.no_prazo} de ${r.prazos.em_dia.total}`} />
           ) : <Kpi escuro icone={Users} rotulo="Clientes ativos" valor={r?.clientes.ativos ?? '—'} nota={`${r?.clientes.todos ?? 0} no total`} />}
           <Kpi icone={AlertTriangle} rotulo="Prazos atrasados agora" valor={r?.prazos ? r.prazos.atrasados : '—'} tom={r?.prazos?.atrasados ? 'urgente' : 'ok'}
             nota={r?.prazos ? `${r.prazos.abertos} em aberto` : 'sem acesso ao jurídico'} />
@@ -70,6 +70,8 @@ export function PaginaRelatorios(_: { sessao: SessaoRito }) {
           <Kpi icone={Wallet} rotulo="Recebido no período" valor={r?.financeiro ? reais(entradas, true) : '—'}
             nota={r?.financeiro ? `${reais(saidas, true)} em despesas` : 'só para quem fatura'} tom={r?.financeiro ? 'ok' : undefined} />
       </div>
+
+      {r?.prazos && <p className="k-suave text-xs">Prazos em dia: {r.prazos.em_dia.definicao} Vale sempre os últimos 30 dias, qualquer que seja o período escolhido.</p>}
 
       {r?.prazos && (
         <div className="k-grade k-g-2-1">

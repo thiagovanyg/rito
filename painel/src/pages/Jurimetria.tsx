@@ -146,10 +146,11 @@ export function PaginaJurimetria() {
         />
         <Cartao
           icone={<Gauge className="w-4 h-4" />}
-          rotulo="Prazos no prazo"
-          valor={prazos.pct_no_prazo === null ? '—' : `${inteiro.format(prazos.pct_no_prazo)}%`}
-          detalhe={`${numero(prazos.cumpridos)} cumpridos · ${numero(prazos.perdidos)} perdidos${prazos.vencidos_abertos ? ` · ${numero(prazos.vencidos_abertos)} vencidos em aberto` : ''}`}
-          tom={prazos.perdidos > 0 || (prazos.vencidos_abertos ?? 0) > 0 ? 'alerta' : 'bom'}
+          rotulo="Prazos em dia"
+          valor={prazos.pct_no_prazo === null ? '—' : `${prazos.pct_no_prazo.toLocaleString('pt-BR')}%`}
+          detalhe={prazos.pct_no_prazo === null ? `sem prazo para medir ainda. ${prazos.em_dia.definicao}`
+            : `${prazos.em_dia.abaixo_da_meta ? 'abaixo da meta' : 'meta'} de ${prazos.em_dia.meta}% · ${numero(prazos.em_dia.no_prazo)} de ${numero(prazos.em_dia.total)}. ${prazos.em_dia.definicao}`}
+          tom={prazos.pct_no_prazo === null ? 'neutro' : prazos.em_dia.abaixo_da_meta ? 'alerta' : 'bom'}
         />
         <Cartao
           icone={<PauseCircle className="w-4 h-4" />}

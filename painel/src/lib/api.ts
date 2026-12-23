@@ -461,7 +461,8 @@ export interface Jurimetria {
     perdidos: number;
     abertos: number;
     concluidos: number;
-    pct_no_prazo: number | null; // null: nenhum prazo encerrado nem vencido ainda
+    pct_no_prazo: number | null; // null: nenhum prazo para medir
+    em_dia: PrazosEmDia; // a mesma conta do Radar e dos Relatórios
     vencidos_abertos?: number;
     a_vencer_7: number;
     a_vencer_30: number;

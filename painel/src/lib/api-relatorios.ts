@@ -1,4 +1,5 @@
 // Financeiro único, relatórios e busca global (api/src/rotas-relatorios.js)
+import type { PrazosEmDia } from './api';
 import { api } from './api';
 
 export interface LancamentoFinanceiro {
@@ -43,6 +44,7 @@ export interface Relatorios {
   clientes: { ativos: number; todos: number; novos_por_mes: Serie; leads_por_origem: Array<{ origem: string; total: number; convertidos: number }> };
   prazos?: {
     cumpridos: number; no_prazo: number; perdidos: number; abertos: number; atrasados: number; taxa_no_prazo: number | null;
+    em_dia: PrazosEmDia; // sempre os últimos 30 dias, qualquer que seja o período escolhido
     por_mes: Array<{ mes: string; cumpridos: number; perdidos: number }>;
     por_pessoa: Array<{ nome: string; cumpridos: number; abertos: number; atrasados: number; perdidos: number }>;
   };
