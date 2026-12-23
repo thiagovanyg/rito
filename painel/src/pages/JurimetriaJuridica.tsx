@@ -14,7 +14,7 @@ export const nomeMes = (mes: string) => {
 /** com menos processos que isto, os percentuais e rankings ainda dizem pouco */
 const POUCOS_PROCESSOS = 30;
 const NO_GRAFICO = 10;
-const COR: Record<string, string> = { vermelho: 'var(--sem-vermelho)', amarelo: 'var(--sem-amarelo-vivo)', verde: 'var(--sem-verde)' };
+const COR: Record<string, string> = { vermelho: 'var(--sem-vermelho)', laranja: 'var(--sem-laranja-vivo)', amarelo: 'var(--sem-amarelo-vivo)', azul: 'var(--sem-azul)' };
 
 export type Item = { nome: string; n: number; cor?: string };
 
@@ -107,9 +107,10 @@ export function AbaJurimetria({ setErro }: { setErro: (m: string | null) => void
   // um representante de cada faixa na régua do semáforo (lib/semaforo.ts) dá a cor
   const faixas: Item[] = [
     { nome: 'Vencidos', n: urgencia.vencidos, cor: COR[semaforoPorDias(-1).cor] },
-    { nome: 'Hoje e amanhã', n: urgencia.hoje_amanha, cor: COR[semaforoPorDias(0).cor] },
-    { nome: 'De 2 a 5 dias', n: urgencia.ate_5, cor: COR[semaforoPorDias(2).cor] },
-    { nome: 'Mais de 5 dias', n: urgencia.mais_de_5, cor: COR[semaforoPorDias(6).cor] },
+    { nome: 'Hoje', n: urgencia.hoje, cor: COR[semaforoPorDias(0).cor] },
+    { nome: 'Amanhã', n: urgencia.amanha, cor: COR[semaforoPorDias(1).cor] },
+    { nome: 'Em 2 ou 3 dias', n: urgencia.ate_3, cor: COR[semaforoPorDias(2).cor] },
+    { nome: 'Em mais de 3 dias', n: urgencia.mais_de_3, cor: COR[semaforoPorDias(4).cor] },
   ];
   const origens: Item[] = [
     { nome: 'Sugerido pela IA e conferido por pessoa', n: origem.ia_conferida },

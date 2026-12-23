@@ -138,7 +138,7 @@ test('números do dono', async () => {
   assert.equal(c.publicacoes.por_mes.length, 12);
   assert.equal(c.publicacoes.por_mes.reduce((s, m) => s + m.publicacoes, 0), 4);
   assert.equal(c.publicacoes.por_mes.reduce((s, m) => s + m.intimacoes, 0), 3);
-  assert.deepEqual(c.prazos.urgencia, { vencidos: 1, hoje_amanha: 1, ate_5: 1, mais_de_5: 1 });
+  assert.deepEqual(c.prazos.urgencia, { vencidos: 1, hoje: 0, amanha: 1, ate_3: 0, mais_de_3: 2 });
   assert.deepEqual(c.prazos.contagem, { uteis: 1, corridos: 1 });
   assert.deepEqual(c.prazos.origem, { ia_conferida: 0, publicacao: 0, andamento: 0, manual: 5, so_ia: 1 });
   assert.equal(c.audiencias.length, 13);
@@ -203,4 +203,11 @@ test('cargo sem Relatórios (ou sem Processos) não vê', async () => {
   assert.equal(r.status, 200, JSON.stringify(r.corpo));
   assert.equal(typeof r.corpo.processos.n, 'number'); // cargo sem "ver valores" não pode apagar as quantidades
   assert.equal(typeof r.corpo.processos.por_tribunal[0]?.n, 'number');
+});
+
+test('urgência separa hoje, amanhã, 2 a 3 dias e mais de 3 dias, como a régua de cores do painel', async () => {
+  const antes = (await A('GET', '/api/jurimetria/juridica')).corpo.prazos.urgencia;
+  for (const n of [0, 2, 3, 4]) await sql(`INSERT INTO prazos (descricao, vencimento) VALUES ('Faixa', $1)`, [dia(n)]);
+  const depois = (await A('GET', '/api/jurimetria/juridica')).corpo.prazos.urgencia;
+  assert.deepEqual(depois, { ...antes, hoje: antes.hoje + 1, ate_3: antes.ate_3 + 2, mais_de_3: antes.mais_de_3 + 1 });
 });

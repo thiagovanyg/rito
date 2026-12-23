@@ -33,7 +33,7 @@ function Cartao({ icone, rotulo, valor, detalhe, tom = 'neutro' }: {
   tom?: 'neutro' | 'bom' | 'alerta' | 'critico';
 }) {
   return (
-    <div className="k-kpi" data-tom={tom === 'critico' ? 'urgente' : tom === 'bom' ? 'ok' : undefined}>
+    <div className="k-kpi" data-tom={tom === 'critico' ? 'urgente' : tom === 'alerta' ? 'alerta' : tom === 'bom' ? 'azul' : undefined}>
       <div className="k-kpi-cab"><span className="sl-mini-icone">{icone}</span><span className="truncate">{rotulo}</span></div>
       <div className="k-kpi-valor">{valor}</div>
       {detalhe && <div className="k-kpi-nota">{detalhe}</div>}
@@ -150,7 +150,7 @@ export function PaginaJurimetria() {
           valor={prazos.pct_no_prazo === null ? '—' : `${prazos.pct_no_prazo.toLocaleString('pt-BR')}%`}
           detalhe={prazos.pct_no_prazo === null ? `sem prazo para medir ainda. ${prazos.em_dia.definicao}`
             : `${prazos.em_dia.abaixo_da_meta ? 'abaixo da meta' : 'meta'} de ${prazos.em_dia.meta}% · ${numero(prazos.em_dia.no_prazo)} de ${numero(prazos.em_dia.total)}. ${prazos.em_dia.definicao}`}
-          tom={prazos.pct_no_prazo === null ? 'neutro' : prazos.em_dia.abaixo_da_meta ? 'alerta' : 'bom'}
+          tom={prazos.pct_no_prazo === null ? 'neutro' : prazos.em_dia.abaixo_da_meta ? 'critico' : 'bom'}
         />
         <Cartao
           icone={<PauseCircle className="w-4 h-4" />}
@@ -164,14 +164,14 @@ export function PaginaJurimetria() {
           rotulo="A vencer em 7 dias"
           valor={numero(prazos.a_vencer_7)}
           detalhe="prazos abertos"
-          tom={prazos.a_vencer_7 > 0 ? 'critico' : 'neutro'}
+          tom={prazos.a_vencer_7 > 0 ? 'alerta' : 'neutro'}
         />
         <Cartao
           icone={<CalendarClock className="w-4 h-4" />}
           rotulo="A vencer em 30 dias"
           valor={numero(prazos.a_vencer_30)}
           detalhe="prazos abertos"
-          tom={prazos.a_vencer_30 > 0 ? 'alerta' : 'neutro'}
+          tom={prazos.a_vencer_30 > 0 ? 'bom' : 'neutro'}
         />
         <Cartao
           icone={<Clock className="w-4 h-4" />}

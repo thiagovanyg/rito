@@ -85,10 +85,11 @@ export async function montarJurimetriaJuridica({ oabId = null, agora = Date.now(
   // urgência pela mesma régua do semáforo do painel (painel/src/lib/semaforo.ts)
   const urgencia = await linha(`SELECT
       count(*) FILTER (WHERE vencimento < $1)::int AS vencidos,
-      count(*) FILTER (WHERE vencimento BETWEEN $1 AND $2)::int AS hoje_amanha,
-      count(*) FILTER (WHERE vencimento > $2 AND vencimento <= $3)::int AS ate_5,
-      count(*) FILTER (WHERE vencimento > $3)::int AS mais_de_5
-    FROM prazos WHERE situacao = 'aberto'`, [hoje, somarDias(hoje, 1), somarDias(hoje, 5)]);
+      count(*) FILTER (WHERE vencimento = $1)::int AS hoje,
+      count(*) FILTER (WHERE vencimento = $2)::int AS amanha,
+      count(*) FILTER (WHERE vencimento > $2 AND vencimento <= $3)::int AS ate_3,
+      count(*) FILTER (WHERE vencimento > $3)::int AS mais_de_3
+    FROM prazos WHERE situacao = 'aberto'`, [hoje, somarDias(hoje, 1), somarDias(hoje, 3)]);
 
   const contagem = await linha(`SELECT count(*) FILTER (WHERE dias_uteis)::int AS uteis,
       count(*) FILTER (WHERE NOT dias_uteis)::int AS corridos FROM prazos WHERE dias IS NOT NULL`);
