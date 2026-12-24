@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { faltando, mostrarValor, mudancas, prazoDoCard } from './fluxos.ts';
+import { faltando, mostrarValor, mudancas, prazoDoCard, prazoQueVale } from './fluxos.ts';
 import type { CampoFluxo, ItemFormulario, TipoCampo } from './api-fluxos.ts';
 
 const campo = (id: number, tipo: TipoCampo, chave: string): CampoFluxo => ({ id, chave, rotulo: chave, tipo, opcoes: {}, ajuda: null, ativo: true });
@@ -27,4 +27,11 @@ test('prazo mais próximo e só o que mudou', () => {
   assert.equal(prazoDoCard({ prazo: '2026-12-30', vence_na_fase_em: '2026-12-20' }), '2026-12-20');
   assert.equal(prazoDoCard({ prazo: null, vence_na_fase_em: null }), null);
   assert.deepEqual(mudancas({ a: 'x', b: 'y' }, { a: 'x', b: '', c: 1 }), { b: null, c: 1 });
+});
+
+test('prazo que vale: nulo da API é "sem prazo", não a data antiga do cartão', () => {
+  const c = { prazo: '2026-12-01', vence_na_fase_em: null };
+  assert.equal(prazoQueVale({ ...c, prazo_efetivo: null }), null);
+  assert.equal(prazoQueVale({ ...c, prazo_efetivo: '2026-12-15' }), '2026-12-15');
+  assert.equal(prazoQueVale(c), '2026-12-01');
 });

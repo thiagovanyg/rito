@@ -51,7 +51,7 @@ export async function rotasPublicacoes(req, caminho, corpo, u, params) {
       if (!(await linha('SELECT 1 FROM intimacoes WHERE id = $1', [outra]))) falha(404, 'Publicação não encontrada.');
       resposta = await juntar(id, outra, u.id);
     } else if (decisao[2] === 'separar') resposta = await separar(id);
-    else if (decisao[2] === 'data-conferida') resposta = await confirmarData(id, data(corpo.data, { campo: 'data' }));
+    else if (decisao[2] === 'data-conferida') resposta = await confirmarData(id, data(corpo.data, { campo: 'data' }), u.id);
     else {
       await query('UPDATE intimacoes SET possivel_repetida_de = NULL WHERE id = $1 AND juntada_por IS NULL', [id]);
       resposta = { id, repetida: false };

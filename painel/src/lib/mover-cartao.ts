@@ -22,6 +22,9 @@ export async function moverComDesfazer(card: Card, para: { id: number; nome: str
   }
 }
 
+/** A API recusa concluir ou arquivar publicação cujo prazo ninguém conferiu; ao arquivar, a tela avisa antes de esperar os 5 s. */
+export const SEM_CONFERENCIA = 'Ninguém conferiu o prazo ainda: um advogado ou assistente jurídico precisa abrir o cartão e clicar em “Confirmar prazo” ou “Não há prazo”.';
+
 export async function arquivarComDesfazer(card: Card) {
   await adiados.gravarDoCartao(card.id);
   adiados.adiar({

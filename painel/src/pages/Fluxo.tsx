@@ -6,11 +6,11 @@ import {
 } from 'lucide-react';
 import type { SessaoRito } from '../lib/api';
 import { fluxosApi, type CampoFluxo, type Card, type DetalheFluxo, type Fase, type FluxoComFases, type GrupoDuplicado } from '../lib/api-fluxos';
-import { mostrarValor, prazoDoCard, reaisDe } from '../lib/fluxos';
+import { mostrarValor, prazoQueVale, reaisDe } from '../lib/fluxos';
 import { diffDiasIso, hojeIso } from '../lib/format';
 import { TOM_DA_COR } from '../lib/semaforo';
 import { adiados } from '../lib/adiados';
-import { moverComDesfazer } from '../lib/mover-cartao';
+import { moverComDesfazer, SEM_CONFERENCIA } from '../lib/mover-cartao';
 import {
   aplicarMudancas, corDaFase, destinos, escondidasSalvas, ORDENS, ordemSalva, parteDoCartao, prazoNoCartao, proximaFase,
   salvarEscondidas, salvarOrdem, type Coluna as ColunaCards, type Mudanca, type Ordem,
@@ -26,8 +26,6 @@ import type { AbaConfig } from './FluxoConfig';
 
 const POR_COLUNA = 30;
 const FILTROS_VAZIOS: Record<string, string> = {};
-
-const prazoQueVale = (c: Card) => c.prazo_efetivo ?? prazoDoCard(c);
 
 function PrazoPilula({ card, conclusao, perda }: { card: Card; conclusao?: boolean; perda?: boolean }) {
   const prazo = prazoQueVale(card);
@@ -262,8 +260,12 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
       const falhas = r.flatMap((x, n) => (x.status === 'rejected' ? [`${escolhidos[n].titulo}: ${mensagem(x.reason)}`] : []));
       podem = escolhidos.filter((_, n) => r[n].status === 'fulfilled');
       if (falhas.length) window.alert(`Não deu para mover ${falhas.length}:\n${falhas.slice(0, 10).join('\n')}`);
-      if (!podem.length) return;
+    } else {
+      podem = escolhidos.filter((c) => !c.prazo_a_conferir);
+      const presos = escolhidos.filter((c) => c.prazo_a_conferir);
+      if (presos.length) window.alert(`Não deu para arquivar ${presos.length}. ${SEM_CONFERENCIA}\n${presos.slice(0, 10).map((c) => c.titulo).join('\n')}`);
     }
+    if (!podem.length) return;
     adiados.adiar({
       texto: `${texto}: ${podem.length} cartão(ões)`,
       mudancas: podem.map((card) => (para ? { card, para } : { card, arquivar: true })),

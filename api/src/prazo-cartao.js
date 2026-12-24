@@ -4,11 +4,18 @@
 // conferido quando: (a) advogado ou assistente jurídico, com o próprio login, confirmou o prazo, disse que não há
 // prazo ou digitou a data; ou (b) já existe um prazo criado a partir daquela publicação. A conferência guarda a data
 // (no histórico do cartão): se depois a data do cartão mudar por outro caminho (automação, IA, outra pessoa), o
-// cartão volta a pedir conferência.
+// cartão volta a pedir conferência. Corrigir a data da publicação também pede (src/publicacoes.js), mesmo que já
+// houvesse prazo criado: ele foi contado da data antiga.
 //
 // `prazo_efetivo` é a data que vale para a cor, a ordem e a contagem: a mais próxima entre tudo o que se conhece.
-// Enquanto ninguém conferiu, a sugestão da IA entra na conta, para um prazo urgente nunca ficar escondido.
+// Enquanto ninguém conferiu, a sugestão da IA entra na conta, para um prazo urgente nunca ficar escondido. Depois que
+// alguém cria o prazo da publicação, vale o prazo criado: sai a data da IA que ninguém confirmou no cartão e a data de
+// prazo já cumprido.
+//
+// Publicação sem conferência não chega a fase de conclusão ou de perda nem é arquivada (exigirPrazoConferido).
 import { ehAdvogado, ehJuridico } from './auth.js';
+import { linha } from './db.js';
+import { falha } from './http.js';
 
 /** Quem confere prazo: advogado, responsável ou assistente jurídico, clicando com o próprio login (nunca por token). */
 export const podeConferirPrazo = (u) => ehAdvogado(u) && !u.via_token;
@@ -41,10 +48,14 @@ export function selecionarCards(u) {
   CROSS JOIN LATERAL (
     SELECT p.publicacao, x.fase_fechada, ok.conferido,
       least(
-        c.prazo,
+        CASE WHEN ok.conferido AND reg.existe AND (c.prazo = ANY(reg.encerrados) OR (
+            c.prazo IN (${comoData("c.valores->>'data_prazo_ia'")}, ia.vencimento)
+            AND coalesce(conf.dados->>'conferido' = 'true' AND conf.dados->>'data' = c.prazo::text, FALSE) IS FALSE))
+          THEN NULL ELSE c.prazo END,
         c.entrou_na_fase_em::date + fa.prazo_dias,
         CASE WHEN p.publicacao AND ${juridico} THEN reg.aberto END,
-        CASE WHEN p.publicacao AND ok.conferido AND c.prazo IS NULL THEN (conf.dados->>'data')::date END,
+        CASE WHEN p.publicacao AND ok.conferido AND c.prazo IS NULL
+          AND (conf.dados->>'data')::date <> ALL(coalesce(reg.encerrados, '{}')) THEN (conf.dados->>'data')::date END,
         CASE WHEN p.publicacao AND NOT ok.conferido THEN least(
           ${comoData("c.valores->>'data_prazo_ia'")},
           ${CAMPOS_DE_PRAZO.map((k) => comoData(`c.valores->>'${k}'`)).join(', ')},
@@ -56,21 +67,42 @@ export function selecionarCards(u) {
         WHERE e.card_id = c.id AND e.tipo = 'criado'
           AND (e.dados->>'origem' = 'publicacao' OR a.gatilho->>'tipo' = 'intimacao_nova')) AS publicacao) p
     CROSS JOIN (SELECT (fa.conclusao OR coalesce(f.config->'fases_perda', '[]'::jsonb) @> to_jsonb(c.fase_id)) AS fase_fechada) x
-    LEFT JOIN LATERAL (SELECT e.dados FROM card_eventos e
-      WHERE p.publicacao AND e.card_id = c.id AND e.dados->>'conferido' = 'true' ORDER BY e.id DESC LIMIT 1) conf ON TRUE
+    -- a última conferência e quando se pediu para refazer. Agregado de propósito: com ORDER BY e LIMIT 1 o banco varria
+    -- o histórico de todos os cartões
+    CROSS JOIN LATERAL (SELECT (array_agg(e.dados ORDER BY e.id DESC))[1] AS dados,
+        max(e.criado_em) FILTER (WHERE e.dados->>'conferido' = 'false') AS refazer
+      FROM card_eventos e WHERE p.publicacao AND e.card_id = c.id AND e.dados->>'conferido' IS NOT NULL) conf
     CROSS JOIN LATERAL (SELECT array_agg(n.id) AS ids FROM (
         SELECT i.id FROM intimacoes i WHERE p.publicacao AND i.card_id = c.id
         UNION SELECT (e.dados->>'intimacao_id')::int FROM card_eventos e
           WHERE p.publicacao AND e.card_id = c.id AND e.tipo = 'criado' AND e.dados->>'intimacao_id' IS NOT NULL) n) pub
-    CROSS JOIN LATERAL (SELECT count(*) > 0 AS existe, min(z.vencimento) FILTER (WHERE z.situacao = 'aberto') AS aberto
+    CROSS JOIN LATERAL (SELECT count(*) FILTER (WHERE conf.refazer IS NULL OR z.criado_em > conf.refazer) > 0 AS existe,
+        min(z.vencimento) FILTER (WHERE z.situacao = 'aberto') AS aberto,
+        array_agg(z.vencimento) FILTER (WHERE z.situacao <> 'aberto') AS encerrados
       FROM prazos z WHERE z.intimacao_id = ANY(pub.ids)) reg
     CROSS JOIN LATERAL (SELECT min(${comoData("i.ia_sugestao->>'vencimento'")}) AS vencimento
       FROM intimacoes i WHERE i.id = ANY(pub.ids)) ia
-    CROSS JOIN LATERAL (SELECT coalesce(reg.existe OR (conf.dados IS NOT NULL AND (
+    CROSS JOIN LATERAL (SELECT coalesce(reg.existe OR (conf.dados->>'conferido' = 'true' AND (
         c.prazo::text IS NOT DISTINCT FROM conf.dados->>'data'
         OR (c.prazo IS NULL AND conf.dados->>'data' IN (${CAMPOS_DE_PRAZO.map((k) => `c.valores->>'${k}'`).join(', ')}))
       )), FALSE) AS conferido) ok
   ) pc`;
+}
+
+/** Fase de conclusão ou de perda. */
+const faseFechada = async (faseId) => (await linha(`SELECT (fa.conclusao OR coalesce(f.config->'fases_perda', '[]'::jsonb) @> to_jsonb(fa.id)) AS fechada
+  FROM fluxo_fases fa JOIN fluxos f ON f.id = fa.fluxo_id WHERE fa.id = $1`, [faseId]))?.fechada === true;
+
+/**
+ * Publicação cujo prazo ninguém conferiu não é concluída nem arquivada: o alerta sumiria do quadro. Vale para pessoa e
+ * para automação. `faseId` = fase de destino; sem ela, o cartão está sendo arquivado.
+ */
+export async function exigirPrazoConferido(cardId, faseId = null) {
+  if (faseId !== null && !(await faseFechada(faseId))) return;
+  const card = await linha(`${selecionarCards({ papel: 'dono' })} WHERE c.id = $1`, [cardId]);
+  if (card?.prazo_a_conferir) {
+    falha(409, `Ninguém conferiu o prazo desta publicação ainda. Antes de ${faseId === null ? 'arquivar' : 'concluir'}, um advogado ou assistente jurídico precisa abrir o cartão e clicar em "Confirmar prazo" ou "Não há prazo".`);
+  }
 }
 
 /**

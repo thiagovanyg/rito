@@ -92,6 +92,13 @@ export function prazoDoCard(c: { prazo: string | null; vence_na_fase_em: string 
   return datas[0] || null;
 }
 
+/**
+ * O prazo que o cartão mostra: o que a API calculou. Nulo quer dizer "sem prazo" (por exemplo, já cumprido) e não pode
+ * cair na data antiga guardada no cartão; só sem a resposta da API é que se usa a conta simples.
+ */
+export const prazoQueVale = (c: { prazo: string | null; vence_na_fase_em: string | null; prazo_efetivo?: string | null }): string | null =>
+  (c.prazo_efetivo !== undefined ? c.prazo_efetivo : prazoDoCard(c));
+
 /** Valores que mudaram em relação ao que estava gravado (o que ficou vazio vai como null = apagar). */
 export function mudancas(antes: Valores, depois: Valores): Valores {
   const out: Valores = {};

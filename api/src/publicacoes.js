@@ -227,7 +227,7 @@ export async function espalharFontes(chaves) {
 
 // ---------- decisão de uma pessoa ----------
 /** Uma pessoa confirma a data marcada, ou informa a data de disponibilização certa. */
-export async function confirmarData(id, novaData) {
+export async function confirmarData(id, novaData, usuarioId = null) {
   return transacao(async () => {
     await travarPublicacoes();
     const a = await linha(`SELECT id, card_id, numero_limpo, texto, ia_sugestao, data_a_conferir,
@@ -256,6 +256,9 @@ export async function confirmarData(id, novaData) {
         if (String(valores.analise_ia || '').startsWith('[Sugerido pela IA')) delete valores.analise_ia;
         await query('INSERT INTO card_comentarios (card_id, texto) VALUES ($1, $2)', [card.id,
           `Data de disponibilização corrigida de ${a.data.split('-').reverse().join('/')} para ${novaData.split('-').reverse().join('/')}. Confira os prazos e tarefas já criados com a data antiga.`]);
+        // o prazo conferido contou da data errada: o cartão volta a pedir conferência (src/prazo-cartao.js)
+        await query(`INSERT INTO card_eventos (card_id, tipo, dados, usuario_id) VALUES ($1, 'campo', $2, $3)`,
+          [card.id, JSON.stringify({ campo: 'prazo', conferido: false, motivo: 'data_corrigida' }), usuarioId]);
       }
       await query('UPDATE cards SET titulo = $2, valores = $3, atualizado_em = now() WHERE id = $1',
         [card.id, card.titulo.replace(SELO_DATA, ''), JSON.stringify(valores)]);

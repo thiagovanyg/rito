@@ -178,7 +178,8 @@ test('o que o cartão informa: efetivo, a conferir e sugerido', async () => {
 test('fase de conclusão: sem urgência, sem "Definir prazo" e fora da contagem', async () => {
   const pub = await publicacao(3);
   await sugerir(pub.card, dia(-5));
-  await ok(DONO, 'POST', `/api/cards/${pub.card}/mover`, { fase_id: ctx.final });
+  // concluída antes desta regra existir: hoje a API não deixa concluir sem conferir
+  await sql('UPDATE cards SET fase_id = $2 WHERE id = $1', [pub.card, ctx.final]);
   const r = await listar({ ordem: 'prazo' }, DONO, ctx.final);
   assert.equal(r.urgentes, 0);
   assert.equal(r.cards[0].prazo_a_conferir, false);
@@ -244,6 +245,100 @@ test('prazo criado a partir da publicação conta como conferido e aparece no ca
   const c = await ver(pub.card);
   assert.equal(c.prazo_a_conferir, false);
   assert.equal(c.prazo_efetivo, prazo.vencimento);
+});
+
+test('publicação sem conferência não é concluída nem arquivada, por pessoa ou automação', async () => {
+  const pub = await publicacao(6);
+  await sugerir(pub.card, dia(0));
+  const mover = (quem, corpo = {}) => quem('POST', `/api/cards/${pub.card}/mover`, { fase_id: ctx.final, ...corpo });
+  for (const quem of [EST, ASS, DONO]) {
+    const r = await mover(quem);
+    assert.equal(r.status, 409);
+    assert.match(r.corpo.erro, /Ninguém conferiu o prazo/);
+    assert.equal((await quem('POST', `/api/cards/${pub.card}/arquivar`, {})).status, 409);
+  }
+  assert.equal((await mover(EST, { simular: true })).status, 409, 'a tela é avisada antes dos 5 segundos');
+  const { gravar } = await import('../src/rotas-fluxos.js');
+  await assert.rejects(db.comConta(ctx.conta, () => gravar(pub.card, { fase_id: ctx.final })), /Ninguém conferiu/);
+  assert.equal((await ver(pub.card)).prazo_a_conferir, true);
+  // entre fases de trabalho, e cartão que não é de publicação, seguem livres
+  await ok(EST, 'POST', `/api/cards/${pub.card}/mover`, { fase_id: ctx.ordem });
+  await ok(EST, 'POST', `/api/cards/${await manual('comum', 0)}/arquivar`, {});
+  // estagiário digitar a data não resolve; advogado digitando a data ao concluir, sim
+  assert.equal((await mover(EST, { valores: { prazo_peticao: dia(1) } })).status, 409);
+  assert.equal((await mover(ADV, { valores: { prazo_peticao: dia(2) } })).status, 200);
+
+  const outra = await publicacao(7);
+  await ok(ASS, 'POST', `/api/cards/${outra.card}/conferir-prazo`, { sem_prazo: true });
+  await ok(EST, 'POST', `/api/cards/${outra.card}/arquivar`, {});
+});
+
+test('fase de perda também exige a conferência', async () => {
+  const pub = await publicacao(8);
+  await sql(`UPDATE fluxos SET config = config || jsonb_build_object('fases_perda', jsonb_build_array($2::int)) WHERE id = $1`, [ctx.quadro, ctx.ordem]);
+  try {
+    assert.equal((await EST('POST', `/api/cards/${pub.card}/mover`, { fase_id: ctx.ordem })).status, 409);
+  } finally { await sql(`UPDATE fluxos SET config = config - 'fases_perda' WHERE id = $1`, [ctx.quadro]); }
+});
+
+test('prazo criado vale no lugar da data da IA, e cumprido deixa de pesar no cartão', async () => {
+  const pub = await publicacao(9);
+  await sugerir(pub.card, dia(-1));
+  const { prazo } = await ok(ADV, 'POST', `/api/intimacoes/${pub.intimacao}/prazo`, { dias: 15 });
+  assert.equal((await ver(pub.card)).prazo_efetivo, prazo.vencimento);
+  await ok(ADV, 'POST', `/api/prazos/${prazo.id}/cumprir`, {});
+  let c = await ver(pub.card);
+  assert.equal(c.prazo_efetivo, null);
+  assert.equal(c.prazo_a_conferir, false);
+  await ok(ADV, 'POST', `/api/prazos/${prazo.id}/reabrir`, {});
+  assert.equal((await ver(pub.card)).prazo_efetivo, prazo.vencimento, 'reaberto, volta a contar');
+
+  // a data que uma pessoa confirmou no cartão continua valendo, se for anterior
+  const p2 = await publicacao(10);
+  await sugerir(p2.card, dia(1));
+  await ok(ADV, 'POST', `/api/cards/${p2.card}/conferir-prazo`, { prazo: dia(1) });
+  const z = (await ok(ADV, 'POST', `/api/intimacoes/${p2.intimacao}/prazo`, { dias: 15 })).prazo;
+  assert.equal((await ver(p2.card)).prazo_efetivo, dia(1));
+  // confirmada no cartão com a mesma data do prazo: cumprir o prazo resolve os dois
+  await ok(ADV, 'POST', `/api/cards/${p2.card}/conferir-prazo`, { prazo: z.vencimento });
+  await ok(ADV, 'POST', `/api/prazos/${z.id}/cumprir`, {});
+  c = await ver(p2.card);
+  assert.equal(c.prazo_efetivo, null);
+});
+
+test('corrigir a data da publicação faz o cartão pedir conferência de novo, mesmo com prazo já criado', async () => {
+  const marcar = (id) => sql('UPDATE intimacoes SET data_a_conferir = true WHERE id = $1', [id]);
+  const pub = await publicacao(11);
+  await marcar(pub.intimacao);
+  await ok(ADV, 'POST', `/api/cards/${pub.card}/conferir-prazo`, { prazo: dia(9) });
+  await ok(ADV, 'POST', `/api/intimacoes/${pub.intimacao}/data-conferida`, {});
+  assert.equal((await ver(pub.card)).prazo_a_conferir, false, 'só confirmar a data não muda nada');
+  await marcar(pub.intimacao);
+  await ok(ADV, 'POST', `/api/intimacoes/${pub.intimacao}/data-conferida`, { data: dia(-3) });
+  assert.equal((await ver(pub.card)).prazo_a_conferir, true);
+  await ok(ADV, 'POST', `/api/cards/${pub.card}/conferir-prazo`, { prazo: dia(7) });
+  assert.equal((await ver(pub.card)).prazo_a_conferir, false);
+
+  const com = await publicacao(12);
+  await marcar(com.intimacao);
+  const { prazo } = await ok(ADV, 'POST', `/api/intimacoes/${com.intimacao}/prazo`, { dias: 15 });
+  await ok(ADV, 'POST', `/api/intimacoes/${com.intimacao}/data-conferida`, { data: dia(-3) });
+  const c = await ver(com.card);
+  assert.equal(c.prazo_a_conferir, true);
+  assert.equal(c.prazo_efetivo, prazo.vencimento, 'o prazo aberto continua contando até alguém conferir');
+});
+
+test('filtro por período usa a data que o cartão mostra, na lista, na quantidade e na contagem', async () => {
+  const pub = await publicacao(13);
+  await sql(`UPDATE cards SET valores = valores || jsonb_build_object('data_prazo_ia', $2::text) WHERE id = $1`, [pub.card, dia(0)]);
+  const ate = await listar({ prazo_ate: dia(0), ordem: 'prazo' }, DONO, ctx.entrada);
+  assert.ok(ate.cards.some((c) => c.id === pub.card));
+  assert.equal(ate.quantidade, ate.cards.length);
+  assert.equal(ate.urgentes, ate.cards.length);
+  assert.ok(ate.cards.every((c) => c.prazo_efetivo <= dia(0)));
+  const depois = await listar({ prazo_de: dia(1), prazo_ate: dia(60) }, DONO, ctx.entrada);
+  assert.ok(!depois.cards.some((c) => c.id === pub.card));
+  assert.ok(depois.cards.length > 0 && depois.cards.every((c) => c.prazo_efetivo >= dia(1)));
 });
 
 test('simular confere tudo e não move; o que a fase cobra aparece na hora', async () => {

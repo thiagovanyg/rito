@@ -3,8 +3,8 @@ import { useCallback, useEffect, useState, type CSSProperties, type FormEvent } 
 import { Archive, MessageCircle, Paperclip, RotateCcw, Send } from 'lucide-react';
 import { cargoPode, type SessaoRito } from '../../lib/api';
 import { fluxosApi, type DetalheCard, type DetalheFluxo, type EventoCard, type FluxoComFases, type Valores } from '../../lib/api-fluxos';
-import { mostrarValor, mudancas, prazoDoCard } from '../../lib/fluxos';
-import { arquivarComDesfazer, moverComDesfazer } from '../../lib/mover-cartao';
+import { mostrarValor, mudancas, prazoQueVale } from '../../lib/fluxos';
+import { arquivarComDesfazer, moverComDesfazer, SEM_CONFERENCIA } from '../../lib/mover-cartao';
 import { corDaFase, prazoNoCartao } from '../../lib/quadros-cartao';
 import { ConferirPrazo } from './ConferirPrazo';
 import { diffDiasIso } from '../../lib/format';
@@ -32,7 +32,8 @@ function descrever(e: EventoCard): string {
     case 'criado': return e.para ? `Criado na fase “${e.para}”` : 'Importado';
     case 'moveu': return `Passou de “${e.de}” para “${e.para}”${e.dados?.motivo_perda ? ` (${e.dados.motivo_perda})` : ''}`;
     case 'fluxo': return `Enviado do quadro “${e.de}” para “${e.para}”`;
-    case 'campo': if (e.dados?.conferido && !e.dados.rotulo) return e.para ? `Conferiu o prazo: ${dataBr(e.para)}` : 'Marcou que não há prazo';
+    case 'campo': if (e.dados?.conferido === false) return 'Data da publicação corrigida: o prazo precisa ser conferido de novo';
+      if (e.dados?.conferido && !e.dados.rotulo) return e.para ? `Conferiu o prazo: ${dataBr(e.para)}` : 'Marcou que não há prazo';
       return e.dados?.rotulo ? `${rotulo}: ${e.de || 'vazio'} → ${e.para || 'vazio'}` : `Alterou ${rotulo}`;
     case 'comentario': return 'Comentou';
     case 'tarefa': return `Tarefa “${e.dados?.titulo ?? ''}”: ${e.para}`;
@@ -107,7 +108,7 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
   const inicial = new Set(formularioDe(detalhe, null).map((i) => i.campo_id));
   const outros = detalhe.campos.filter((c) => !naFase.has(c.id) && (inicial.has(c.id) || original[c.chave] !== undefined))
     .map((c, n) => ({ campo_id: c.id, obrigatorio: false, visivel_se: null, posicao: n }));
-  const prazo = card.prazo_efetivo ?? prazoDoCard(card);
+  const prazo = prazoQueVale(card);
   const fase = detalhe.fases.find((f) => f.id === card.fase_id);
 
   const { restringir_movimento, fases_perda } = detalhe.fluxo.config;
@@ -175,6 +176,7 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
         <Botao icone={card.arquivado ? RotateCcw : Archive} onClick={async () => {
           if (card.arquivado) { await fazer(() => fluxosApi.arquivar(card.id, false)); return; }
           if (!podeSair()) return;
+          if (card.prazo_a_conferir) { setErro(SEM_CONFERENCIA); return; }
           await arquivarComDesfazer(card);
           onFechar();
         }}>{card.arquivado ? 'Desarquivar' : 'Arquivar'}</Botao>
