@@ -240,6 +240,20 @@ test('acervo: importa as decisões dos processos, busca, pergunta com IA citando
   r = await req('POST', `/api/acervo/${sentenca.id}/ementa`, { cookie: dona, corpo: {} });
   assert.match(r.dados.aviso, /descartada/);
 
+  // sigilo: os nomes da decisão não vão para a IA; se a ementa citar o marcador, o nome volta no texto guardado
+  r = await req('POST', '/api/acervo', { cookie: dona, corpo: { titulo: 'Decisão com nomes (fictícia)', tipo: 'sentenca', tribunal: 'tjsp', data: '2026-06-02',
+    texto: `Autor: JOÃO FICTÍCIO PEREIRA\nJoão Fictício Pereira, brasileiro, residente na Rua Inventada, 77, pede indenização. ${'Fundamentação comum da decisão. '.repeat(500)}\nAnte o exposto, JULGO PROCEDENTE o pedido de João Pereira contra a ré.` } });
+  assert.equal(r.status, 201, JSON.stringify(r.dados));
+  const comNomes = r.dados.decisao.id;
+  ia.resposta = 'DANO MORAL. Pedido de [NOME_1] procedente.';
+  r = await req('POST', `/api/acervo/${comNomes}/ementa`, { cookie: dona, corpo: {} });
+  assert.doesNotMatch(ia.pedidos.at(-1), /jo[ãa]o|pereira|Rua Inventada/i);
+  assert.match(ia.pedidos.at(-1), /JULGO PROCEDENTE o pedido de \[NOME_1\]/, 'começo e fim da decisão chegam à IA');
+  assert.match(r.dados.decisao.ementa, /^DANO MORAL\. Pedido de JOÃO FICTÍCIO PEREIRA procedente\.$/i);
+  ia.resposta = 'DANO MORAL. Pedido de [NOME_8] procedente.';
+  r = await req('POST', `/api/acervo/${comNomes}/ementa`, { cookie: dona, corpo: {} });
+  assert.match(r.dados.aviso, /descartada/, 'marcador inventado não é gravado');
+
   // edição: resultado, temas e notas
   r = await req('PATCH', `/api/acervo/${coladaId}`, { cookie: dona, corpo: { temas: ['cobrança indevida', 'dano moral'], notas: 'boa para contestação', resultado: 'improcedente' } });
   assert.deepEqual(r.dados.decisao.temas, ['cobrança indevida', 'dano moral']);

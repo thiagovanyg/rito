@@ -42,6 +42,8 @@ O Banco Fictício recorreu em 04/12/2026 (art. 523 do CPC). O Município de Mana
   assert.equal(revelar(`${joao} venceu`, mapa), 'JOÃO CARLOS PEREIRA DA SILVA venceu');
   const pat = ocultarPecas('Patrícia Inventada Souza depôs. Depois Patrícia saiu.', novoMapa(), { nomes: ['PATRICIA INVENTADA SOUZA'] });
   assert.equal(pat, '[NOME_1] depôs. Depois [NOME_1] saiu.', 'Patrícia não é "Cia"');
+  const linhas = ocultarPecas('Autor: RUI FICTÍCIO LIMA\nRui Fictício Lima, brasileiro, pede. Dona\nCélia Inventada Reis, casada, depôs.', novoMapa());
+  assert.equal(linhas, 'Autor: [NOME_2]\n[NOME_2], brasileiro, pede. [NOME_1], casada, depôs.');
   // primeiro nome que serve a duas pessoas não é juntado a nenhuma
   const dois = ocultarPecas('Carla Paula Fictícia e Carla Lúcia Inventada vieram. Depois Carla falou.', novoMapa(), { nomes: ['Carla Paula Fictícia', 'Carla Lúcia Inventada'] });
   assert.ok(!dois.includes('Carla'), dois);

@@ -21,6 +21,7 @@ import { exigirJuridico, exigirAdvogado } from './auth.js';
 import { consultarProcessoMni, ErroMni } from './mni.js';
 import { fusoDoTribunal, comVagaMni, comPrazo } from './mni-gravar.js';
 import { iaConfiavel } from './analise.js';
+import { AVISO_MARCADORES, novoMapa, ocultarPecas, revelar } from './sigilo.js';
 import {
   converterDocumento, partirEmTrechos, escolherTrechos, responderComIa, nomesDosProcessos, credencialPje, ErroLeitura, semAcento, termos, mascararDocumentos,
 } from './autos.js';
@@ -445,13 +446,18 @@ export async function rotasAcervo(req, caminho, corpo, u, params, { fetchFn, bai
     const cfg = await lerIa();
     if (!cfg || cfg.provedor === 'nenhum') falha(409, 'A IA do escritório está desligada (Inteligência artificial › IA do assistente).');
     const t = d.texto.replace(/\f/g, '\n');
-    const base = t.length > 9000 ? `${t.slice(0, 4500)}\n[...]\n${t.slice(-4500)}` : t;
-    const gerado = await gerarTexto({ sistema: SISTEMA_EMENTA, usuario: base }, { fetchFn, cfg });
+    // nomes, endereços e contatos viram marcadores antes do corte final, para o corte não deixar um pedaço de nome de fora
+    const mapa = novoMapa();
+    const nomes = await nomesDosProcessos([d.processo_id]);
+    const SEPARA = '\n[...]\n';
+    const oculto = ocultarPecas(t.length > 12000 ? `${t.slice(0, 6000)}${SEPARA}${t.slice(-6000)}` : t, mapa, { nomes });
+    const base = oculto.length > 9000 ? `${oculto.slice(0, 4500)}${SEPARA}${oculto.slice(-4500)}` : oculto;
+    const gerado = await gerarTexto({ sistema: `${SISTEMA_EMENTA}\n${AVISO_MARCADORES}`, usuario: base }, { fetchFn, cfg });
     if (!gerado) falha(503, `A IA (${PROVEDORES[cfg.provedor]?.nome ?? cfg.provedor}) não respondeu agora.`);
     const limpo = gerado.trim();
     if (/^sem dados suficientes/i.test(limpo)) return [200, { decisao: resumo(d), aviso: 'A IA não achou dados suficientes para a ementa.' }];
     if (!iaConfiavel(base, limpo, { max: 1500 })) return [200, { decisao: resumo(d), aviso: 'A ementa da IA trazia número que não está na decisão e foi descartada.' }];
-    const nova = await linha(`UPDATE acervo_decisoes SET ementa = $2, ementa_fonte = 'ia', atualizado_em = now() WHERE id = $1 RETURNING ${COLUNAS_RESUMO}`, [d.id, limpo]);
+    const nova = await linha(`UPDATE acervo_decisoes SET ementa = $2, ementa_fonte = 'ia', atualizado_em = now() WHERE id = $1 RETURNING ${COLUNAS_RESUMO}`, [d.id, revelar(limpo, mapa)]);
     return [200, { decisao: resumo(nova) }];
   }
   return null;

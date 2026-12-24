@@ -113,11 +113,17 @@ const ENDERECO = (() => {
 const PUBLICO = /(?<!\p{L})(munic[ií]pio|prefeitura|estado d[eoa]|uni[ãa]o|inss|instituto nacional|minist[ée]rio|fazenda|defensoria|tribunal|ju[ií]zo|vara|caixa econ[ôo]mica)(?!\p{L})/iu;
 const EMPRESA = /(?<!\p{L})(ltda|s\.? ?a\.?|s\/a|eireli|epp|banco|cia|companhia|associa[çc][ãa]o|sociedade|cooperativa|seguros?|seguradora|servi[çc]os|com[ée]rcio|ind[úu]stria|condom[ií]nio)(?![\p{L}])/iu;
 
+// "Autor: JOÃO LIMA" numa linha e "João Lima, brasileiro" na seguinte são dois nomes; "João" + quebra + "Carlos Lima" é um
+const porLinha = (achado) => {
+  const partes = achado.split(/\s*\n\s*/);
+  return partes.every((p) => /\S\s+\S/.test(p)) ? partes : [achado.replace(/\s+/g, ' ')];
+};
+
 /** Como `ocultar`, para o texto das peças: mais os nomes qualificados no próprio texto, as formas curtas e os endereços. */
 export function ocultarPecas(texto, mapa = novoMapa(), { nomes = [] } = {}) {
   let s = String(texto ?? '');
   const achados = [];
-  for (const re of [QUALIFICADO, ...COM_PAPEL]) for (const m of s.matchAll(re)) achados.push(m[1].replace(/\s+/g, ' '));
+  for (const re of [QUALIFICADO, ...COM_PAPEL]) for (const m of s.matchAll(re)) achados.push(...porLinha(m[1]));
   s = s.replace(ENDERECO, (m) => marcar(mapa, 'ENDERECO', m));
   const todos = [...new Set([...nomes, ...achados].map((n) => String(n || '').replace(/\s+/g, ' ').trim()))].filter((n) => n.length >= 3 && !PUBLICO.test(n));
   const curtos = new Set();
