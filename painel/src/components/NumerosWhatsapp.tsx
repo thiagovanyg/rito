@@ -182,7 +182,7 @@ export function NumerosWhatsapp({ onFechar, onMudou }: { onFechar: () => void; o
   }
 
   return (
-    <Modal titulo="Números do escritório" sub="O número principal fica em Configurações › Conexões. Aqui ficam os números de cada equipe." onFechar={onFechar} largura={720}
+    <Modal titulo="Números do escritório" sub="O número principal fica em Integrações › WhatsApp. Aqui ficam os números de cada equipe." onFechar={onFechar} largura={720}
       rodape={podeCadastrar ? <Botao escuro icone={Plus} onClick={() => { setErro(null); setForm(novo()); }}>Novo número</Botao> : undefined}>
       {erro && <div className="k-aviso-linha mb-3" data-tom="urgente">{erro}</div>}
       {numeros.length === 0 ? (

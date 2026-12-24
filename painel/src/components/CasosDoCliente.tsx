@@ -1,4 +1,5 @@
 // Casos (pastas) do cliente na ficha de Clientes (#58): lista, novo caso e atalho para a página do caso.
+import { HORAS_VISIVEIS } from '../lib/horas';
 import { useEffect, useState, type FormEvent } from 'react';
 import { ChevronRight, FolderOpen, Plus, X } from 'lucide-react';
 import { ErroApi, equipeApi, type MembroEquipe, type SessaoRito } from '../lib/api';
@@ -48,7 +49,7 @@ export function CasosDoCliente({ sessao, clienteId, onAbrirCaso }: Props) {
       {casos === null ? (
         <p className="text-xs text-neutral-400">Carregando…</p>
       ) : casos.length === 0 ? (
-        <p className="text-xs text-neutral-400">Nenhum caso. O caso agrupa processos e consultoria para lançar horas e faturar.</p>
+        <p className="text-xs text-neutral-400">Nenhum caso. O caso agrupa processos e consultoria para {HORAS_VISIVEIS ? 'lançar horas e faturar' : 'faturar'}.</p>
       ) : (
         <ul className="space-y-1.5">
           {casos.map((k) => (

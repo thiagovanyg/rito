@@ -12,6 +12,7 @@ import {
 import { documentoValido, emailValido, limparDocumento, mascaraCpfCnpj } from '../lib/documento';
 import { diffDiasIso, formatarCpfCnpj, hojeIso } from '../lib/format';
 import { podeFaturar } from '../lib/api-faturamento';
+import { pode } from '../lib/menu';
 import { CasosDoCliente } from '../components/CasosDoCliente';
 import { CamposPersonalizados } from '../components/CamposPersonalizados';
 import { CampanhasMeta } from '../components/CampanhasMeta';
@@ -29,6 +30,8 @@ interface Props {
   /** aberto pela busca global (⌘K) */
   clienteInicial?: number | null;
   abaInicial?: 'clientes' | 'contatos' | 'documentos' | 'campanhas';
+  /** Documentos já abre na aba "Para o Drive" */
+  noDrive?: boolean;
 }
 
 const ORIGEM: Record<Lead['origem'], string> = {
@@ -38,7 +41,7 @@ const ORIGEM: Record<Lead['origem'], string> = {
 const erroMsg = (e: unknown, padrao: string) => (e instanceof ErroApi ? e.message : padrao);
 const ir = (secao: string) => window.dispatchEvent(new CustomEvent('rito:ir', { detail: secao }));
 
-export function PaginaClientes({ sessao, onAtualizarResumo, onAbrirCaso, clienteInicial, abaInicial = 'clientes' }: Props) {
+export function PaginaClientes({ sessao, onAtualizarResumo, onAbrirCaso, clienteInicial, abaInicial = 'clientes', noDrive = false }: Props) {
   const [aba] = useState<'clientes' | 'contatos' | 'documentos' | 'campanhas'>(abaInicial);
   const [clientes, setClientes] = useState<Cliente[] | null>(null);
   const [leads, setLeads] = useState<Lead[]>([]);
@@ -258,7 +261,7 @@ export function PaginaClientes({ sessao, onAtualizarResumo, onAbrirCaso, cliente
           vazio={<Vazio icone={UserPlus} titulo="Nenhum contato na fila">Quem preencher o formulário do site ou chamar no WhatsApp aparece aqui.</Vazio>} /></Grupo>
       )}
 
-      {aba === 'documentos' && <PaginaDocumentos />}
+      {aba === 'documentos' && <PaginaDocumentos veDrive={pode(sessao, 'drive')} noDrive={noDrive} />}
 
       {aba === 'campanhas' && <Grupo icone={Megaphone} titulo="Anúncios da Meta"><div className="k-tabela-caixa p-5"><CampanhasMeta /></div></Grupo>}
 

@@ -21,7 +21,6 @@ import {
   clientesApi,
   equipeApi,
   ErroApi,
-  cargoPode,
   processosApi,
   type Cliente,
   type MembroEquipe,
@@ -51,7 +50,6 @@ import { PainelConferencia, PainelFontes } from './Conferencia';
 import { ConfigPje } from './ConfigPje';
 import { AutorizacoesCertificado } from '../components/AutorizacoesCertificado';
 import { ConsultarAgora, RelatorioDasConsultas } from './Monitoramento';
-import { AbaJurimetria } from './JurimetriaJuridica';
 // ---------------------------------------------------------------- estilos (mesmos das outras páginas)
 const campoCls =
   'w-full rounded-2xl border border-black/10 bg-[#faf9f7] px-3 py-2 text-sm focus:outline-none focus:border-black/30';
@@ -79,15 +77,12 @@ const rotuloFontes = (fontes: string[] | undefined, nomes: Record<string, string
   (fontes || ['djen']).map((f) => (f === 'djen' ? 'DJEN' : nomes[f] || f)).join(' + ');
 
 // ---------------------------------------------------------------- página
-type AbaMonitoramento = 'publicacoes' | 'jurimetria' | 'consultar' | 'relatorio' | 'configuracoes';
+type AbaMonitoramento = 'publicacoes' | 'consultar' | 'relatorio';
 
 export function PaginaIntimacoes({ sessao, buscaGlobal }: { sessao: SessaoRito; buscaGlobal: string }) {
   const [aviso, setAviso] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const podeAdvogar = sessao.permissoes.advogado;
-  const ehDono = sessao.usuario.papel === 'dono';
-  // a mesma regra da API (jurimetria-juridica.js)
-  const veJurimetria = podeAdvogar && cargoPode(sessao, 'relatorios') && cargoPode(sessao, 'processos');
   const [aba, setAba] = useState<AbaMonitoramento>('publicacoes');
   const [visao, setVisao] = useState<'linha' | 'conferencia' | 'nomes'>('linha');
   const [vigia, setVigia] = useState<Vigilancia | null>(null);
@@ -104,7 +99,7 @@ export function PaginaIntimacoes({ sessao, buscaGlobal }: { sessao: SessaoRito; 
   if (!sessao.permissoes.juridico) {
     return (
       <div className="space-y-5">
-        <Topo titulo="Monitoramento" />
+        <Topo titulo="Publicações" />
         <div className="card-superficie rounded-[26px] p-10 text-center">
           <Lock className="w-8 h-8 mx-auto text-neutral-500 mb-2" />
           <p className="text-sm font-semibold text-[#1c2026]">Seu acesso não inclui o conteúdo jurídico</p>
@@ -118,14 +113,12 @@ export function PaginaIntimacoes({ sessao, buscaGlobal }: { sessao: SessaoRito; 
 
   return (
     <div className="space-y-5">
-      <Topo titulo="Monitoramento" />
+      <Topo titulo="Publicações" />
       <FaixaVigilancia vigia={vigia} falhou={vigiaFalhou} onTentar={carregarVigia} />
       <Abas
         opcoes={[
           { id: 'publicacoes' as const, rotulo: 'Publicações' },
-          ...(veJurimetria ? [{ id: 'jurimetria' as const, rotulo: 'Jurimetria' }] : []),
           ...(podeAdvogar ? [{ id: 'consultar' as const, rotulo: 'Consultar agora' }, { id: 'relatorio' as const, rotulo: 'Relatório das Consultas' }] : []),
-          ...(ehDono ? [{ id: 'configuracoes' as const, rotulo: 'Configurações' }] : []),
         ]}
         valor={aba}
         onChange={(v) => { setAba(v); setAviso(null); setErro(null); }}
@@ -150,7 +143,6 @@ export function PaginaIntimacoes({ sessao, buscaGlobal }: { sessao: SessaoRito; 
           {visao === 'nomes' && <AbaTermos gestao={false} podeAdvogar={podeAdvogar} buscaGlobal={buscaGlobal} setAviso={setAviso} setErro={setErro} />}
         </>
       )}
-      {aba === 'jurimetria' && veJurimetria && <AbaJurimetria setErro={setErro} />}
       {aba === 'consultar' && podeAdvogar && (
         <>
           <ConsultarAgora setAviso={setAviso} setErro={setErro} />
@@ -160,28 +152,48 @@ export function PaginaIntimacoes({ sessao, buscaGlobal }: { sessao: SessaoRito; 
         </>
       )}
       {aba === 'relatorio' && podeAdvogar && <RelatorioDasConsultas setErro={setErro} />}
-      {aba === 'configuracoes' && ehDono && <Configuracoes sessao={sessao} setAviso={setAviso} setErro={setErro} />}
     </div>
   );
 }
 
-function Configuracoes({ sessao, setAviso, setErro }: { sessao: SessaoRito; setAviso: Avisar; setErro: Avisar }) {
-  const [aba, setAba] = useState<'oabs' | 'termos' | 'pje' | 'fontes'>('oabs');
+/** um quadro com os avisos próprios, para estas partes morarem em outras telas */
+function ComAvisos({ children }: { children: (setAviso: Avisar, setErro: Avisar) => ReactNode }) {
+  const [aviso, setAviso] = useState<string | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
   return (
     <div className="space-y-4">
-      <Chips
-        opcoes={[
-          { id: 'oabs', rotulo: 'OABs' }, { id: 'termos', rotulo: 'Nomes monitorados' },
-          { id: 'pje', rotulo: 'Certificado e PJe' }, { id: 'fontes', rotulo: 'Fontes e Controladoria' },
-        ]}
-        valor={aba}
-        onChange={(v) => { setAba(v); setAviso(null); setErro(null); }}
-      />
-      {aba === 'oabs' && <AbaOabs sessao={sessao} buscaGlobal="" setAviso={setAviso} setErro={setErro} />}
-      {aba === 'termos' && <AbaTermos gestao podeAdvogar={sessao.permissoes.advogado} buscaGlobal="" setAviso={setAviso} setErro={setErro} />}
-      {aba === 'pje' && sessao.usuario.papel === 'dono' && <AutorizacoesCertificado />}
-      {aba === 'pje' && <ConfigPje sessao={sessao} />}
-      {aba === 'fontes' && <PainelFontes setAviso={setAviso} setErro={setErro} />}
+      {aviso && <div className="k-aviso" data-tom="ok">{aviso}</div>}
+      {erro && <div className="k-aviso" data-tom="urgente">{erro}</div>}
+      {children(setAviso, setErro)}
+    </div>
+  );
+}
+
+/** Integrações › Tribunais e OABs (só o responsável) */
+export function ConfiguracoesTribunais({ sessao }: { sessao: SessaoRito }) {
+  const [aba, setAba] = useState<'oabs' | 'termos' | 'fontes'>('oabs');
+  return (
+    <ComAvisos>{(setAviso, setErro) => (
+      <>
+        <Chips
+          opcoes={[{ id: 'oabs', rotulo: 'OABs' }, { id: 'termos', rotulo: 'Nomes monitorados' }, { id: 'fontes', rotulo: 'Fontes e Controladoria' }]}
+          valor={aba}
+          onChange={(v) => { setAba(v); setAviso(null); setErro(null); }}
+        />
+        {aba === 'oabs' && <AbaOabs sessao={sessao} buscaGlobal="" setAviso={setAviso} setErro={setErro} />}
+        {aba === 'termos' && <AbaTermos gestao podeAdvogar={sessao.permissoes.advogado} buscaGlobal="" setAviso={setAviso} setErro={setErro} />}
+        {aba === 'fontes' && <PainelFontes setAviso={setAviso} setErro={setErro} />}
+      </>
+    )}</ComAvisos>
+  );
+}
+
+/** Minha conta › Certificado e PJe (só o responsável) */
+export function CertificadoEPje({ sessao }: { sessao: SessaoRito }) {
+  return (
+    <div className="space-y-4">
+      <AutorizacoesCertificado />
+      <ConfigPje sessao={sessao} />
     </div>
   );
 }
@@ -605,7 +617,7 @@ function AbaIntimacoes({
                 </div>
               )}
               {lista.length === 0 && antes.total === 0 && (
-                <p className="text-xs text-neutral-500 px-3 pb-2">Nada captado ainda. As OABs monitoradas ficam em Configurações (responsável pelo escritório).</p>
+                <p className="text-xs text-neutral-500 px-3 pb-2">Nada captado ainda. As OABs monitoradas ficam em Integrações › Tribunais e OABs (responsável pelo escritório).</p>
               )}
             </div>
           )}

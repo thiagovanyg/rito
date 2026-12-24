@@ -1671,13 +1671,10 @@ html.tema-escuro .seletor-equipe-menu { background: #1d1e23; box-shadow: 0 0 0 1
 html.tema-escuro .seletor-equipe-divisor { background: rgba(255, 255, 255, 0.07); }
 
 /* Abas da área (telas juntas) */
-.abas-area { display: inline-flex; padding: 4px; border-radius: 999px; background: rgba(23, 25, 30, 0.05); }
-.abas-area-item { color: #6b6e76; transition: background-color 160ms ease, color 160ms ease; }
-.abas-area-item:hover { color: var(--r-tinta); }
-.abas-area-item[aria-current="page"] { background: #ffffff; color: var(--r-tinta); box-shadow: 0 1px 2px rgba(23, 25, 30, 0.08); }
-html.tema-escuro .abas-area { background: rgba(255, 255, 255, 0.05); }
-html.tema-escuro .abas-area-item { color: #9a9da6; }
-html.tema-escuro .abas-area-item[aria-current="page"] { background: rgba(255, 255, 255, 0.1); color: #ececee; box-shadow: none; }
+.abas-area { display: inline-flex; padding: 4px; border-radius: var(--rito-canto); background: var(--rito-recuo); }
+.abas-area-item { color: var(--rito-apoio); border-radius: var(--rito-canto-etiqueta); transition: background-color 160ms ease, color 160ms ease; }
+.abas-area-item:hover { color: var(--rito-tinta); }
+.abas-area-item[aria-current="page"] { background: var(--rito-botao); color: var(--rito-botao-letra); }
 
 html.tema-escuro .equipe-avatar { --tw-ring-color: #1d1e23; color: #ececee; }
 

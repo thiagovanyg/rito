@@ -1,5 +1,6 @@
 // Financeiro: UMA tela. Contratos, recebimentos, despesas, horas e faturas na mesma lista,
 // e tudo se faz aqui (novo contrato, receber, lançar despesa ou horas, aprovar, glosar, emitir fatura).
+import { HORAS_VISIVEIS } from '../lib/horas';
 import { VerContrato } from '../components/VerContrato';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
@@ -17,14 +18,16 @@ import {
   Ranking, rotuloMes, Tabela, Topo, Vazio, type Coluna,
 } from '../ui/kit';
 
-export type FiltroFin = 'tudo' | 'pendente' | 'receber' | 'recebido' | 'contratos' | 'despesa' | 'horas' | 'fatura';
+export type FiltroFin = 'tudo' | 'pendente' | 'receber' | 'recebido' | 'contratos' | 'despesa' | 'horas' | 'fatura' | 'recebimentos';
+
+// Recebimentos e despesas: o que se recebe (com as faturas) e o que se gasta. Despesas e Faturas são recortes dela.
+const DA_TELA_DE_RECEBIMENTOS: FiltroFin[] = ['recebimentos', 'despesa', 'fatura'];
 
 // submódulos: cada um é um recorte da mesma lista
 const SUB: Partial<Record<FiltroFin, { titulo: string; sub: string }>> = {
-  contratos: { titulo: 'Contratos e recebimentos', sub: 'Honorários combinados, parcelas a receber e o que já entrou.' },
+  contratos: { titulo: 'Contratos e honorários', sub: 'Honorários combinados, parcelas a receber e o que já entrou.' },
   horas: { titulo: 'Horas', sub: 'Horas lançadas pela equipe, para aprovar e faturar.' },
-  despesa: { titulo: 'Despesas', sub: 'Custas, deslocamentos e gastos lançados nos casos.' },
-  fatura: { titulo: 'Faturas', sub: 'Faturas emitidas para os clientes.' },
+  recebimentos: { titulo: 'Recebimentos e despesas', sub: 'O que entrou, o que falta receber, as faturas e os gastos dos casos.' },
 };
 export type AcaoFin = { acao: 'horas' | 'despesa' | 'contrato' | 'recebimento' | 'fatura'; caso?: number; processo?: number | null };
 
@@ -78,7 +81,8 @@ export function PaginaFinanceiro({ sessao, onAbrirCliente, filtroInicial = 'tudo
   const [faturas, setFaturas] = useState<Fatura[]>([]);
   const [carregado, setCarregado] = useState(false);
   const [filtro, setFiltro] = useState<FiltroFin>(filtroInicial);
-  const sub = SUB[filtroInicial];
+  const daTela = DA_TELA_DE_RECEBIMENTOS.includes(filtroInicial);
+  const sub = SUB[daTela ? 'recebimentos' : filtroInicial];
   const [busca, setBusca] = useState('');
   const [contratoAberto, setContratoAberto] = useState<Honorario | null>(null);
   const [modal, setModal] = useState<AcaoFin | { acao: 'glosar'; mov: Mov } | null>(acaoInicial ?? null);
@@ -95,7 +99,7 @@ export function PaginaFinanceiro({ sessao, onAbrirCliente, filtroInicial = 'tudo
       fatura ? relatoriosApi.financeiro(de).catch(() => null) : Promise.resolve(null),
       fatura ? honorariosApi.listar().then((x) => x.honorarios).catch(() => []) : Promise.resolve([]),
       despesasApi.listar({ de, situacao: 'todos' }).then((x) => x.despesas).catch(() => []),
-      horasApi.listar({ de, situacao: 'todos' }).then((x) => x.apontamentos).catch(() => []),
+      HORAS_VISIVEIS ? horasApi.listar({ de, situacao: 'todos' }).then((x) => x.apontamentos).catch(() => []) : Promise.resolve([]),
       fatura ? faturasApi.listar({ situacao: 'todas' }).then((x) => x.faturas).catch(() => []) : Promise.resolve([]),
     ]);
     setResumo(r); setContratos(c); setDespesas(d); setHoras(h); setFaturas(f); setCarregado(true);
@@ -251,8 +255,8 @@ export function PaginaFinanceiro({ sessao, onAbrirCliente, filtroInicial = 'tudo
     { acao: 'recebimento', rotulo: 'Recebimento', sub: 'o cliente pagou', so: true },
     { acao: 'contrato', rotulo: 'Contrato de honorários', sub: 'fixo, parcelado ou êxito', so: true },
     { acao: 'despesa', rotulo: 'Despesa', sub: 'custas, cartório, deslocamento' },
-    { acao: 'horas', rotulo: 'Horas trabalhadas', sub: 'tempo num caso' },
-    { acao: 'fatura', rotulo: 'Fatura de um caso', sub: 'horas + despesas do período', so: true },
+    ...(HORAS_VISIVEIS ? [{ acao: 'horas' as const, rotulo: 'Horas trabalhadas', sub: 'tempo num caso' }] : []),
+    { acao: 'fatura', rotulo: 'Fatura de um caso', sub: HORAS_VISIVEIS ? 'horas + despesas do período' : 'o que há para cobrar no período', so: true },
   ];
 
   return (
@@ -260,7 +264,7 @@ export function PaginaFinanceiro({ sessao, onAbrirCliente, filtroInicial = 'tudo
       <Topo
         lado={<span className="k-suave text-[14px]">{dataBr(inicio(Number(periodo)))} a {dataBr(hojeIso())}</span>}
         titulo={sub ? sub.titulo : 'Financeiro'}
-        sub={sub ? sub.sub : 'Contratos, recebimentos, despesas, horas e faturas: tudo aqui, numa lista só.'}
+        sub={sub ? sub.sub : HORAS_VISIVEIS ? 'Contratos, recebimentos, despesas, horas e faturas: tudo aqui, numa lista só.' : 'Contratos, recebimentos, despesas e faturas: tudo aqui, numa lista só.'}
         acoes={<>
           <div className="sl-segmento">
             {(['1', '3', '6', '12'] as Periodo[]).map((p) => (
@@ -284,25 +288,25 @@ export function PaginaFinanceiro({ sessao, onAbrirCliente, filtroInicial = 'tudo
           <Kpi icone={AlertTriangle} rotulo="Em atraso" valor={t ? reais(t.atrasado_centavos, true) : '—'} tom={t?.atrasado_centavos ? 'urgente' : undefined}
             nota={t?.contratos_atrasados ? `${t.contratos_atrasados} contrato(s) vencido(s)` : 'nada vencido'} onClick={() => setFiltro('pendente')} />
           <Kpi icone={Clock} rotulo="Esperando aprovação" valor={pendentes.filter((m) => m.tipo !== 'contrato').length}
-            nota={`${horasMin(horas.filter((a) => a.situacao === 'aberto').reduce((s, a) => s + a.minutos, 0))} em horas · ${despesas.filter((d) => d.situacao === 'aberto').length} despesas`}
+            nota={`${HORAS_VISIVEIS ? `${horasMin(horas.filter((a) => a.situacao === 'aberto').reduce((s, a) => s + a.minutos, 0))} em horas · ` : ''}${despesas.filter((d) => d.situacao === 'aberto').length} despesas`}
             tom={pendentes.some((m) => m.tipo !== 'contrato') ? 'alerta' : undefined} onClick={() => setFiltro('pendente')} />
         </div>
       ) : (
-        <div className="k-grade k-g3">
-          <Kpi escuro icone={Clock} rotulo="Suas horas no período" valor={horasMin(minutosPeriodo)} nota={`${horas.length} lançamentos`} onClick={() => setFiltro('horas')} />
+        <div className={HORAS_VISIVEIS ? 'k-grade k-g3' : 'k-grade k-g2'}>
+          {HORAS_VISIVEIS && <Kpi escuro icone={Clock} rotulo="Suas horas no período" valor={horasMin(minutosPeriodo)} nota={`${horas.length} lançamentos`} onClick={() => setFiltro('horas')} />}
           <Kpi icone={ArrowUpRight} rotulo="Suas despesas no período" valor={reais(despesasPeriodo, true)} nota={`${despesas.length} lançamentos`} onClick={() => setFiltro('despesa')} />
-          <Kpi icone={AlertTriangle} rotulo="Esperando aprovação" valor={pendentes.length} tom={pendentes.length ? 'alerta' : undefined} nota="horas e despesas suas em revisão" onClick={() => setFiltro('pendente')} />
+          <Kpi icone={AlertTriangle} rotulo="Esperando aprovação" valor={pendentes.length} tom={pendentes.length ? 'alerta' : undefined} nota={HORAS_VISIVEIS ? 'horas e despesas suas em revisão' : 'despesas suas em revisão'} onClick={() => setFiltro('pendente')} />
         </div>
       )}
 
 
-      <div className="k-grade k-g-2-1">
+      <div className={fatura || HORAS_VISIVEIS ? 'k-grade k-g-2-1' : 'k-grade'}>
         {fatura && resumo ? (
           <Grupo cartao icone={TrendingUp} titulo="Entradas e saídas por mês" extra={<Legenda series={[{ nome: 'Recebido' }, { nome: 'Despesas', tom: 'urgente' }]} />}>
             <GraficoHastes series={[{ nome: 'Recebido' }, { nome: 'Despesas', tom: 'urgente' }]} atual={rotuloMes(hojeIso().slice(0, 7))} formatar={(n) => reais(n)}
               dados={resumo.serie.map((m) => ({ rotulo: rotuloMes(m.mes), valores: [m.entradas_centavos, m.saidas_centavos] }))} />
           </Grupo>
-        ) : (
+        ) : HORAS_VISIVEIS && (
           <Grupo cartao icone={Clock} titulo="Suas horas por mês">
             <GraficoHastes series={[{ nome: 'Horas' }]} atual={rotuloMes(hojeIso().slice(0, 7))} formatar={horasMin}
               dados={graf.horasMes.map((m) => ({ rotulo: rotuloMes(m.mes), valores: [m.valor] }))} />
@@ -320,16 +324,18 @@ export function PaginaFinanceiro({ sessao, onAbrirCliente, filtroInicial = 'tudo
       </div>
 
       {fatura && (
-        <div className="k-grade k-g3">
+        <div className={HORAS_VISIVEIS ? 'k-grade k-g3' : 'k-grade k-g2'}>
           <Grupo cartao icone={AlertTriangle} titulo="A receber por cliente" destaque={((n) => reais(n, true))(graf.receberCliente.reduce((s, i) => s + i.valor, 0))}>
             <Ranking itens={graf.receberCliente} formatar={(n) => reais(n, true)} tom="azul" />
           </Grupo>
           <Grupo cartao icone={ArrowUpRight} titulo="Despesas por tipo" destaque={((n) => reais(n, true))(graf.despesaTipo.reduce((s, i) => s + i.valor, 0))}>
             <Ranking itens={graf.despesaTipo} formatar={(n) => reais(n, true)} />
           </Grupo>
-          <Grupo cartao icone={Clock} titulo="Horas por pessoa" destaque={(horasMin)(graf.horasPessoa.reduce((s, i) => s + i.valor, 0))}>
-            <Ranking itens={graf.horasPessoa} formatar={horasMin} />
-          </Grupo>
+          {HORAS_VISIVEIS && (
+            <Grupo cartao icone={Clock} titulo="Horas por pessoa" destaque={(horasMin)(graf.horasPessoa.reduce((s, i) => s + i.valor, 0))}>
+              <Ranking itens={graf.horasPessoa} formatar={horasMin} />
+            </Grupo>
+          )}
         </div>
       )}
 
@@ -355,11 +361,6 @@ export function PaginaFinanceiro({ sessao, onAbrirCliente, filtroInicial = 'tudo
           </Grupo>
         </div>
       )}
-      {filtroInicial === 'despesa' && (
-        <Grupo cartao icone={ArrowUpRight} titulo="Despesas por tipo" destaque={((n) => reais(n, true))(graf.despesaTipo.reduce((s, i) => s + i.valor, 0))}>
-          <Ranking itens={graf.despesaTipo} formatar={(n) => reais(n, true)} />
-        </Grupo>
-      )}
 
       <Grupo pasta icone={Wallet} titulo={sub ? sub.titulo : 'Lançamentos'} extra={
         <button type="button" className="sl-btn-claro sl-btn-mini" onClick={() => baixarCsv(`financeiro-${hojeIso()}.csv`,
@@ -369,7 +370,16 @@ export function PaginaFinanceiro({ sessao, onAbrirCliente, filtroInicial = 'tudo
         </button>
       } meio={<Busca valor={busca} onChange={setBusca} placeholder="Descrição, caso ou cliente" />}>
         <div className="k-barra mb-2">
-          {!sub && <Chips valor={filtro} onChange={setFiltro} opcoes={[
+          {daTela && <Chips valor={filtro} onChange={setFiltro} opcoes={[
+            { id: 'recebimentos', rotulo: 'Tudo', qtd: conta('recebimentos') },
+            ...(fatura ? [
+              { id: 'receber' as FiltroFin, rotulo: 'A receber', qtd: conta('receber') },
+              { id: 'recebido' as FiltroFin, rotulo: 'Recebido', qtd: conta('recebido') },
+              { id: 'fatura' as FiltroFin, rotulo: 'Faturas', qtd: conta('fatura') },
+            ] : []),
+            { id: 'despesa', rotulo: 'Despesas', qtd: conta('despesa') },
+          ]} />}
+          {!sub && !daTela && <Chips valor={filtro} onChange={setFiltro} opcoes={[
             { id: 'tudo', rotulo: 'Tudo', qtd: movs.length },
             { id: 'pendente', rotulo: 'Pendentes', qtd: conta('pendente') },
             ...(fatura ? [
@@ -377,7 +387,7 @@ export function PaginaFinanceiro({ sessao, onAbrirCliente, filtroInicial = 'tudo
               { id: 'recebido' as FiltroFin, rotulo: 'Recebido', qtd: conta('recebido') },
             ] : []),
             { id: 'despesa', rotulo: 'Despesas', qtd: conta('despesa') },
-            { id: 'horas', rotulo: 'Horas', qtd: conta('horas') },
+            ...(HORAS_VISIVEIS ? [{ id: 'horas' as FiltroFin, rotulo: 'Horas', qtd: conta('horas') }] : []),
             ...(fatura ? [{ id: 'fatura' as FiltroFin, rotulo: 'Faturas', qtd: conta('fatura') }] : []),
           ]} />}
           {revisa && aprovaveis > 0 && (
@@ -388,11 +398,16 @@ export function PaginaFinanceiro({ sessao, onAbrirCliente, filtroInicial = 'tudo
         </div>
         {!carregado ? <div className="k-tabela-caixa"><div className="k-vazio">Carregando…</div></div> : (
           <Tabela colunas={colunas} linhas={visiveis} chave={(m) => m.chave} porPagina={20} reiniciarCom={`${filtro}|${busca}|${periodo}`} rotulo="lançamentos"
-            vazio={<Vazio icone={Wallet} titulo="Nada aqui">Use “Novo” para lançar um recebimento, uma despesa ou horas.</Vazio>} />
+            vazio={<Vazio icone={Wallet} titulo="Nada aqui">Use “Novo” para lançar um recebimento{HORAS_VISIVEIS ? ', uma despesa ou horas' : ' ou uma despesa'}.</Vazio>} />
         )}
       </Grupo>
 
 
+      {daTela && despesas.length > 0 && (
+        <Grupo cartao icone={ArrowUpRight} titulo="Despesas por tipo" destaque={((n) => reais(n, true))(graf.despesaTipo.reduce((s, i) => s + i.valor, 0))}>
+          <Ranking itens={graf.despesaTipo} formatar={(n) => reais(n, true)} />
+        </Grupo>
+      )}
       {modal?.acao === 'contrato' && <FormContrato onFechar={() => setModal(null)} onFeito={feito} />}
       {modal?.acao === 'recebimento' && (
         <FormRecebimento contratos={contratos.filter((c) => c.situacao === 'aberto')} contratoId={modal.caso} onFechar={() => setModal(null)} onFeito={feito} />
@@ -412,6 +427,7 @@ function passa(m: Mov, f: FiltroFin) {
   if (f === 'receber') return m.tipo === 'contrato' && (m.bruto as Honorario).situacao === 'aberto';
   if (f === 'recebido') return m.tipo === 'recebimento';
   if (f === 'contratos') return m.tipo === 'contrato' || m.tipo === 'recebimento';
+  if (f === 'recebimentos') return m.tipo === 'recebimento' || m.tipo === 'despesa' || m.tipo === 'fatura' || (m.tipo === 'contrato' && (m.bruto as Honorario).situacao === 'aberto');
   return m.tipo === f;
 }
 

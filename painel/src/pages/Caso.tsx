@@ -1,4 +1,5 @@
 // Página do caso (Cliente › Caso), #58: resumo, processos ligados, horas e cobrança.
+import { HORAS_VISIVEIS } from '../lib/horas';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { CobrancaDoCaso } from '../components/CobrancaDoCaso';
 import { AlertTriangle, ArrowLeft, Clock, FolderOpen, Link2, Unlink, X } from 'lucide-react';
@@ -53,7 +54,7 @@ export function PaginaCaso({ sessao, casoId, onVoltar, onLancarHoras }: Props) {
   const abas: Array<[Aba, string]> = [
     ['resumo', 'Resumo'],
     ['processos', `Processos (${processos.length})`],
-    ['horas', 'Horas'],
+    ...(HORAS_VISIVEIS ? ([['horas', 'Horas']] as Array<[Aba, string]>) : []),
     ...(verCobranca ? ([['cobranca', 'Cobrança']] as Array<[Aba, string]>) : []),
   ];
 
@@ -91,7 +92,7 @@ export function PaginaCaso({ sessao, casoId, onVoltar, onLancarHoras }: Props) {
                 {caso.area ? `${caso.area} · ` : ''}Responsável: {caso.responsavel_nome || '—'} · aberto em {formatarDataCurta(caso.aberto_em)}
               </p>
             </div>
-            {caso.situacao === 'ativo' && (
+            {HORAS_VISIVEIS && caso.situacao === 'ativo' && (
               <button type="button" onClick={() => onLancarHoras(caso.id)} className="inline-flex items-center gap-1.5 rounded-full bg-[#e07a5f] hover:bg-[#c46247] text-white px-4 py-2 text-xs font-medium cursor-pointer shadow-xs">
                 <Clock className="w-3.5 h-3.5" /> Lançar horas neste caso
               </button>
@@ -163,7 +164,7 @@ function AbaResumo({ sessao, caso, onSalvo, onErro }: { sessao: SessaoRito; caso
 
   async function alternarSituacao() {
     const encerrar = caso.situacao === 'ativo';
-    if (encerrar && !window.confirm('Encerrar o caso? Ele deixa de receber lançamento de horas. Dá para reabrir depois.')) return;
+    if (encerrar && !window.confirm(HORAS_VISIVEIS ? 'Encerrar o caso? Ele deixa de receber lançamento de horas. Dá para reabrir depois.' : 'Encerrar o caso? Dá para reabrir depois.')) return;
     try {
       const r = await casosApi.editar(caso.id, { situacao: encerrar ? 'encerrado' : 'ativo' });
       onSalvo(r.caso, encerrar ? 'Caso encerrado.' : 'Caso reaberto.');
@@ -256,7 +257,7 @@ function AbaProcessos({
   }
 
   async function soltar(p: ProcessoDoCaso) {
-    if (!window.confirm(`Tirar o processo ${p.numero_cnj} deste caso? As horas já lançadas continuam no caso.`)) return;
+    if (!window.confirm(`Tirar o processo ${p.numero_cnj} deste caso?${HORAS_VISIVEIS ? ' As horas já lançadas continuam no caso.' : ''}`)) return;
     try {
       await casosApi.soltarProcesso(caso.id, p.id);
       onMudou(`Processo ${p.numero_cnj} solto do caso.`);
@@ -281,7 +282,7 @@ function AbaProcessos({
         </div>
       )}
       {processos.length === 0 ? (
-        <p className="text-xs text-neutral-400 py-4 text-center">Nenhum processo neste caso (consultoria também pode ter horas lançadas).</p>
+        <p className="text-xs text-neutral-400 py-4 text-center">Nenhum processo neste caso{HORAS_VISIVEIS ? ' (consultoria também pode ter horas lançadas)' : ''}.</p>
       ) : (
         <ul className="divide-y divide-black/[0.05] rounded-2xl border border-black/[0.06]">
           {processos.map((p) => (

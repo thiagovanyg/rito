@@ -4,13 +4,11 @@ import { SeletorCliente } from '../components/SeletorCliente';
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import {
   AlertTriangle,
-  Calendar as CalendarIcon,
   CalendarClock,
   Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  ClipboardList,
   MapPin,
   MessageCircle,
   Pencil,
@@ -195,47 +193,36 @@ interface Props {
   buscaGlobal: string;
 }
 
-export function PaginaAgenda({ sessao, buscaGlobal }: Props) {
-  const [aba, setAba] = useState<'agenda' | 'tarefas'>('agenda');
+/** clientes, processos e equipe usados nos formulários de compromisso e de tarefa */
+function useListas() {
   const [clientes, setClientes] = useState<Cliente[]>([]);
   const [processos, setProcessos] = useState<ProcessoResumo[]>([]);
   const [equipe, setEquipe] = useState<MembroEquipe[]>([]);
-
   useEffect(() => {
     clientesApi.listar().then((r) => setClientes(r.clientes)).catch(() => setClientes([]));
     processosApi.listar().then((r) => setProcessos(r.processos)).catch(() => setProcessos([]));
     equipeApi.listar().then((r) => setEquipe(r.equipe.filter((m) => m.ativo))).catch(() => setEquipe([]));
   }, []);
+  return { clientes, processos, equipe };
+}
 
+export function PaginaAgenda({ sessao, buscaGlobal }: Props) {
+  const listas = useListas();
   return (
     <Pagina>
-      <Topo
-        titulo={aba === 'agenda' ? 'Agenda' : 'Tarefas'}
-        acoes={
-          <nav className="k-abas" aria-label="Agenda ou tarefas">
-            <button type="button" data-ativo={aba === 'agenda'} onClick={() => setAba('agenda')}><CalendarIcon className="w-3.5 h-3.5" /> Agenda</button>
-            <button type="button" data-ativo={aba === 'tarefas'} onClick={() => setAba('tarefas')}><ClipboardList className="w-3.5 h-3.5" /> Tarefas</button>
-          </nav>
-        }
-      />
+      <Topo titulo="Agenda" />
+      <AbaCompromissos sessao={sessao} buscaGlobal={buscaGlobal} {...listas} />
+    </Pagina>
+  );
+}
 
-      {aba === 'agenda' ? (
-        <AbaCompromissos
-          sessao={sessao}
-          buscaGlobal={buscaGlobal}
-          clientes={clientes}
-          processos={processos}
-          equipe={equipe}
-        />
-      ) : (
-        <AbaTarefas
-          sessao={sessao}
-          buscaGlobal={buscaGlobal}
-          clientes={clientes}
-          processos={processos}
-          equipe={equipe}
-        />
-      )}
+/** aba "Tarefas" do item Prazos e tarefas */
+export function PaginaTarefas({ sessao, buscaGlobal }: Props) {
+  const listas = useListas();
+  return (
+    <Pagina>
+      <Topo titulo="Tarefas" />
+      <AbaTarefas sessao={sessao} buscaGlobal={buscaGlobal} {...listas} />
     </Pagina>
   );
 }

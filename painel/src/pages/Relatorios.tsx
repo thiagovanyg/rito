@@ -1,4 +1,5 @@
 // Relatórios: prazos, produtividade, carteira e dinheiro num período — cada bloco exporta em CSV.
+import { HORAS_VISIVEIS } from '../lib/horas';
 import { useEffect, useState } from 'react';
 import { AlertTriangle, Briefcase, CalendarClock, Clock, Download, TrendingUp, UserPlus, Users, Wallet } from 'lucide-react';
 import { ErroApi, type SessaoRito } from '../lib/api';
@@ -47,7 +48,7 @@ export function PaginaRelatorios(_: { sessao: SessaoRito }) {
       <Topo
         lado={<span className="k-suave text-[14px]">{r ? `${dataBr(r.periodo.de)} a ${dataBr(r.periodo.ate)}` : 'carregando…'}</span>}
         titulo="Relatórios"
-        sub="Como o escritório andou no período: prazos, horas, clientes e dinheiro."
+        sub={HORAS_VISIVEIS ? 'Como o escritório andou no período: prazos, horas, clientes e dinheiro.' : 'Como o escritório andou no período: prazos, clientes e dinheiro.'}
         acoes={
           <div className="sl-segmento">
             {(['3', '6', '12'] as Periodo[]).map((p) => (
@@ -58,15 +59,15 @@ export function PaginaRelatorios(_: { sessao: SessaoRito }) {
       />
       {erro && <div className="k-aviso" data-tom="urgente"><AlertTriangle className="w-4 h-4 mt-0.5" />{erro}</div>}
 
-      <div className="k-grade k-g4">
+      <div className={HORAS_VISIVEIS ? 'k-grade k-g4' : 'k-grade k-g3'}>
           {r?.prazos ? (
             <Kpi escuro icone={CalendarClock} rotulo="Prazos em dia (30 dias)" valor={r.prazos.taxa_no_prazo == null ? '—' : `${r.prazos.taxa_no_prazo.toLocaleString('pt-BR')}%`}
               nota={r.prazos.taxa_no_prazo == null ? 'sem prazo para medir ainda' : `${r.prazos.em_dia.abaixo_da_meta ? 'abaixo da meta' : 'meta'} de ${r.prazos.em_dia.meta}% · ${r.prazos.em_dia.no_prazo} de ${r.prazos.em_dia.total}`} />
           ) : <Kpi escuro icone={Users} rotulo="Clientes ativos" valor={r?.clientes.ativos ?? '—'} nota={`${r?.clientes.todos ?? 0} no total`} />}
           <Kpi icone={AlertTriangle} rotulo="Prazos atrasados agora" valor={r?.prazos ? r.prazos.atrasados : '—'} tom={r?.prazos?.atrasados ? 'urgente' : undefined}
             nota={r?.prazos ? `${r.prazos.abertos} em aberto` : 'sem acesso ao jurídico'} />
-          <Kpi icone={Clock} rotulo="Horas lançadas" valor={r?.produtividade ? horasMin(totalHoras) : '—'}
-            nota={r?.produtividade ? `${r.produtividade.por_pessoa.length} pessoa${r.produtividade.por_pessoa.length === 1 ? '' : 's'}` : 'só para quem fatura'} />
+          {HORAS_VISIVEIS && <Kpi icone={Clock} rotulo="Horas lançadas" valor={r?.produtividade ? horasMin(totalHoras) : '—'}
+            nota={r?.produtividade ? `${r.produtividade.por_pessoa.length} pessoa${r.produtividade.por_pessoa.length === 1 ? '' : 's'}` : 'só para quem fatura'} />}
           <Kpi icone={Wallet} rotulo="Recebido no período" valor={r?.financeiro ? reais(entradas, true) : '—'}
             nota={r?.financeiro ? `${reais(saidas, true)} em despesas` : 'só para quem fatura'} tom={saidas ? 'urgente' : undefined} />
       </div>
@@ -106,7 +107,7 @@ export function PaginaRelatorios(_: { sessao: SessaoRito }) {
         </Grupo>
       )}
 
-      {r?.produtividade && (
+      {HORAS_VISIVEIS && r?.produtividade && (
         <div className="k-grade k-g-2-1">
           <Grupo cartao icone={Clock} titulo="Horas por pessoa" extra={csvBtn(() => baixarCsv(`horas-por-pessoa_${sufixo}.csv`,
             ['Pessoa', 'Horas', 'Faturáveis', 'Aprovadas'],

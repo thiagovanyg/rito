@@ -2,6 +2,7 @@
 // Limpar no sino zera a barra; abrir uma área pela barra marca como lidas as notificações dela.
 import { useSyncExternalStore } from 'react';
 import { notificacoesApi, type Notificacao } from './api';
+import { lembreteDeHoras } from './horas';
 
 interface Estado { itens: Notificacao[]; naoLidas: number; erro: string | null; carregado: boolean }
 let estado: Estado = { itens: [], naoLidas: 0, erro: null, carregado: false };
@@ -11,7 +12,10 @@ function definir(novo: Partial<Estado>) { estado = { ...estado, ...novo }; ouvin
 export async function carregarNotificacoes() {
   try {
     const r = await notificacoesApi.listar();
-    definir({ itens: r.itens, naoLidas: r.nao_lidas, erro: null, carregado: true });
+    // Horas escondidas: os lembretes que só falam delas não aparecem nem contam
+    const itens = r.itens.filter((i) => !lembreteDeHoras(i));
+    const escondidas = r.itens.filter((i) => !i.lida && lembreteDeHoras(i)).length;
+    definir({ itens, naoLidas: Math.max(0, r.nao_lidas - escondidas), erro: null, carregado: true });
   } catch (e) {
     definir({ erro: e instanceof Error ? e.message : 'Não deu para carregar.' });
   }

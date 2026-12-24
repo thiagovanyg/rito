@@ -117,20 +117,21 @@ const botaoPrimario = 'inline-flex items-center gap-1.5 rounded-full bg-[#1c2026
 const botaoSecundario = 'inline-flex items-center gap-1.5 rounded-full bg-white border border-black/[0.08] hover:border-black/25 text-[#1c2026] px-3.5 py-1.5 text-xs font-medium transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
 
 // ---------------------------------------------------------------- página
-export function PaginaPecas({ sessao, buscaGlobal, inicial = 'pecas' }: { sessao: SessaoRito; buscaGlobal: string; inicial?: 'pecas' | 'peticoes' }) {
-  const [vista, setVista] = useState<'pecas' | 'peticoes'>(inicial);
+export function PaginaPecas({ sessao, buscaGlobal, inicial = 'pecas' }: { sessao: SessaoRito; buscaGlobal: string; inicial?: 'pecas' | 'peticoes' | 'modelos' }) {
+  const [vista, setVista] = useState<'pecas' | 'peticoes'>(inicial === 'peticoes' ? 'peticoes' : 'pecas');
   const [buscaLocal, setBuscaLocal] = useState('');
   const [pecas, setPecas] = useState<PecaResumo[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
   const [falhou, setFalhou] = useState(false);
-  const [aberta, setAberta] = useState<number | null>(() => Number(new URLSearchParams(window.location.search).get('peca')) || null);
+  const [aberta, setAberta] = useState<number | null>(() => (inicial === 'modelos' ? null : Number(new URLSearchParams(window.location.search).get('peca')) || null));
   const [config, setConfig] = useState<{ config: ConfigPecas; padrao: ConfigPecas } | null>(null);
   const [nova, setNova] = useState(false);
-  const [telaModelos, setTelaModelos] = useState(false);
+  // "Modelos" é uma aba própria de Documentos e peças
+  const irPara = (tela: 'pecas' | 'modelos') => window.dispatchEvent(new CustomEvent('rito:ir', { detail: tela }));
   // "Usar" um modelo: cria a peça e abre no editor
   const usarModelo = async (modelo: string | number, nome: string) => {
-    try { const d = await pecasApi.criar({ modelo, titulo: nome }); setTelaModelos(false); abrir(d.peca.id); }
+    try { const d = await pecasApi.criar({ modelo, titulo: nome }); window.dispatchEvent(new CustomEvent('rito:abrir-peca', { detail: d.peca.id })); }
     catch (e) { setErro(mensagemDe(e, 'Não foi possível criar a peça com esse modelo.')); }
   };
 
@@ -158,8 +159,13 @@ export function PaginaPecas({ sessao, buscaGlobal, inicial = 'pecas' }: { sessao
     return pecas.filter((p) => !q || `${p.titulo} ${p.numero_cnj ?? ''} ${p.cliente_nome ?? ''}`.toLowerCase().includes(q));
   }, [pecas, buscaGlobal, buscaLocal]);
 
-  if (telaModelos && !aberta) {
-    return <ModelosPecas sessao={sessao} config={config?.config ?? null} onFechar={() => { setTelaModelos(false); carregar(); }} onUsar={usarModelo} />;
+  if (inicial === 'modelos') {
+    return (
+      <>
+        {erro && <Alerta tipo="erro">{erro}</Alerta>}
+        <ModelosPecas sessao={sessao} config={config?.config ?? null} onFechar={() => irPara('pecas')} onUsar={usarModelo} />
+      </>
+    );
   }
   if (aberta && config) {
     return (
@@ -182,7 +188,7 @@ export function PaginaPecas({ sessao, buscaGlobal, inicial = 'pecas' }: { sessao
       <Topo
         titulo="Peças e petições"
         acoes={<>
-          <Botao icone={LayoutTemplate} onClick={() => setTelaModelos(true)}>Modelos</Botao>
+          <Botao icone={LayoutTemplate} onClick={() => irPara('modelos')}>Modelos</Botao>
           <Botao escuro icone={FilePlus2} onClick={() => setNova(true)}>Nova peça</Botao>
         </>}
       />
@@ -219,7 +225,7 @@ export function PaginaPecas({ sessao, buscaGlobal, inicial = 'pecas' }: { sessao
         )}
       </Grupo>
 
-      {nova && <NovaPeca onFechar={() => setNova(false)} onCriada={(id) => { setNova(false); abrir(id); }} onSubirModelo={() => { setNova(false); setTelaModelos(true); }} />}
+      {nova && <NovaPeca onFechar={() => setNova(false)} onCriada={(id) => { setNova(false); abrir(id); }} onSubirModelo={() => { setNova(false); irPara('modelos'); }} />}
     </div>
   );
 }

@@ -1,4 +1,5 @@
 // Faturamento → Configuração (gerir_cobranca), #58: unidade mínima, categorias, tabelas de honorários e equipe.
+import { HORAS_VISIVEIS } from '../lib/horas';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Check, Plus, Star } from 'lucide-react';
 import { ErroApi, type SessaoRito } from '../lib/api';
@@ -42,11 +43,11 @@ export function FaturamentoConfig({ sessao, onAviso, onErro }: Props) {
 
   return (
     <div className="space-y-5">
-      <UnidadeMinima onAviso={onAviso} onErro={(e) => erro(e, 'Erro ao salvar a unidade.')} />
-      <TiposAtividade onAviso={onAviso} onErro={(e) => erro(e, 'Erro no tipo de atividade.')} />
+      {HORAS_VISIVEIS && <UnidadeMinima onAviso={onAviso} onErro={(e) => erro(e, 'Erro ao salvar a unidade.')} />}
+      {HORAS_VISIVEIS && <TiposAtividade onAviso={onAviso} onErro={(e) => erro(e, 'Erro no tipo de atividade.')} />}
       <TiposDespesa onAviso={onAviso} onErro={(e) => erro(e, 'Erro no tipo de despesa.')} />
-      <Categorias categorias={categorias} onMudou={recarregarCategorias} onAviso={onAviso} onErro={(e) => erro(e, 'Erro na categoria.')} />
-      <Tabelas categorias={categorias.filter((c) => c.ativa)} onAviso={onAviso} onErro={(e) => erro(e, 'Erro na tabela.')} />
+      {HORAS_VISIVEIS && <Categorias categorias={categorias} onMudou={recarregarCategorias} onAviso={onAviso} onErro={(e) => erro(e, 'Erro na categoria.')} />}
+      {HORAS_VISIVEIS && <Tabelas categorias={categorias.filter((c) => c.ativa)} onAviso={onAviso} onErro={(e) => erro(e, 'Erro na tabela.')} />}
       <Equipe sessao={sessao} categorias={categorias.filter((c) => c.ativa)} onAviso={onAviso} onErro={(e) => erro(e, 'Erro ao salvar.')} />
     </div>
   );
@@ -290,7 +291,7 @@ function Equipe({ sessao, categorias, onAviso, onErro }: { sessao: SessaoRito; c
       <div>
         <div className="text-sm font-semibold text-[#1c2026]">Equipe no faturamento</div>
         <p className="text-xs text-neutral-500">
-          Categoria de cada pessoa (define o valor da hora) e o que ela pode fazer no faturamento.
+          {HORAS_VISIVEIS ? 'Categoria de cada pessoa (define o valor da hora) e o que ela pode fazer no faturamento.' : 'O que cada pessoa pode fazer no faturamento.'}
           {!ehDono && ' Só o responsável pelo escritório altera as permissões.'}
         </p>
       </div>

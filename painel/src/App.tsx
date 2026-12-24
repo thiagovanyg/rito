@@ -1,193 +1,72 @@
-import { useCallback, useEffect, useState, type ComponentType, useLayoutEffect } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentType, useLayoutEffect } from 'react';
 import {
-  BookMarked,
-  Send,
-  Briefcase,
-  Calculator,
-  CalendarClock,
-  CalendarDays,
-  ChevronRight,
-  FileSignature,
-  FileText,
-  Gavel,
-  LogOut,
-  Menu,
-  MessageCircle,
-  Moon,
-  Plus,
-  Radar,
-  Receipt,
-  Scale,
-  LayoutDashboard,
-  Search,
-  Settings,
-  ShieldCheck,
-  Sun,
-  Timer,
-  UserCog,
-  Users,
-  UsersRound,
-  BarChart3,
-  Wallet,
-  X,
-  Megaphone,
-  Bot,
-  UserPlus,
-  BadgeCheck,
-  MessagesSquare,
-  Workflow,
-  HeartHandshake,
-  Plug,
+  BadgeCheck, BarChart3, Bot, BookMarked, Briefcase, Calculator, CalendarClock, CalendarDays, FileSignature, FileText, FolderSync,
+  Gavel, HeartHandshake, LayoutDashboard, ListTodo, Megaphone, MessageCircle, MessagesSquare, Moon, Plug, Plus, Radar, Receipt,
+  Scale, Search, Send, Settings, ShieldCheck, Sun, Timer, UserCog, UserPlus, UserRound, Users, UsersRound, Wallet, Workflow,
 } from 'lucide-react';
-import { authApi, radarApi, type Notificacao, type SessaoRito } from './lib/api';
+import { authApi, chatApi, prazosApi, radarApi, type Notificacao, type SessaoRito } from './lib/api';
 import { atendimentoWhatsappApi } from './lib/api-atendimento';
 import { formatarDataDiaMes, hojeIso } from './lib/format';
+import {
+  SEM_PENDENCIAS, TELAS, abaDaTela, caixinhas, contarPrazos, itemDaTela, itensDoMenu, montarMenu, pode, telaDoEndereco, telaPermitida,
+  type ChaveSecao, type ItemMenu, type Pendencias, type SecaoDestino,
+} from './lib/menu';
+import { HORAS_VISIVEIS } from './lib/horas';
+import { BarraCelular, MenuCelular, MenuLateral, iconeDoItem, type BotaoDaBarra, type DadosDoMenu } from './components/MenuLateral';
 import { TelaAuth } from './components/TelaAuth';
 import { Notificacoes } from './components/Notificacoes';
-import { Avatar } from './components/Avatar';
-import { RadarInicio, type SecaoDestino } from './components/RadarInicio';
-import { AREA_DE, areaDe } from './components/AbasDaArea';
+import { RadarInicio } from './components/RadarInicio';
+import { AbasDaArea } from './components/AbasDaArea';
 import { PaginaJurimetria } from './pages/Jurimetria';
 import { PaginaPaineis } from './pages/Paineis';
-import { PaginaIntegracoes } from './pages/Integracoes';
-import { PaginaProcedimentos } from './pages/Procedimentos';
+import { PaginaProcedimentos, PaginaQuadros } from './pages/Procedimentos';
 import { EVENTO_QUADRO, EVENTO_QUADROS_MUDOU, irParaQuadro, quadroDoEndereco } from './lib/quadros';
 import { fluxosApi, type FluxoComFases } from './lib/api-fluxos';
 import { SeletorEquipe } from './components/SeletorEquipe';
 import { EVENTO_EQUIPE } from './lib/api-equipes';
 import { PaginaClientes } from './pages/Clientes';
-import { PaginaBases } from './pages/Bases';
+import { BuscaPorOab } from './pages/Bases';
 import { PaginaProcessos } from './pages/Processos';
 import { PaginaPecas } from './pages/Pecas';
 import { PaginaAgentes } from './pages/Agentes';
 import { PaginaIntimacoes } from './pages/Intimacoes';
-import { PaginaAgenda } from './pages/Agenda';
+import { PaginaAgenda, PaginaTarefas } from './pages/Agenda';
 import { PaginaAssistente } from './pages/Assistente';
-import { EVENTO_CONFIG_WHATSAPP, PaginaWhatsApp, type AbaWhatsApp } from './pages/WhatsApp';
+import { ConfigWhatsApp, EVENTO_CONFIG_WHATSAPP, PaginaWhatsApp, type AbaWhatsApp } from './pages/WhatsApp';
 import { PaginaConfiguracoes } from './pages/Configuracoes';
 import { PaginaEquipeArea } from './pages/EquipeArea';
 import { PaginaPraFazer } from './pages/PraFazer';
-import { Pagina } from './ui/kit';
+import { Pagina, Topo } from './ui/kit';
 import { ChipCronometro } from './components/ChipCronometro';
 import { PaginaCaso } from './pages/Caso';
-import { verFaturamento } from './pages/Faturamento';
-import { podeFaturar } from './lib/api-faturamento';
 import { PaginaJurisprudencia } from './pages/Jurisprudencia';
 import { PaginaFinanceiro, type AcaoFin, type FiltroFin } from './pages/Financeiro';
 import { PaginaRelatorios } from './pages/Relatorios';
 import { BuscaGlobal, type EscolhaBusca } from './components/BuscaGlobal';
 import { PaginaChatEquipe } from './pages/ChatEquipe';
-import { PaginaPedagio } from './pages/Pedagio';
 import { MarcaRito } from './components/MarcaRito';
 import { EVENTO_IDENTIDADE, aplicarIdentidade, identidadeApi, type Identidade } from './lib/identidade';
-import { CONTRIBUIDORES } from './lib/pedagio';
-import { marcarNotificacoes, notificacaoDaArea, useNotificacoes } from './lib/notificacoes-estado';
-import { cargoPode, chatApi, type ModuloCargo } from './lib/api';
+import { marcarNotificacoes, notificacaoDaArea } from './lib/notificacoes-estado';
 
-type GrupoMenu = 'atendimento' | 'juridico' | 'gestao' | 'escritorio';
-
-interface ItemMenu {
-  id: SecaoDestino;
-  rotulo: string;
-  grupo: GrupoMenu;
-  icone: ComponentType<{ className?: string }>;
-  visivel: (s: SessaoRito) => boolean;
-}
-
-// de cima para baixo: atendimento → jurídico → dinheiro → equipe e configurações (sempre por último)
-const GRUPOS_ORDEM: Array<{ id: GrupoMenu; rotulo: string }> = [
-  { id: 'atendimento', rotulo: 'Atendimento' },
-  { id: 'juridico', rotulo: 'Jurídico' },
-  { id: 'gestao', rotulo: 'Gestão' },
-  { id: 'escritorio', rotulo: 'Escritório' },
-];
-
-const veFinanceiro = (s: SessaoRito) => s.permissoes.admin || podeFaturar(s);
-
-// as telas "de dentro" ficam no MENU também, para o ⌘K achar rótulo e permissão;
-// a barra lateral mostra só as áreas (as que não estão em AREA_DE)
-const MENU: ItemMenu[] = [
-  { id: 'radar', rotulo: 'Radar', grupo: 'atendimento', icone: Radar, visivel: () => true },
-  { id: 'whatsapp', rotulo: 'WhatsApp', grupo: 'atendimento', icone: MessageCircle, visivel: () => true },
-  { id: 'assistente', rotulo: 'Assistente', grupo: 'atendimento', icone: Bot, visivel: () => true },
-  { id: 'agenda', rotulo: 'Agenda', grupo: 'atendimento', icone: CalendarDays, visivel: () => true },
-  { id: 'procedimentos', rotulo: 'Procedimentos', grupo: 'atendimento', icone: Workflow, visivel: () => true },
-  { id: 'clientes', rotulo: 'Clientes', grupo: 'atendimento', icone: Users, visivel: () => true },
-  { id: 'contatos', rotulo: 'Contatos', grupo: 'atendimento', icone: UserPlus, visivel: () => true },
-  { id: 'documentos', rotulo: 'Documentos', grupo: 'atendimento', icone: FileText, visivel: () => true },
-  { id: 'campanhas', rotulo: 'Campanhas', grupo: 'atendimento', icone: Megaphone, visivel: () => true },
-
-  { id: 'processos', rotulo: 'Processos', grupo: 'juridico', icone: Briefcase, visivel: (s) => s.permissoes.juridico },
-  { id: 'prazos', rotulo: 'Pra fazer', grupo: 'juridico', icone: CalendarClock, visivel: (s) => s.permissoes.juridico },
-  { id: 'intimacoes', rotulo: 'Monitoramento', grupo: 'juridico', icone: Gavel, visivel: (s) => s.permissoes.juridico },
-  { id: 'pecas', rotulo: 'Peças', grupo: 'juridico', icone: FileSignature, visivel: (s) => s.permissoes.juridico },
-  { id: 'bases', rotulo: 'Bases e OAB', grupo: 'juridico', icone: Briefcase, visivel: (s) => s.permissoes.advogado },
-  { id: 'peticoes', rotulo: 'Petições', grupo: 'juridico', icone: Send, visivel: (s) => s.permissoes.juridico },
-  { id: 'jurisprudencia', rotulo: 'Jurisprudência', grupo: 'juridico', icone: BookMarked, visivel: (s) => s.permissoes.juridico },
-  { id: 'agentes', rotulo: 'Agentes de IA', grupo: 'juridico', icone: Bot, visivel: (s) => s.permissoes.juridico },
-  { id: 'paineis', rotulo: 'Painéis', grupo: 'gestao', icone: LayoutDashboard, visivel: (s) => s.permissoes.advogado },
-  { id: 'jurimetria', rotulo: 'Jurimetria', grupo: 'gestao', icone: Scale, visivel: (s) => s.permissoes.advogado },
-
-  // Financeiro é um item só: contratos, recebimentos, horas, despesas e faturas ficam na lista única da tela
-  { id: 'financeiro', rotulo: 'Financeiro', grupo: 'gestao', icone: Wallet, visivel: () => true },
-  { id: 'honorarios', rotulo: 'Contratos e recebimentos', grupo: 'gestao', icone: Receipt, visivel: veFinanceiro },
-  { id: 'horas', rotulo: 'Horas', grupo: 'gestao', icone: Timer, visivel: () => true },
-  { id: 'despesas', rotulo: 'Despesas', grupo: 'gestao', icone: Calculator, visivel: () => true },
-  { id: 'faturamento', rotulo: 'Faturas', grupo: 'gestao', icone: FileText, visivel: verFaturamento },
-  { id: 'relatorios', rotulo: 'Relatórios', grupo: 'gestao', icone: BarChart3, visivel: () => true },
-
-  { id: 'equipes', rotulo: 'Equipe', grupo: 'escritorio', icone: UsersRound, visivel: () => true },
-  { id: 'equipe', rotulo: 'Pessoas e acessos', grupo: 'escritorio', icone: UserCog, visivel: (s) => s.permissoes.admin },
-  { id: 'cargos', rotulo: 'Cargos', grupo: 'escritorio', icone: BadgeCheck, visivel: (s) => s.permissoes.admin },
-  { id: 'auditoria', rotulo: 'Auditoria', grupo: 'escritorio', icone: ShieldCheck, visivel: (s) => s.permissoes.admin },
-  { id: 'integracoes', rotulo: 'Integrações', grupo: 'escritorio', icone: Plug, visivel: (s) => s.permissoes.admin },
-  { id: 'chat', rotulo: 'Chat da equipe', grupo: 'escritorio', icone: MessagesSquare, visivel: () => true },
-  { id: 'pedagio', rotulo: 'Pedágio', grupo: 'escritorio', icone: HeartHandshake, visivel: () => CONTRIBUIDORES.length > 0 },
-  { id: 'configuracoes', rotulo: 'Configurações', grupo: 'escritorio', icone: Settings, visivel: () => true },
-];
-
-// cargo (Recepcionista, Estagiário...): cada tela pertence a um módulo; sem "ver" no módulo, a tela some do menu e
-// da busca ⌘K (a API recusa de qualquer jeito: api/src/cargos.js). Configurações fica sempre (tem "Minha conta").
-const MODULO_DA_TELA: Partial<Record<SecaoDestino, ModuloCargo>> = {
-  radar: 'radar', procedimentos: 'fluxos', whatsapp: 'whatsapp', assistente: 'whatsapp', 'atendimento-whatsapp': 'whatsapp', agenda: 'agenda',
-  clientes: 'clientes', contatos: 'clientes', campanhas: 'clientes', documentos: 'documentos',
-  processos: 'processos', bases: 'processos', prazos: 'processos', intimacoes: 'intimacoes', pecas: 'pecas', peticoes: 'pecas', jurisprudencia: 'pecas', agentes: 'pecas',
-  financeiro: 'financeiro', honorarios: 'financeiro', horas: 'financeiro', despesas: 'financeiro', faturamento: 'financeiro',
-  relatorios: 'relatorios', jurimetria: 'relatorios', paineis: 'relatorios', equipes: 'equipe', equipe: 'equipe', auditoria: 'equipe', cargos: 'equipe', chat: 'chat',
+// ícone de cada tela na busca (⌘K); o menu tem os seus em components/MenuLateral
+const ICONE_TELA: Record<SecaoDestino, ComponentType<{ className?: string }>> = {
+  radar: Radar, agenda: CalendarDays, prazos: CalendarClock, tarefas: ListTodo, clientes: Users, contatos: UserPlus, campanhas: Megaphone,
+  documentos: FileText, drive: FolderSync, processos: Briefcase, bases: Search, pecas: FileSignature, peticoes: Send, modelos: FileText,
+  chat: MessagesSquare, intimacoes: Gavel, procedimentos: Workflow, quadros: Workflow, whatsapp: MessageCircle, 'atendimento-whatsapp': MessageCircle,
+  assistente: Bot, jurisprudencia: BookMarked, financeiro: Wallet, honorarios: Receipt, recebimentos: Receipt, despesas: Calculator,
+  faturamento: FileText, horas: Timer, relatorios: BarChart3, paineis: LayoutDashboard, jurimetria: Scale, equipes: UsersRound, equipe: UserCog,
+  cargos: BadgeCheck, auditoria: ShieldCheck, integracoes: Plug, conexoes: MessageCircle, agentes: Bot, 'ia-assistente': Bot, 'ia-atendimento': Bot,
+  configuracoes: Settings, pedagio: HeartHandshake, conta: UserRound,
 };
-for (const item of MENU) {
-  const base = item.visivel;
-  const modulo = MODULO_DA_TELA[item.id];
-  if (modulo) item.visivel = (s) => base(s) && cargoPode(s, modulo);
-}
+// endereços que só repetem outra tela (ou que estão escondidos): não entram na busca
+const FORA_DA_BUSCA: SecaoDestino[] = ['despesas', 'atendimento-whatsapp', 'conexoes', 'horas'];
 
-const FILTRO_FIN: Partial<Record<string, FiltroFin>> = { horas: 'horas', despesas: 'despesa', honorarios: 'contratos', faturamento: 'fatura' };
-
-// submódulos de cada área: "Visão geral" primeiro, o resto embaixo (menu lateral dentro da área)
-const SUBMODULOS: Partial<Record<SecaoDestino, Array<{ id: SecaoDestino; rotulo?: string; separar?: boolean }>>> = {
-  processos: [
-    { id: 'processos', rotulo: 'Todos os processos' },
-    { id: 'prazos' }, { id: 'intimacoes' }, { id: 'pecas', rotulo: 'Peças e petições' }, { id: 'agentes', rotulo: 'Agentes de IA' }, { id: 'bases', rotulo: 'Bases e OAB' },
-  ],
-  clientes: [
-    { id: 'clientes', rotulo: 'Visão geral' },
-    { id: 'contatos', separar: true }, { id: 'documentos' }, { id: 'campanhas' },
-  ],
-  relatorios: [
-    { id: 'relatorios', rotulo: 'Visão geral' }, { id: 'paineis' }, { id: 'jurimetria' },
-  ],
-  equipes: [
-    { id: 'equipes', rotulo: 'Visão geral' }, { id: 'equipe', rotulo: 'Pessoas e acessos' }, { id: 'cargos' }, { id: 'auditoria' },
-  ],
+const FILTRO_FIN: Partial<Record<SecaoDestino, FiltroFin>> = {
+  recebimentos: 'recebimentos', despesas: 'despesa', faturamento: 'fatura', honorarios: 'contratos', horas: HORAS_VISIVEIS ? 'horas' : 'tudo',
 };
 
-const SECOES = new Set<string>([...MENU.map((m) => m.id), 'atendimento-whatsapp', 'conexoes']);
-const secaoDoEndereco = (): SecaoDestino | null => {
-  const h = window.location.hash.replace(/^#\/?/, '').split(/[?/]/)[0];
-  return SECOES.has(h) ? (h as SecaoDestino) : null;
-};
-
-interface SubItem { chave: string; rotulo: string; qtd: number; urgente: boolean; aqui: boolean; ir: () => void }
+const secaoDoEndereco = () => telaDoEndereco(window.location.hash);
+const chaveRecolhidas = (usuario: number) => `rito-menu-recolhido:${usuario}`;
 
 export function App() {
   const [sessao, setSessao] = useState<SessaoRito | null>(null);
@@ -195,7 +74,6 @@ export function App() {
   const [secao, setSecao] = useState<SecaoDestino>(() => secaoDoEndereco() || 'radar');
   // trocar a equipe no topo recarrega o conteúdo (as listas chegam recortadas pela API)
   const [versaoEquipe, setVersaoEquipe] = useState(0);
-  const notif = useNotificacoes();
   // escuro por padrão; só quem clicou no sol fica no claro (a chave antiga era gravada sozinha, sem escolha)
   const [temaEscuro, setTemaEscuro] = useState<boolean>(() => {
     try {
@@ -212,10 +90,28 @@ export function App() {
       // ignora armazenamento indisponível
     }
   };
-  const [areasFechadas, setAreasFechadas] = useState<Set<string>>(() => new Set());
-  // a barra fica recolhida e se abre enquanto o mouse (ou o teclado) está nela
-  const [sobreBarra, setSobreBarra] = useState(false);
-  const sidebarCurta = !sobreBarra;
+  // seções do menu que a pessoa recolheu: o navegador lembra, por pessoa
+  const [recolhidas, setRecolhidas] = useState<Set<string>>(() => new Set());
+  const usuarioId = sessao?.usuario.id;
+  useEffect(() => {
+    if (!usuarioId) return;
+    try {
+      const guardadas = JSON.parse(window.localStorage.getItem(chaveRecolhidas(usuarioId)) || '[]');
+      setRecolhidas(new Set(Array.isArray(guardadas) ? guardadas : []));
+    } catch {
+      setRecolhidas(new Set());
+    }
+  }, [usuarioId]);
+  const recolher = (secaoDoMenu: ChaveSecao) => {
+    const novas = new Set(recolhidas);
+    if (novas.has(secaoDoMenu)) novas.delete(secaoDoMenu); else novas.add(secaoDoMenu);
+    setRecolhidas(novas);
+    try {
+      if (usuarioId) window.localStorage.setItem(chaveRecolhidas(usuarioId), JSON.stringify([...novas]));
+    } catch {
+      // sem armazenamento, vale até recarregar
+    }
+  };
 
   // antes de desenhar, para a tela não piscar no claro
   useLayoutEffect(() => {
@@ -254,8 +150,9 @@ export function App() {
   useEffect(() => {
     const abrir = (e: Event) => {
       const wa = ((e as CustomEvent<AbaWhatsApp>).detail || 'conexao') as AbaWhatsApp;
+      if (wa === 'ia') { setSecao('ia-atendimento'); return; }
       setDestinoConfig((d) => ({ wa, n: (d?.n || 0) + 1 }));
-      setSecao('configuracoes');
+      setSecao('integracoes');
     };
     window.addEventListener(EVENTO_CONFIG_WHATSAPP, abrir);
     return () => window.removeEventListener(EVENTO_CONFIG_WHATSAPP, abrir);
@@ -263,28 +160,23 @@ export function App() {
   useEffect(() => {
     if (secao === 'conexoes') {
       setDestinoConfig((d) => ({ wa: 'conexao', n: (d?.n || 0) + 1 }));
-      setSecao('configuracoes');
-    } else if (secao !== 'configuracoes') setDestinoConfig(null);
+      setSecao('integracoes');
+    } else if (secao !== 'integracoes') setDestinoConfig(null);
   }, [secao]);
 
   const busca = ''; // a busca agora é global (⌘K); as telas antigas recebem vazio
   const [menuAberto, setMenuAberto] = useState(false);
-  const [resumo, setResumo] = useState<{
-    total: number;
-    criticas: number;
-    prazos: number;
-    leads: number;
-    whatsapp: number;
-  }>({ total: 0, criticas: 0, prazos: 0, leads: 0, whatsapp: 0 });
+  const fecharMenu = useCallback(() => setMenuAberto(false), []);
+  // números do menu: só o que a API confirmou (null = carregando ou falhou, e aí não aparece número)
+  const [pendencias, setPendencias] = useState<Pendencias>(SEM_PENDENCIAS);
   const [casoAberto, setCasoAberto] = useState<number | null>(null);
   const [acaoFin, setAcaoFin] = useState<(AcaoFin & { n: number }) | null>(null);
 
   // endereço acompanha a tela (#clientes, #financeiro…): dá para voltar, recarregar e mandar o link
   useEffect(() => {
-    const alvo = `#${secao}`;
-    if (window.location.hash !== alvo) {
+    if (secaoDoEndereco() !== secao) {
       const url = new URL(window.location.href);
-      url.hash = alvo;
+      url.hash = `#${secao}`;
       window.history.pushState(null, '', url);
     }
   }, [secao]);
@@ -303,12 +195,8 @@ export function App() {
     if (daArea) marcarNotificacoes(daArea);
     setCasoAberto(null);
     setAcaoFin(null);
-    const item = MENU.find((i) => i.id === s);
-    if (sessao && item && !item.visivel(sessao)) {
-      const alt = (SUBMODULOS[s] || []).map((x) => x.id).find((id) => MENU.find((i) => i.id === id)?.visivel(sessao));
-      if (alt) { setSecao(alt); return; }
-    }
-    setSecao(s);
+    setMenuAberto(false);
+    setSecao(sessao ? telaPermitida(sessao, s) : s);
   }
 
   function escolherNaBusca(e: EscolhaBusca) {
@@ -317,12 +205,6 @@ export function App() {
     if (e.tipo === 'clientes') { irPara('clientes'); setClienteAlvo((c) => ({ id: e.id, n: (c?.n || 0) + 1 })); return; }
     if (e.tipo === 'processos') { window.dispatchEvent(new CustomEvent('rito:abrir-processo', { detail: e.id })); return; }
     irPara(e.tipo === 'pecas' ? 'pecas' : e.tipo === 'documentos' ? 'documentos' : 'prazos');
-  }
-  // a própria foto/nome no menu: abre Configurações › Minha conta (troca foto, nome, e-mail…)
-  function abrirMinhaConta() {
-    sessionStorage.setItem('rito-config-aba', 'conta');
-    irPara('configuracoes');
-    window.dispatchEvent(new CustomEvent('rito:config-aba', { detail: 'conta' }));
   }
 
   // notificação: vai exatamente para o item (o processo, a conversa, o cliente); sem destino próprio, para a tela dele
@@ -346,7 +228,7 @@ export function App() {
       setClienteAlvo((c) => ({ id: clienteId, n: (c?.n || 0) + 1 }));
       return;
     }
-    const tela: Record<string, SecaoDestino> = { intimacao: 'intimacoes', tarefa: 'agenda', compromisso: 'agenda', documento: 'documentos', lead: 'contatos', faturamento: 'financeiro', prazo: 'prazos' };
+    const tela: Record<string, SecaoDestino> = { intimacao: 'intimacoes', tarefa: 'tarefas', compromisso: 'agenda', documento: 'documentos', lead: 'contatos', faturamento: 'financeiro', prazo: 'prazos' };
     irPara(tela[i.tipo] || 'radar');
   }
   function lancarHoras(casoId: number, processoId: number | null = null) {
@@ -355,11 +237,11 @@ export function App() {
     setSecao('financeiro');
   }
 
-  // quadros do escritório (subopções de Procedimentos): carregam ao entrar e quando a tela deles avisa que mudou
+  // quadros do escritório (itens do menu): carregam ao entrar e quando a tela deles avisa que mudou
   const [quadros, setQuadros] = useState<FluxoComFases[]>([]);
   const [quadroAtual, setQuadroAtual] = useState(quadroDoEndereco);
   useEffect(() => {
-    if (!sessao || !cargoPode(sessao, 'fluxos')) { setQuadros([]); return undefined; }
+    if (!sessao || !pode(sessao, 'procedimentos')) { setQuadros([]); return undefined; }
     const carregar = () => { fluxosApi.listar().then((r) => setQuadros(r.fluxos)).catch(() => null); };
     const escolheu = () => setQuadroAtual(quadroDoEndereco());
     carregar();
@@ -372,42 +254,58 @@ export function App() {
   }, [sessao]);
 
   // mensagens não lidas do chat da equipe (no menu): a cada 20 s
-  const [chatNaoLidas, setChatNaoLidas] = useState(0);
-  const atualizarChat = useCallback(() => { chatApi.salas().then((r) => setChatNaoLidas(r.nao_lidas)).catch(() => null); }, []);
+  const atualizarChat = useCallback(() => {
+    chatApi.salas()
+      .then((r) => setPendencias((p) => ({ ...p, chat: r.nao_lidas })))
+      .catch(() => setPendencias((p) => ({ ...p, chat: null })));
+  }, []);
   useEffect(() => {
-    if (!sessao || !cargoPode(sessao, 'chat')) return undefined;
+    if (!sessao || !pode(sessao, 'chat')) return undefined;
     atualizarChat();
     const t = window.setInterval(atualizarChat, 20000);
     return () => window.clearInterval(t);
   }, [sessao, atualizarChat]);
-  // tela fora do cargo (endereço salvo, Radar de quem não vê Radar): vai para a primeira que a pessoa vê
+  // tela fora do cargo (endereço salvo, Home de quem não vê o Radar): vai para a que a pessoa vê
   useEffect(() => {
     if (!sessao) return;
-    const item = MENU.find((i) => i.id === secao);
-    if (item && !item.visivel(sessao)) {
-      const primeira = MENU.find((i) => i.visivel(sessao) && !AREA_DE[i.id]);
-      if (primeira) setSecao(primeira.id);
-    }
+    const certa = telaPermitida(sessao, secao);
+    if (certa !== secao) setSecao(certa);
   }, [sessao, secao]);
 
-  const atualizarResumo = useCallback(() => {
-    Promise.all([
-      radarApi.resumo().catch(() => null),
-      atendimentoWhatsappApi.inbox().catch(() => null),
-    ]).then(([r, w]) => {
-      setResumo((prev) => ({
-        total: r?.total ?? prev.total,
-        criticas: r ? (r.contagem?.critica || 0) + (r.contagem?.alta || 0) : prev.criticas,
-        prazos: r?.por_tipo?.prazo ?? prev.prazos,
-        leads: r?.por_tipo?.lead ?? prev.leads,
-        whatsapp: w?.contadores?.aguardando ?? prev.whatsapp,
-      }));
-    });
+  const sessaoAtual = useRef<SessaoRito | null>(null);
+  sessaoAtual.current = sessao;
+  // prazos, publicações e conversas. Quem não vê a tela não recebe o número (nem pergunta à API)
+  const atualizarResumo = useCallback((s: SessaoRito | null = null) => {
+    const quem = s ?? sessaoAtual.current;
+    if (!quem) return;
+    if (pode(quem, 'prazos')) {
+      prazosApi.listar('aberto', undefined, { porEquipe: true })
+        .then((r) => setPendencias((p) => ({ ...p, prazos: contarPrazos(r.prazos, hojeIso()) })))
+        .catch(() => setPendencias((p) => ({ ...p, prazos: null })));
+    }
+    if (pode(quem, 'intimacoes') && pode(quem, 'radar')) {
+      radarApi.resumo()
+        .then((r) => setPendencias((p) => ({ ...p, publicacoes: r.por_tipo?.intimacao ?? 0 })))
+        .catch(() => setPendencias((p) => ({ ...p, publicacoes: null })));
+    }
+    if (pode(quem, 'whatsapp')) {
+      atendimentoWhatsappApi.inbox()
+        .then((w) => setPendencias((p) => ({ ...p, atendimento: w.contadores?.aguardando ?? null })))
+        .catch(() => setPendencias((p) => ({ ...p, atendimento: null })));
+    }
   }, []);
+  const atualizarDaTela = useCallback(() => atualizarResumo(), [atualizarResumo]);
+  useEffect(() => {
+    if (!sessao) { setPendencias(SEM_PENDENCIAS); return undefined; }
+    atualizarResumo(sessao);
+    const t = window.setInterval(() => atualizarResumo(), 60000);
+    return () => window.clearInterval(t);
+  }, [sessao, atualizarResumo]);
 
   useEffect(() => {
     const trocou = () => {
       setVersaoEquipe((v) => v + 1);
+      setPendencias(SEM_PENDENCIAS); // os números da outra equipe não valem para esta
       atualizarResumo();
     };
     window.addEventListener(EVENTO_EQUIPE, trocou);
@@ -432,13 +330,10 @@ export function App() {
   useEffect(() => {
     authApi
       .eu()
-      .then((s) => {
-        setSessao(s);
-        atualizarResumo();
-      })
+      .then(setSessao)
       .catch(() => setSessao(null))
       .finally(() => setVerificando(false));
-  }, [atualizarResumo]);
+  }, []);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -470,339 +365,80 @@ export function App() {
       <TelaAuth
         onAutenticado={(s) => {
           setSessao(s);
-          atualizarResumo();
           authApi.eu().then(setSessao).catch(() => null); // traz a foto e o telefone (o login não manda)
         }}
       />
     );
   }
 
-  const itensVisiveis = MENU.filter((item) => item.visivel(sessao) && !AREA_DE[item.id]);
+  const tela = telaPermitida(sessao, secao);
+  const menu = montarMenu(sessao, quadros);
+  const itemAtivo = casoAberto !== null ? itemDaTela(menu, 'clientes') : itemDaTela(menu, tela, quadroAtual || quadros[0]?.id || 0);
+  const numeros = caixinhas(sessao, pendencias);
+  function abrirItem(i: ItemMenu) {
+    if (i.quadro !== undefined) irParaQuadro(i.quadro);
+    irPara(i.telas[0]);
+  }
+  const dadosMenu: DadosDoMenu = {
+    menu,
+    ativo: itemAtivo?.chave ?? null,
+    caixinhas: numeros,
+    recolhidas,
+    onRecolher: recolher,
+    onItem: abrirItem,
+    usuario: { nome: sessao.usuario.nome, foto: sessao.usuario.foto, cargo: sessao.cargo?.nome || sessao.usuario.papel_rotulo },
+    onConta: () => irPara('conta'),
+    onSair: () => void sair(),
+  };
+  const abas = casoAberto === null && itemAtivo && itemAtivo.telas.length > 1
+    ? itemAtivo.telas.map((id) => ({ id, rotulo: TELAS[id].rotulo })) : [];
+
   // no tema escuro usa a versão própria, se houver
   const logoEscritorio = (temaEscuro && identidade?.logo_escura) || identidade?.logo || null;
+  // canto da barra: o monograma; sem ele, o símbolo; sem os dois, a marca do Rito
+  const monograma = (temaEscuro ? identidade?.monograma_escuro || identidade?.monograma : identidade?.monograma) || null;
+  const imagemDaMarca = monograma || identidade?.simbolo || null;
+  const marca = {
+    nome: identidade?.nome_exibido || sessao.conta.nome,
+    logo: logoEscritorio,
+    logoPrecisaDeFundo: temaEscuro && !identidade?.logo_escura,
+    monograma: imagemDaMarca
+      ? <img src={imagemDaMarca} alt="" data-fundo={temaEscuro && !monograma} />
+      : <MarcaRito bater={tela} className="w-10 h-10 rounded-[10px]" />,
+  };
 
-  const gruposVisiveis = GRUPOS_ORDEM.map((g) => ({
-    ...g,
-    itens: itensVisiveis.filter((i) => i.grupo === g.id),
-  })).filter((g) => g.itens.length > 0);
+  // busca (⌘K): todas as telas que a pessoa vê, com a seção do menu onde ficam
+  const ondeFica = (id: SecaoDestino) => {
+    const s = menu.secoes.find((x) => x.itens.some((i) => i.telas.includes(abaDaTela(id))));
+    return s?.rotulo ?? itensDoMenu(menu).find((i) => i.telas.includes(abaDaTela(id)))?.rotulo;
+  };
+  const telasDaBusca = (Object.keys(TELAS) as SecaoDestino[])
+    .filter((id) => !FORA_DA_BUSCA.includes(id) && pode(sessao, id))
+    .map((id) => ({ id, rotulo: TELAS[id].rotulo, icone: ICONE_TELA[id], area: ondeFica(id) }));
 
-  // submódulos de uma área, já filtrados pela permissão (aparecem no menu da esquerda)
-  // em Procedimentos, as subopções são os quadros do escritório
-  const subDe = (area: SecaoDestino): SubItem[] => (area === 'procedimentos' ? [
-    ...quadros.map((q) => ({
-      chave: `quadro-${q.id}`, rotulo: q.nome, qtd: 0, urgente: false,
-      aqui: secao === 'procedimentos' && (quadroAtual || quadros[0]?.id) === q.id,
-      ir: () => { irParaQuadro(q.id); irPara('procedimentos'); },
-    })),
-    ...(sessao?.permissoes.advogado ? [{ chave: 'quadro-novo', rotulo: '+ Novo quadro', qtd: 0, urgente: false, aqui: false,
-      ir: () => { irPara('procedimentos'); irParaQuadro('novo'); } }] : []),
-  ] : (SUBMODULOS[area] || [])
-    .map((x) => ({ x, m: MENU.find((i) => i.id === x.id) }))
-    .filter((y): y is { x: { id: SecaoDestino; rotulo?: string; separar?: boolean }; m: ItemMenu } => !!y.m && !!sessao && y.m.visivel(sessao))
-    .map(({ x, m }, _n, todos) => ({
-      chave: m.id as string, rotulo: x.rotulo || m.rotulo,
-      qtd: m.id === 'prazos' ? resumo.prazos : m.id === 'contatos' ? resumo.leads : 0, urgente: m.id === 'prazos',
-      aqui: secao === m.id || (m.id === area && !todos.some((o) => o.m.id === secao)),
-      ir: () => irPara(m.id),
-    })));
-
-  // os números da barra saem das notificações não lidas (o mesmo estado do sino)
-  function badgePara(id: SecaoDestino): number {
-    if (id === 'chat') return chatNaoLidas;
-    const daArea = notificacaoDaArea[id];
-    return daArea ? notif.itens.filter((n) => !n.lida && daArea(n)).length : 0;
-  }
-
-  function ehUrgenteBadge(id: SecaoDestino): boolean {
-    return id === 'radar' || id === 'whatsapp';
-  }
+  // celular: atalhos da barra de baixo
+  const atalho = (chave: string, rotulo: string, destino: SecaoDestino): BotaoDaBarra[] => {
+    const item = itensDoMenu(menu).find((i) => i.chave === chave);
+    if (!item || !pode(sessao, destino)) return [];
+    return [{ chave, rotulo, icone: iconeDoItem(item), cx: numeros[chave], ativo: itemAtivo?.chave === chave, ir: () => irPara(destino) }];
+  };
+  const atalhos = [
+    ...atalho('home', 'Home', 'radar'),
+    ...atalho('agenda', 'Agenda', 'agenda'),
+    ...(pode(sessao, 'prazos') ? atalho('prazos', 'Prazos', 'prazos') : atalho('prazos', 'Tarefas', 'tarefas')),
+    ...atalho('atendimento', 'Conversas', 'whatsapp'),
+  ];
 
   return (
     <div className="min-h-screen flex bg-[#f5f5f3] text-[#15181e] rito-shell transition-colors duration-200">
-      {/* Sidebar flutuante: curta (74px) e, com o mouse em cima, aberta (236px) por cima do conteúdo */}
-      <div className="hidden md:block relative shrink-0 w-[86px] h-screen sticky top-0 z-30">
-      <aside
-        data-aberta={!sidebarCurta}
-        onMouseEnter={() => setSobreBarra(true)}
-        onMouseLeave={() => setSobreBarra(false)}
-        onFocus={(e) => { if (e.target.matches(':focus-visible')) setSobreBarra(true); }}
-        onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setSobreBarra(false); }}
-        className={`flex flex-col absolute left-3 top-3 h-[calc(100vh-24px)] rounded-[26px] rito-sidebar py-3 transition-[width] duration-200 ease-out ${
-          sidebarCurta ? 'w-[74px] items-center' : 'w-[236px] shadow-[0_18px_44px_-16px_rgba(21,24,30,0.35)]'
-        }`}
-      >
-        {/* Identidade Rito no topo */}
-        <div className={sidebarCurta ? 'mb-2' : 'px-3.5 mb-2.5'}>
-          <button
-            type="button"
-            onClick={() => irPara('radar')}
-            aria-label={`Rito — ${sessao.conta.nome}`}
-            className={`flex items-center transition cursor-pointer ${
-              sidebarCurta
-                ? 'w-10 h-10 rounded-2xl justify-center hover:scale-105 active:scale-95'
-                : 'w-full gap-2.5 px-2 py-1.5 rounded-2xl hover:bg-black/[0.035] [html.tema-escuro_&]:hover:bg-white/[0.05] text-left'
-            }`}
-          >
-            {(sidebarCurta && identidade?.simbolo) || (logoEscritorio) ? (
-              <img
-                src={(sidebarCurta && identidade?.simbolo) || logoEscritorio || ''}
-                alt={identidade?.nome_exibido || sessao.conta.nome}
-                // sem versão para o tema escuro, a logo ganha um fundo claro para continuar legível
-                className={`object-contain ${sidebarCurta ? 'w-10 h-10' : 'w-full max-h-24'} ${
-                  temaEscuro && (sidebarCurta && identidade?.simbolo ? true : !identidade?.logo_escura)
-                    ? 'rounded-xl bg-[#f7f3eb] p-1' : sidebarCurta ? 'rounded-lg' : ''
-                }`}
-              />
-            ) : (
-              <>
-                {identidade?.simbolo ? (
-                  <img src={identidade.simbolo} alt="" className="w-9 h-9 rounded-[10px] object-contain shrink-0" />
-                ) : (
-                  <MarcaRito
-                    bater={secao}
-                    className="w-9 h-9 rounded-[12px] shadow-[0_4px_12px_-4px_rgba(21,24,30,0.3)] shrink-0"
-                  />
-                )}
-                {!sidebarCurta && (
-                  <div className="min-w-0 flex-1">
-                    <div className="text-[11px] text-neutral-400 leading-none truncate">
-                      {sessao.conta.nome}
-                    </div>
-                    <div className="font-marca text-[17px] font-semibold tracking-tight leading-tight text-[#15181e] rito-texto-principal mt-0.5 truncate">
-                      {identidade?.nome_exibido || 'Rito'}
-                    </div>
-                  </div>
-                )}
-              </>
-            )}
-          </button>
-        </div>
-
-        {/* Navegação agrupada — zero sobreposição de badges */}
-        <nav
-          className={`flex-1 w-full overflow-y-auto scroll-suave py-1 ${
-            sidebarCurta ? 'flex flex-col items-center px-2' : 'px-2.5 space-y-3'
-          }`}
-          aria-label="Navegação principal"
-        >
-          {gruposVisiveis.map((grupo, idxGrupo) => (
-            <div
-              key={grupo.id}
-              className={
-                sidebarCurta
-                  ? `w-full flex flex-col items-center gap-1 ${
-                      idxGrupo > 0 ? 'mt-2 pt-2 border-t border-black/[0.06] rito-divisor' : ''
-                    }`
-                  : idxGrupo > 0
-                    ? 'pt-2.5 border-t border-black/[0.06] rito-divisor'
-                    : ''
-              }
-            >
-              {!sidebarCurta && (
-                <div className="px-2.5 pb-1 text-[10.5px] font-medium text-neutral-400">
-                  {grupo.rotulo}
-                </div>
-              )}
-
-              <div className={sidebarCurta ? 'flex flex-col items-center gap-1' : 'space-y-0.5'}>
-                {grupo.itens.map((item) => {
-                  const Icone = item.icone;
-                  const ativo = areaDe(secao) === item.id;
-                  const badge = badgePara(item.id);
-                  const urgente = ehUrgenteBadge(item.id);
-
-                  if (sidebarCurta) {
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => irPara(item.id)}
-                        aria-label={item.rotulo}
-                        aria-current={ativo ? 'page' : undefined}
-                        className={`relative w-10 h-10 rounded-[14px] flex items-center justify-center transition-all duration-180 cursor-pointer shrink-0 ${
-                          ativo
-                            ? 'bg-white/90 text-[#17191e] ring-1 ring-white shadow-[0_8px_20px_-10px_rgba(60,56,100,0.45)] [html.tema-escuro_&]:bg-white/12 [html.tema-escuro_&]:text-white [html.tema-escuro_&]:ring-white/10'
-                            : 'text-[#4d5363] hover:bg-white/50 hover:text-[#17191e] [html.tema-escuro_&]:text-neutral-400 [html.tema-escuro_&]:hover:bg-white/[0.08] [html.tema-escuro_&]:hover:text-white'
-                        }`}
-                      >
-                        <Icone className="w-[17px] h-[17px]" />
-                        {badge > 0 && (
-                          <span
-                            aria-hidden="true"
-                            className={`absolute top-1.5 right-1.5 w-[7px] h-[7px] rounded-full ring-2 ${
-                              ativo
-                                ? 'ring-white [html.tema-escuro_&]:ring-[#2a2b38]'
-                                : 'ring-white [html.tema-escuro_&]:ring-[#0f1013]'
-                            } ${urgente ? 'bg-[var(--r-acento)]' : 'bg-neutral-400'}`}
-                          />
-                        )}
-                      </button>
-                    );
-                  }
-
-                  const subs = subDe(item.id);
-                  const temSubs = subs.length > (item.id === 'procedimentos' ? 0 : 1);
-                  const aberto = temSubs && ativo && !areasFechadas.has(item.id);
-                  return (
-                    <div key={item.id}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (temSubs && ativo) {
-                          // clicar de novo na área aberta recolhe; clicar outra vez abre
-                          setAreasFechadas((f) => { const n = new Set(f); if (n.has(item.id)) n.delete(item.id); else n.add(item.id); return n; });
-                          return;
-                        }
-                        if (temSubs) setAreasFechadas((f) => { if (!f.has(item.id)) return f; const n = new Set(f); n.delete(item.id); return n; });
-                        irPara(item.id);
-                      }}
-                      aria-expanded={temSubs ? aberto : undefined}
-                      aria-current={ativo && secao === item.id ? 'page' : undefined}
-                      className={`w-full flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl text-[13px] font-medium transition cursor-pointer ${
-                        aberto
-                          ? 'text-[#17191e] [html.tema-escuro_&]:text-white hover:bg-white/50 [html.tema-escuro_&]:hover:bg-white/[0.06]'
-                          : ativo
-                          ? 'bg-white/90 text-[#17191e] ring-1 ring-white shadow-[0_8px_20px_-12px_rgba(60,56,100,0.45)] [html.tema-escuro_&]:bg-white/12 [html.tema-escuro_&]:text-white [html.tema-escuro_&]:ring-white/10'
-                          : 'text-[#4d5363] hover:bg-white/50 hover:text-[#17191e] [html.tema-escuro_&]:text-neutral-400 [html.tema-escuro_&]:hover:bg-white/[0.06] [html.tema-escuro_&]:hover:text-white'
-                      }`}
-                    >
-                      <span className="flex items-center gap-2.5 min-w-0">
-                        <Icone className="w-4 h-4 shrink-0 opacity-85" />
-                        <span className="truncate">{item.rotulo}</span>
-                      </span>
-                      <span className="flex items-center gap-1.5 shrink-0">
-                      {badge > 0 && (
-                        <span
-                          className={`min-w-[20px] text-center rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${
-                            ativo
-                              ? urgente
-                                ? 'bg-[var(--r-acento)] text-white'
-                                : 'bg-black/[0.06] text-[#17191e] [html.tema-escuro_&]:bg-white/15 [html.tema-escuro_&]:text-white'
-                              : urgente
-                                ? 'bg-[var(--r-acento)] text-white'
-                                : 'text-neutral-500 [html.tema-escuro_&]:text-neutral-400'
-                          }`}
-                        >
-                          {badge}
-                        </span>
-                      )}
-                      {temSubs && (
-                        <ChevronRight className={`w-3.5 h-3.5 shrink-0 opacity-50 transition-transform duration-200 ${aberto ? 'rotate-90' : ''}`} />
-                      )}
-                      </span>
-                    </button>
-                    {temSubs && (
-                      <div className={`grid transition-[grid-template-rows,opacity] duration-250 ease-out ${aberto ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`} aria-hidden={!aberto}>
-                      <div className="overflow-hidden">
-                      <div className="relative ml-[19px] mt-1 mb-1.5 space-y-0.5 before:absolute before:left-0 before:top-1 before:bottom-1 before:w-px before:bg-black/[0.12] [html.tema-escuro_&]:before:bg-white/15">
-                        {subs.map((sb) => {
-                          const aqui = sb.aqui;
-                          return (
-                          <button
-                            key={sb.chave}
-                            type="button"
-                            onClick={sb.ir}
-                            tabIndex={aberto ? 0 : -1}
-                            aria-current={aqui ? 'page' : undefined}
-                            className={`relative w-full flex items-center justify-between gap-2 pl-4 pr-2.5 py-[5px] rounded-lg text-[12.5px] transition cursor-pointer ${
-                              aqui
-                                ? 'bg-white/90 text-[#17191e] font-medium ring-1 ring-white shadow-[0_6px_16px_-10px_rgba(60,56,100,0.45)] [html.tema-escuro_&]:bg-white/10 [html.tema-escuro_&]:ring-white/10 [html.tema-escuro_&]:text-white'
-                                : 'text-[#5b6170] hover:bg-white/50 hover:text-[#17191e] [html.tema-escuro_&]:text-neutral-400 [html.tema-escuro_&]:hover:text-white [html.tema-escuro_&]:hover:bg-white/[0.06]'
-                            }`}
-                          >
-                            {aqui && (
-                              <span aria-hidden="true" className="rito-martelinho absolute -left-[7px] top-1/2 -translate-y-1/2 w-[15px] h-[15px] rounded-full bg-[#17191e] text-white flex items-center justify-center [html.tema-escuro_&]:bg-white [html.tema-escuro_&]:text-[#17191e]">
-                                <Gavel className="w-[9px] h-[9px]" strokeWidth={2.4} />
-                              </span>
-                            )}
-                            <span className="truncate">{sb.rotulo}</span>
-                            {sb.qtd > 0 && (
-                              <span className={`min-w-[18px] text-center rounded-full px-1.5 text-[10px] font-semibold tabular-nums ${sb.urgente ? 'bg-[var(--r-acento)] text-white' : 'text-neutral-500'}`}>{sb.qtd}</span>
-                            )}
-                          </button>
-                          );
-                        })}
-                      </div>
-                      </div>
-                      </div>
-                    )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-        </nav>
-
-        {/* Rodapé: perfil + sair */}
-        <div
-          className={`pt-2.5 mt-1 w-full border-t border-black/[0.06] rito-divisor ${
-            sidebarCurta ? 'flex flex-col items-center gap-1.5 px-2' : 'px-2.5'
-          }`}
-        >
-          {sidebarCurta ? (
-            <>
-              <button
-                type="button"
-                onClick={abrirMinhaConta}
-                aria-label="Minha conta"
-                className="rounded-full ring-1 ring-black/[0.06] cursor-pointer"
-              >
-                <Avatar nome={sessao.usuario.nome} foto={sessao.usuario.foto} tamanho={36} />
-              </button>
-              <button
-                type="button"
-                onClick={() => void sair()}
-                aria-label="Sair da conta"
-                className="w-8 h-8 rounded-xl flex items-center justify-center text-neutral-400 hover:bg-red-500/10 hover:text-red-500 transition cursor-pointer shrink-0"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-              </button>
-            </>
-          ) : (
-            <div className="rounded-2xl bg-[#f7f6f3] rito-chip-suave border border-black/[0.05] p-2 flex items-center justify-between gap-2">
-              <button type="button" onClick={abrirMinhaConta} title="Minha conta" className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer">
-                <Avatar nome={sessao.usuario.nome} foto={sessao.usuario.foto} tamanho={32} />
-                <div className="min-w-0 leading-tight">
-                  <div className="text-xs font-semibold text-[#15181e] rito-texto-principal truncate">
-                    {sessao.usuario.nome}
-                  </div>
-                  <div className="text-[10.5px] text-neutral-500 rito-texto-secundario truncate mt-0.5">
-                    {sessao.cargo?.nome || sessao.usuario.papel_rotulo}
-                  </div>
-                </div>
-              </button>
-              <button
-                type="button"
-                onClick={() => void sair()}
-                title="Sair da conta"
-                aria-label="Sair da conta"
-                className="w-7 h-7 rounded-full flex items-center justify-center text-neutral-400 hover:bg-white [html.tema-escuro_&]:hover:bg-white/10 hover:text-red-500 transition cursor-pointer shrink-0"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          )}
-        </div>
-
-      </aside>
-      </div>
+      <MenuLateral d={dadosMenu} marca={marca} onInicio={() => irPara('radar')} />
 
       {/* Área principal */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Topbar limpa estilo Apple: Título + Data | Switcher Sol/Lua central | Busca + Ações + CTA */}
         <header className="sticky top-0 z-20 relative bg-[#f5f5f3]/86 rito-topbar backdrop-blur-md px-4 md:px-7 py-3 flex items-center justify-between gap-3 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] transition-colors duration-200">
-          {/* Esquerda: Menu mobile + Título da página + Data */}
+          {/* Esquerda: data e equipe */}
           <div className="flex items-center gap-3 min-w-0">
-            <button
-              type="button"
-              onClick={() => setMenuAberto((v) => !v)}
-              aria-label="Abrir menu"
-              className="md:hidden p-2 rounded-xl bg-white rito-btn-circulo border border-black/[0.07] cursor-pointer"
-            >
-              {menuAberto ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
-            </button>
-
             <div className="flex items-center gap-2.5 min-w-0">
               <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-white rito-chip-suave border border-black/[0.06] px-2.5 py-1 text-[11px] font-medium text-neutral-500 tabular-nums shadow-[0_1px_2px_rgba(21,24,30,0.03)]">
                 <CalendarDays className="w-3 h-3 opacity-70" />
@@ -864,7 +500,7 @@ export function App() {
               <span className="hidden lg:inline-block rounded-md bg-[#f5f5f3] rito-chip-suave border border-black/[0.05] px-1.5 py-0.5 text-[10px] font-medium text-neutral-500">⌘K</span>
             </button>
 
-            {(secao !== 'horas' || casoAberto !== null) && (
+            {HORAS_VISIVEIS && (tela !== 'horas' || casoAberto !== null) && (
               <ChipCronometro usuarioId={sessao.usuario.id} onAbrir={() => irPara('horas')} />
             )}
 
@@ -891,53 +527,9 @@ export function App() {
           </div>
         </header>
 
-        {/* Menu mobile */}
-        {menuAberto && (
-          <div className="md:hidden bg-white rito-sidebar mx-3 mb-2 rounded-2xl px-4 py-4 space-y-4">
-            {gruposVisiveis.map((grupo) => (
-              <div key={grupo.id} className="space-y-1">
-                <div className="px-3 text-[10.5px] font-medium uppercase tracking-[0.08em] text-neutral-400">
-                  {grupo.rotulo}
-                </div>
-                {grupo.itens.map((item) => {
-                  const Icone = item.icone;
-                  const ativo = areaDe(secao) === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => {
-                        irPara(item.id);
-                        setMenuAberto(false);
-                      }}
-                      className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium cursor-pointer ${
-                        ativo
-                          ? 'bg-white/90 text-[#17191e] ring-1 ring-white [html.tema-escuro_&]:bg-white/12 [html.tema-escuro_&]:text-white'
-                          : 'text-neutral-600 [html.tema-escuro_&]:text-neutral-300'
-                      }`}
-                    >
-                      <Icone className="w-4 h-4" />
-                      {item.rotulo}
-                    </button>
-                  );
-                })}
-              </div>
-            ))}
-            <div className="pt-2 border-t border-black/[0.06] rito-divisor">
-              <button
-                type="button"
-                onClick={() => void sair()}
-                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-red-500 cursor-pointer"
-              >
-                <LogOut className="w-4 h-4" />
-                Sair da conta
-              </button>
-            </div>
-          </div>
-        )}
-
         {/* Conteúdo da página */}
-        <main key={versaoEquipe} className="flex-1 px-4 md:px-7 pb-8 pt-2 max-w-[1440px] w-full mx-auto">
+        <main key={versaoEquipe} className="flex-1 px-4 md:px-7 pb-28 md:pb-8 pt-2 max-w-[1440px] w-full mx-auto">
+          <AbasDaArea abas={abas} atual={abaDaTela(tela)} onTrocar={irPara} />
           {casoAberto !== null ? (
             <PaginaCaso
               sessao={sessao}
@@ -947,79 +539,79 @@ export function App() {
             />
           ) : (
             <>
-              {secao === 'radar' && (
+              {tela === 'radar' && (
                 <RadarInicio
                   sessao={sessao}
                   buscaGlobal={busca}
                   onIrPara={irPara}
-                  onAtualizarResumo={atualizarResumo}
+                  onAtualizarResumo={atualizarDaTela}
                 />
               )}
-              {secao === 'prazos' && (
-                <PaginaPraFazer sessao={sessao} onAtualizarResumo={atualizarResumo} />
+              {tela === 'prazos' && <PaginaPraFazer sessao={sessao} onAtualizarResumo={atualizarDaTela} />}
+              {tela === 'tarefas' && <PaginaTarefas sessao={sessao} buscaGlobal={busca} />}
+              {(tela === 'pecas' || tela === 'peticoes' || tela === 'modelos') && <Pagina><PaginaPecas key={tela} sessao={sessao} buscaGlobal={busca} inicial={tela} /></Pagina>}
+              {tela === 'intimacoes' && <Pagina><PaginaIntimacoes sessao={sessao} buscaGlobal={busca} /></Pagina>}
+              {tela === 'procedimentos' && <PaginaProcedimentos sessao={sessao} />}
+              {tela === 'quadros' && <PaginaQuadros sessao={sessao} />}
+              {tela === 'agenda' && <PaginaAgenda sessao={sessao} buscaGlobal={busca} />}
+              {tela === 'agentes' && <Pagina><PaginaAgentes sessao={sessao} /></Pagina>}
+              {tela === 'jurisprudencia' && <Pagina><PaginaJurisprudencia sessao={sessao} /></Pagina>}
+              {tela === 'bases' && <Pagina><Topo titulo="Buscar pela OAB" /><BuscaPorOab /></Pagina>}
+              {tela === 'assistente' && <Pagina><PaginaAssistente key={tela} sessao={sessao} /></Pagina>}
+              {tela === 'ia-assistente' && <Pagina><PaginaAssistente key={tela} sessao={sessao} parte="configurar" /></Pagina>}
+              {tela === 'ia-atendimento' && <Pagina><Topo titulo="IA do assistente" /><ConfigWhatsApp sessao={sessao} so={['ia']} abaInicial="ia" /></Pagina>}
+              {(tela === 'whatsapp' || tela === 'atendimento-whatsapp') && (
+                <PaginaWhatsApp sessao={sessao} onAtualizarResumo={atualizarDaTela} />
               )}
-              {(secao === 'pecas' || secao === 'peticoes') && <Pagina><PaginaPecas key={secao} sessao={sessao} buscaGlobal={busca} inicial={secao === 'peticoes' ? 'peticoes' : 'pecas'} /></Pagina>}
-              {secao === 'intimacoes' && <Pagina><PaginaIntimacoes sessao={sessao} buscaGlobal={busca} /></Pagina>}
-              {secao === 'procedimentos' && <PaginaProcedimentos sessao={sessao} />}
-              {secao === 'agenda' && <PaginaAgenda sessao={sessao} buscaGlobal={busca} />}
-              {secao === 'agentes' && sessao.permissoes.juridico && <Pagina><PaginaAgentes sessao={sessao} /></Pagina>}
-              {secao === 'jurisprudencia' && sessao.permissoes.juridico && <Pagina><PaginaJurisprudencia sessao={sessao} /></Pagina>}
-              
-              {secao === 'bases' && sessao.permissoes.advogado && <Pagina><PaginaBases sessao={sessao} /></Pagina>}
-              {secao === 'assistente' && <Pagina><PaginaAssistente sessao={sessao} /></Pagina>}
-              {(secao === 'whatsapp' || secao === 'atendimento-whatsapp') && (
-                <PaginaWhatsApp sessao={sessao} onAtualizarResumo={atualizarResumo} />
+              {(tela === 'configuracoes' || tela === 'pedagio') && <PaginaConfiguracoes key="geral" sessao={sessao} onSessao={setSessao} />}
+              {tela === 'conta' && <PaginaConfiguracoes key="conta" modo="conta" sessao={sessao} onSessao={setSessao} />}
+              {(tela === 'integracoes' || tela === 'conexoes') && (
+                <PaginaConfiguracoes key="integracoes" modo="integracoes" sessao={sessao} destinoWhatsapp={destinoConfig} onSessao={setSessao} />
               )}
-              {secao === 'configuracoes' && (
-                <PaginaConfiguracoes sessao={sessao} destinoWhatsapp={destinoConfig} onSessao={setSessao} />
-              )}
-              {['equipes', 'equipe', 'auditoria', 'cargos'].includes(secao) && (
-                <PaginaEquipeArea sessao={sessao} secao={secao as 'equipes' | 'equipe' | 'auditoria' | 'cargos'} />
-              )}
-              {secao === 'chat' && <PaginaChatEquipe sessao={sessao} onLidas={atualizarChat} />}
-              {secao === 'pedagio' && <PaginaPedagio />}
-              {secao === 'processos' && (
+              {(tela === 'equipes' || tela === 'equipe' || tela === 'auditoria' || tela === 'cargos') && <PaginaEquipeArea sessao={sessao} secao={tela} />}
+              {tela === 'chat' && <PaginaChatEquipe sessao={sessao} onLidas={atualizarChat} />}
+              {tela === 'processos' && (
                 <PaginaProcessos
                   sessao={sessao}
                   buscaGlobal={busca}
-                  onAtualizarResumo={atualizarResumo}
+                  onAtualizarResumo={atualizarDaTela}
                   onAbrirCaso={setCasoAberto}
                   onLancarHoras={lancarHoras}
                 />
               )}
-              {['clientes', 'contatos', 'documentos', 'campanhas'].includes(secao) && (
+              {(tela === 'clientes' || tela === 'contatos' || tela === 'documentos' || tela === 'drive' || tela === 'campanhas') && (
                 <PaginaClientes
-                  key={`${clienteAlvo?.n ?? 0}-${secao}`}
-                  abaInicial={secao as 'clientes' | 'contatos' | 'documentos' | 'campanhas'}
+                  key={`${clienteAlvo?.n ?? 0}-${tela}`}
+                  abaInicial={tela === 'drive' ? 'documentos' : tela}
+                  noDrive={tela === 'drive'}
                   clienteInicial={clienteAlvo?.id ?? null}
                   sessao={sessao}
                   buscaGlobal={busca}
-                  onAtualizarResumo={atualizarResumo}
+                  onAtualizarResumo={atualizarDaTela}
                   onAbrirCaso={setCasoAberto}
                 />
               )}
-              {['financeiro', 'horas', 'despesas', 'honorarios', 'faturamento'].includes(secao) && (
+              {(tela === 'financeiro' || tela === 'horas' || tela === 'despesas' || tela === 'honorarios' || tela === 'faturamento' || tela === 'recebimentos') && (
                 <PaginaFinanceiro
                   sessao={sessao}
-                  filtroInicial={FILTRO_FIN[secao] || 'tudo'}
+                  filtroInicial={FILTRO_FIN[tela] || 'tudo'}
                   acaoInicial={acaoFin}
                   onAbrirCliente={(id) => escolherNaBusca({ tipo: 'clientes', id })}
                 />
               )}
-              {secao === 'relatorios' && <PaginaRelatorios sessao={sessao} />}
-              {secao === 'jurimetria' && <Pagina><PaginaJurimetria /></Pagina>}
-              {secao === 'paineis' && <PaginaPaineis />}
-              {secao === 'integracoes' && <PaginaIntegracoes />}
+              {tela === 'relatorios' && <PaginaRelatorios sessao={sessao} />}
+              {tela === 'jurimetria' && <Pagina><PaginaJurimetria /></Pagina>}
+              {tela === 'paineis' && <PaginaPaineis />}
             </>
           )}
         </main>
       </div>
+
+      {menuAberto && <MenuCelular d={dadosMenu} onFechar={fecharMenu} />}
+      <BarraCelular botoes={atalhos} menuAberto={menuAberto} onMenu={() => setMenuAberto((v) => !v)} />
       {paleta && (
         <BuscaGlobal
-          telas={MENU.filter((i) => i.visivel(sessao)).map((i) => ({
-            id: i.id, rotulo: i.rotulo, icone: i.icone,
-            area: AREA_DE[i.id] ? MENU.find((m) => m.id === AREA_DE[i.id])?.rotulo : undefined,
-          }))}
+          telas={telasDaBusca}
           onEscolher={escolherNaBusca}
           onFechar={() => setPaleta(false)}
         />

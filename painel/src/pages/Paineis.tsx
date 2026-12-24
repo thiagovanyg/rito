@@ -68,7 +68,7 @@ function BlocoGanhos({ c }: { c: PainelComercial }) {
 const BlocoMotivos = ({ c }: { c: PainelComercial }) => <Lista titulo="Motivos de perda" coluna="Motivo" itens={c.motivos_perda!} />;
 const BlocoOrigem = ({ c }: { c: PainelComercial }) => (
   <Lista titulo="Origem dos leads" coluna="Origem" itens={c.origem_leads!}
-    nota={c.origem_leads!.length ? undefined : 'Escolha o campo de origem em Configurações › CRM e contratos, ou crie um campo "Origem" no quadro.'} />
+    nota={c.origem_leads!.length ? undefined : 'Escolha o campo de origem em Integrações › CRM e contratos, ou crie um campo "Origem" no quadro.'} />
 );
 
 function BlocoQuadros({ u }: { u: PainelUso }) {

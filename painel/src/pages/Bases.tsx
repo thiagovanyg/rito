@@ -1,35 +1,18 @@
 // Bases (E09): campos personalizados de clientes e processos, importação do Infinitum e busca de processos pela OAB.
+// No menu: a busca fica em Processos; os campos e a importação, em Configurações.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { basesApi, type AlvoBase, type BuscaOab, type PreviaImportacao } from '../lib/api-bases';
 import type { CampoFluxo, TipoCampo } from '../lib/api-fluxos';
 import { NOMES_TIPOS, TIPOS_COM_LISTA } from '../lib/fluxos';
 import { hojeIso, somarDiasIso } from '../lib/format';
-import type { SessaoRito } from '../lib/api';
 import { Abas, Botao, Grupo, Pilula, Vazio } from '../ui/kit';
 
 const falhou = (e: unknown) => (e instanceof Error ? e.message : 'Não foi possível.');
-type Aba = 'oab' | 'campos' | 'importar';
 const TIPOS_BASE: TipoCampo[] = ['texto_curto', 'texto_longo', 'selecao', 'data', 'numero', 'moeda', 'telefone', 'email', 'link', 'cpf_cnpj', 'declaracao'];
 const dataBr = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 
-export function PaginaBases({ sessao }: { sessao: SessaoRito }) {
-  const dono = sessao.usuario.papel === 'dono';
-  const [aba, setAba] = useState<Aba>('oab');
-  const opcoes: Array<{ id: Aba; rotulo: string }> = [{ id: 'oab', rotulo: 'Buscar processos pela OAB' }, { id: 'campos', rotulo: 'Campos de clientes e processos' }];
-  if (dono) opcoes.push({ id: 'importar', rotulo: 'Importar do Infinitum' });
-  return (
-    <div className="space-y-4">
-      <h1 className="text-2xl font-semibold">Bases de clientes e processos</h1>
-      <Abas opcoes={opcoes} valor={aba} onChange={setAba} />
-      {aba === 'oab' && <BuscaPorOab />}
-      {aba === 'campos' && <CamposDasBases />}
-      {aba === 'importar' && dono && <ImportarInfinitum />}
-    </div>
-  );
-}
-
 // ---------- busca pela OAB ----------
-function BuscaPorOab() {
+export function BuscaPorOab() {
   const hoje = hojeIso();
   const [numero, setNumero] = useState('');
   const [uf, setUf] = useState('AM');
@@ -118,7 +101,7 @@ function BuscaPorOab() {
         <div className="k-aviso mb-3" data-tom="alerta">Havia publicações demais neste período e o DJEN entrega até um limite: pode haver processos que não vieram. Busque em períodos menores.</div>
       )}
       {busca?.estado === 'pronta' && busca.oab_monitorada === false && (
-        <p className="text-xs mb-3">Esta OAB ainda não está no Monitoramento. Cadastre-a lá para receber as publicações novas daqui para frente.</p>
+        <p className="text-xs mb-3">Esta OAB ainda não está cadastrada. Peça ao responsável para cadastrá-la em Integrações › Tribunais e OABs, para receber as publicações novas daqui para frente.</p>
       )}
       {lista.length > 0 ? (
         <>
@@ -155,7 +138,7 @@ function BuscaPorOab() {
 }
 
 // ---------- campos ----------
-function CamposDasBases() {
+export function CamposDasBases() {
   const [alvo, setAlvo] = useState<AlvoBase>('cliente');
   const [campos, setCampos] = useState<CampoFluxo[]>([]);
   const [rotulo, setRotulo] = useState('');
@@ -199,7 +182,7 @@ function CamposDasBases() {
 }
 
 // ---------- importação ----------
-function ImportarInfinitum() {
+export function ImportarInfinitum() {
   const [arquivo, setArquivo] = useState<unknown>(null);
   const [nome, setNome] = useState('');
   const [previa, setPrevia] = useState<PreviaImportacao | null>(null);

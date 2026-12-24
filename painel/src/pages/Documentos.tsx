@@ -29,6 +29,7 @@ import { formatarDataCurta } from '../lib/format';
 
 import { Avatar, Botao, Busca, Chips, Grupo, Pilula, Tabela, Vazio, type Coluna } from '../ui/kit';
 import { VerDocumento } from '../components/VerDocumento';
+import { FilaDrive } from './Integracoes';
 function lerArquivoBase64(file: File): Promise<string> {
   return new Promise((ok, erro) => {
     const reader = new FileReader();
@@ -44,8 +45,8 @@ function formatarTamanho(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export function PaginaDocumentos() {
-  const [aba, setAba] = useState<'cofre' | 'pendentes'>('cofre');
+export function PaginaDocumentos({ veDrive = false, noDrive = false }: { veDrive?: boolean; noDrive?: boolean }) {
+  const [aba, setAba] = useState<'cofre' | 'pendentes' | 'drive'>(veDrive && noDrive ? 'drive' : 'cofre');
   const [busca, setBusca] = useState('');
   const [vendo, setVendo] = useState<DocumentoArquivo | null>(null);
   const [arquivos, setArquivos] = useState<DocumentoArquivo[]>([]);
@@ -265,22 +266,22 @@ export function PaginaDocumentos() {
         </div>
       )}
       <Grupo pasta icone={FileText} titulo="Arquivos e pedidos"
-        meio={<Busca valor={busca} onChange={setBusca} placeholder={aba === 'cofre' ? 'Título, cliente, processo ou arquivo' : 'Pedido ou cliente'} />}
+        meio={aba === 'drive' ? undefined : <Busca valor={busca} onChange={setBusca} placeholder={aba === 'cofre' ? 'Título, cliente, processo ou arquivo' : 'Pedido ou cliente'} />}
         extra={<>
           <div className="k-abas">
             <button type="button" data-ativo={aba === 'cofre'} onClick={() => setAba('cofre')}>Arquivos <span className="k-abas-n">{agrupados.length}</span></button>
             <button type="button" data-ativo={aba === 'pendentes'} onClick={() => setAba('pendentes')}>Pedidos ao cliente <span className="k-abas-n">{docs.length}</span></button>
+            {veDrive && <button type="button" data-ativo={aba === 'drive'} onClick={() => setAba('drive')}>Para o Drive</button>}
           </div>
-          {aba === 'cofre'
-            ? <Botao escuro icone={Upload} onClick={() => abrirUpload(null)}>Subir documento</Botao>
-            : <Botao escuro icone={Plus} onClick={() => { setErroModal(null); setModalNovo(true); }}>Pedir ao cliente</Botao>}
+          {aba === 'cofre' && <Botao escuro icone={Upload} onClick={() => abrirUpload(null)}>Subir documento</Botao>}
+          {aba === 'pendentes' && <Botao escuro icone={Plus} onClick={() => { setErroModal(null); setModalNovo(true); }}>Pedir ao cliente</Botao>}
         </>}>
         {aba === 'pendentes' && (
           <div className="k-barra mb-2">
             <Chips valor={filtro} onChange={setFiltro} opcoes={[{ id: 'pendente', rotulo: 'Esperando' }, { id: 'recebido', rotulo: 'Recebidos' }, { id: 'todos', rotulo: 'Todos' }]} />
           </div>
         )}
-        {aba === 'cofre' ? (
+        {aba === 'drive' ? <FilaDrive /> : aba === 'cofre' ? (
           <Tabela colunas={colArq} linhas={linhasArq} chave={(l) => l.orig.id} rotulo="documentos" reiniciarCom={termo}
             vazio={<Vazio icone={FilePlus2} titulo={termo ? 'Nada encontrado' : 'Nenhum arquivo ainda'}>{termo ? 'Tente outro termo.' : 'Suba contratos, procurações ou comprovantes (PDF, imagem, DOCX ou TXT, até 5 MB).'}</Vazio>} />
         ) : (

@@ -515,9 +515,9 @@ function Editor({ detalhe, opcoes, automacao, onFechar, onSalva }: {
                   )}
                 </>
               )}
-              {a.tipo === 'ativar_cliente' && <span className="k-campo-dica">Cria o cliente e abre o caso com o nome do cartão, o CPF, o telefone e o tipo de ação (campos escolhidos em Configurações › CRM e contratos › Ativação). Se o CPF já existe, usa o cliente que já está cadastrado. Só preenche o que está vazio na ficha.</span>}
-              {a.tipo === 'pedir_documentos' && <span className="k-campo-dica">Anota no cartão os documentos da lista do tipo de ação (a lista é sua, em Configurações › CRM e contratos › Ativação). Se você escolheu um campo de texto para a lista, ele fica com o que ainda falta; use-o numa ação de WhatsApp com {'{{campo.documentos_pendentes}}'}.</span>}
-              {a.tipo === 'zapsign_contrato' && <span className="k-campo-dica">Cria o contrato no ZapSign com o modelo e as variáveis cadastrados em Configurações › CRM e contratos, e guarda o link e a situação nos campos do cartão. Não envia nada ao cliente: use uma ação de WhatsApp em seguida.</span>}
+              {a.tipo === 'ativar_cliente' && <span className="k-campo-dica">Cria o cliente e abre o caso com o nome do cartão, o CPF, o telefone e o tipo de ação (campos escolhidos em Integrações › CRM e contratos › Ativação). Se o CPF já existe, usa o cliente que já está cadastrado. Só preenche o que está vazio na ficha.</span>}
+              {a.tipo === 'pedir_documentos' && <span className="k-campo-dica">Anota no cartão os documentos da lista do tipo de ação (a lista é sua, em Integrações › CRM e contratos › Ativação). Se você escolheu um campo de texto para a lista, ele fica com o que ainda falta; use-o numa ação de WhatsApp com {'{{campo.documentos_pendentes}}'}.</span>}
+              {a.tipo === 'zapsign_contrato' && <span className="k-campo-dica">Cria o contrato no ZapSign com o modelo e as variáveis cadastrados em Integrações › CRM e contratos, e guarda o link e a situação nos campos do cartão. Não envia nada ao cliente: use uma ação de WhatsApp em seguida.</span>}
               {a.tipo === 'drive_pasta' && (
                 <>
                   <span className="k-campo-dica">Cria (ou reaproveita) a pasta do cliente ou do caso no Google Drive, com as subpastas configuradas em Integrações › Google. Sem cliente no cartão, usa “Sem cliente cadastrado”.</span>

@@ -2,6 +2,13 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { Avatar, prepararFoto } from '../components/Avatar';
 import { ConfigWhatsApp, type AbaWhatsApp } from './WhatsApp';
 import { AbaIdentidade } from './IdentidadeVisual';
+import { CamposDasBases, ImportarInfinitum } from './Bases';
+import { CertificadoEPje, ConfiguracoesTribunais } from './Intimacoes';
+import { IntegracoesGoogle } from './Integracoes';
+import { PaginaPedagio } from './Pedagio';
+import { pode } from '../lib/menu';
+import { HORAS_VISIVEIS } from '../lib/horas';
+import { CONTRIBUIDORES } from '../lib/pedagio';
 import { AbaCrmContratos } from './CrmContratos';
 import { AbaConectarClaude } from './ConectarClaude';
 import { ConfigMeta } from '../components/ConfigMeta';
@@ -50,10 +57,14 @@ import {
 
 // ---------------------------------------------------------------- utilidades e peças visuais
 
-type Aba = 'conta' | 'radar' | 'whatsapp' | 'meta' | 'site' | 'tokens' | 'claude' | 'webhooks' | 'integracoes' | 'cobranca' | 'identidade' | 'crm';
+type Aba = 'conta' | 'pje' | 'radar' | 'campos' | 'importar' | 'pedagio' | 'google' | 'whatsapp' | 'meta' | 'site' | 'tribunais' | 'tokens' | 'claude' | 'webhooks' | 'integracoes' | 'cobranca' | 'identidade' | 'crm';
+/** `geral`: Configurações; `integracoes`: Administrativo › Integrações; `conta`: pela foto da pessoa */
+export type ModoConfiguracoes = 'geral' | 'integracoes' | 'conta';
+const TITULO: Record<ModoConfiguracoes, string> = { geral: 'Configurações', integracoes: 'Integrações', conta: 'Minha conta' };
 const CURTO: Record<Aba, string> = {
-  conta: 'Minha conta', cobranca: 'Cobrança', radar: 'Radar',
-  whatsapp: 'WhatsApp', meta: 'Instagram', site: 'Site', tokens: 'Tokens', claude: 'Claude', webhooks: 'Webhooks', integracoes: 'Integrações', identidade: 'Identidade', crm: 'CRM e contratos',
+  conta: 'Meus dados', pje: 'Certificado e PJe', cobranca: 'Cobrança', radar: 'Radar', campos: 'Campos', importar: 'Importar', pedagio: 'Pedágio',
+  google: 'Google e situação', tribunais: 'Tribunais e OABs',
+  whatsapp: 'WhatsApp', meta: 'Instagram', site: 'Site', tokens: 'Tokens', claude: 'Claude', webhooks: 'Webhooks', integracoes: 'Serviços conectados', identidade: 'Identidade', crm: 'CRM e contratos',
 };
 
 const CLASSE_INPUT = 'w-full rounded-2xl border border-black/10 bg-[#faf9f7] px-3.5 py-2.5 text-sm';
@@ -225,10 +236,12 @@ function Cartao({ titulo, acao, children, aberto: abertoInicial = false }: { tit
 
 export function PaginaConfiguracoes({
   sessao,
+  modo = 'geral',
   destinoWhatsapp = null,
   onSessao,
 }: {
   sessao: SessaoRito;
+  modo?: ModoConfiguracoes;
   /** vindo da página WhatsApp: abre a categoria WhatsApp na sub-aba pedida */
   destinoWhatsapp?: { wa: AbaWhatsApp; n: number } | null;
   /** Minha conta salvou: a sessão (nome, foto, escritório) muda no painel todo */
@@ -236,54 +249,53 @@ export function PaginaConfiguracoes({
 }) {
   const ehDono = sessao.usuario.papel === 'dono';
   type ItemAba = { id: Aba; rotulo: string; icone: ReactNode; ajuda: string };
-  const gruposTodos: Array<{ titulo: string; itens: ItemAba[] }> = [
-    { titulo: 'Você', itens: [
-      { id: 'conta' as Aba, rotulo: 'Minha conta', icone: <UserRound className="w-4 h-4" />, ajuda: 'Nome, e-mail, senha e verificação em duas etapas.' },
-    ] },
-    { titulo: 'Escritório', itens: [
-      ...(ehDono ? [{ id: 'identidade' as Aba, rotulo: 'Identidade visual', icone: <Palette className="w-4 h-4" />, ajuda: 'Logo, nome e cor do escritório no painel.' }] : []),
-      ...(podeGerirCobranca(sessao) ? [{ id: 'cobranca' as Aba, rotulo: 'Cobrança e valor-hora', icone: <Wallet className="w-4 h-4" />, ajuda: 'Categorias profissionais, tabelas de honorários e arredondamento das horas.' }] : []),
-      { id: 'radar' as Aba, rotulo: 'Radar e urgência', icone: <Gauge className="w-4 h-4" />, ajuda: 'Quando cada coisa vira média, alta ou crítica no Radar.' },
-    ] },
-    { titulo: 'Canais', itens: [
-      { id: 'whatsapp' as Aba, rotulo: 'WhatsApp', icone: <MessageCircle className="w-4 h-4" />, ajuda: 'Número do escritório, setores, respostas e lembretes.' },
-      ...(ehDono ? [{ id: 'crm' as Aba, rotulo: 'CRM e contratos', icone: <Plug className="w-4 h-4" />, ajuda: 'Leads que viram cartões, rodízio e contratos no ZapSign.' }] : []),
-      ...(ehDono ? [{ id: 'meta' as Aba, rotulo: 'Instagram e anúncios', icone: <Megaphone className="w-4 h-4" />, ajuda: 'Contatos vindos do Instagram e dos anúncios da Meta.' }] : []),
-      ...(ehDono ? [{ id: 'site' as Aba, rotulo: 'Site do escritório', icone: <Globe className="w-4 h-4" />, ajuda: 'Textos, fotos e contatos da página do escritório.' }] : []),
-    ] },
-    { titulo: 'Integrações', itens: [
-      { id: 'tokens' as Aba, rotulo: 'Tokens de API', icone: <KeyRound className="w-4 h-4" />, ajuda: 'Chaves para outros sistemas lerem e escreverem no Rito.' },
-      { id: 'claude' as Aba, rotulo: 'Conectar ao Claude', icone: <Plug className="w-4 h-4" />, ajuda: 'O Claude consulta o Rito com o seu cargo, só lendo.' },
-      ...(ehDono ? [
-        { id: 'webhooks' as Aba, rotulo: 'Webhooks', icone: <IconeWebhook className="w-4 h-4" />, ajuda: 'Avisos automáticos para outros sistemas quando algo acontece.' },
-        { id: 'integracoes' as Aba, rotulo: 'Integrações', icone: <Plug className="w-4 h-4" />, ajuda: 'Serviços conectados ao escritório.' },
-      ] : []),
-    ] },
-  ];
-  const grupos = gruposTodos.filter((g) => g.itens.length);
-  const [aba, setAba] = useState<Aba>(() => {
+  const item = (id: Aba, rotulo: string, icone: ReactNode, ajuda: string): ItemAba => ({ id, rotulo, icone, ajuda });
+  const porModo: Record<ModoConfiguracoes, Array<ItemAba | false>> = {
+    conta: [
+      item('conta', 'Meus dados', <UserRound className="w-4 h-4" />, 'Nome, e-mail, senha e verificação em duas etapas.'),
+      ehDono && item('pje', 'Certificado e PJe', <KeyRound className="w-4 h-4" />, 'Certificado digital, autorização de uso e consulta no PJe.'),
+    ],
+    geral: [
+      ehDono && item('identidade', 'Identidade visual', <Palette className="w-4 h-4" />, 'Logo, monograma, nome e cor do escritório no painel.'),
+      ehDono && item('site', 'Site do escritório', <Globe className="w-4 h-4" />, 'Textos, fotos e contatos da página do escritório.'),
+      podeGerirCobranca(sessao) && item('cobranca', HORAS_VISIVEIS ? 'Cobrança e valor-hora' : 'Cobrança', <Wallet className="w-4 h-4" />,
+        HORAS_VISIVEIS ? 'Categorias profissionais, tabelas de honorários e arredondamento das horas.' : 'Tipos de despesa e quem pode faturar e configurar a cobrança.'),
+      item('radar', 'Radar e urgência', <Gauge className="w-4 h-4" />, 'Quando cada coisa vira média, alta ou crítica no Radar.'),
+      pode(sessao, 'bases') && item('campos', 'Campos de clientes e processos', <Pencil className="w-4 h-4" />, 'Campos a mais nas fichas.'),
+      pode(sessao, 'bases') && ehDono && item('importar', 'Importar do Infinitum', <Send className="w-4 h-4" />, 'Trazer as bases de clientes e processos.'),
+      CONTRIBUIDORES.length > 0 && item('pedagio', 'Pedágio', <Gauge className="w-4 h-4" />, 'Quem construiu o Rito.'),
+    ],
+    integracoes: [
+      sessao.permissoes.admin && item('google', 'Google e situação', <Plug className="w-4 h-4" />, 'Google Drive, Google Agenda e o registro das integrações.'),
+      item('whatsapp', 'WhatsApp', <MessageCircle className="w-4 h-4" />, 'Número do escritório, setores, respostas e lembretes.'),
+      ehDono && item('crm', 'CRM e contratos', <Plug className="w-4 h-4" />, 'Leads que viram cartões, rodízio e contratos no ZapSign.'),
+      ehDono && item('meta', 'Instagram e anúncios', <Megaphone className="w-4 h-4" />, 'Contatos vindos do Instagram e dos anúncios da Meta.'),
+      ehDono && item('tribunais', 'Tribunais e OABs', <Gauge className="w-4 h-4" />, 'OABs, nomes monitorados e fontes das publicações.'),
+      item('tokens', 'Tokens de API', <KeyRound className="w-4 h-4" />, 'Chaves para outros sistemas lerem e escreverem no Rito.'),
+      item('claude', 'Conectar ao Claude', <Plug className="w-4 h-4" />, 'O Claude consulta o Rito com o seu cargo, só lendo.'),
+      ehDono && item('webhooks', 'Webhooks', <IconeWebhook className="w-4 h-4" />, 'Avisos automáticos para outros sistemas quando algo acontece.'),
+      ehDono && item('integracoes', 'Serviços conectados', <Plug className="w-4 h-4" />, 'Serviços conectados ao escritório.'),
+    ],
+  };
+  const itens = porModo[modo].filter((i): i is ItemAba => !!i);
+  const [escolhida, setAba] = useState<Aba | null>(() => {
     if (destinoWhatsapp) return 'whatsapp';
-    const pedido = sessionStorage.getItem('rito-config-aba') as Aba | null;
-    if (pedido) { sessionStorage.removeItem('rito-config-aba'); return pedido; }
-    return 'conta';
+    if (window.location.hash === '#pedagio') return 'pedagio'; // endereço antigo
+    if (modo === 'integracoes' && window.location.hash.includes('google=')) return 'google';
+    return null;
   });
   useEffect(() => {
     if (destinoWhatsapp) setAba('whatsapp');
   }, [destinoWhatsapp]);
-  // clicar na própria foto (menu lateral) com Configurações já aberta: vai para Minha conta
-  useEffect(() => {
-    const ir = (e: Event) => setAba((e as CustomEvent<Aba>).detail);
-    window.addEventListener('rito:config-aba', ir);
-    return () => window.removeEventListener('rito:config-aba', ir);
-  }, []);
   const [avisoCobranca, setAvisoCobranca] = useState<string | null>(null);
-  const atual = grupos.flatMap((g) => g.itens).find((i) => i.id === aba);
+  const atual = itens.find((i) => i.id === escolhida) ?? itens[0];
+  const aba = atual?.id;
 
   return (
     <Pagina>
-      <Topo titulo="Configurações" />
+      <Topo titulo={TITULO[modo]} />
       <nav className="k-config-barra" aria-label="Seções das configurações">
-        {grupos.flatMap((g) => g.itens).map((i) => (
+        {itens.map((i) => (
           <button key={i.id} type="button" data-ativo={aba === i.id} aria-current={aba === i.id ? 'page' : undefined} onClick={() => setAba(i.id)} title={i.rotulo}>
             {i.icone}{CURTO[i.id]}
           </button>
@@ -301,7 +313,13 @@ export function PaginaConfiguracoes({
             {aba === 'conta' && <AbaConta sessao={sessao} onSessao={onSessao} />}
             {aba === 'radar' && <AbaRadar podeEditar={ehDono} />}
             {aba === 'meta' && ehDono && <ConfigMeta sessao={sessao} />}
-            {aba === 'whatsapp' && <ConfigWhatsApp sessao={sessao} abaInicial={destinoWhatsapp?.wa ?? 'conexao'} />}
+            {aba === 'whatsapp' && <ConfigWhatsApp sessao={sessao} so={['conexao', 'secretaria']} abaInicial={destinoWhatsapp?.wa ?? 'conexao'} />}
+            {aba === 'google' && sessao.permissoes.admin && <IntegracoesGoogle />}
+            {aba === 'tribunais' && ehDono && <ConfiguracoesTribunais sessao={sessao} />}
+            {aba === 'pje' && ehDono && <CertificadoEPje sessao={sessao} />}
+            {aba === 'campos' && <CamposDasBases />}
+            {aba === 'importar' && ehDono && <ImportarInfinitum />}
+            {aba === 'pedagio' && <PaginaPedagio />}
             {aba === 'site' && <AbaSite />}
             {aba === 'identidade' && ehDono && <AbaIdentidade />}
             {aba === 'crm' && ehDono && <AbaCrmContratos />}

@@ -10,8 +10,6 @@ import { RevisaoDespesas } from '../components/RevisaoDespesas';
 
 type Aba = 'revisao' | 'faturas' | 'configuracao';
 
-export const verFaturamento = (s: SessaoRito) => podeRevisar(s) || podeFaturar(s) || podeGerirCobranca(s);
-
 interface Props {
   sessao: SessaoRito;
   onAbrirCaso: (id: number) => void;

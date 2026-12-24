@@ -9,7 +9,7 @@ import {
 import { arquivoEmBase64 } from '../lib/api-pje';
 import { ComCitacoes } from '../components/PerguntarAutos';
 
-import { Botao, Migalha, Paginado, Topo } from '../ui/kit';
+import { Botao, Paginado, Topo } from '../ui/kit';
 const CLASSE_INPUT = 'w-full rounded-2xl border border-black/10 bg-[#faf9f7] px-3.5 py-2 text-sm';
 const BOTAO = 'inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-medium transition cursor-pointer disabled:opacity-50 disabled:cursor-default';
 const PRIMARIO = `${BOTAO} bg-[#1c2026] hover:bg-black text-white`;
@@ -66,7 +66,7 @@ export function PaginaJurisprudencia({ sessao }: { sessao: SessaoRito }) {
   return (
     <div className="space-y-4">
       <Topo
-        linha={<><Migalha para="processos" rotulo="Processos" />{dados && <span>· {dados.total === 1 ? '1 decisão' : `${dados.total} decisões`} no acervo · {dados.dos_processos} dos processos do escritório</span>}</>}
+        linha={<>{dados && <span>{dados.total === 1 ? '1 decisão' : `${dados.total} decisões`} no acervo · {dados.dos_processos} dos processos do escritório</span>}</>}
         titulo="Jurisprudência"
         sub="Sentenças, acórdãos e decisões guardados com o texto, para buscar e perguntar à IA quando precisar."
         acoes={advogado ? <Botao icone={Plus} onClick={() => setAdicionando(true)}>Adicionar decisão</Botao> : undefined}
@@ -219,7 +219,7 @@ function Importar({ onFim }: { onFim: () => void }) {
             {rodando ? ` · faltam ${placar.restantes}` : placar.restantes ? ` · ${placar.restantes} ficaram para depois` : ' · nada mais a importar'}
           </p>
           {placar.sem_lista > 0 && (
-            <p className="text-[11px] text-[#8a5a00]">{placar.sem_lista} processo(s) ainda sem a lista de documentos: rode a coleta em Monitoramento › Configurações e importe de novo.</p>
+            <p className="text-[11px] text-[#8a5a00]">{placar.sem_lista} processo(s) ainda sem a lista de documentos: rode a coleta em Minha conta › Certificado e PJe e importe de novo.</p>
           )}
           {placar.erros.slice(0, 5).map((e, i) => <p key={i} className="text-[11px] text-red-700">{e.documento || 'Documento'}: {e.erro}</p>)}
         </div>

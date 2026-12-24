@@ -138,7 +138,7 @@ function SituacaoConexao({ status, onClick }: { status: StatusWhatsapp | null; o
     <button
       type="button"
       onClick={onClick}
-      title={onClick ? 'Abrir a conexão em Configurações' : undefined}
+      title={onClick ? 'Abrir a conexão em Integrações' : undefined}
       className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium ${onClick ? 'cursor-pointer' : 'cursor-default'} ${
         conexao.conectado ? 'bg-[#dff2ea] text-[#174f3d]' : 'bg-[#fdf0d5] text-[#8a5a00]'
       }`}
@@ -173,19 +173,20 @@ export function PaginaWhatsApp({ sessao, onAtualizarResumo }: { sessao: SessaoRi
   );
 }
 
-/** Configurações > WhatsApp: número do escritório (provedor), secretária e IA do assistente */
-export function ConfigWhatsApp({ sessao, abaInicial = 'conexao' }: { sessao: SessaoRito; abaInicial?: Aba }) {
+/** número do escritório (provedor) e secretária ficam em Integrações; a IA do assistente, em Inteligência artificial */
+export function ConfigWhatsApp({ sessao, abaInicial = 'conexao', so }: { sessao: SessaoRito; abaInicial?: Aba; so?: Aba[] }) {
   const ehDono = sessao.usuario.papel === 'dono';
   const [aba, setAba] = useState<Aba>(abaInicial);
   useEffect(() => setAba(abaInicial), [abaInicial]);
   const { status, erro, setErro, carregar } = useStatusWhatsapp(aba !== 'conexao');
   const [aviso, setAviso] = useState<string | null>(null);
 
-  const abas: Array<{ id: Aba; rotulo: string; icone: ReactNode }> = [
+  const todas: Array<{ id: Aba; rotulo: string; icone: ReactNode }> = [
     { id: 'conexao', rotulo: 'Conexão', icone: <QrCode className="w-3.5 h-3.5" /> },
     { id: 'secretaria', rotulo: 'Secretária', icone: <CalendarClock className="w-3.5 h-3.5" /> },
     { id: 'ia', rotulo: 'IA do assistente', icone: <Cpu className="w-3.5 h-3.5" /> },
   ];
+  const abas = so ? todas.filter((a) => so.includes(a.id)) : todas;
   // estáveis: as abas usam como dependência dos carregamentos
   const ok = useCallback((t: string) => {
     setErro(null);
@@ -216,7 +217,7 @@ export function ConfigWhatsApp({ sessao, abaInicial = 'conexao' }: { sessao: Ses
             </button>
           ))}
         </div>
-        <SituacaoConexao status={status} onClick={() => setAba('conexao')} />
+        {abas.some((a) => a.id === 'conexao') && <SituacaoConexao status={status} onClick={() => setAba('conexao')} />}
       </div>
 
       {aviso && (

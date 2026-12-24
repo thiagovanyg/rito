@@ -35,7 +35,7 @@ export function CardContrato({ cardId, onMudou }: { cardId: number; onMudou: () 
     <div className="fx-secao k-form">
       {erro && <div className="k-modal-erro" role="alert">{erro}</div>}
       {aviso && <p className="k-texto-ok" role="status">{aviso}</p>}
-      {zap && !zap.pronto && <p className="fx-dica">O ZapSign ainda não está configurado. O responsável cadastra o modelo e a chave em Configurações › CRM e contratos.</p>}
+      {zap && !zap.pronto && <p className="fx-dica">O ZapSign ainda não está configurado. O responsável cadastra o modelo e a chave em Integrações › CRM e contratos.</p>}
       {zap?.modo === 'simulado' && zap.pronto && <p className="fx-dica">O ZapSign está em <b>modo simulado</b>: nada sai do servidor e o contrato é de mentira, só para testar o caminho inteiro.</p>}
       <div className="fx-linha">
         <Botao escuro icone={FileSignature} disabled={ocupado || !zap?.pronto || !!aguardando || assinado}

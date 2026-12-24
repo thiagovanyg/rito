@@ -1,4 +1,4 @@
-// Procedimentos: os quadros de trabalho do escritório, um por item no menu lateral da área.
+// Quadros de trabalho do escritório: cada um é um item do menu, na seção do setor dele.
 // O quadro escolhido fica no endereço (?quadro=3#procedimentos), para voltar, recarregar e mandar o link.
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Plus, Workflow } from 'lucide-react';
@@ -31,12 +31,14 @@ export function PaginaProcedimentos({ sessao }: { sessao: SessaoRito }) {
   useEffect(listar, [listar]);
   // depois de mudar algo, a lista daqui e a do menu lateral se atualizam
   const carregar = useCallback(() => { listar(); window.dispatchEvent(new Event(EVENTO_QUADROS_MUDOU)); }, [listar]);
-  // escolha feita no menu lateral
+  // escolha feita no menu lateral ou na lista de Quadros e automações
   useEffect(() => {
     const atender = () => {
       if (sessionStorage.getItem('rito-novo-quadro')) { sessionStorage.removeItem('rito-novo-quadro'); setNovo(true); }
+      const configurar = sessionStorage.getItem('rito-configurar-quadro') as AbaConfig | null;
+      sessionStorage.removeItem('rito-configurar-quadro');
       setAtual(quadroDoEndereco());
-      setConfigurando(null);
+      setConfigurando(configurar ? { aba: configurar } : null);
     };
     atender();
     window.addEventListener(EVENTO_QUADRO, atender);
@@ -53,7 +55,7 @@ export function PaginaProcedimentos({ sessao }: { sessao: SessaoRito }) {
 
   const corpo = !escolhido ? (
     <>
-      <Topo titulo="Procedimentos" sub="Os quadros de trabalho do escritório" />
+      <Topo titulo="Quadros" sub="Os quadros de trabalho do escritório" />
       <Vazio icone={Workflow} titulo="Nenhum quadro ainda">
         {podeConfigurar ? <Botao escuro icone={Plus} onClick={() => setNovo(true)}>Criar o primeiro quadro</Botao>
           : <p>Peça ao responsável pelo escritório para criar um quadro ou liberar o seu cargo.</p>}
@@ -69,7 +71,7 @@ export function PaginaProcedimentos({ sessao }: { sessao: SessaoRito }) {
 
   return (
     <Pagina>
-      {/* no computador os quadros ficam no menu da esquerda; no celular, aqui */}
+      {/* no computador os quadros ficam no menu da esquerda; no celular, também aqui */}
       {escolhido && (
         <div className="md:hidden" style={{ marginBottom: 12 }}>
           <Chips valor={String(escolhido.id)} onChange={(id) => irParaQuadro(Number(id))}
@@ -78,6 +80,55 @@ export function PaginaProcedimentos({ sessao }: { sessao: SessaoRito }) {
       )}
       <div>{corpo}</div>
       {novo && <NovoQuadro onFechar={() => setNovo(false)} onCriado={(id) => { setNovo(false); carregar(); irParaQuadro(id); setConfigurando({ aba: 'fases' }); }}
+        onImportar={ehDono ? () => { setNovo(false); setImportando(true); } : undefined} />}
+      {importando && <ImportarModelo onFechar={() => setImportando(false)} onImportado={carregar} />}
+    </Pagina>
+  );
+}
+
+/** abre um quadro (na configuração, se `aba` for dada) vindo de outra tela */
+function abrirQuadro(id: number, aba?: AbaConfig) {
+  if (aba) sessionStorage.setItem('rito-configurar-quadro', aba);
+  irParaQuadro(id);
+  window.dispatchEvent(new CustomEvent('rito:ir', { detail: 'procedimentos' }));
+}
+
+/** Administrativo › Quadros e automações: criar, configurar e saber em que seção do menu cada um aparece */
+export function PaginaQuadros({ sessao }: { sessao: SessaoRito }) {
+  const [fluxos, setFluxos] = useState<FluxoComFases[] | null>(null);
+  const [erro, setErro] = useState('');
+  const [novo, setNovo] = useState(false);
+  const [importando, setImportando] = useState(false);
+  const ehDono = sessao.usuario.papel === 'dono';
+  const listar = useCallback(() => {
+    fluxosApi.listar().then((r) => { setFluxos(r.fluxos); setErro(''); }).catch((e) => setErro(mensagem(e)));
+  }, []);
+  useEffect(listar, [listar]);
+  const carregar = useCallback(() => { listar(); window.dispatchEvent(new Event(EVENTO_QUADROS_MUDOU)); }, [listar]);
+  const secaoDoSetor = (setor: string) => (setor === 'juridico' ? 'Operacional' : SETORES.find(([v]) => v === setor)?.[1] ?? setor);
+  return (
+    <Pagina>
+      <Topo titulo="Quadros e automações" sub="Cada quadro aparece no menu, na seção do setor dele. As fases, os formulários e as automações ficam em Configurar."
+        acoes={<>
+          {ehDono && <Botao onClick={() => setImportando(true)}>Importar modelo</Botao>}
+          <Botao escuro icone={Plus} onClick={() => setNovo(true)}>Novo quadro</Botao>
+        </>} />
+      {erro && <div className="k-modal-erro" role="alert">{erro} <Botao onClick={listar}>Tentar de novo</Botao></div>}
+      {!fluxos ? (!erro && <p>Carregando…</p>) : fluxos.length === 0 ? <Vazio icone={Workflow} titulo="Nenhum quadro ainda" /> : (
+        <ul className="space-y-2">
+          {fluxos.map((f) => (
+            <li key={f.id} className="sl-card flex flex-wrap items-center gap-3 p-4">
+              <div className="min-w-0 flex-1">
+                <b className="block truncate">{f.nome}</b>
+                <span className="k-suave text-[13px]">Menu: {secaoDoSetor(f.setor)} · {f.fases.length} {f.fases.length === 1 ? 'fase' : 'fases'}{f.ativo ? '' : ' · desativado'}</span>
+              </div>
+              <Botao onClick={() => abrirQuadro(f.id)}>Abrir</Botao>
+              <Botao onClick={() => abrirQuadro(f.id, 'geral')}>Configurar</Botao>
+            </li>
+          ))}
+        </ul>
+      )}
+      {novo && <NovoQuadro onFechar={() => setNovo(false)} onCriado={(id) => { setNovo(false); carregar(); abrirQuadro(id, 'fases'); }}
         onImportar={ehDono ? () => { setNovo(false); setImportando(true); } : undefined} />}
       {importando && <ImportarModelo onFechar={() => setImportando(false)} onImportado={carregar} />}
     </Pagina>

@@ -46,43 +46,10 @@ import {
 import { FalhaAoCarregar } from '../ui/kit';
 import { corDoItem, semaforoPorDias, type CorSemaforo } from '../lib/semaforo';
 import { AvisoDesfazer, type PrazoMudado } from './AvisoDesfazer';
+import type { SecaoDestino } from '../lib/menu';
+import { lembreteDeHoras } from '../lib/horas';
 
-export type SecaoDestino =
-  | 'bases'
-  | 'radar'
-  | 'procedimentos'
-  | 'jurisprudencia'
-  | 'agentes'
-  | 'peticoes'
-  | 'clientes'
-  | 'processos'
-  | 'pecas'
-  | 'intimacoes'
-  | 'agenda'
-  | 'whatsapp'
-  | 'assistente'
-  | 'atendimento-whatsapp'
-  | 'conexoes'
-  | 'configuracoes'
-  | 'prazos'
-  | 'jurimetria'
-  | 'paineis'
-  | 'integracoes'
-  | 'documentos'
-  | 'contatos'
-  | 'campanhas'
-  | 'honorarios'
-  | 'horas'
-  | 'despesas'
-  | 'faturamento'
-  | 'equipe'
-  | 'equipes'
-  | 'auditoria'
-  | 'financeiro'
-  | 'relatorios'
-  | 'cargos'
-  | 'chat'
-  | 'pedagio';
+export type { SecaoDestino };
 
 interface Props {
   sessao: SessaoRito;
@@ -105,7 +72,7 @@ const LABEL_TIPO: Record<string, string> = {
 
 const DESTINO_TIPO: Record<string, SecaoDestino> = {
   intimacao: 'intimacoes',
-  tarefa: 'agenda',
+  tarefa: 'tarefas',
   compromisso: 'agenda',
   whatsapp: 'whatsapp',
   documento: 'documentos',
@@ -405,7 +372,7 @@ export function RadarInicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }
 
   const hoje = hojeIso();
   // para as contas: vazio enquanto não há resposta. Na tela, quem decide o que afirmar é o "nulo" acima.
-  const itens = useMemo(() => (itensRadar || []).filter((i) => vePrazos || i.tipo !== 'prazo'), [itensRadar, vePrazos]);
+  const itens = useMemo(() => (itensRadar || []).filter((i) => (vePrazos || i.tipo !== 'prazo') && !lembreteDeHoras(i)), [itensRadar, vePrazos]);
   const prazos = useMemo(() => listaPrazos || [], [listaPrazos]);
   const processos = useMemo(() => listaProcessos || [], [listaProcessos]);
   const semResposta = carregando ? 'carregando…' : 'não carregou';

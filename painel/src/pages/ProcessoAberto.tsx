@@ -3,6 +3,7 @@
  * DJEN) com cada ato detalhado, o que pede atenção, prazos, e a análise (regras do Rito; com IA, se o escritório tiver).
  * Os dados vêm de GET /api/processos/:id/analise; capa, clientes e equipe reaproveitam as seções de ProcessoDetalhe.
  */
+import { HORAS_VISIVEIS } from '../lib/horas';
 import { api } from '../lib/api';
 import { CronogramaDoProcesso } from '../components/CronogramaDoProcesso';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -233,7 +234,7 @@ export function ProcessoAberto({ id, sessao, clientes, onVoltar, onArquivado, on
         titulo={<span className="tabular-nums">{p.numero_cnj}</span>}
         acoes={<>
           {casoId && onAbrirCaso && <Botao icone={FolderOpen} onClick={() => onAbrirCaso(casoId)}>Caso</Botao>}
-          {casoId && onLancarHoras && cargoPode(sessao, 'financeiro', 'criar') && <Botao icone={Clock3} onClick={() => onLancarHoras(casoId, id)}>Lançar horas</Botao>}
+          {HORAS_VISIVEIS && casoId && onLancarHoras && cargoPode(sessao, 'financeiro', 'criar') && <Botao icone={Clock3} onClick={() => onLancarHoras(casoId, id)}>Lançar horas</Botao>}
           {processo && !casoId && advogado && (
             <Botao icone={ocupado === 'casos' ? Loader2 : Link2} onClick={() => (casosLigar ? setCasosLigar(null) : void abrirLigarCaso())} disabled={ocupado === 'casos'}>Ligar a caso</Botao>
           )}

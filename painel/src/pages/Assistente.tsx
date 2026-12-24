@@ -56,9 +56,10 @@ function SeloTemperatura({ t }: { t: Temperatura | null }) {
 
 type Aba = 'conversas' | 'funil' | 'teste' | 'config';
 
-export function PaginaAssistente({ sessao }: { sessao: SessaoRito }) {
+/** `atendimento`: conversas e funil (Atendimento). `configurar`: testar e configurar (Inteligência artificial). */
+export function PaginaAssistente({ sessao, parte = 'atendimento' }: { sessao: SessaoRito; parte?: 'atendimento' | 'configurar' }) {
   const [dados, setDados] = useState<PainelTriagem | null>(null);
-  const [aba, setAba] = useState<Aba>('conversas');
+  const [aba, setAba] = useState<Aba>(parte === 'configurar' ? 'teste' : 'conversas');
   const [erro, setErro] = useState<string | null>(null);
   const [rascunho, setRascunho] = useState<ConfigTriagem | null>(null);
 
@@ -79,9 +80,10 @@ export function PaginaAssistente({ sessao }: { sessao: SessaoRito }) {
         sub="Atende quem ainda não é cliente no WhatsApp: entende o caso, pede documentos, classifica e marca a reunião. Sem preço e sem opinião sobre o caso."
         acoes={<><BotaoAssistente semSituacao key={String(ligado)} onMudou={(c) => { setDados({ ...dados, config: c }); setRascunho(structuredClone(c)); }} /><Botao icone={RefreshCw} onClick={() => void carregar()}>Atualizar</Botao></>}
       />
-      <Abas<Aba> valor={aba} onChange={setAba} opcoes={[
+      <Abas<Aba> valor={aba} onChange={setAba} opcoes={parte === 'atendimento' ? [
         { id: 'conversas', rotulo: 'Conversas', icone: MessageSquareText },
         { id: 'funil', rotulo: 'Funil', icone: Users, qtd: dados.leads.filter((l) => !['cliente', 'perdido'].includes(l.funil)).length },
+      ] : [
         { id: 'teste', rotulo: 'Testar conversa', icone: Brain },
         { id: 'config', rotulo: 'Configurar', icone: Settings2 },
       ]} />
@@ -330,7 +332,7 @@ function TestarConversa({ config, iaNome }: { config: ConfigTriagem; iaNome: str
       <Grupo icone={MessageSquareText} titulo="Testar conversa" extra={<Botao icone={RotateCcw} onClick={() => { setEstado({}); setBolhas([]); setEntendeu(null); }}>Recomeçar</Botao>}>
         <p className="text-[12px] opacity-60 mb-3">Escreva como se fosse um contato novo. Usa a configuração da aba Configurar, mesmo sem salvar. Nada é gravado e nenhuma mensagem sai; os horários oferecidos são os livres de verdade.</p>
         <div className="max-h-[460px] min-h-[240px] space-y-2 overflow-y-auto rounded-2xl bg-black/[0.03] p-3">
-          {bolhas.length === 0 && <p className="text-center text-[12px] opacity-50">Ex.: “Bom dia dra”, “Meu patrão me demitiu grávida”, “Nem carteira eu tinha”, “Quanto custa?”</p>}
+          {bolhas.length === 0 && <p className="text-center text-[13px] opacity-80">Ex.: “Bom dia dra”, “Meu patrão me demitiu grávida”, “Nem carteira eu tinha”, “Quanto custa?”</p>}
           {bolhas.map((b, i) => (
             <div key={i} className={`flex ${b.de === 'contato' ? 'justify-end' : 'justify-start'}`}>
               <p className={`max-w-[85%] whitespace-pre-line rounded-2xl px-3 py-2 text-[13px] ${b.de === 'contato' ? 'bg-[#dcf8c6] text-[#1c2026]' : b.de === 'assistente' ? 'bg-white text-[#1c2026] ring-1 ring-black/5' : 'bg-amber-50 text-amber-900 italic text-[12px]'}`}>
@@ -346,7 +348,7 @@ function TestarConversa({ config, iaNome }: { config: ConfigTriagem; iaNome: str
           <Campo rotulo="Nome no WhatsApp do contato (fictício)" className="max-w-[220px]">
             <input className="k-input" value={contato} onChange={(e) => setContato(e.target.value)} maxLength={60} aria-label="Nome do contato no teste" />
           </Campo>
-          <span className="text-[11px] opacity-50 pb-2">Teste também “Fé em cristo”, só emoji ou vazio.</span>
+          <span className="text-[13px] opacity-80 pb-2">Teste também “Fé em cristo”, só emoji ou vazio.</span>
         </div>
         <form onSubmit={enviar} className="mt-2 flex gap-2">
           <input className="k-input flex-1" placeholder="Mensagem do contato…" value={texto} onChange={(e) => setTexto(e.target.value)} maxLength={2000} aria-label="Mensagem do contato" />
@@ -457,8 +459,8 @@ function Configurar({ dados, rascunho, setRascunho, podeEditar, onSalvo }: {
             <label className="flex items-start gap-2 cursor-pointer">
               <input type="checkbox" className="mt-1" checked={c.usar_ia} onChange={(e) => mudar({ usar_ia: e.target.checked })} />
               <span>Usar a IA do escritório (<b>{dados.ia.nome}</b>) para entender pelo sentido, além das regras.
-                <span className="block text-[12px] opacity-60">Ela só vale quando cita o trecho exato do que a pessoa escreveu: não inventa resposta nem fato. A IA se escolhe em Configurações › WhatsApp › IA.</span>
-                {dados.ia.nuvem && <span className="mt-1 flex gap-1 text-[12px] opacity-70"><ShieldCheck className="w-3.5 h-3.5 shrink-0 mt-0.5" /> IA na nuvem: CPF, telefone, e-mail e o nome do contato vão como marcadores.{!dados.ia.aceite_nuvem && ' Falta autorizar a IA na nuvem em Configurações › WhatsApp › IA.'}</span>}
+                <span className="block text-[12px] opacity-60">Ela só vale quando cita o trecho exato do que a pessoa escreveu: não inventa resposta nem fato. A IA se escolhe em Inteligência artificial › IA do assistente.</span>
+                {dados.ia.nuvem && <span className="mt-1 flex gap-1 text-[12px] opacity-70"><ShieldCheck className="w-3.5 h-3.5 shrink-0 mt-0.5" /> IA na nuvem: CPF, telefone, e-mail e o nome do contato vão como marcadores.{!dados.ia.aceite_nuvem && ' Falta autorizar a IA na nuvem em Inteligência artificial › IA do assistente.'}</span>}
               </span>
             </label>
             {c.usar_ia && (

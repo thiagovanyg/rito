@@ -19,7 +19,7 @@ export function CardDocumentos({ cardId, onMudou }: { cardId: number; onMudou: (
   return (
     <div className="fx-secao k-form">
       {erro && <div className="k-modal-erro" role="alert">{erro}</div>}
-      {docs.length === 0 ? <p className="fx-dica">Nenhum documento pedido. A lista nasce sozinha quando o contrato é assinado (Configurações › CRM e contratos › Ativação). Anexe os arquivos que chegarem na aba Arquivos.</p> : (
+      {docs.length === 0 ? <p className="fx-dica">Nenhum documento pedido. A lista nasce sozinha quando o contrato é assinado (Integrações › CRM e contratos › Ativação). Anexe os arquivos que chegarem na aba Arquivos.</p> : (
         <>
           <p className="fx-dica">{faltam === 0 ? 'Todos os documentos chegaram.' : `Faltam ${faltam} de ${docs.length}. Anexe o arquivo na aba Arquivos e marque aqui.`}</p>
           <ul className="fx-checklist" style={{ listStyle: 'none', padding: 0, display: 'grid', gap: 6 }}>

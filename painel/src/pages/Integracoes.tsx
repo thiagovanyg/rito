@@ -6,9 +6,9 @@ import { AlertTriangle, Check, CheckCircle2, Copy, FileCheck2, FolderSync, Plug,
 import { googleApi, type CartaoIntegracao, type ConfigGoogle, type ItemFila, type LogIntegracao, type StatusIntegracoes } from '../lib/api-google';
 import { agentesApi, type ProvedorIa } from '../lib/api-agentes';
 import { mensagem } from '../components/fluxos/Modais';
-import { Abas, Botao, Campo, Pagina, Pilula, Topo, Vazio } from '../ui/kit';
+import { Abas, Botao, Campo, Pilula, Vazio } from '../ui/kit';
 
-type Aba = 'geral' | 'google' | 'fila' | 'registro';
+type Aba = 'geral' | 'google' | 'registro';
 type Aviso = { tom: 'ok' | 'erro'; texto: string } | null;
 
 const CAIXA = 'rounded-[22px] bg-[var(--sl-interno)] p-4 space-y-3';
@@ -52,10 +52,10 @@ function Geral({ status, irPara }: { status: StatusIntegracoes | null; irPara: (
             </ul>
             <div className="flex flex-wrap gap-2">
               {(c.id === 'google_drive' || c.id === 'google_agenda') && <Botao onClick={() => irPara('google')}>Configurar</Botao>}
-              {c.id === 'google_drive' && <Botao onClick={() => irPara('fila')}>Documentos</Botao>}
-              {c.id === 'zapsign' && <span className="k-campo-dica">Chave e modelo: Configurações › CRM e contratos.</span>}
-              {c.id === 'whatsapp' && <span className="k-campo-dica">Números e QR: Configurações › WhatsApp.</span>}
-              {c.id === 'ia' && <span className="k-campo-dica">Chaves e aceite: Agentes de IA › Provedores.</span>}
+              {c.id === 'google_drive' && <Botao onClick={() => window.dispatchEvent(new CustomEvent('rito:ir', { detail: 'drive' }))}>Documentos</Botao>}
+              {c.id === 'zapsign' && <span className="k-campo-dica">Chave e modelo: Integrações › CRM e contratos.</span>}
+              {c.id === 'whatsapp' && <span className="k-campo-dica">Números e QR: Integrações › WhatsApp.</span>}
+              {c.id === 'ia' && <span className="k-campo-dica">Chaves e aceite: Inteligência artificial › Agentes de IA › Provedores.</span>}
               <Botao onClick={() => irPara('registro', c.id)}>Ver registro</Botao>
             </div>
           </section>
@@ -66,7 +66,7 @@ function Geral({ status, irPara }: { status: StatusIntegracoes | null; irPara: (
         <p className="text-sm">Ligadas: <b>{a.ativas}</b> de {a.total} · rodaram bem nas últimas 24 h: <b>{a.ok_24h}</b> · na fila: <b>{a.na_fila}</b></p>
         {a.falhas.length > 0 && (
           <div className="space-y-2">
-            <span className="k-campo-dica">Últimas falhas (abra o cartão em Procedimentos para ver o passo exato):</span>
+            <span className="k-campo-dica">Últimas falhas (abra o cartão no quadro para ver o passo exato):</span>
             {a.falhas.map((f) => (
               <div key={f.id} className="rounded-xl bg-white/60 p-3 text-sm">
                 <b>{f.automacao}</b> · {quando(f.criado_em)}{f.card_id ? ` · cartão ${f.card_id}` : ''}
@@ -180,11 +180,11 @@ function Google({ onMudou }: { onMudou: () => void }) {
             <h3 className="font-semibold">Documentos que chegam no WhatsApp</h3>
             <label className="flex items-start gap-2 text-sm">
               <input type="checkbox" checked={g.envio_automatico} disabled={ocupado} onChange={(e) => void fazer(() => googleApi.opcoes({ envio_automatico: e.target.checked }), e.target.checked ? 'Envio automático ligado.' : 'Agora uma pessoa confirma cada lote.')} />
-              <span><b>Enviar sozinho ao Drive</b>, sem ninguém confirmar. Desligado (recomendado): os documentos esperam na aba “Documentos para o Drive”. Vale também para conversas do número pessoal que já viraram cartão no CRM.</span>
+              <span><b>Enviar sozinho ao Drive</b>, sem ninguém confirmar. Desligado (recomendado): os documentos esperam em Documentos › Para o Drive. Vale também para conversas do número pessoal que já viraram cartão no CRM.</span>
             </label>
             <label className="flex items-start gap-2 text-sm">
               <input type="checkbox" checked={g.ia_classificar} disabled={ocupado || !g.ia_provedor} onChange={(e) => void fazer(() => googleApi.opcoes({ ia_classificar: e.target.checked }), 'Salvo.')} />
-              <span>Pedir ajuda da IA para dizer o tipo do documento quando o nome do arquivo não ajuda. Só o nome e a legenda vão, com CPF, nomes e contatos trocados por marcadores, e só se você já deu o aceite desse provedor em Agentes de IA › Provedores.</span>
+              <span>Pedir ajuda da IA para dizer o tipo do documento quando o nome do arquivo não ajuda. Só o nome e a legenda vão, com CPF, nomes e contatos trocados por marcadores, e só se você já deu o aceite desse provedor em Inteligência artificial › Agentes de IA › Provedores.</span>
             </label>
             <Campo rotulo="IA para classificar">
               <select className="k-input" value={g.ia_provedor || ''} disabled={ocupado} onChange={(e) => void fazer(() => googleApi.opcoes({ ia_provedor: e.target.value || null, ...(e.target.value ? {} : { ia_classificar: false }) }), 'Salvo.')}>
@@ -213,8 +213,8 @@ function Google({ onMudou }: { onMudou: () => void }) {
   );
 }
 
-// ---------------------------------------------------------------- Documentos para o Drive
-function Fila({ onMudou }: { onMudou: () => void }) {
+// ---------------------------------------------------------------- Documentos para o Drive (aba de Documentos, só do responsável)
+export function FilaDrive() {
   const [itens, setItens] = useState<ItemFila[] | null>(null);
   const [tipos, setTipos] = useState<string[]>([]);
   const [subpastas, setSubpastas] = useState<string[]>([]);
@@ -234,12 +234,12 @@ function Fila({ onMudou }: { onMudou: () => void }) {
       const r = await googleApi.confirmar(marcados.map((i) => ({ id: i.id, tipo: escolha[i.id]?.tipo ?? i.tipo_sugerido ?? 'Outro', subpasta: escolha[i.id]?.subpasta })));
       const bem = r.resultado.filter((x) => x.ok).length; const mal = r.resultado.filter((x) => !x.ok);
       setAviso({ tom: mal.length ? 'erro' : 'ok', texto: `${bem} enviado(s) ao Drive${mal.length ? `; ${mal.length} com erro: ${mal[0].erro}` : ''}.` });
-      await carregar(); onMudou();
+      await carregar();
     } catch (e) { setAviso({ tom: 'erro', texto: mensagem(e) }); } finally { setOcupado(false); }
   }
   async function descartar(id: number) {
     if (!window.confirm('Descartar este documento? Ele não vai para o Drive (a cópia recebida no WhatsApp continua guardada).')) return;
-    try { await googleApi.descartar(id); await carregar(); onMudou(); } catch (e) { setAviso({ tom: 'erro', texto: mensagem(e) }); }
+    try { await googleApi.descartar(id); await carregar(); } catch (e) { setAviso({ tom: 'erro', texto: mensagem(e) }); }
   }
 
   return (
@@ -319,8 +319,8 @@ function Registro({ inicial }: { inicial?: string }) {
   );
 }
 
-// ---------------------------------------------------------------- página
-export function PaginaIntegracoes() {
+// ---------------------------------------------------------------- aba "Google e situação" de Integrações
+export function IntegracoesGoogle() {
   const inicial = window.location.hash.includes('google=') ? 'google' : 'geral';
   const [aba, setAba] = useState<Aba>(inicial);
   const [status, setStatus] = useState<StatusIntegracoes | null>(null);
@@ -328,21 +328,19 @@ export function PaginaIntegracoes() {
   const [erro, setErro] = useState('');
   const carregar = useCallback(() => googleApi.status().then(setStatus).catch((e) => setErro(mensagem(e))), []);
   useEffect(() => { void carregar(); }, [carregar]);
-  const pendentes = status?.integracoes.find((i) => i.id === 'google_drive')?.pendentes || 0;
   return (
-    <Pagina>
-      <Topo titulo="Integrações" sub="Tudo o que o Rito conversa com serviços de fora: situação, chaves, documentos para o Drive e o registro de erros com a dica de como resolver." />
+    <>
+      <p className="k-sub mb-3">Tudo o que o Rito conversa com serviços de fora: situação, conexão com o Google e o registro de erros com a dica de como resolver.</p>
       {erro && <p role="alert" className="k-aviso k-aviso-erro">{erro}</p>}
       <Abas<Aba> valor={aba} onChange={setAba} opcoes={[
         { id: 'geral', rotulo: 'Visão geral', icone: Plug }, { id: 'google', rotulo: 'Google', icone: FolderSync },
-        { id: 'fila', rotulo: 'Documentos para o Drive', icone: FileCheck2, qtd: pendentes }, { id: 'registro', rotulo: 'Registro', icone: ScrollText },
+        { id: 'registro', rotulo: 'Registro', icone: ScrollText },
       ]} />
       <div className="mt-4">
         {aba === 'geral' && <Geral status={status} irPara={(a, integracao) => { setFiltroLog(integracao); setAba(a); }} />}
         {aba === 'google' && <Google onMudou={() => void carregar()} />}
-        {aba === 'fila' && <Fila onMudou={() => void carregar()} />}
         {aba === 'registro' && <Registro key={filtroLog || 'todas'} inicial={filtroLog} />}
       </div>
-    </Pagina>
+    </>
   );
 }
