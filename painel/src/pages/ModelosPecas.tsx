@@ -28,11 +28,12 @@ const paraBase64 = (f: File) => new Promise<string>((ok, erro) => {
 
 export function ModelosPecas({ config, onFechar, onUsar }: { sessao: SessaoRito; config: ConfigPecas | null; onFechar: () => void; onUsar: (modeloId: string | number, nome: string) => Promise<void> }) {
   const [modelos, setModelos] = useState<ModeloPeca[]>([]);
+  const [carregou, setCarregou] = useState(false); // antes da resposta, nem "(0)" nem "nenhum"
   const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [vendo, setVendo] = useState<{ nome: string; conteudo: Documento } | null>(null);
   const [subindo, setSubindo] = useState(false);
-  const carregar = () => pecasApi.modelos().then((r) => setModelos(r.modelos)).catch((e) => setErro(mensagemDe(e, 'Não foi possível listar os modelos.')));
+  const carregar = () => pecasApi.modelos().then((r) => { setModelos(r.modelos); setCarregou(true); }).catch((e) => setErro(mensagemDe(e, 'Não foi possível listar os modelos.')));
   useEffect(() => { void carregar(); }, []);
 
   const ver = async (m: ModeloPeca) => {
@@ -71,8 +72,10 @@ export function ModelosPecas({ config, onFechar, onUsar }: { sessao: SessaoRito;
       {erro && <div className="flex items-start gap-2.5 rounded-2xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-800"><AlertTriangle className="mt-0.5 w-4 h-4 shrink-0" /><span className="flex-1">{erro}</span><button type="button" onClick={() => setErro(null)} className="cursor-pointer"><X className="w-3.5 h-3.5" /></button></div>}
 
       <section className="card-superficie space-y-3 rounded-[26px] p-5">
-        <h2 className="text-base font-semibold text-[#1c2026]">Do escritório <span className="text-sm font-normal text-neutral-400">({doEscritorio.length})</span></h2>
-        {doEscritorio.length === 0 ? (
+        <h2 className="text-base font-semibold text-[#1c2026]">Do escritório <span className="text-sm font-normal text-neutral-400">{carregou && `(${doEscritorio.length})`}</span></h2>
+        {!carregou ? (
+          <p className="k-suave">{erro ? 'Os modelos não carregaram.' : 'Carregando modelos…'}</p>
+        ) : doEscritorio.length === 0 ? (
           <button type="button" onClick={() => setSubindo(true)} className="w-full rounded-2xl border-2 border-dashed border-black/10 p-8 text-center text-sm text-neutral-500 transition hover:border-black/25 cursor-pointer">
             <FileUp className="mx-auto mb-2 h-7 w-7 text-neutral-500" />
             Nenhum modelo do escritório ainda. Clique para subir o seu primeiro modelo (.docx, .txt ou .md).
@@ -85,7 +88,7 @@ export function ModelosPecas({ config, onFechar, onUsar }: { sessao: SessaoRito;
       </section>
 
       <section className="card-superficie space-y-3 rounded-[26px] p-5">
-        <h2 className="text-base font-semibold text-[#1c2026]">Padrão do Rito <span className="text-sm font-normal text-neutral-400">({padrao.length})</span></h2>
+        <h2 className="text-base font-semibold text-[#1c2026]">Padrão do Rito <span className="text-sm font-normal text-neutral-400">{carregou && `(${padrao.length})`}</span></h2>
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {padrao.map((m) => <CartaoModelo key={String(m.id)} m={m} onUsar={() => void onUsar(m.id, m.nome)} onVer={() => void ver(m)} />)}
         </div>

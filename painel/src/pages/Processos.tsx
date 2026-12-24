@@ -197,9 +197,9 @@ export function PaginaProcessos({ sessao, buscaGlobal, onAtualizarResumo, onAbri
 
       <Grupo pasta icone={Briefcase} titulo="Processos" meio={<Busca valor={buscaLocal} onChange={setBuscaLocal} placeholder="Número, classe, tribunal ou cliente" autoFocus />} extra={
         falhou && !processos.length ? undefined : <Chips valor={aba} onChange={setAba} opcoes={[
-          { id: 'todos', rotulo: 'Todos', qtd: processos.length },
-          { id: 'novidades', rotulo: 'Com novidades', qtd: processos.filter((p) => Number(p.movimentacoes_novas || 0) > 0).length },
-          { id: 'meus', rotulo: 'Meus', qtd: processos.filter((p) => p.responsavel?.id === sessao.usuario.id).length },
+          { id: 'todos', rotulo: 'Todos', qtd: carregando && !processos.length ? undefined : processos.length },
+          { id: 'novidades', rotulo: 'Com novidades', qtd: carregando && !processos.length ? undefined : processos.filter((p) => Number(p.movimentacoes_novas || 0) > 0).length },
+          { id: 'meus', rotulo: 'Meus', qtd: carregando && !processos.length ? undefined : processos.filter((p) => p.responsavel?.id === sessao.usuario.id).length },
         ]} />
       }>
         {carregando && !processos.length ? <div className="k-tabela-caixa"><div className="k-vazio">Carregando processos…</div></div> : falhou && !processos.length ? <FalhaAoCarregar oQue="os processos" onTentar={() => void carregar()} /> : (

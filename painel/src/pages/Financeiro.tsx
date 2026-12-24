@@ -276,6 +276,15 @@ export function PaginaFinanceiro({ sessao, onAbrirCliente, filtroInicial = 'tudo
     );
   }
 
+  if (!carregado) {
+    return (
+      <Pagina>
+        <Topo titulo={sub ? sub.titulo : 'Financeiro'} />
+        <div className="k-tabela-caixa"><div className="k-vazio">Carregando os valores…</div></div>
+      </Pagina>
+    );
+  }
+
   return (
     <Pagina>
       <Topo

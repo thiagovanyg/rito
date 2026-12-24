@@ -577,7 +577,7 @@ function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: P
 
           <div className="k-agenda-opcoes">
             <div className="k-agenda-resumo">
-              {falhouAgenda ? <span className="k-texto-urgente">Sem os compromissos deste período</span> : <>
+              {falhouAgenda ? <span className="k-texto-urgente">Sem os compromissos deste período</span> : carregando && lista.length === 0 ? <span>Carregando…</span> : <>
               <span><b>{metricas.total}</b> {visao === 'semana' ? 'na semana' : 'no período'}</span>
               <span><b>{metricas.audiencias}</b> audiências e perícias</span>
               {metricas.confirmados > 0 && <span className="k-texto-azul"><b>{metricas.confirmados}</b> confirmados</span>}

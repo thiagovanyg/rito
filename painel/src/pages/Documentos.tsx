@@ -60,6 +60,7 @@ export function PaginaDocumentos({ veDrive = false, noDrive = false }: { veDrive
   const [aviso, setAviso] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [falhou, setFalhou] = useState(false);
+  const [carregou, setCarregou] = useState(false); // antes da resposta, nem "0" nem "nenhum"
 
   // Modal upload / adendo
   const [modalUpload, setModalUpload] = useState(false);
@@ -97,6 +98,7 @@ export function PaginaDocumentos({ veDrive = false, noDrive = false }: { veDrive
       ]);
       if (faltouLista) setErro('Não consegui carregar a lista de clientes ou de processos. Recarregue a página antes de subir ou pedir um documento.');
       setFalhou(false);
+      setCarregou(true);
       setArquivos(arqs.documentos);
       setDocs(d.documentos);
       setClientes(c.clientes);
@@ -282,8 +284,8 @@ export function PaginaDocumentos({ veDrive = false, noDrive = false }: { veDrive
         meio={aba === 'drive' ? undefined : <Busca valor={busca} onChange={setBusca} placeholder={aba === 'cofre' ? 'Título, cliente, processo ou arquivo' : 'Pedido ou cliente'} />}
         extra={<>
           <div className="k-abas">
-            <button type="button" data-ativo={aba === 'cofre'} onClick={() => setAba('cofre')}>Arquivos <span className="k-abas-n">{falhou && !arquivos.length ? '—' : agrupados.length}</span></button>
-            <button type="button" data-ativo={aba === 'pendentes'} onClick={() => setAba('pendentes')}>Pedidos ao cliente <span className="k-abas-n">{falhou && !docs.length ? '—' : docs.length}</span></button>
+            <button type="button" data-ativo={aba === 'cofre'} onClick={() => setAba('cofre')}>Arquivos <span className="k-abas-n">{!carregou ? '—' : agrupados.length}</span></button>
+            <button type="button" data-ativo={aba === 'pendentes'} onClick={() => setAba('pendentes')}>Pedidos ao cliente <span className="k-abas-n">{!carregou ? '—' : docs.length}</span></button>
             {veDrive && <button type="button" data-ativo={aba === 'drive'} onClick={() => setAba('drive')}>Para o Drive</button>}
           </div>
           {aba === 'cofre' && <Botao escuro icone={Upload} onClick={() => abrirUpload(null)}>Subir documento</Botao>}
@@ -296,6 +298,8 @@ export function PaginaDocumentos({ veDrive = false, noDrive = false }: { veDrive
         )}
         {aba === 'drive' ? <FilaDrive /> : falhou && !arquivos.length && !docs.length ? (
           <FalhaAoCarregar oQue="os documentos" onTentar={() => void carregar()} />
+        ) : !carregou ? (
+          <div className="k-tabela-caixa"><div className="k-vazio">Carregando documentos…</div></div>
         ) : aba === 'cofre' ? (
           <Tabela colunas={colArq} linhas={linhasArq} chave={(l) => l.orig.id} rotulo="documentos" reiniciarCom={termo}
             vazio={<Vazio icone={FilePlus2} titulo={termo ? 'Nada encontrado' : 'Nenhum arquivo ainda'}>{termo ? 'Tente outro termo.' : 'Suba contratos, procurações ou comprovantes (PDF, imagem, DOCX ou TXT, até 5 MB).'}</Vazio>} />
