@@ -3,6 +3,8 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { ErroApi } from '../../lib/api';
 import { fluxosApi, type Card, type DetalheFluxo, type FluxoComFases, type ItemFormulario, type Valores } from '../../lib/api-fluxos';
 import { mudancas } from '../../lib/fluxos';
+import { moverComDesfazer } from '../../lib/mover-cartao';
+import { destinos as destinosDe } from '../../lib/quadros-cartao';
 import { Botao, Campo, Modal } from '../../ui/kit';
 import { CamposFormulario, paraRascunho, type Opcao } from './CamposFormulario';
 
@@ -54,10 +56,9 @@ export function NovoCard({ detalhe, pessoas, onFechar, onCriado }: {
 
 /** Muda de fase. Mostra o que a fase atual cobra e, indo para "perdido", pede o motivo. */
 export function MoverCard({ detalhe, card, faseInicial, pessoas, onFechar, onMovido }: {
-  detalhe: DetalheFluxo; card: Card; faseInicial?: number; pessoas: Opcao[]; onFechar: () => void; onMovido: (c: Card) => void;
+  detalhe: DetalheFluxo; card: Card; faseInicial?: number; pessoas: Opcao[]; onFechar: () => void; onMovido: () => void;
 }) {
-  const destinos = detalhe.fases.filter((f) => f.ativo && f.id !== card.fase_id
-    && (!detalhe.fluxo.config.restringir_movimento || detalhe.transicoes.some((t) => t.de === card.fase_id && t.para === f.id)));
+  const destinos = destinosDe(detalhe.fases, card.fase_id, detalhe.fluxo.config.restringir_movimento, detalhe.transicoes);
   const original = useMemo(() => paraRascunho(card.valores, detalhe.campos), [card, detalhe]);
   const [fase, setFase] = useState(faseInicial ?? destinos[0]?.id ?? 0);
   const [valores, setValores] = useState<Valores>(original);
@@ -70,8 +71,9 @@ export function MoverCard({ detalhe, card, faseInicial, pessoas, onFechar, onMov
     e.preventDefault();
     setSalvando(true);
     try {
-      const r = await fluxosApi.mover(card.id, { fase_id: fase, valores: mudancas(original, valores), ...(perda && motivo ? { motivo_perda: motivo } : {}) });
-      onMovido(r.card);
+      const para = destinos.find((f) => f.id === fase)!;
+      await moverComDesfazer(card, para, { valores: mudancas(original, valores), ...(perda && motivo ? { motivo_perda: motivo } : {}) });
+      onMovido();
     } catch (x) { setErro(mensagem(x)); setSalvando(false); }
   }
   return (

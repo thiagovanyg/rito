@@ -7,6 +7,7 @@ import { fluxosApi, type FluxoComFases } from '../../lib/api-fluxos';
 import { crmApi, type CardDaConversa, type ConfigCrm } from '../../lib/api-crm';
 import { Botao, Campo, Modal } from '../../ui/kit';
 import { CardDetalhe } from './CardDetalhe';
+import { adiados } from '../../lib/adiados';
 import { mensagem } from './Modais';
 import type { Opcao } from './CamposFormulario';
 
@@ -23,6 +24,7 @@ export function CartaoDaConversa({ conversaId, sessao, pessoas }: { conversaId: 
     try { setCards((await crmApi.cardsDaConversa(conversaId)).cards); } catch { setCards([]); }
   }, [conversaId]);
   useEffect(() => { setCards([]); void carregar(); }, [carregar]);
+  useEffect(() => adiados.aoGravar(carregar), [carregar]);
   useEffect(() => {
     fluxosApi.listar().then((r) => setFluxos(r.fluxos.filter((f) => f.ativo))).catch(() => setFluxos([]));
     crmApi.config().then((r) => setCfg(r.config)).catch(() => setCfg(null));

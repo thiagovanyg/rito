@@ -98,6 +98,22 @@ export interface Card {
   atualizado_em: string;
   entrou_na_fase_em: string;
   formulario_pendente?: boolean;
+  /** veio de uma publicação (o prazo pode precisar de conferência) */
+  publicacao?: boolean;
+  /** a data que vale para a cor, a ordem e a contagem */
+  prazo_efetivo?: string | null;
+  prazo_a_conferir?: boolean;
+  /** o que propor no campo de "Confirmar prazo" */
+  prazo_sugerido?: string | null;
+  fase_fechada?: boolean;
+}
+
+export interface DadosMover { fase_id: number; valores?: Valores; motivo_perda?: string; simular?: boolean }
+
+// "ao sair": o pedido continua mesmo se a página for fechada (o navegador só permite isso em pedidos pequenos)
+function escrever<T>(caminho: string, corpo: unknown, aoSair?: boolean) {
+  const pequeno = new TextEncoder().encode(JSON.stringify(corpo)).length < 60000;
+  return api<T>(caminho, { method: 'POST', body: corpo, ...(aoSair && pequeno ? { keepalive: true } : {}) });
 }
 
 export interface EventoCard {
@@ -187,13 +203,14 @@ export const fluxosApi = {
   atualizarCampo: (id: number, dados: { rotulo?: string; ajuda?: string | null; opcoes?: { lista: string[] }; ativo?: boolean }) => patch<{ campo: CampoFluxo }>(`/api/fluxo-campos/${id}`, dados),
   apagarCampo: (id: number) => apagar<{ ok: boolean }>(`/api/fluxo-campos/${id}`),
 
-  cards: (id: number, params: URLSearchParams) => api<{ cards: Card[]; quantidade: number; soma?: number }>(`/api/fluxos/${id}/cards?${params}`),
+  cards: (id: number, params: URLSearchParams) => api<{ cards: Card[]; quantidade: number; urgentes: number; soma?: number }>(`/api/fluxos/${id}/cards?${params}`),
   criarCard: (id: number, dados: DadosCard) => post<{ card: Card; possiveis_duplicados: number[] }>(`/api/fluxos/${id}/cards`, dados),
   card: (id: number) => api<DetalheCard>(`/api/cards/${id}`),
   editarCard: (id: number, dados: DadosCard) => patch<{ card: Card }>(`/api/cards/${id}`, dados),
-  mover: (id: number, dados: { fase_id: number; valores?: Valores; motivo_perda?: string }) => post<{ card: Card }>(`/api/cards/${id}/mover`, dados),
+  mover: (id: number, dados: DadosMover, opcoes: { aoSair?: boolean } = {}) => escrever<{ card: Card; simulado?: boolean }>(`/api/cards/${id}/mover`, dados, opcoes.aoSair),
+  conferirPrazo: (id: number, dados: { prazo: string } | { sem_prazo: true }) => post<{ card: Card }>(`/api/cards/${id}/conferir-prazo`, dados),
   enviar: (id: number, dados: { fluxo_id: number; valores?: Valores }) => post<{ card: Card }>(`/api/cards/${id}/enviar`, dados),
-  arquivar: (id: number, arquivar: boolean) => post<unknown>(`/api/cards/${id}/${arquivar ? 'arquivar' : 'desarquivar'}`),
+  arquivar: (id: number, arquivar: boolean, opcoes: { aoSair?: boolean } = {}) => escrever<unknown>(`/api/cards/${id}/${arquivar ? 'arquivar' : 'desarquivar'}`, {}, opcoes.aoSair),
   comentar: (id: number, texto: string) => post<unknown>(`/api/cards/${id}/comentarios`, { texto }),
   criarTarefa: (id: number, dados: { titulo: string; vencimento?: string | null; responsavel_id?: number }) => post<unknown>(`/api/cards/${id}/tarefas`, dados),
   mudarTarefa: (id: number, acao: 'concluir' | 'reabrir') => post<unknown>(`/api/tarefas/${id}/${acao}`),

@@ -4,15 +4,17 @@ import { Archive, MessageCircle, Paperclip, RotateCcw, Send } from 'lucide-react
 import { cargoPode, type SessaoRito } from '../../lib/api';
 import { fluxosApi, type DetalheCard, type DetalheFluxo, type EventoCard, type FluxoComFases, type Valores } from '../../lib/api-fluxos';
 import { mostrarValor, mudancas, prazoDoCard } from '../../lib/fluxos';
+import { arquivarComDesfazer, moverComDesfazer } from '../../lib/mover-cartao';
+import { corDaFase, prazoNoCartao } from '../../lib/quadros-cartao';
+import { ConferirPrazo } from './ConferirPrazo';
 import { diffDiasIso } from '../../lib/format';
-import { semaforoDoCard, semaforoPorDias } from '../../lib/semaforo';
+import { semaforoPorDias, TOM_DA_COR } from '../../lib/semaforo';
 import { Abas, Botao, Campo, dataBr, Modal, Pilula, Vazio } from '../../ui/kit';
 import { arquivoEmBase64, CamposFormulario, paraRascunho, Vinculo, type Opcao } from './CamposFormulario';
 import { CardJuridico } from './CardJuridico';
 import { CardConversa } from './CardConversa';
 import { CardContrato } from './CardContrato';
 import { CardDocumentos } from './CardDocumentos';
-import { COR_PADRAO } from './FaseModal';
 import { EnviarCard, formularioDe, itensDeSaida, mensagem, MoverCard } from './Modais';
 
 type Aba = 'dados' | 'juridico' | 'conversa' | 'contrato' | 'documentos' | 'tarefas' | 'comentarios' | 'historico' | 'arquivos';
@@ -30,7 +32,8 @@ function descrever(e: EventoCard): string {
     case 'criado': return e.para ? `Criado na fase “${e.para}”` : 'Importado';
     case 'moveu': return `Passou de “${e.de}” para “${e.para}”${e.dados?.motivo_perda ? ` (${e.dados.motivo_perda})` : ''}`;
     case 'fluxo': return `Enviado do quadro “${e.de}” para “${e.para}”`;
-    case 'campo': return e.dados?.rotulo ? `${rotulo}: ${e.de || 'vazio'} → ${e.para || 'vazio'}` : `Alterou ${rotulo}`;
+    case 'campo': if (e.dados?.conferido && !e.dados.rotulo) return e.para ? `Conferiu o prazo: ${dataBr(e.para)}` : 'Marcou que não há prazo';
+      return e.dados?.rotulo ? `${rotulo}: ${e.de || 'vazio'} → ${e.para || 'vazio'}` : `Alterou ${rotulo}`;
     case 'comentario': return 'Comentou';
     case 'tarefa': return `Tarefa “${e.dados?.titulo ?? ''}”: ${e.para}`;
     case 'arquivo': return `Anexou “${e.para}”`;
@@ -87,7 +90,7 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
   const { card } = dados;
   const fechar = () => { setJanela(null); carregar(); };
   const depois = () => { setJanela(null); carregar(); onMudou(); };
-  if (janela === 'mover') return <MoverCard detalhe={detalhe} card={card} faseInicial={destino} pessoas={pessoas} onFechar={fechar} onMovido={depois} />;
+  if (janela === 'mover') return <MoverCard detalhe={detalhe} card={card} faseInicial={destino} pessoas={pessoas} onFechar={fechar} onMovido={onFechar} />;
   if (janela === 'enviar') return <EnviarCard detalhe={detalhe} card={card} fluxos={fluxos} pessoas={pessoas} onFechar={fechar} onEnviado={depois} />;
 
   const juridico = sessao.permissoes.juridico;
@@ -104,20 +107,22 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
   const inicial = new Set(formularioDe(detalhe, null).map((i) => i.campo_id));
   const outros = detalhe.campos.filter((c) => !naFase.has(c.id) && (inicial.has(c.id) || original[c.chave] !== undefined))
     .map((c, n) => ({ campo_id: c.id, obrigatorio: false, visivel_se: null, posicao: n }));
-  const prazo = prazoDoCard(card);
+  const prazo = card.prazo_efetivo ?? prazoDoCard(card);
   const fase = detalhe.fases.find((f) => f.id === card.fase_id);
 
   const { restringir_movimento, fases_perda } = detalhe.fluxo.config;
-  const sit = semaforoDoCard(prazo ? diffDiasIso(prazo) : null, { conclusao: fase?.conclusao, perda: fases_perda?.includes(card.fase_id) });
+  const sit = prazoNoCartao(prazo ? diffDiasIso(prazo) : null, card, { conclusao: fase?.conclusao, perda: fases_perda?.includes(card.fase_id) });
   const permitida = (para: number) => !card.arquivado && para !== card.fase_id
     && (!restringir_movimento || detalhe.transicoes.some((t) => t.de === card.fase_id && t.para === para));
   /** clique na linha do tempo: move direto; se faltar algo (obrigatório ou motivo), abre o formulário */
   async function irPara(para: number) {
     if (!permitida(para) || !podeSair()) return;
+    const destinoFase = detalhe!.fases.find((f) => f.id === para)!;
     const pedir = () => { setDestino(para); setJanela('mover'); };
     if (fases_perda?.includes(para)) { pedir(); return; }
     setErro(''); setAviso('');
-    try { await fluxosApi.mover(card.id, { fase_id: para }); await carregar(); onMudou(); setAviso('Cartão movido.'); } catch (x) {
+    // a janela fecha para o quadro mostrar o cartão no lugar novo, com o "Desfazer"
+    try { await moverComDesfazer(card, destinoFase); onFechar(); } catch (x) {
       if ((x as { dados?: { faltando?: string[] } }).dados?.faltando) pedir(); else setErro(mensagem(x));
     }
   }
@@ -146,7 +151,7 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
         {detalhe.fases.filter((f) => f.ativo || f.id === card.fase_id).map((f, n, todas) => {
           const atual = f.id === card.fase_id;
           return (
-            <li key={f.id} data-atual={atual} data-feita={n < todas.findIndex((x) => x.id === card.fase_id)} style={{ '--fase': f.cor || COR_PADRAO } as CSSProperties}>
+            <li key={f.id} data-atual={atual} data-feita={n < todas.findIndex((x) => x.id === card.fase_id)} style={{ '--fase': corDaFase(f.cor, detalhe.fluxo.setor) } as CSSProperties}>
               <button type="button" disabled={!atual && !permitida(f.id)} aria-current={atual ? 'step' : undefined}
                 title={atual ? 'Fase atual' : permitida(f.id) ? `Mover para “${f.nome}”` : 'Passagem não permitida'} onClick={() => irPara(f.id)}>
                 <i>{n + 1}</i><span>{f.nome}</span>
@@ -156,7 +161,7 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
         })}
       </ol>
       <div className="fx-linha" style={{ marginBottom: 14 }}>
-        {prazo && <Pilula tom={sit.tom} completo={`${sit.completo} · ${dataBr(prazo)}`}>{sit.rotulo} · {dataBr(prazo)}</Pilula>}
+        {sit && <Pilula tom={TOM_DA_COR[sit.cor]} completo={prazo ? `${sit.completo} · ${dataBr(prazo)}` : sit.completo}>{prazo ? `${sit.texto} · ${dataBr(prazo)}` : sit.texto}</Pilula>}
         {card.arquivado && <Pilula tom="suave">Arquivado</Pilula>}
         <span className="fx-fim" />
         {card.conversa_id && (
@@ -167,9 +172,17 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
           }}>WhatsApp</Botao>
         )}
         {!card.arquivado && <Botao icone={Send} onClick={() => { if (podeSair()) setJanela('enviar'); }}>Enviar para outro quadro</Botao>}
-        <Botao icone={card.arquivado ? RotateCcw : Archive}
-          onClick={() => fazer(() => fluxosApi.arquivar(card.id, !card.arquivado))}>{card.arquivado ? 'Desarquivar' : 'Arquivar'}</Botao>
+        <Botao icone={card.arquivado ? RotateCcw : Archive} onClick={async () => {
+          if (card.arquivado) { await fazer(() => fluxosApi.arquivar(card.id, false)); return; }
+          if (!podeSair()) return;
+          await arquivarComDesfazer(card);
+          onFechar();
+        }}>{card.arquivado ? 'Desarquivar' : 'Arquivar'}</Botao>
       </div>
+      {card.prazo_a_conferir && !card.arquivado && (
+        <ConferirPrazo card={card} podeConferir={sessao.permissoes.advogado}
+          onConferir={(dados) => fazer(() => fluxosApi.conferirPrazo(card.id, dados), false, 'Prazo conferido.')} />
+      )}
       {fase?.descricao && <p className="k-campo-dica fx-texto" style={{ marginBottom: 12 }}>{fase.descricao}</p>}
 
       <Abas<Aba> valor={aba} onChange={setAba} opcoes={[

@@ -93,9 +93,13 @@ html.tema-escuro {
 /* aparelho sem vidro, ou com "reduzir transparência": tudo sólido e sem fumaça */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   :root, html.tema-escuro { --rito-vidro: var(--rito-solido); --rito-vidro-denso: var(--rito-solido); }
+  :root { --rito-coluna: #e6e7e8; }
+  html.tema-escuro { --rito-coluna: #18191b; }
 }
 @media (prefers-reduced-transparency: reduce) {
   :root, html.tema-escuro { --rito-vidro: var(--rito-solido); --rito-vidro-denso: var(--rito-solido); }
+  :root { --rito-coluna: #e6e7e8; }
+  html.tema-escuro { --rito-coluna: #18191b; }
   html body::before { display: none; }
 }
 

@@ -1,32 +1,39 @@
-// Um quadro de trabalho: colunas por fase (arrastar ou "Mover") ou lista, com filtros e ações em massa.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
+// Um quadro de trabalho: colunas por fase (arrastar ou a seta do cartão) ou lista, com filtros e ações em massa.
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent } from 'react';
 import {
-  AlertCircle, Archive, ArrowRightLeft, CalendarClock, CalendarDays, Columns3, Copy, Download, FileText, FileUp, Layers, List,
-  MessageCircle, MoreHorizontal, Plus, Settings, Tag, TextCursorInput, User, X, Zap,
+  Archive, ArrowRightLeft, ArrowUpDown, CalendarClock, CalendarDays, Check, Columns3, Copy, Download, Eye, EyeOff, FileText,
+  FileUp, Layers, List, MoreHorizontal, Plus, Settings, SlidersHorizontal, Tag, TextCursorInput, User, X, Zap,
 } from 'lucide-react';
 import type { SessaoRito } from '../lib/api';
 import { fluxosApi, type CampoFluxo, type Card, type DetalheFluxo, type Fase, type FluxoComFases, type GrupoDuplicado } from '../lib/api-fluxos';
 import { mostrarValor, prazoDoCard, reaisDe } from '../lib/fluxos';
-import { diffDiasIso } from '../lib/format';
-import { semaforoDoCard } from '../lib/semaforo';
-import { Avatar, baixarCsv, Botao, Busca, Campo, dataBr, Modal, Pilula, Tabela, Topo, Vazio, type Coluna } from '../ui/kit';
+import { diffDiasIso, hojeIso } from '../lib/format';
+import { TOM_DA_COR } from '../lib/semaforo';
+import { adiados } from '../lib/adiados';
+import { moverComDesfazer } from '../lib/mover-cartao';
+import {
+  aplicarMudancas, corDaFase, destinos, escondidasSalvas, ORDENS, ordemSalva, parteDoCartao, prazoNoCartao, proximaFase,
+  salvarEscondidas, salvarOrdem, type Coluna as ColunaCards, type Mudanca, type Ordem,
+} from '../lib/quadros-cartao';
+import { baixarCsv, Botao, Busca, Campo, dataBr, Modal, Pilula, Tabela, Topo, Vazio, type Coluna } from '../ui/kit';
+import { CartaoQuadro, type LinhaDoCartao } from '../components/fluxos/CartaoQuadro';
 import { EntradaCampo, type Opcao } from '../components/fluxos/CamposFormulario';
 import { CardDetalhe } from '../components/fluxos/CardDetalhe';
 import { mensagem, MoverCard, NovoCard } from '../components/fluxos/Modais';
 import { MenuSuspenso } from '../components/fluxos/MenuSuspenso';
-import { COR_PADRAO, FaseModal } from '../components/fluxos/FaseModal';
+import { FaseModal } from '../components/fluxos/FaseModal';
 import type { AbaConfig } from './FluxoConfig';
 
 const POR_COLUNA = 30;
 const FILTROS_VAZIOS: Record<string, string> = {};
 
-interface ColunaCards { cards: Card[]; quantidade: number; soma?: number }
+const prazoQueVale = (c: Card) => c.prazo_efetivo ?? prazoDoCard(c);
 
 function PrazoPilula({ card, conclusao, perda }: { card: Card; conclusao?: boolean; perda?: boolean }) {
-  const prazo = prazoDoCard(card);
-  if (!prazo) return null;
-  const s = semaforoDoCard(diffDiasIso(prazo), { conclusao, perda });
-  return <Pilula tom={s.tom} completo={s.completo}>{s.rotulo}</Pilula>;
+  const prazo = prazoQueVale(card);
+  const s = prazoNoCartao(prazo ? diffDiasIso(prazo) : null, card, { conclusao, perda });
+  if (!s) return null;
+  return <Pilula tom={TOM_DA_COR[s.cor]} completo={s.completo}>{s.texto}</Pilula>;
 }
 
 function somaEmTexto(soma: number | undefined, campo: CampoFluxo | undefined) {
@@ -38,8 +45,13 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
   id: number; fluxos: FluxoComFases[]; pessoas: Opcao[]; sessao: SessaoRito; onConfigurar: (aba?: AbaConfig, fase?: number) => void; onMudouQuadros: () => void;
 }) {
   const [detalhe, setDetalhe] = useState<DetalheFluxo | null>(null);
-  const [colunas, setColunas] = useState<Record<number, ColunaCards>>({});
-  const [lista, setLista] = useState<{ cards: Card[]; quantidade: number }>({ cards: [], quantidade: 0 });
+  /** fase sem entrada = carregando; 'erro' = não deu para ler (nunca aparece como vazia) */
+  const [colunas, setColunas] = useState<Record<number, ColunaCards | 'erro'>>({});
+  /** null = carregando */
+  const [lista, setLista] = useState<{ cards: Card[]; quantidade: number } | null>(null);
+  const [ordem, setOrdem] = useState<Ordem>(() => ordemSalva(sessao.usuario.id, id));
+  const [escondidas, setEscondidas] = useState<number[]>(() => escondidasSalvas(sessao.usuario.id, id));
+  const { fila } = useSyncExternalStore(adiados.assinar, adiados.estado);
   const [visao, setVisao] = useState<'kanban' | 'lista'>('kanban');
   const [texto, setTexto] = useState('');
   const [filtros, setFiltros] = useState(FILTROS_VAZIOS);
@@ -59,12 +71,12 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
   const podeConfigurar = sessao.permissoes.advogado;
 
   const parametros = useCallback((extra: Record<string, string>) => {
-    const p = new URLSearchParams(extra);
+    const p = new URLSearchParams({ ordem, ...extra });
     if (texto.trim()) p.set('texto', texto.trim());
     for (const [k, v] of Object.entries(filtros)) if (v) p.set(k, v);
     if (arquivados) p.set('arquivados', '1');
     return p;
-  }, [texto, filtros, arquivados]);
+  }, [texto, filtros, arquivados, ordem]);
 
   /** quantas páginas já abertas em cada fase ("ver mais") */
   const paginas = useRef<Record<number, number>>({});
@@ -75,26 +87,35 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
       if (meu !== pedido.current) return;
       setDetalhe(d);
       if (visao === 'kanban' && !arquivados) {
-        const pares = await Promise.all(d.fases.filter((f) => f.ativo).map(async (f) => {
+        const ativas = d.fases.filter((f) => f.ativo);
+        const respostas = await Promise.allSettled(ativas.map((f) => {
           const limite = String(POR_COLUNA * (paginas.current[f.id] || 1));
-          return [f.id, await fluxosApi.cards(id, parametros({ fase: String(f.id), limite }))] as const;
+          return fluxosApi.cards(id, parametros({ fase: String(f.id), limite }));
         }));
-        if (meu === pedido.current) setColunas(Object.fromEntries(pares));
+        if (meu !== pedido.current) return;
+        setColunas(Object.fromEntries(respostas.map((r, n) => [ativas[n].id, r.status === 'fulfilled' ? r.value : 'erro'])));
+        const falha = respostas.find((r) => r.status === 'rejected');
+        setErro(falha ? mensagem(falha.reason) : '');
       } else {
         const r = await fluxosApi.cards(id, parametros({ limite: '1000' }));
-        if (meu === pedido.current) setLista(r);
+        if (meu === pedido.current) { setLista(r); setErro(''); }
       }
-      if (meu === pedido.current) setErro('');
-    } catch (e) { if (meu === pedido.current) setErro(mensagem(e)); }
+    } catch (e) {
+      // o que estava na tela pode estar velho: melhor avisar do que mostrar como se estivesse em dia
+      if (meu === pedido.current) { setErro(mensagem(e)); setColunas({}); setLista(null); }
+    }
   }, [id, visao, arquivados, parametros]);
 
   useEffect(() => {
     const t = window.setTimeout(carregar, 250);
     return () => window.clearTimeout(t);
   }, [carregar]);
-  useEffect(() => { setMarcados(new Set()); }, [visao, arquivados, filtros, texto]);
+  useEffect(() => { setMarcados(new Set()); setLista(null); }, [visao, arquivados, filtros, texto]);
 
   const atualizar = useCallback(() => { carregar(); onMudouQuadros(); }, [carregar, onMudouQuadros]);
+  // depois de cada gravação que esperava o "Desfazer"; saindo do quadro, o que esperava é gravado
+  useEffect(() => adiados.aoGravar(() => { onMudouQuadros(); return carregar(); }), [carregar, onMudouQuadros]);
+  useEffect(() => () => { void adiados.gravarTudo(); }, []);
 
   const campos = useMemo(() => new Map((detalhe?.campos || []).map((c) => [c.chave, c])), [detalhe]);
   const nomes = useMemo(() => new Map(pessoas.map((p) => [p.id, p.nome])), [pessoas]);
@@ -109,48 +130,52 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
     return () => window.removeEventListener('resize', ajustar);
   });
 
-  if (!detalhe) return erro ? <p className="k-modal-erro">{erro}</p> : <p>Carregando…</p>;
+  if (!detalhe) {
+    return erro
+      ? <div className="k-modal-erro" role="alert">{erro} <Botao onClick={() => { setErro(''); void carregar(); }}>Tentar de novo</Botao></div>
+      : <p>Carregando…</p>;
+  }
   const { fluxo } = detalhe;
   const fases = detalhe.fases.filter((f) => f.ativo);
   const noLayout = (fluxo.config.layout_card?.campos || []).map((c) => campos.get(c)).filter((c): c is CampoFluxo => !!c).slice(0, 3);
   const campoValor = campos.get(fluxo.config.campo_valor || '');
   const emLista = visao === 'lista' || arquivados;
   const valorDe = (card: Card, campo: CampoFluxo) => mostrarValor(campo, card.valores[campo.chave], { pessoas: nomes, cliente: card.cliente_nome });
+  const ehPerda = (faseId: number) => !!fluxo.config.fases_perda?.includes(faseId);
+  const ehFinal = (faseId: number) => ehPerda(faseId) || !!detalhe.fases.find((f) => f.id === faseId)?.conclusao;
 
-  /** muda o cartão de coluna na tela na hora; a gravação vem depois */
-  function moverNaTela(card: Card, para: number) {
-    setColunas((cols) => {
-      const origem = cols[card.fase_id];
-      const destino = cols[para];
-      if (!origem || !destino) return cols;
-      const valor = typeof card.valores[fluxo.config.campo_valor || ''] === 'number' ? Number(card.valores[fluxo.config.campo_valor || '']) : 0;
-      const somar = (c: ColunaCards, n: number) => (c.soma === undefined ? undefined : c.soma + n);
-      return {
-        ...cols,
-        [card.fase_id]: { cards: origem.cards.filter((c) => c.id !== card.id), quantidade: origem.quantidade - 1, soma: somar(origem, -valor) },
-        [para]: { cards: [{ ...card, fase_id: para, vence_na_fase_em: null, formulario_pendente: false }, ...destino.cards], quantidade: destino.quantidade + 1, soma: somar(destino, valor) },
-      };
-    });
+  // o que ainda está nos 5 segundos do "Desfazer" já aparece no lugar novo
+  const esperando: Mudanca[] = fila.flatMap((a) => a.mudancas).filter((m) => m.card.fluxo_id === id);
+  const vistas = aplicarMudancas(colunas, esperando, hojeIso(), {
+    fechada: ehFinal,
+    valorDe: (c) => (typeof c.valores[fluxo.config.campo_valor || ''] === 'number' ? Number(c.valores[fluxo.config.campo_valor || '']) : 0),
+  });
+  const naLista = (lista?.cards || []).flatMap((c) => {
+    const m = esperando.find((x) => x.card.id === c.id);
+    if (m?.arquivar && !arquivados) return [];
+    const fase = m?.para ? fases.find((f) => f.id === m.para) : undefined;
+    return [fase ? { ...c, fase_id: fase.id, fase_nome: fase.nome } : c];
+  });
+
+  async function abrir(cardId: number) {
+    await adiados.gravarDoCartao(cardId);
+    setAberto(cardId);
   }
 
-  /** soltar numa fase: move direto; se a API pedir algo (obrigatório ou motivo), o cartão volta e abre o formulário */
-  async function soltar(card: Card, faseId: number) {
+  /** move com "Desfazer"; se a API pedir algo (obrigatório ou motivo), abre o formulário */
+  async function moverPara(card: Card, faseId: number) {
     if (card.fase_id === faseId) return;
-    if (fluxo.config.fases_perda?.includes(faseId)) { setMover({ card, fase: faseId }); return; }
-    pedido.current += 1; // uma carga antiga não pode desfazer o que está na tela
-    moverNaTela(card, faseId);
+    if (ehPerda(faseId)) { setMover({ card, fase: faseId }); return; }
     setErro('');
     try {
-      await fluxosApi.mover(card.id, { fase_id: faseId });
-      atualizar();
+      await moverComDesfazer(card, fases.find((f) => f.id === faseId)!);
     } catch (e) {
-      await carregar();
       if ((e as { dados?: { faltando?: string[] } }).dados?.faltando) setMover({ card, fase: faseId });
       else setErro(mensagem(e));
     }
   }
 
-  /** o cartão acompanha o mouse (no celular o toque rola a tela: lá se usa o botão "Mover") */
+  /** o cartão acompanha o mouse (no celular o toque rola a tela: lá se usa a seta do cartão) */
   function segurar(e: PointerEvent<HTMLDivElement>, card: Card) {
     arrastou.current = false;
     if (e.button !== 0 || e.pointerType === 'touch' || (e.target as HTMLElement).closest('button')) return;
@@ -204,7 +229,7 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
       el.classList.remove('fx-origem');
       document.body.classList.remove('fx-arrastando');
       setAlvo(null);
-      if (moveu && ev.type === 'pointerup' && alvoAtual) soltar(card, alvoAtual);
+      if (moveu && ev.type === 'pointerup' && alvoAtual) void moverPara(card, alvoAtual);
     };
     const tecla = (ev: KeyboardEvent) => { if (ev.key === 'Escape') terminar(ev); };
     window.addEventListener('pointermove', andar);
@@ -216,7 +241,7 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
   async function emMassa(rotulo: string, f: (cardId: number) => Promise<unknown>) {
     if (!window.confirm(`${rotulo}: ${marcados.size} cartão(ões). Confirmar?`)) return;
     const falhas: string[] = [];
-    for (const card of lista.cards.filter((c) => marcados.has(c.id))) {
+    for (const card of (lista?.cards || []).filter((c) => marcados.has(c.id))) {
       try { await f(card.id); } catch (e) { falhas.push(`${card.titulo}: ${mensagem(e)}`); }
     }
     setMarcados(new Set());
@@ -224,17 +249,36 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
     if (falhas.length) window.alert(`Não deu certo em ${falhas.length}:\n${falhas.slice(0, 10).join('\n')}`);
   }
 
+  /** mover ou arquivar vários: um só "Desfazer" para todos */
+  async function emMassaComDesfazer(rotulo: string, texto: string, para: number | undefined) {
+    const escolhidos = (lista?.cards || []).filter((c) => marcados.has(c.id) && c.fase_id !== para);
+    if (!escolhidos.length || !window.confirm(`${rotulo}: ${escolhidos.length} cartão(ões). Confirmar?`)) return;
+    for (const c of escolhidos) await adiados.gravarDoCartao(c.id);
+    setMarcados(new Set());
+    adiados.adiar({
+      texto: `${texto}: ${escolhidos.length} cartão(ões)`,
+      mudancas: escolhidos.map((card) => (para ? { card, para } : { card, arquivar: true })),
+      // todos de uma vez: se a página for fechada, nenhum pedido fica para depois
+      gravar: async () => {
+        const r = await Promise.allSettled(escolhidos.map((c) => (para
+          ? fluxosApi.mover(c.id, { fase_id: para }, { aoSair: true }) : fluxosApi.arquivar(c.id, true, { aoSair: true }))));
+        const falhas = r.flatMap((x, n) => (x.status === 'rejected' ? [`${escolhidos[n].titulo}: ${mensagem(x.reason)}`] : []));
+        if (falhas.length) throw new Error(`Não deu certo em ${falhas.length}: ${falhas.slice(0, 5).join('; ')}`);
+      },
+    });
+  }
+
   function exportar() {
-    const extras = (detalhe?.campos || []).filter((c) => c.ativo && lista.cards.some((card) => card.valores[c.chave] !== undefined));
+    const extras = (detalhe?.campos || []).filter((c) => c.ativo && naLista.some((card) => card.valores[c.chave] !== undefined));
     baixarCsv(`${fluxo.nome}.csv`, ['titulo', 'fase', 'responsavel', 'tags', 'prazo', ...extras.map((c) => c.rotulo)],
-      lista.cards.map((c) => [c.titulo, c.fase_nome, c.responsavel_nome, c.tags.join('|'), c.prazo ? dataBr(c.prazo) : '',
+      naLista.map((c) => [c.titulo, c.fase_nome, c.responsavel_nome, c.tags.join('|'), c.prazo ? dataBr(c.prazo) : '',
         // o que vier começando com = + - @ é texto, nunca fórmula da planilha
         ...extras.map((x) => (c.valores[x.chave] === undefined ? '' : valorDe(c, x)))]
         .map((v) => (typeof v === 'string' && /^[=+\-@]/.test(v) ? `'${v}` : v))));
   }
 
   const desfecho = (faseId: number) => ({
-    conclusao: detalhe.fases.find((f) => f.id === faseId)?.conclusao, perda: fluxo.config.fases_perda?.includes(faseId),
+    conclusao: detalhe.fases.find((f) => f.id === faseId)?.conclusao, perda: ehPerda(faseId),
   });
 
   const colunasTabela: Coluna<Card>[] = [
@@ -244,10 +288,26 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
     { id: 'titulo', titulo: 'Título', celula: (c) => c.titulo, ordem: (c) => c.titulo },
     { id: 'fase', titulo: 'Fase', celula: (c) => c.fase_nome, ordem: (c) => fases.findIndex((f) => f.id === c.fase_id) },
     { id: 'resp', titulo: 'Responsável', celula: (c) => c.responsavel_nome || '—', ordem: (c) => c.responsavel_nome || '' },
-    { id: 'prazo', titulo: 'Prazo', celula: (c) => <PrazoPilula card={c} {...desfecho(c.fase_id)} />, ordem: (c) => prazoDoCard(c) || '9999' },
+    { id: 'prazo', titulo: 'Prazo', celula: (c) => <PrazoPilula card={c} {...desfecho(c.fase_id)} />, ordem: (c) => prazoQueVale(c) || '9999' },
     ...noLayout.map((campo): Coluna<Card> => ({ id: campo.chave, titulo: campo.rotulo, celula: (c) => valorDe(c, campo), ordem: (c) => valorDe(c, campo) })),
     { id: 'atualizado', titulo: 'Atualizado', celula: (c) => new Date(c.atualizado_em).toLocaleDateString('pt-BR'), ordem: (c) => c.atualizado_em },
   ];
+
+  const linhasDo = (c: Card): LinhaDoCartao[] => {
+    if (noLayout.length) return noLayout.filter((x) => c.valores[x.chave] !== undefined).map((x) => ({ rotulo: x.rotulo, texto: valorDe(c, x) }));
+    const parte = parteDoCartao(c);
+    const processo = String(c.valores.numero_processo ?? '');
+    const segunda = campoValor && c.valores[campoValor.chave] !== undefined ? valorDe(c, campoValor)
+      : processo && !c.titulo.includes(processo) ? processo : '';
+    return [parte, segunda].filter((t): t is string => !!t).map((t) => ({ texto: t }));
+  };
+  const escolherOrdem = (o: Ordem) => { setOrdem(o); salvarOrdem(sessao.usuario.id, id, o); };
+  const esconder = (faseId: number) => setEscondidas((antes) => {
+    const novo = antes.includes(faseId) ? antes.filter((x) => x !== faseId) : [...antes, faseId];
+    salvarEscondidas(sessao.usuario.id, id, novo);
+    return novo;
+  });
+  const porCriacao = ordem === 'novos' || ordem === 'antigos';
 
   const filtro = (chave: string, v: string) => setFiltros((f) => ({ ...f, [chave]: v }));
   const nFiltros = Object.values(filtros).filter(Boolean).length;
@@ -277,25 +337,35 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
             </button>
           );
         })}
-        {podeConfigurar && (
-          <>
-            <i aria-hidden />
-            {([['formularios', 'Formulários', FileText], ['fases', 'Fases', Layers], ['movimentos', 'Movimentos', ArrowRightLeft],
-              ['campos', 'Campos', TextCursorInput], ['automacoes', 'Automações', Zap], ['geral', 'Ajustes', Settings]] as const).map(([v, rotulo, Icone]) => (
-                <button key={v} type="button" onClick={() => onConfigurar(v)}><Icone className="w-4 h-4" strokeWidth={1.8} />{rotulo}</button>
-            ))}
-          </>
-        )}
         <span className="fx-fim" />
         <button type="button" onClick={() => fluxosApi.duplicados(id).then((r) => setDuplicados(r.grupos)).catch((e) => setErro(mensagem(e)))}>
           <Copy className="w-4 h-4" strokeWidth={1.8} />Duplicados
         </button>
         {sessao.usuario.papel === 'dono' && <button type="button" onClick={() => setImportar(true)}><FileUp className="w-4 h-4" strokeWidth={1.8} />Importar</button>}
-        {emLista && <button type="button" onClick={exportar} disabled={!lista.cards.length}><Download className="w-4 h-4" strokeWidth={1.8} />Exportar</button>}
+        {emLista && <button type="button" onClick={exportar} disabled={!naLista.length}><Download className="w-4 h-4" strokeWidth={1.8} />Exportar</button>}
+        {podeConfigurar && (
+          <MenuSuspenso rotulo="Configurar quadro" icone={SlidersHorizontal}>
+            {(fechar) => ([['formularios', 'Formulários', FileText], ['fases', 'Fases', Layers], ['movimentos', 'Movimentos', ArrowRightLeft],
+              ['campos', 'Campos', TextCursorInput], ['automacoes', 'Automações', Zap], ['geral', 'Ajustes', Settings]] as const).map(([v, rotulo, Icone]) => (
+                <button key={v} type="button" className="fx-opcao" onClick={() => { fechar(); onConfigurar(v); }}><Icone className="w-4 h-4" strokeWidth={1.8} />{rotulo}</button>
+            ))}
+          </MenuSuspenso>
+        )}
       </nav>
 
       <div className="fx-filtros" role="group" aria-label="Busca e filtros">
         <Busca valor={texto} onChange={setTexto} placeholder="Buscar neste quadro…" />
+        <MenuSuspenso rotulo="Ordenar" icone={ArrowUpDown} valor={ordem === 'prazo' ? undefined : ORDENS.find(([o]) => o === ordem)?.[1]}>
+          {(fechar) => (
+            <>
+              {ORDENS.map(([o, rotulo]) => (
+                <button key={o} type="button" className="fx-opcao" aria-pressed={ordem === o} data-ativo={ordem === o}
+                  onClick={() => { escolherOrdem(o); fechar(); }}>{rotulo}{ordem === o && <Check className="w-4 h-4" />}</button>
+              ))}
+              <p className="fx-menu-nota">Prazo de 3 dias ou menos fica sempre no topo; logo abaixo, “Definir prazo”.</p>
+            </>
+          )}
+        </MenuSuspenso>
         <MenuSuspenso rotulo="Responsável" icone={User} valor={pessoas.find((p) => String(p.id) === filtros.responsavel)?.nome}>
           {(fechar) => [{ id: '', nome: 'Todos' }, ...pessoas].map((p) => (
             <button key={p.id} type="button" className="fx-opcao" data-ativo={(filtros.responsavel || '') === String(p.id)}
@@ -348,7 +418,7 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
         {nFiltros > 0 && <button type="button" className="fx-limpar" onClick={() => setFiltros(FILTROS_VAZIOS)}><X className="w-3.5 h-3.5" />Limpar filtros</button>}
       </div>
 
-      {erro && <div className="k-modal-erro" role="alert">{erro}</div>}
+      {erro && <div className="k-modal-erro" role="alert">{erro} <Botao onClick={() => { setErro(''); void carregar(); }}>Tentar de novo</Botao></div>}
       {!fases.length && <Vazio titulo="Este quadro ainda não tem fases">{podeConfigurar && <Botao onClick={() => onConfigurar('fases')}>Criar as fases</Botao>}</Vazio>}
 
       {emLista ? (
@@ -359,7 +429,7 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
               {!arquivados && (
                 <select className="k-select" value="" aria-label="Mover selecionados" onChange={(e) => {
                   const fase = Number(e.target.value);
-                  if (fase) emMassa('Mover de fase', (c) => fluxosApi.mover(c, { fase_id: fase }));
+                  if (fase) void emMassaComDesfazer('Mover de fase', `Movidos para “${fases.find((f) => f.id === fase)?.nome}”`, fase);
                 }}>
                   <option value="">Mover para…</option>{fases.map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}
                 </select>
@@ -372,29 +442,48 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
                   <option value="">Atribuir a…</option>{pessoas.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
                 </select>
               )}
-              <Botao onClick={() => emMassa(arquivados ? 'Desarquivar' : 'Arquivar', (c) => fluxosApi.arquivar(c, !arquivados))}>{arquivados ? 'Desarquivar' : 'Arquivar'}</Botao>
+              <Botao onClick={() => (arquivados ? void emMassa('Desarquivar', (c) => fluxosApi.arquivar(c, false))
+                : void emMassaComDesfazer('Arquivar', 'Arquivados', undefined))}>{arquivados ? 'Desarquivar' : 'Arquivar'}</Botao>
               <Botao onClick={() => setMarcados(new Set())}>Limpar seleção</Botao>
             </div>
           )}
-          {lista.quantidade > lista.cards.length && <p className="k-campo-dica">Mostrando {lista.cards.length} de {lista.quantidade}. Use os filtros para ver o restante.</p>}
-          <div className="fx-barra">
-            <Botao onClick={() => setMarcados(new Set(lista.cards.map((c) => c.id)))} disabled={!lista.cards.length}>Selecionar todos</Botao>
-          </div>
-          <Tabela colunas={colunasTabela} linhas={lista.cards} chave={(c) => c.id} onLinha={(c) => setAberto(c.id)} porPagina={20}
-            reiniciarCom={`${texto}|${arquivados}|${JSON.stringify(filtros)}`} rotulo="cartões" />
+          {!lista ? (!erro && <p className="fx-carregando">Carregando…</p>) : (
+            <>
+              {lista.quantidade > lista.cards.length && <p className="fx-nota">Mostrando {lista.cards.length} de {lista.quantidade}. Use os filtros para ver o restante.</p>}
+              <div className="fx-barra">
+                <Botao onClick={() => setMarcados(new Set(naLista.map((c) => c.id)))} disabled={!naLista.length}>Selecionar todos</Botao>
+              </div>
+              <Tabela colunas={colunasTabela} linhas={naLista} chave={(c) => c.id} onLinha={(c) => void abrir(c.id)} porPagina={20}
+                reiniciarCom={`${texto}|${arquivados}|${ordem}|${JSON.stringify(filtros)}`} rotulo="cartões" />
+            </>
+          )}
         </>
       ) : (
         <div className="fx-colunas" ref={quadroRef}>
           {fases.map((f) => {
-            const col = colunas[f.id];
+            const col = vistas[f.id];
+            const dados = col === 'erro' ? undefined : col;
+            const final = ehFinal(f.id);
+            const escondida = final && escondidas.includes(f.id);
             return (
-              <section key={f.id} className="fx-coluna" data-alvo={alvo === f.id} aria-label={f.nome} data-fase={f.id}
-                style={{ '--fase': f.cor || COR_PADRAO } as CSSProperties}>
+              <section key={f.id} className="fx-coluna" data-alvo={alvo === f.id} data-final={final} data-escondida={escondida} aria-label={f.nome} data-fase={f.id}
+                style={{ '--fase': corDaFase(f.cor, fluxo.setor) } as CSSProperties}>
                 <div className="fx-coluna-cab">
-                  <i />
                   <span className="truncate" title={f.descricao || f.nome}>{f.nome}</span>
-                  <small>{col?.quantidade ?? '—'}</small>
-                  {podeConfigurar && (
+                  {dados && <small>{dados.quantidade}</small>}
+                  {!!dados?.urgentes && (
+                    <em className="fx-urgentes" title={`${dados.urgentes} com prazo atrasado ou para hoje`}>
+                      <span aria-hidden="true">{dados.urgentes}</span><span className="sr-only">{dados.urgentes} com prazo atrasado ou para hoje</span>
+                    </em>
+                  )}
+                  <span className="fx-fim" />
+                  {final && (
+                    <button type="button" aria-pressed={escondida} title={escondida ? 'Mostrar os cartões' : 'Esconder os cartões'}
+                      aria-label={`${escondida ? 'Mostrar' : 'Esconder'} os cartões de ${f.nome}`} onClick={() => esconder(f.id)}>
+                      {escondida ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  )}
+                  {podeConfigurar && !escondida && (
                     <>
                       <button type="button" title="Configurar o formulário desta fase" aria-label={`Formulário da fase ${f.nome}`}
                         onClick={() => onConfigurar('formularios', f.id)}><Settings className="w-4 h-4" /></button>
@@ -403,32 +492,32 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
                     </>
                   )}
                 </div>
-                {col?.soma !== undefined && campoValor && <div className="fx-soma">{somaEmTexto(col.soma, campoValor)}</div>}
+                {!escondida && dados?.soma !== undefined && campoValor && <div className="fx-soma">{somaEmTexto(dados.soma, campoValor)}</div>}
                 <div className="fx-coluna-corpo">
-                  {col?.cards.map((c) => (
-                    <div key={c.id} className="fx-card" role="button" tabIndex={0} draggable={false}
-                      onPointerDown={(e) => segurar(e, c)}
-                      onClick={() => { if (!arrastou.current) setAberto(c.id); }} onKeyDown={(e) => { if (e.key === 'Enter') setAberto(c.id); }}>
-                      <b>{c.titulo}</b>
-                      {noLayout.length > 0 && (
-                        <dl>{noLayout.filter((x) => c.valores[x.chave] !== undefined).map((x) => <div key={x.chave}><dt>{x.rotulo}:</dt><dd>{valorDe(c, x)}</dd></div>)}</dl>
-                      )}
-                      {(c.tags.length > 0 || c.formulario_pendente || prazoDoCard(c)) && (
-                        <div className="fx-linha">
-                          <PrazoPilula card={c} {...desfecho(c.fase_id)} />
-                          {c.formulario_pendente && <Pilula tom="alerta"><AlertCircle className="w-3 h-3 inline" /> Formulário pendente</Pilula>}
-                          {c.tags.map((t) => <Pilula key={t} tom="suave" semPonto>{t}</Pilula>)}
-                        </div>
-                      )}
-                      <div className="fx-linha">
-                        {c.responsavel_nome && <span title={c.responsavel_nome}><Avatar nome={c.responsavel_nome} tamanho={24} /></span>}
-                        {c.conversa_id && <MessageCircle className="w-4 h-4" aria-label="Tem conversa no WhatsApp" />}
-                        <button type="button" className="k-pilula fx-fim" data-sem-ponto="true" onClick={(e) => { e.stopPropagation(); setMover({ card: c }); }}>Mover</button>
-                      </div>
-                    </div>
-                  ))}
-                  {col && col.quantidade > col.cards.length && (
-                    <Botao onClick={() => { paginas.current[f.id] = (paginas.current[f.id] || 1) + 1; carregar(); }}>Ver mais ({col.quantidade - col.cards.length})</Botao>
+                  {!col && !erro && <div className="fx-esqueleto" role="status"><span className="sr-only">Carregando…</span><i /><i /></div>}
+                  {(col === 'erro' || (!col && erro)) && (
+                    <div className="fx-falhou"><p>Não deu para carregar esta fase.</p><Botao onClick={() => { setErro(''); void carregar(); }}>Tentar de novo</Botao></div>
+                  )}
+                  {escondida && dados ? (
+                    <button type="button" className="fx-escondidos" onClick={() => esconder(f.id)}>
+                      {dados.quantidade === 1 ? '1 cartão escondido' : `${dados.quantidade} cartões escondidos`}
+                    </button>
+                  ) : dados?.cards.map((c) => {
+                    const prazo = prazoQueVale(c);
+                    const pode = destinos(fases, c.fase_id, fluxo.config.restringir_movimento, detalhe.transicoes);
+                    return (
+                      <CartaoQuadro key={c.id} card={c} linhas={linhasDo(c)}
+                        prazo={prazoNoCartao(prazo ? diffDiasIso(prazo) : null, c, desfecho(c.fase_id))}
+                        criado={porCriacao ? new Date(c.criado_em).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : null}
+                        onSegurar={(e) => segurar(e, c)} onAbrir={() => { if (!arrastou.current) void abrir(c.id); }}
+                        onAvancar={final || !pode.length ? undefined : () => {
+                          if (pode.length === 1) void moverPara(c, pode[0].id);
+                          else setMover({ card: c, fase: proximaFase(fases, c.fase_id, pode)?.id });
+                        }} />
+                    );
+                  })}
+                  {!escondida && dados && dados.quantidade > dados.cards.length && (
+                    <Botao onClick={() => { paginas.current[f.id] = (paginas.current[f.id] || 1) + 1; carregar(); }}>Ver mais ({dados.quantidade - dados.cards.length})</Botao>
                   )}
                 </div>
               </section>
@@ -442,7 +531,7 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
         onSalva={() => { setEditarFase(null); atualizar(); }} />}
       {novo && <NovoCard detalhe={detalhe} pessoas={pessoas} onFechar={() => setNovo(false)} onCriado={() => { setNovo(false); atualizar(); }} />}
       {mover && <MoverCard detalhe={detalhe} card={mover.card} faseInicial={mover.fase} pessoas={pessoas}
-        onFechar={() => setMover(null)} onMovido={() => { setMover(null); atualizar(); }} />}
+        onFechar={() => setMover(null)} onMovido={() => setMover(null)} />}
       {aberto && <CardDetalhe cardId={aberto} fluxos={fluxos} pessoas={pessoas} sessao={sessao} onFechar={() => setAberto(null)} onMudou={atualizar} />}
       {duplicados && (
         <Modal titulo="Possíveis duplicados" sub="Mesmo título, telefone ou CPF/CNPJ neste quadro" onFechar={() => setDuplicados(null)} largura={620}>
@@ -450,7 +539,7 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
           {duplicados.map((g) => (
             <div key={`${g.por}:${g.valor}`} className="fx-item"><div>
               <small>Mesmo {g.por === 'titulo' ? 'título' : g.por === 'telefone' ? 'telefone' : 'CPF/CNPJ'}: {g.valor}</small>
-              <div className="fx-linha">{g.cards.map((c) => <Botao key={c.id} onClick={() => { setDuplicados(null); setAberto(c.id); }}>{c.titulo}</Botao>)}</div>
+              <div className="fx-linha">{g.cards.map((c) => <Botao key={c.id} onClick={() => { setDuplicados(null); void abrir(c.id); }}>{c.titulo}</Botao>)}</div>
             </div></div>
           ))}
         </Modal>

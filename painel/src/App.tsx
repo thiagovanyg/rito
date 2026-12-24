@@ -13,6 +13,8 @@ import {
 } from './lib/menu';
 import { HORAS_VISIVEIS } from './lib/horas';
 import { BarraCelular, MenuCelular, MenuLateral, iconeDoItem, type BotaoDaBarra, type DadosDoMenu } from './components/MenuLateral';
+import { AvisoCartoes } from './components/fluxos/AvisoCartoes';
+import { adiados } from './lib/adiados';
 import { TelaAuth } from './components/TelaAuth';
 import { Notificacoes } from './components/Notificacoes';
 import { RadarInicio } from './components/RadarInicio';
@@ -366,6 +368,7 @@ export function App() {
   }, []);
 
   async function sair() {
+    await adiados.gravarTudo(); // o que estava nos 5 segundos do "Desfazer" é gravado antes de a sessão acabar
     await authApi.sair().catch(() => {});
     setSessao(null);
     setSecao('radar');
@@ -453,6 +456,7 @@ export function App() {
   return (
     <div className="min-h-screen flex bg-[#f5f5f3] text-[#15181e] rito-shell transition-colors duration-200">
       <MenuLateral d={dadosMenu} marca={marca} onInicio={() => irPara('radar')} />
+      <AvisoCartoes />
 
       {/* Área principal */}
       <div className="flex-1 flex flex-col min-w-0">
