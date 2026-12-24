@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { caixinhaDaSecao, itensDoMenu, secaoTemItem, type Caixinha, type ChaveSecao, type ItemMenu, type Menu, type SecaoMenu } from '../lib/menu';
 import { Avatar } from './Avatar';
+import { DESENHO_DO_QUADRO } from './iconesQuadro';
 import './MenuLateral.css';
 
 type Icone = ComponentType<{ className?: string }>;
@@ -18,7 +19,7 @@ const ICONE_ITEM: Record<string, Icone> = {
   atendimento: MessageCircle, jurisprudencia: BookOpen, financeiro: Wallet, contratos: FileSignature, recebimentos: Receipt,
   usuarios: UserCog, quadros: Workflow, integracoes: Plug, ia: Bot, configuracoes: Settings,
 };
-export const iconeDoItem = (i: ItemMenu): Icone => (i.quadro !== undefined ? SquareKanban : ICONE_ITEM[i.chave] ?? SquareKanban);
+export const iconeDoItem = (i: ItemMenu): Icone => (i.quadro !== undefined ? DESENHO_DO_QUADRO[i.icone ?? 'quadro'] : ICONE_ITEM[i.chave] ?? SquareKanban);
 
 const ICONE_SECAO: Record<ChaveSecao, Icone> = {
   escritorio: Briefcase, controladoria: ShieldCheck, comercial: Handshake, operacional: BriefcaseBusiness,

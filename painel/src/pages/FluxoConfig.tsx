@@ -11,6 +11,8 @@ import { NOMES_TIPOS, TIPOS_COM_LISTA } from '../lib/fluxos';
 import { Abas, Botao, Campo, Migalha, Modal, Pilula, Topo, Vazio } from '../ui/kit';
 import { CamposFormulario, type Opcao } from '../components/fluxos/CamposFormulario';
 import { mensagem } from '../components/fluxos/Modais';
+import { DESENHO_DO_QUADRO } from '../components/iconesQuadro';
+import { ICONES_QUADRO } from '../lib/icones-quadro';
 import { COR_PADRAO, FaseModal } from '../components/fluxos/FaseModal';
 import { AbaAutomacoes } from './Automacoes';
 
@@ -104,6 +106,7 @@ function Geral({ detalhe, recarregar, sujar, onApagado }: Parte & { onApagado: (
         motivos_de_perda: (c.motivos_de_perda || []).map((x) => x.trim()).filter(Boolean), fases_ganho: c.fases_ganho || [],
         fases_perda: c.fases_perda || [], campo_valor: c.campo_valor || null, layout_card: { campos: layout },
         ...(cargos ? { cargos: c.cargos || [] } : {}),
+        icone: c.icone || null,
       },
     }));
     if (ok) { sujar(false); await recarregar(); }
@@ -116,6 +119,20 @@ function Geral({ detalhe, recarregar, sujar, onApagado }: Parte & { onApagado: (
         <Campo rotulo="Descrição" className="fx-campo-largo"><textarea className="k-textarea" value={d.descricao} maxLength={1000} onChange={(e) => mudar({ descricao: e.target.value })} /></Campo>
         <Campo rotulo="Cor"><input type="color" value={d.cor || COR_PADRAO} onChange={(e) => mudar({ cor: e.target.value })} /></Campo>
         <div className="k-campo"><span>Situação</span><div className="fx-opcoes"><label><input type="checkbox" checked={d.ativo} onChange={(e) => mudar({ ativo: e.target.checked })} />Quadro ativo</label></div></div>
+      </div>
+
+      <div className="k-campo"><span>Ícone no menu</span>
+        <div className="fx-icones">
+          <button type="button" className="fx-icone-auto" aria-pressed={!c.icone} onClick={() => config({ icone: null })}>Automático</button>
+          {ICONES_QUADRO.map(([id, rotulo]) => {
+            const Ic = DESENHO_DO_QUADRO[id];
+            return (
+              <button key={id} type="button" aria-pressed={c.icone === id} aria-label={rotulo} title={rotulo} onClick={() => config({ icone: id })}>
+                <Ic className="w-4 h-4" />
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       <div className="k-campo"><span>Campos que aparecem no cartão (até 3)</span>

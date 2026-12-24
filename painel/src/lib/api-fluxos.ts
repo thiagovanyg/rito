@@ -50,6 +50,8 @@ export interface ConfigFluxo {
   campo_valor?: string | null;
   restringir_movimento?: boolean;
   layout_card?: { campos?: string[] };
+  /** ícone do quadro no menu; null = o Rito sugere */
+  icone?: string | null;
 }
 
 export type Setor = 'comercial' | 'operacional' | 'juridico' | 'controladoria';

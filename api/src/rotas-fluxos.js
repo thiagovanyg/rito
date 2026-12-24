@@ -650,6 +650,11 @@ async function lerConfig(c, fluxoId) {
     }
   }
   if (c.restringir_movimento !== undefined) out.restringir_movimento = booleano(c.restringir_movimento, false);
+  // ícone do quadro no menu: só o apelido (o desenho é do painel); vazio = o painel sugere um
+  if (c.icone !== undefined) {
+    if (c.icone !== null && c.icone !== '' && !(typeof c.icone === 'string' && /^[a-z]{1,30}$/.test(c.icone))) falha(400, 'Ícone inválido.');
+    out.icone = c.icone || null;
+  }
   if (c.layout_card !== undefined) {
     const l = c.layout_card ?? {};
     if (typeof l !== 'object' || Array.isArray(l) || JSON.stringify(l).length > 10000) falha(400, 'Desenho do cartão inválido.');

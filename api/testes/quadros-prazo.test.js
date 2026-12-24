@@ -265,3 +265,12 @@ test('quem confere por token não vale', async () => {
   assert.equal(podeConferirPrazo({ papel: 'dono', via_token: true }), false);
   assert.equal(podeConferirPrazo({ papel: 'estagiario' }), false);
 });
+
+test('o ícone do quadro é guardado nos ajustes, vem na lista dos quadros e pode voltar ao automático', async () => {
+  const icone = async () => (await ok(DONO, 'GET', '/api/fluxos')).fluxos.find((f) => f.id === ctx.quadro).config.icone;
+  await ok(DONO, 'PATCH', `/api/fluxos/${ctx.quadro}`, { config: { icone: 'radar' } });
+  assert.equal(await icone(), 'radar');
+  assert.equal((await DONO('PATCH', `/api/fluxos/${ctx.quadro}`, { config: { icone: '<svg>' } })).status, 400);
+  await ok(DONO, 'PATCH', `/api/fluxos/${ctx.quadro}`, { config: { icone: null } });
+  assert.equal(await icone(), null);
+});

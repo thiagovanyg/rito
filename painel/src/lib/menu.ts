@@ -1,5 +1,6 @@
 // O menu do escritório: seções, itens, telas de cada item (abas), quem vê o quê e para onde vão os endereços antigos.
 // Aqui não há tela nem chamada à API: é só a regra, para poder ser testada. A API confere as permissões de novo.
+import { iconesDosQuadros, type IconeQuadro, type QuadroComIcone } from './icones-quadro.ts';
 import type { SessaoRito } from './api';
 import { HORAS_VISIVEIS } from './horas.ts';
 import { CONTRIBUIDORES } from './pedagio.ts';
@@ -83,11 +84,13 @@ export interface ItemMenu {
   telas: SecaoDestino[];
   /** item que abre um quadro */
   quadro?: number;
+  /** o ícone desse quadro (lib/icones-quadro.ts) */
+  icone?: IconeQuadro;
 }
 export type ChaveSecao = 'escritorio' | 'controladoria' | 'comercial' | 'operacional' | 'financeiro' | 'administrativo';
 export interface SecaoMenu { chave: ChaveSecao; rotulo: string; itens: ItemMenu[] }
 export interface Menu { topo: ItemMenu[]; secoes: SecaoMenu[]; base: ItemMenu[] }
-export interface QuadroDoMenu { id: number; nome: string; setor: string }
+export type QuadroDoMenu = QuadroComIcone;
 
 const item = (chave: string, rotulo: string, ...telas: SecaoDestino[]): ItemMenu => ({ chave, rotulo, telas });
 
@@ -141,12 +144,13 @@ const soPermitidas = (s: SessaoRito) => (i: ItemMenu): ItemMenu[] => {
 export function montarMenu(s: SessaoRito, quadros: QuadroDoMenu[]): Menu {
   const permitir = soPermitidas(s);
   const meus = pode(s, 'procedimentos') ? quadros : [];
+  const icones = iconesDosQuadros(meus);
   const secoes = SECOES.map((sec) => ({
     chave: sec.chave,
     rotulo: sec.rotulo,
     itens: sec.itens.flatMap((i) => ('quadros' in i
       ? meus.filter((q) => i.quadros.includes(q.setor))
-        .map((q): ItemMenu => ({ chave: `quadro-${q.id}`, rotulo: q.nome, telas: ['procedimentos'], quadro: q.id }))
+        .map((q): ItemMenu => ({ chave: `quadro-${q.id}`, rotulo: q.nome, telas: ['procedimentos'], quadro: q.id, icone: icones.get(q.id) }))
       : permitir(i))),
   })).filter((sec) => sec.itens.length > 0);
   return { topo: TOPO.flatMap(permitir), secoes, base: BASE.flatMap(permitir) };

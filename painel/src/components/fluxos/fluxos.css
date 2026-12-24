@@ -180,3 +180,9 @@ main:has(.fx-colunas) { max-width: none; padding-left: 14px; padding-right: 14px
   .fx-nav .fx-menu-caixa, .fx-filtros .fx-menu-caixa { position: fixed; top: auto; left: 8px; right: 8px; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); width: auto; max-height: 60vh; z-index: 60; }
 }
 .fx-card-pe .sl-avatar { font-size: 13px !important; letter-spacing: -.02em; }
+/* escolha do ícone do quadro (Ajustes) */
+.fx-icones { display: flex; flex-wrap: wrap; gap: 6px; }
+.fx-icones button { min-width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center; border-radius: 10px; border: 1px solid var(--rito-contorno); color: var(--sl-tinta); cursor: pointer; }
+.fx-icones button:hover { background: var(--sl-grupo); }
+.fx-icones button[aria-pressed='true'] { background: var(--sl-tinta); color: var(--sl-interno); border-color: transparent; }
+.fx-icones .fx-icone-auto { padding: 0 12px; font-size: 14px; }
