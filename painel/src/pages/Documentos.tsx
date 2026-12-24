@@ -263,7 +263,7 @@ export function PaginaDocumentos({ veDrive = false, noDrive = false }: { veDrive
           <button type="button" onClick={() => setAviso(null)} className="cursor-pointer" aria-label="Fechar"><X className="w-3.5 h-3.5" /></button>
         </div>
       )}
-      {erro && <div className="k-aviso" data-tom="urgente"><AlertTriangle className="w-4 h-4 mt-0.5" />{erro}</div>}
+      {erro && !(falhou && !(arquivos.length || docs.length)) && <div className="k-aviso" data-tom="urgente"><AlertTriangle className="w-4 h-4 mt-0.5" />{erro}</div>}
       {mensagemCobranca && (
         <div className="rounded-[24px] p-5 bg-[var(--sl-interno)] space-y-2.5">
           <div className="flex items-center justify-between">

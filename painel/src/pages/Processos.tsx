@@ -193,7 +193,7 @@ export function PaginaProcessos({ sessao, buscaGlobal, onAtualizarResumo, onAbri
       />
 
       {aviso && <div className="k-aviso" data-tom="ok"><Check className="w-4 h-4 mt-0.5" />{aviso}</div>}
-      {erro && <div className="k-aviso" data-tom="urgente"><AlertTriangle className="w-4 h-4 mt-0.5" />{erro}</div>}
+      {erro && !(falhou && !processos.length) && <div className="k-aviso" data-tom="urgente"><AlertTriangle className="w-4 h-4 mt-0.5" />{erro}</div>}
 
       <Grupo pasta icone={Briefcase} titulo="Processos" meio={<Busca valor={buscaLocal} onChange={setBuscaLocal} placeholder="Número, classe, tribunal ou cliente" autoFocus />} extra={
         falhou && !processos.length ? undefined : <Chips valor={aba} onChange={setAba} opcoes={[
