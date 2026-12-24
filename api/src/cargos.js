@@ -152,7 +152,7 @@ const REGRAS = [
 ];
 // POST que só lê (perguntar aos autos, consultar a lei) e POST que é edição (puxar/soltar conversa, concluir)
 const POST_DE_LEITURA = [/^\/api\/bases\/(importar-infinitum\/previa|oab\/buscar)$/, /^\/api\/whatsapp\/assistente\/simular$/, /^\/api\/processos\/\d+\/(perguntar|autos\/perguntar|sincronizar|mni)$/, /^\/api\/legislacao\//, /^\/api\/consultas$/];
-const POST_DE_EDICAO = [/^\/api\/whatsapp\/inbox\/\d+\/(puxar|soltar)$/, /^\/api\/cards\/\d+\/(mover|enviar|arquivar|desarquivar)$/, /\/concluir$/, /\/reabrir$/, /\/desfazer-reabertura$/, /\/(ler|lida|vista|vistas|cumprir|adiar)$/,
+const POST_DE_EDICAO = [/^\/api\/whatsapp\/inbox\/\d+\/(puxar|soltar)$/, /^\/api\/cards\/\d+\/(mover|enviar|arquivar|desarquivar|conferir-prazo)$/, /\/concluir$/, /\/reabrir$/, /\/desfazer-reabertura$/, /\/(ler|lida|vista|vistas|cumprir|adiar)$/,
   /^\/api\/(intimacoes\/\d+\/(juntar|separar|nao-repetida|data-conferida)|publicacoes\/(recebidas\/\d+\/(reprocessar|resolver)|consultar-agora))$/];
 const DELETE_DA_PROPRIA_AUTORIA = [/^\/api\/chat\/mensagens\/\d+$/];
 // rotas que exigem uma ação especial além do módulo

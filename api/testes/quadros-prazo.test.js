@@ -1,0 +1,267 @@
+// Prazo dos cartões de quadro (E14c, passo 3): a ordem e a contagem olham todos os cartões (não só a página
+// entregue), publicação sem conferência fica logo abaixo dos urgentes, e só advogado ou assistente jurídico confere.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { PGlite } from '@electric-sql/pglite';
+import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
+
+const AQUI = path.dirname(fileURLToPath(import.meta.url));
+let pglite, socket, servidor, base, fecharBanco, pasta, db;
+
+function sessao() {
+  let cookie = null;
+  return async (metodo, caminho, corpo) => {
+    const res = await fetch(`${base}${caminho}`, {
+      method: metodo,
+      headers: { ...(corpo !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(cookie ? { Cookie: cookie } : {}) },
+      body: corpo !== undefined ? JSON.stringify(corpo) : undefined,
+    });
+    const sc = res.headers.get('set-cookie');
+    if (sc) cookie = sc.split(';')[0];
+    return { status: res.status, corpo: await res.json().catch(() => null) };
+  };
+}
+const DONO = sessao(), ADV = sessao(), ASS = sessao(), EST = sessao(), SEC = sessao(), OUTRO = sessao();
+const ctx = {};
+
+before(async () => {
+  pglite = new PGlite();
+  await pglite.exec('CREATE ROLE rito_app NOLOGIN');
+  socket = new PGLiteSocketServer({ db: pglite, port: 0, host: '127.0.0.1' });
+  await socket.start();
+  const porta = socket.server?.address?.().port ?? Number(socket.getServerConn().split(':').pop());
+  pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'rito-quadros-prazo-'));
+  Object.assign(process.env, {
+    CADASTRO_ABERTO: '1', DATABASE_URL: `postgres://postgres@127.0.0.1:${porta}/postgres?sslmode=disable`, DB_PAPEL: 'rito_app',
+    PG_MAX_CONEXOES: '1', MONITOR: '0', IA_PROVEDOR: 'nenhum', DOCS_PASTA: pasta, LIMITE_ESCRITA_MIN: '0',
+    RITO_CHAVE_SEGREDOS: crypto.randomBytes(32).toString('base64'),
+  });
+  delete process.env.DATAJUD_API_KEY;
+  db = await import('../src/db.js');
+  fecharBanco = db.fecharBanco;
+  db.abrirBanco();
+  const { migrar } = await import('../src/migrar.js');
+  await migrar(path.join(AQUI, '..', 'migracoes'));
+  const { criarServidor } = await import('../server.js');
+  servidor = criarServidor();
+  await new Promise((ok) => servidor.listen(0, '127.0.0.1', ok));
+  base = `http://127.0.0.1:${servidor.address().port}`;
+});
+
+after(async () => {
+  await new Promise((ok) => servidor?.close(ok));
+  await fecharBanco?.();
+  await socket?.stop();
+  await pglite?.close();
+  if (pasta) fs.rmSync(pasta, { recursive: true, force: true });
+});
+
+function cnj(n) {
+  const seq = String(n).padStart(7, '0');
+  const dv = 98n - (BigInt(`${seq}2026826010000`) % 97n);
+  return `${seq}${String(dv).padStart(2, '0')}20268260100`;
+}
+const HOJE = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+const dia = (n) => new Date(Date.parse(`${HOJE}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+const sql = (texto, vals) => db.comConta(ctx.conta, () => db.linhas(texto, vals));
+
+async function ok(quem, metodo, caminho, corpo) {
+  const r = await quem(metodo, caminho, corpo);
+  assert.ok(r.status < 300, `${metodo} ${caminho}: ${r.status} ${JSON.stringify(r.corpo)}`);
+  return r.corpo;
+}
+
+/** Envia uma publicação fictícia pela porta de entrada e devolve o id do cartão criado. */
+async function publicacao(n) {
+  const res = await fetch(ctx.endereco.replace(/^https?:\/\/[^/]+/, base), { method: 'POST',
+    body: JSON.stringify({ processo: cnj(n), data: dia(-1), texto: `Intimação fictícia ${n}: manifeste-se a parte autora sobre o documento ${n} juntado aos autos.` }) });
+  assert.equal(res.status, 200);
+  const [i] = await sql('SELECT id, card_id FROM intimacoes WHERE numero_limpo = $1', [cnj(n)]);
+  assert.ok(i?.card_id, 'a publicação precisa virar cartão');
+  return { card: i.card_id, intimacao: i.id };
+}
+
+// simula o que a IA e a automação "prazo do cartão = prazo sugerido" fariam
+const sugerir = (card, data) => sql(`UPDATE cards SET prazo = $2::date, valores = valores || jsonb_build_object('data_prazo_ia', $2::text) WHERE id = $1`, [card, data]);
+
+async function manual(titulo, prazo, fase = ctx.ordem) {
+  const r = await ok(DONO, 'POST', `/api/fluxos/${ctx.quadro}/cards`, { titulo, fase_id: fase, ...(prazo === null ? {} : { prazo: dia(prazo) }) });
+  return r.card.id;
+}
+
+const listar = async (extra = {}, quem = DONO, fase = ctx.ordem) => ok(quem, 'GET', `/api/fluxos/${ctx.quadro}/cards?${new URLSearchParams({ fase, ...extra })}`);
+const nomes = (r) => r.cards.map((c) => ctx.nomes[c.id]);
+const ver = async (id, quem = DONO) => (await ok(quem, 'GET', `/api/cards/${id}`)).card;
+
+test('preparo: escritório, equipe, quadro da Controladoria, fases e fonte de publicações', async () => {
+  const a = await ok(DONO, 'POST', '/api/auth/cadastro', { escritorio: 'Alfa Fictício', nome: 'Ana', email: 'ana@exemplo.test', senha: 'SenhaBoa123' });
+  ctx.conta = a.conta.id;
+  await ok(OUTRO, 'POST', '/api/auth/cadastro', { escritorio: 'Beta Fictício', nome: 'Bia', email: 'bia@exemplo.test', senha: 'SenhaBoa123' });
+  for (const [quem, papel] of [[ADV, 'advogado'], [ASS, 'assistente'], [EST, 'estagiario'], [SEC, 'secretaria']]) {
+    const m = await ok(DONO, 'POST', '/api/equipe', { nome: `Pessoa ${papel}`, email: `${papel}@exemplo.test`, papel, acesso_processos: 'todos' });
+    await ok(quem, 'POST', '/api/auth/entrar', { email: `${papel}@exemplo.test`, senha: m.senha_provisoria });
+  }
+  for (const [rotulo, tipo] of [['Data prazo IA', 'data'], ['Prazo petição', 'data'], ['Número processo', 'texto_curto'], ['Obrigatório', 'texto_curto']]) {
+    const r = await DONO('POST', '/api/fluxo-campos', { rotulo, tipo });
+    if (rotulo === 'Obrigatório') ctx.campo = r.corpo.campo;
+  }
+  const chaves = (await sql('SELECT chave FROM fluxo_campos')).map((c) => c.chave);
+  assert.ok(chaves.includes('data_prazo_ia') && chaves.includes('prazo_peticao'), chaves.join());
+  ctx.quadro = (await ok(DONO, 'POST', '/api/fluxos', { nome: 'Monitoramento fictício', setor: 'controladoria' })).fluxo.id;
+  const fase = async (nome, extra = {}) => (await ok(DONO, 'POST', `/api/fluxos/${ctx.quadro}/fases`, { nome, ...extra })).fase.id;
+  ctx.entrada = await fase('Entrada');
+  ctx.ordem = await fase('Ordem');
+  ctx.final = await fase('Resolvidas', { conclusao: true });
+  await ok(DONO, 'PUT', '/api/controladoria', { fluxo_id: ctx.quadro });
+  ctx.endereco = (await ok(DONO, 'POST', '/api/publicacoes/fontes', { nome: 'Captador Teste' })).endereco;
+});
+
+test('ordem: urgentes no topo, "Definir prazo" logo abaixo, nas quatro ordenações', async () => {
+  const pub = await publicacao(1);
+  const urgentePub = await publicacao(2);
+  await sugerir(urgentePub.card, dia(0));
+  await sql('UPDATE cards SET fase_id = $2 WHERE id = ANY($1::int[])', [[pub.card, urgentePub.card], ctx.ordem]);
+  const c = {
+    atrasado: await manual('atrasado', -1),
+    tres: await manual('tres', 3),
+    cinco: await manual('cinco', 5),
+    vinte: await manual('vinte', 20),
+    semA: await manual('semA', null),
+    semB: await manual('semB', null),
+    definir: pub.card,
+    iaHoje: urgentePub.card,
+  };
+  ctx.cards = c;
+  ctx.nomes = Object.fromEntries(Object.entries(c).map(([n, id]) => [id, n]));
+  // idade fixa: criação e entrada na fase em horas atrás (o atrasado é o mais antigo na fase)
+  const idade = { atrasado: 90, vinte: 80, cinco: 70, semA: 60, tres: 50, definir: 40, iaHoje: 30, semB: 20 };
+  for (const [n, h] of Object.entries(idade)) {
+    await sql(`UPDATE cards SET criado_em = now() - make_interval(hours => $2), entrou_na_fase_em = now() - make_interval(hours => $2) WHERE id = $1`, [c[n], h]);
+  }
+  const topo = ['atrasado', 'iaHoje', 'tres', 'definir'];
+  assert.deepEqual(nomes(await listar({ ordem: 'prazo' })), [...topo, 'cinco', 'vinte', 'semB', 'semA']);
+  assert.deepEqual(nomes(await listar({ ordem: 'sem_prazo' })), [...topo, 'semB', 'semA', 'cinco', 'vinte']);
+  assert.deepEqual(nomes(await listar({ ordem: 'novos' })), [...topo, 'semB', 'semA', 'cinco', 'vinte']);
+  assert.deepEqual(nomes(await listar({ ordem: 'antigos' })), [...topo, 'vinte', 'cinco', 'semA', 'semB']);
+  assert.equal((await DONO('GET', `/api/fluxos/${ctx.quadro}/cards?ordem=xx`)).status, 400);
+});
+
+test('o urgente que ficaria fora da primeira página vem nela, e a contagem considera todos', async () => {
+  // sem "ordem" (como antes), o atrasado seria o último da fase
+  assert.equal(nomes(await listar()).at(-1), 'atrasado');
+  const p1 = await listar({ ordem: 'prazo', limite: 1 });
+  assert.deepEqual(nomes(p1), ['atrasado']);
+  assert.equal(p1.quantidade, 8);
+  assert.equal(p1.urgentes, 2, 'atrasado e o de hoje (mesmo sugerido pela IA); o de 3 dias não conta');
+  const p2 = await listar({ ordem: 'prazo', limite: 3, pagina: 2 });
+  assert.deepEqual(nomes(p2), ['definir', 'cinco', 'vinte']);
+});
+
+test('o que o cartão informa: efetivo, a conferir e sugerido', async () => {
+  const hoje = await ver(ctx.cards.iaHoje);
+  assert.equal(hoje.prazo_a_conferir, true);
+  assert.equal(hoje.prazo_efetivo, dia(0));
+  assert.equal(hoje.prazo_sugerido, dia(0));
+  const definir = await ver(ctx.cards.definir);
+  assert.equal(definir.prazo_a_conferir, true);
+  assert.equal(definir.prazo_efetivo, null);
+  const comum = await ver(ctx.cards.cinco);
+  assert.equal(comum.prazo_a_conferir, false);
+  assert.equal(comum.publicacao, false);
+});
+
+test('fase de conclusão: sem urgência, sem "Definir prazo" e fora da contagem', async () => {
+  const pub = await publicacao(3);
+  await sugerir(pub.card, dia(-5));
+  await ok(DONO, 'POST', `/api/cards/${pub.card}/mover`, { fase_id: ctx.final });
+  const r = await listar({ ordem: 'prazo' }, DONO, ctx.final);
+  assert.equal(r.urgentes, 0);
+  assert.equal(r.cards[0].prazo_a_conferir, false);
+});
+
+test('conferir prazo: só advogado ou assistente jurídico, com auditoria; mudança posterior pede de novo', async () => {
+  const id = ctx.cards.definir;
+  const rota = `/api/cards/${id}/conferir-prazo`;
+  assert.equal((await EST('POST', rota, { prazo: dia(10) })).status, 403);
+  // a secretaria nem vê cartão ligado a processo
+  assert.ok([403, 404].includes((await SEC('POST', rota, { prazo: dia(10) })).status));
+  assert.equal((await OUTRO('POST', rota, { prazo: dia(10) })).status, 404);
+  assert.equal((await ASS('POST', rota, {})).status, 400);
+  assert.equal((await ASS('POST', `/api/cards/${ctx.cards.cinco}/conferir-prazo`, { prazo: dia(10) })).status, 400);
+  assert.equal((await ver(id)).prazo_a_conferir, true);
+
+  const r = await ASS('POST', rota, { prazo: dia(10) });
+  assert.equal(r.status, 200, JSON.stringify(r.corpo));
+  assert.equal(r.corpo.card.prazo_a_conferir, false);
+  assert.equal(r.corpo.card.prazo_efetivo, dia(10));
+  const [reg] = await sql(`SELECT usuario_nome, depois FROM auditoria WHERE acao = 'card.prazo_conferido' AND entidade_id = $1`, [String(id)]);
+  assert.equal(reg.usuario_nome, 'Pessoa assistente');
+  assert.equal(reg.depois.prazo, dia(10));
+
+  // quem não confere muda a data: volta a pedir conferência
+  await ok(EST, 'PATCH', `/api/cards/${id}`, { prazo: dia(30) });
+  assert.equal((await ver(id)).prazo_a_conferir, true);
+  // advogado digitando a data no cartão também confere
+  await ok(ADV, 'PATCH', `/api/cards/${id}`, { prazo: dia(12) });
+  assert.equal((await ver(id)).prazo_a_conferir, false);
+});
+
+test('"Não há prazo": tira a data sugerida e fica registrado; nova sugestão pede conferência', async () => {
+  const id = ctx.cards.iaHoje;
+  const r = await ok(ADV, 'POST', `/api/cards/${id}/conferir-prazo`, { sem_prazo: true });
+  assert.equal(r.card.prazo, null);
+  assert.equal(r.card.prazo_efetivo, null, 'a sugestão da IA deixa de contar');
+  assert.equal(r.card.prazo_a_conferir, false);
+  const [reg] = await sql(`SELECT usuario_nome, antes FROM auditoria WHERE acao = 'card.sem_prazo' AND entidade_id = $1`, [String(id)]);
+  assert.equal(reg.usuario_nome, 'Pessoa advogado');
+  assert.equal(reg.antes.prazo, dia(0));
+  await sugerir(id, dia(2));
+  const c = await ver(id);
+  assert.equal(c.prazo_a_conferir, true);
+  assert.equal(c.prazo_efetivo, dia(2));
+});
+
+test('estagiário preenchendo o prazo da petição não confere; advogado confere', async () => {
+  const pub = await publicacao(4);
+  await ok(EST, 'PATCH', `/api/cards/${pub.card}`, { valores: { prazo_peticao: dia(1) } });
+  let c = await ver(pub.card);
+  assert.equal(c.prazo_a_conferir, true);
+  assert.equal(c.prazo_efetivo, dia(1), 'a data digitada aparece mesmo sem conferência');
+  await ok(ADV, 'PATCH', `/api/cards/${pub.card}`, { valores: { prazo_peticao: dia(2) } });
+  c = await ver(pub.card);
+  assert.equal(c.prazo_a_conferir, false);
+  assert.equal(c.prazo_efetivo, dia(2));
+});
+
+test('prazo criado a partir da publicação conta como conferido e aparece no cartão', async () => {
+  const pub = await publicacao(5);
+  const { prazo } = await ok(ADV, 'POST', `/api/intimacoes/${pub.intimacao}/prazo`, { dias: 15 });
+  const c = await ver(pub.card);
+  assert.equal(c.prazo_a_conferir, false);
+  assert.equal(c.prazo_efetivo, prazo.vencimento);
+});
+
+test('simular confere tudo e não move; o que a fase cobra aparece na hora', async () => {
+  const id = ctx.cards.cinco;
+  const r = await ok(DONO, 'POST', `/api/cards/${id}/mover`, { fase_id: ctx.final, simular: true });
+  assert.equal(r.simulado, true);
+  assert.equal((await ver(id)).fase_id, ctx.ordem);
+  assert.equal((await sql(`SELECT count(*)::int AS n FROM card_eventos WHERE card_id = $1 AND tipo = 'moveu'`, [id]))[0].n, 0);
+  await ok(DONO, 'PUT', `/api/fluxos/${ctx.quadro}/formularios`, { fase_id: ctx.ordem, itens: [{ campo_id: ctx.campo.id, obrigatorio: true }] });
+  const f = await DONO('POST', `/api/cards/${id}/mover`, { fase_id: ctx.final, simular: true });
+  assert.equal(f.status, 400);
+  assert.deepEqual(f.corpo.faltando, ['Obrigatório']);
+});
+
+test('quem confere por token não vale', async () => {
+  const { podeConferirPrazo } = await import('../src/prazo-cartao.js');
+  assert.equal(podeConferirPrazo({ papel: 'dono' }), true);
+  assert.equal(podeConferirPrazo({ papel: 'assistente' }), true);
+  assert.equal(podeConferirPrazo({ papel: 'dono', via_token: true }), false);
+  assert.equal(podeConferirPrazo({ papel: 'estagiario' }), false);
+});
