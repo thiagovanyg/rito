@@ -42,6 +42,44 @@ const porMes = (meses, rows, campo = 'total') => {
   return meses.map((mes) => ({ mes, valor: m.get(mes) || 0 }));
 };
 
+// Honorários esperados (passo 6): o que já está combinado é o "a receber" dos totais. Aqui vai só o que é incerto ou serve de
+// referência, nunca somado a ele: o êxito (percentual × valor da causa, só se ganhar) e o valor das causas. O que não dá
+// para calcular é contado à parte, para a soma nunca parecer completa. Sem nada para somar, o valor é nulo, nunca zero.
+async function esperados() {
+  const contratos = await linhas(`
+    SELECT h.valor_total_centavos::bigint AS fixo, h.percentual_exito, h.processo_id, p.id AS achado, p.valor_causa, p.arquivado_em,
+      COALESCE((SELECT sum(pg.valor_centavos) FROM honorarios_pagamentos pg WHERE pg.honorario_id = h.id), 0)::bigint AS recebido
+    FROM honorarios h LEFT JOIN processos p ON p.id = h.processo_id
+    WHERE h.modalidade = 'exito'
+      -- quitado com parte fixa: a fixa foi paga (a conta fecha sozinha), o êxito continua por receber
+      AND (h.situacao = 'aberto' OR (h.situacao = 'quitado' AND h.valor_total_centavos > 0))`);
+  const exito = { contratos: contratos.length, estimados: 0, valor_centavos: null, sem_percentual: 0, sem_processo: 0, sem_valor_causa: 0, processo_arquivado: 0 };
+  for (const c of contratos) {
+    const pct = n(c.percentual_exito);
+    if (!(pct > 0)) exito.sem_percentual += 1;
+    else if (!c.processo_id || !c.achado) exito.sem_processo += 1;
+    else if (c.arquivado_em) exito.processo_arquivado += 1;
+    else if (!(n(c.valor_causa) > 0)) exito.sem_valor_causa += 1;
+    else {
+      // valor da causa está em reais; o que passou da parte fixa já é êxito recebido
+      const estimado = Math.round(n(c.valor_causa) * pct); // reais × percentual = centavos
+      const jaPago = Math.max(0, n(c.recebido) - n(c.fixo));
+      exito.valor_centavos = (exito.valor_centavos ?? 0) + Math.max(0, estimado - jaPago);
+      exito.estimados += 1;
+    }
+  }
+  const p = await linha(`SELECT count(*)::int AS processos, count(*) FILTER (WHERE valor_causa > 0)::int AS com_valor,
+      sum(valor_causa) FILTER (WHERE valor_causa > 0) AS soma
+    FROM processos WHERE arquivado_em IS NULL`);
+  return {
+    exito,
+    causas: {
+      processos: p.processos, com_valor: p.com_valor, sem_valor: p.processos - p.com_valor,
+      valor_causa_centavos: p.com_valor ? Math.round(n(p.soma) * 100) : null,
+    },
+  };
+}
+
 async function financeiro(u, params) {
   await exigirFaturar(u);
   const { de, ate, hojeIso } = periodo(params);
@@ -107,6 +145,7 @@ async function financeiro(u, params) {
 
   return {
     periodo: { de, ate },
+    esperados: await esperados(),
     totais: {
       combinado_centavos: n(contratos.combinado),
       recebido_centavos: n(contratos.recebido),

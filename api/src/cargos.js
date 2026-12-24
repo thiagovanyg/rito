@@ -105,6 +105,8 @@ export const pode = (perm, modulo, acao = 'ver') => !!perm?.modulos?.[modulo]?.i
 export const temEspecial = (perm, id) => !!perm?.especiais?.includes(id);
 // quem tem cargo (o dono nunca tem: ele está acima de qualquer cargo)
 export const comCargo = (u) => !!u?.cargo && u.papel !== 'dono';
+/** valor da causa na tela do processo: só com o módulo financeiro e "ver valores" (quem não tem cargo segue o papel) */
+export const veValorDaCausa = (u) => !comCargo(u) || (pode(u.cargo.permissoes, 'financeiro') && temEspecial(u.cargo.permissoes, 'ver_valores'));
 
 /** Cargo da pessoa (ou null). Lido dentro do escritório dela (a tabela tem RLS). */
 export async function cargoDoUsuario(u) {
