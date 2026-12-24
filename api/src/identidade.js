@@ -1,5 +1,5 @@
-// Identidade visual do escritório (migrações 800 e 801): nome exibido, cor principal, logos, símbolo do menu
-// recolhido e fundo da tela de login.
+// Identidade visual do escritório (migrações 800, 801 e 817): nome exibido, cor principal, logos, monograma do menu,
+// símbolo (ícone da aba do navegador) e fundo da tela de login.
 //   GET    /api/identidade   → qualquer pessoa logada (o painel aplica ao abrir)
 //   PUT    /api/identidade   → só o dono; grava os campos enviados (null apaga um campo)
 //   DELETE /api/identidade   → só o dono; volta ao visual padrão do Rito
@@ -16,7 +16,7 @@ const LIMITE_LOGO = 300 * 1024;
 const LIMITE_FUNDO = 1024 * 1024;
 // o texto dos botões é branco: a cor escolhida precisa de contraste mínimo de leitura (WCAG AA)
 const CONTRASTE_MINIMO = 4.5;
-const CAMPOS = ['nome_exibido', 'cor_primaria', 'cor_primaria_escura', 'logo', 'logo_escura', 'simbolo', 'fundo_login'];
+const CAMPOS = ['nome_exibido', 'cor_primaria', 'cor_primaria_escura', 'logo', 'logo_escura', 'monograma', 'monograma_escuro', 'simbolo', 'fundo_login'];
 
 function luminancia(hex) {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
@@ -113,7 +113,7 @@ export async function rotaIdentidadePublica(req, res, caminho) {
 // na auditoria entra o que mudou, sem o conteúdo das imagens
 const resumo = (i) => ({
   nome_exibido: i.nome_exibido, cor_primaria: i.cor_primaria, cor_primaria_escura: i.cor_primaria_escura,
-  tem_logo: !!i.logo, tem_logo_escura: !!i.logo_escura, tem_simbolo: !!i.simbolo, tem_fundo_login: !!i.fundo_login,
+  tem_logo: !!i.logo, tem_logo_escura: !!i.logo_escura, tem_monograma: !!i.monograma, tem_monograma_escuro: !!i.monograma_escuro, tem_simbolo: !!i.simbolo, tem_fundo_login: !!i.fundo_login,
 });
 
 export async function rotasIdentidade(req, caminho, corpo, u) {
@@ -139,6 +139,8 @@ export async function rotasIdentidade(req, caminho, corpo, u) {
   }
   if (corpo.logo !== undefined) novo.logo = validarLogo(corpo.logo);
   if (corpo.logo_escura !== undefined) novo.logo_escura = validarLogo(corpo.logo_escura);
+  if (corpo.monograma !== undefined) novo.monograma = validarLogo(corpo.monograma);
+  if (corpo.monograma_escuro !== undefined) novo.monograma_escuro = validarLogo(corpo.monograma_escuro);
   if (corpo.simbolo !== undefined) novo.simbolo = validarLogo(corpo.simbolo);
   if (corpo.fundo_login !== undefined) novo.fundo_login = validarFundo(corpo.fundo_login);
   await query(`INSERT INTO identidade_visual (${CAMPOS.join(', ')}) VALUES (${CAMPOS.map((_, i) => `$${i + 1}`).join(', ')})

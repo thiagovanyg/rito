@@ -8,7 +8,10 @@ export interface Identidade {
   /** data URL (PNG, WebP ou SVG) */
   logo: string | null;
   logo_escura: string | null;
-  /** quadrado: menu recolhido e ícone da aba do navegador */
+  /** canto do menu, no tema claro e no escuro (sem ele, o símbolo) */
+  monograma: string | null;
+  monograma_escuro: string | null;
+  /** quadrado: ícone da aba do navegador (e do menu, se não houver monograma) */
   simbolo: string | null;
   /** foto da tela de login */
   fundo_login: string | null;

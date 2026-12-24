@@ -66,12 +66,12 @@ function CampoImagem({ titulo, dica, valor, escuro, tipos = 'image/png,image/web
     <div className="space-y-2">
       <div>
         <div className="text-sm font-medium">{titulo}</div>
-        <div className="text-[11.5px] text-neutral-500">{dica}</div>
+        <div className="text-[13px] k-suave">{dica}</div>
       </div>
       <div className={`flex h-32 items-center justify-center rounded-2xl border border-black/[0.08] p-4 ${escuro ? 'bg-[#10121a]' : 'bg-white'}`}>
         {valor
           ? <img src={valor} alt={titulo} className="max-h-full max-w-full object-contain" />
-          : <span className={`text-xs ${escuro ? 'text-neutral-400' : 'text-neutral-500'}`}>Sem imagem</span>}
+          : <span className={`text-xs ${escuro ? 'text-[#d5d7dc]' : 'text-neutral-600'}`}>Sem imagem</span>}
       </div>
       <div className="flex flex-wrap gap-2">
         <label className="k-botao">
@@ -108,7 +108,7 @@ export function AbaIdentidade() {
   const corValida = /^#[0-9a-fA-F]{6}$/.test(rascunho.cor_primaria || '');
   const cor = corValida ? rascunho.cor_primaria! : COR_DA_AMOSTRA;
   // só vai para a API o que mudou
-  const mudancas = Object.fromEntries((['nome_exibido', 'cor_primaria', 'logo', 'logo_escura', 'simbolo', 'fundo_login'] as const)
+  const mudancas = Object.fromEntries((['nome_exibido', 'cor_primaria', 'logo', 'logo_escura', 'monograma', 'monograma_escuro', 'simbolo', 'fundo_login'] as const)
     .filter((c) => (rascunho[c] || null) !== (gravada[c] || null)).map((c) => [c, rascunho[c] || null]));
   const mudou = Object.keys(mudancas).length > 0;
 
@@ -119,7 +119,7 @@ export function AbaIdentidade() {
     window.dispatchEvent(new CustomEvent(EVENTO_IDENTIDADE, { detail: i }));
   }
 
-  async function escolher(campo: 'logo' | 'logo_escura' | 'simbolo' | 'fundo_login', arquivo: File) {
+  async function escolher(campo: 'logo' | 'logo_escura' | 'monograma' | 'monograma_escuro' | 'simbolo' | 'fundo_login', arquivo: File) {
     try {
       por(campo, await (campo === 'fundo_login' ? prepararFundo(arquivo) : prepararLogo(arquivo)));
     } catch (e) {
@@ -180,7 +180,11 @@ export function AbaIdentidade() {
             onEscolher={(a) => void escolher('logo', a)} onTirar={() => por('logo', null)} />
           <CampoImagem titulo="Logo para o tema escuro" dica="Opcional: uma versão clara da logo." valor={rascunho.logo_escura} escuro
             onEscolher={(a) => void escolher('logo_escura', a)} onTirar={() => por('logo_escura', null)} />
-          <CampoImagem titulo="Símbolo (menu recolhido)" dica="Quadrado, como o favicon. Também vira o ícone da aba do navegador." valor={rascunho.simbolo}
+          <CampoImagem titulo="Monograma (tema claro)" dica="Quadrado: aparece no canto do menu fechado." valor={rascunho.monograma}
+            onEscolher={(a) => void escolher('monograma', a)} onTirar={() => por('monograma', null)} />
+          <CampoImagem titulo="Monograma (tema escuro)" dica="Opcional: a versão clara, para o fundo escuro." valor={rascunho.monograma_escuro} escuro
+            onEscolher={(a) => void escolher('monograma_escuro', a)} onTirar={() => por('monograma_escuro', null)} />
+          <CampoImagem titulo="Símbolo (ícone da aba do navegador)" dica="Quadrado, como o favicon. Sem monograma, também aparece no canto do menu." valor={rascunho.simbolo}
             tipos="image/png,image/webp,image/svg+xml,image/x-icon,.ico"
             onEscolher={(a) => void escolher('simbolo', a)} onTirar={() => por('simbolo', null)} />
           <CampoImagem titulo="Fundo da tela de login" dica="Foto na horizontal. Aparece para quem abrir o endereço, antes de entrar." valor={rascunho.fundo_login}

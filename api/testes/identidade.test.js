@@ -68,7 +68,7 @@ const FORA = sessao(); // sem login
 const dataUrl = (tipo, conteudo) => `data:image/${tipo};base64,${Buffer.from(conteudo).toString('base64')}`;
 const PNG = dataUrl('png', Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(24)]));
 const svg = (miolo, atributos = '') => dataUrl('svg+xml', `<?xml version="1.0" encoding="UTF-8"?><!-- logo --><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10" ${atributos}>${miolo}</svg>`);
-const VAZIA = { nome_exibido: null, cor_primaria: null, cor_primaria_escura: null, logo: null, logo_escura: null, simbolo: null, fundo_login: null };
+const VAZIA = { nome_exibido: null, cor_primaria: null, cor_primaria_escura: null, logo: null, logo_escura: null, monograma: null, monograma_escuro: null, simbolo: null, fundo_login: null };
 const JPEG = dataUrl('jpeg', Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(24)]));
 
 test('preparação: dois escritórios e a equipe', async () => {
@@ -172,6 +172,19 @@ test('símbolo e fundo do login são conferidos como as logos', async () => {
   const r = await A('PUT', '/api/identidade', { simbolo: PNG, fundo_login: JPEG });
   assert.equal(r.status, 200, JSON.stringify(r.corpo));
   assert.equal(r.corpo.fundo_login, JPEG);
+});
+
+test('monograma (claro e escuro) passa pela mesma conferência da logo', async () => {
+  for (const campo of ['monograma', 'monograma_escuro']) {
+    for (const ruim of [svg('<script/>'), svg('<image href="https://exemplo.test/x.png"/>'), dataUrl('png', '<html></html>'), 'https://exemplo.test/m.png']) {
+      assert.equal((await A('PUT', '/api/identidade', { [campo]: ruim })).status, 400, campo);
+    }
+    const bom = svg('<path d="M0 0h10v10z"/>');
+    const r = await A('PUT', '/api/identidade', { [campo]: bom });
+    assert.equal(r.status, 200, JSON.stringify(r.corpo));
+    assert.equal((await A('GET', '/api/identidade')).corpo[campo], bom);
+    assert.equal((await A('PUT', '/api/identidade', { [campo]: null })).corpo[campo], null);
+  }
 });
 
 test('com mais de um escritório, a tela de login não mostra o visual de ninguém', async () => {
