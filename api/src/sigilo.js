@@ -48,8 +48,12 @@ const REGRAS = [
 /** Novo mapa de uma chamada (marcador ↔ dado). */
 export const novoMapa = () => ({ porDado: new Map(), porMarcador: new Map(), contagem: {} });
 
+const chaveDoNome = (n) => String(n).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+
 function marcar(mapa, tipo, dado) {
-  const chave = `${tipo}:${tipo === 'NOME' ? dado.toLocaleLowerCase('pt-BR') : so(dado) || dado.toLowerCase()}`;
+  // peças dos autos: "João", "João Pereira" e o nome inteiro são a mesma pessoa, com o mesmo marcador
+  const igual = tipo === 'NOME' && mapa.apelidos ? chaveDoNome(dado) : null;
+  const chave = igual !== null ? `NOME:${mapa.apelidos.get(igual) ?? igual}` : `${tipo}:${['NOME', 'ENDERECO'].includes(tipo) ? dado.toLocaleLowerCase('pt-BR').replace(/\s+/g, ' ') : so(dado) || dado.toLowerCase()}`;
   const ja = mapa.porDado.get(chave);
   if (ja) return ja;
   mapa.contagem[tipo] = (mapa.contagem[tipo] || 0) + 1;
@@ -59,6 +63,12 @@ function marcar(mapa, tipo, dado) {
   return m;
 }
 
+// o cadastro traz "JOSE", a petição traz "José": com ou sem acento, e com quebra de linha no meio, é o mesmo nome
+const VARIANTES = { a: 'aáàâãä', e: 'eéèêë', i: 'iíìîï', o: 'oóòôõö', u: 'uúùûü', c: 'cç', n: 'nñ' };
+const padraoDoNome = (nome) => nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')
+  .replace(/(\\s\+)|([aeioucn])/gi, (m, espaco, letra) => (espaco ? m : `[${VARIANTES[letra.toLowerCase()]}]`));
+
 /** Troca os dados pessoais por marcadores. `nomes`: nomes de pessoas a ocultar também (ex.: o do cliente). */
 export function ocultar(texto, mapa = novoMapa(), { nomes = [] } = {}) {
   let s = String(texto ?? '');
@@ -67,16 +77,83 @@ export function ocultar(texto, mapa = novoMapa(), { nomes = [] } = {}) {
   }
   // nomes conhecidos (mais longos primeiro: "Maria da Silva" antes de "Maria"), sem diferenciar maiúsculas
   for (const nome of [...new Set(nomes.map((n) => String(n || '').trim()).filter((n) => n.length >= 3))].sort((a, b) => b.length - a.length)) {
-    const re = new RegExp(`(?<![\\p{L}])${nome.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')}(?![\\p{L}])`, 'giu');
+    const re = new RegExp(`(?<![\\p{L}])${padraoDoNome(nome)}(?![\\p{L}])`, 'giu');
     s = s.replace(re, (m) => marcar(mapa, 'NOME', m));
   }
   return s;
 }
 
+// ---------- peças dos autos ----------
+// O texto de uma petição traz mais do que o cadastro: a qualificação das partes, testemunhas, endereços. Aqui o Rito
+// também procura nomes pelo jeito de escrever. Continua sendo uma camada, não garantia: um nome solto, de quem não é
+// parte nem está qualificado, pode passar.
+const PALAVRA = "\\p{Lu}[\\p{L}'’-]+";
+const LIGACAO = '(?:d[aeo]s?|D[AEO]S?|e|E)';
+const NOME = `${PALAVRA}(?:\\s+(?:${LIGACAO}\\s+)?${PALAVRA}){1,7}`;
+const NOME_NA_LINHA = NOME.replaceAll('\\s+', '[ \\t]+');
+const NOME_MISTO = NOME.replaceAll(PALAVRA, "\\p{Lu}\\p{Ll}[\\p{L}'’-]*"); // sem dois-pontos, "RÉU CONDENO" não é nome
+const QUALIFICADO = new RegExp(`(${NOME})\\s*,\\s*(?:brasileir|estrangeir|nacionalidade|solteir|casad|divorciad|separad|vi[úu]v|menor|inscrit|portador|residente|CPF|RG\\b)`, 'gu');
+const PAPEL = '(?:autora?|requerente|requerid[oa]|reclamante|reclamad[oa]|exequente|executad[oa]|apelante|apelad[oa]|agravante|agravad[oa]|embargante|embargad[oa]|r[ée]u?|testemunha|informante|perit[oa]|advogad[oa]|genitora?|menor|sr\\.?|sra\\.?|dra?\\.?)(?:\\((?:a|s|es)\\))?';
+// o papel vale em maiúsculas ou minúsculas; a opção "i" não serve, porque aceitaria nome sem inicial maiúscula
+const PAPEL_QUALQUER = PAPEL.replace(/\[ée\]/g, '[éeÉE]').replace(/\[oa\]/g, '[oaOA]').replace(/(?<![\\\[])\p{Ll}(?![^[]*\])/gu, (c) => `[${c}${c.toUpperCase()}]`);
+const COM_PAPEL = [
+  new RegExp(`(?<!\\p{L})${PAPEL_QUALQUER}\\s*:\\s*(${NOME_NA_LINHA})`, 'gu'),
+  new RegExp(`(?<!\\p{L})${PAPEL_QUALQUER}\\s+(${NOME_MISTO})`, 'gu'),
+];
+const ENDERECO = (() => {
+  const tipos = ['Rua', 'Avenida', 'Av\\.', 'Travessa', 'Alameda', 'Rodovia', 'Estrada', 'Praça', 'Beco', 'Ramal'];
+  const titulo = '(?:Dr|Dra|Prof|Profa|Cel|Gen|Pe|Sta|Sto)\\.';
+  const parte = `(?:${titulo}|${PALAVRA}|${LIGACAO})`;
+  const numero = '(?:\\s*,?\\s*(?:[nN][º°oO.]{0,2}\\s*)?\\d[\\d.]*[A-Za-z]?\\b)?';
+  const complemento = `(?:\\s*[,–-]\\s*(?:(?:apto|ap|apartamento|casa|bloco|bl|quadra|qd|lote|lt|sala|conjunto|conj|fundos|torre)\\b\\.?\\s*[\\p{Lu}\\d-]{0,6}|(?:bairro\\s+)?${PALAVRA}(?:\\s+(?:${PALAVRA}|${LIGACAO})){0,4}(?:\\s*[/-]\\s*[A-Z]{2}\\b)?)){0,5}`;
+  return new RegExp(`(?<!\\p{L})(?:${[...tipos, ...tipos.map((t) => t.toLocaleUpperCase('pt-BR'))].join('|')})\\s+(?:${LIGACAO}\\s+)?(?:${titulo}|${PALAVRA}|\\d+)(?:\\s+${parte}){0,6}${numero}${complemento}`, 'gu');
+})();
+
+// limite de palavra que conhece acento: com \b, "Patrícia" terminaria em "cia"
+const PUBLICO = /(?<!\p{L})(munic[ií]pio|prefeitura|estado d[eoa]|uni[ãa]o|inss|instituto nacional|minist[ée]rio|fazenda|defensoria|tribunal|ju[ií]zo|vara|caixa econ[ôo]mica)(?!\p{L})/iu;
+const EMPRESA = /(?<!\p{L})(ltda|s\.? ?a\.?|s\/a|eireli|epp|banco|cia|companhia|associa[çc][ãa]o|sociedade|cooperativa|seguros?|seguradora|servi[çc]os|com[ée]rcio|ind[úu]stria|condom[ií]nio)(?![\p{L}])/iu;
+
+/** Como `ocultar`, para o texto das peças: mais os nomes qualificados no próprio texto, as formas curtas e os endereços. */
+export function ocultarPecas(texto, mapa = novoMapa(), { nomes = [] } = {}) {
+  let s = String(texto ?? '');
+  const achados = [];
+  for (const re of [QUALIFICADO, ...COM_PAPEL]) for (const m of s.matchAll(re)) achados.push(m[1].replace(/\s+/g, ' '));
+  s = s.replace(ENDERECO, (m) => marcar(mapa, 'ENDERECO', m));
+  const todos = [...new Set([...nomes, ...achados].map((n) => String(n || '').replace(/\s+/g, ' ').trim()))].filter((n) => n.length >= 3 && !PUBLICO.test(n));
+  const curtos = new Set();
+  const inteiros = new Set(todos.map(chaveDoNome));
+  const donos = new Map(); // forma curta → de quem pode ser
+  const curta = (forma, n) => {
+    const c = chaveDoNome(forma);
+    if (!inteiros.has(c)) donos.set(c, (donos.get(c) || new Set()).add(chaveDoNome(n)));
+    return forma;
+  };
+  for (const n of [...todos]) {
+    if (EMPRESA.test(n)) { todos.push(curta(n.replace(/[\s,-]+(ltda|s\.? ?a|s\/a|eireli|epp|me)\.?$/i, ''), n)); continue; }
+    const p = n.split(' ').filter((x) => !/^(d[aeo]s?|e)$/i.test(x));
+    if (p.length < 2) continue;
+    todos.push(curta(`${p[0]} ${p.at(-1)}`, n), curta(n.split(' ').slice(0, /^(d[aeo]s?|e)$/i.test(n.split(' ')[1]) ? 3 : 2).join(' '), n));
+    if (p[0].length >= 4) curtos.add(curta(p[0], n));
+  }
+  // forma curta que serve a duas pessoas fica com marcador próprio
+  mapa.apelidos = new Map([...(mapa.apelidos || []), ...[...donos].filter(([, d]) => d.size === 1).map(([c, d]) => [c, [...d][0]])]);
+  s = ocultar(s, mapa, { nomes: todos });
+  // só o primeiro nome: exige a inicial maiúscula ("Vitória" a pessoa; "vitória" a palavra)
+  for (const c of curtos) {
+    s = s.replace(new RegExp(`(?<![\\p{L}[_])${padraoDoNome(c)}(?![\\p{L}_])`, 'giu'), (m) => (/^\p{Lu}/u.test(m) ? marcar(mapa, 'NOME', m) : m));
+  }
+  return s;
+}
+
+/** os marcadores que aparecem num texto, com ou sem colchetes */
+const MARCADOR = /\[?\b(EMAIL|PIX|CARTAO|CNPJ|CPF|OAB|RG|CONTA|CEP|TELEFONE|NOME|ENDERECO)_(\d{1,4})\b\]?/g;
+export const marcadoresEm = (texto) => new Set([...String(texto ?? '').matchAll(MARCADOR)].map((m) => `${m[1]}_${m[2]}`));
+export const semMarcadores = (texto) => String(texto ?? '').replace(MARCADOR, '');
+
 /** Devolve os dados no lugar dos marcadores (aceita o marcador sem colchetes, que a IA às vezes devolve assim). */
 export function revelar(texto, mapa) {
   if (!texto || !mapa?.porMarcador.size) return texto;
-  return String(texto).replace(/\[?\b(EMAIL|PIX|CARTAO|CNPJ|CPF|OAB|RG|CONTA|CEP|TELEFONE|NOME)_(\d{1,4})\b\]?/g, (todo, tipo, n) => mapa.porMarcador.get(`[${tipo}_${n}]`) ?? todo);
+  return String(texto).replace(MARCADOR, (todo, tipo, n) => mapa.porMarcador.get(`[${tipo}_${n}]`) ?? todo);
 }
 
 /** Quantos dados de cada tipo foram ocultados (para o registro, sem os dados). */

@@ -7,7 +7,8 @@
 //   3. parte em trechos, guarda a peça e a página de cada um e escolhe os que mais respondem à pergunta;
 //   4. manda à IA só esses trechos, numerados, pedindo que cite [n] em cada afirmação e diga "não encontrei" quando a
 //      resposta não estiver neles. Citação para trecho que não existe some; resposta com número que não está nos
-//      trechos é descartada (fica a lista de trechos, que já responde muita coisa).
+//      trechos é descartada (fica a lista de trechos, que já responde muita coisa). Antes de sair, nomes, documentos,
+//      contatos e endereços da pergunta e dos trechos viram marcadores (src/sigilo.js); na resposta, voltam os dados.
 // O documento NÃO é gravado no Rito: o texto convertido fica só na memória, por 10 minutos, para a pergunta seguinte
 // sobre o mesmo processo não baixar tudo de novo. Cada download fica no registro de acessos ao MNI.
 import { linha, linhas, query, ctx } from './db.js';
@@ -16,6 +17,7 @@ import { linhaDaCredencial, abrirCredencial, exigirConsulta } from './certificad
 import { consultarProcessoMni, ErroMni } from './mni.js';
 import { fusoDoTribunal, comVagaMni, comPrazo } from './mni-gravar.js';
 import { iaConfiavel } from './analise.js';
+import { AVISO_MARCADORES, novoMapa, ocultarPecas, revelar } from './sigilo.js';
 import { lerPdfEmWorker, ErroLeitura } from './pdf-worker.js';
 
 const MAX_DOCUMENTOS = 8;            // por pergunta
@@ -197,26 +199,38 @@ const NAO_ACHOU = 'Não encontrei isso nos trechos lidos.';
 /** rótulo de cada trecho para a IA: "peça (data), pág. p" (o acervo usa decisão + processo + tribunal) */
 const rotuloAutos = (t) => `${t.descricao || t.tipo || 'Documento'}${t.data ? ` (${String(t.data).slice(0, 10)})` : ''}, pág. ${t.pagina}`;
 
-export async function responderComIa(pergunta, trechos, { fetchFn, cfg, sistema = SISTEMA_AUTOS, rotulo = rotuloAutos, titulo = 'Trechos dos autos' } = {}) {
+/** nomes que o Rito conhece dos processos: partes, advogados e clientes ligados (para ocultar antes da IA) */
+export async function nomesDosProcessos(ids) {
+  const lista = [...new Set((ids || []).filter(Boolean).map(Number))];
+  if (!lista.length) return [];
+  const partes = await linhas('SELECT nome, advogados FROM processo_partes WHERE processo_id = ANY($1::int[])', [lista]);
+  const clientes = await linhas('SELECT c.nome FROM processo_clientes pc JOIN clientes c ON c.id = pc.cliente_id WHERE pc.processo_id = ANY($1::int[])', [lista]);
+  return [...new Set([...clientes.map((c) => c.nome), ...partes.flatMap((p) => [p.nome, ...(p.advogados || []).map((a) => a?.nome)])].filter(Boolean))];
+}
+
+export async function responderComIa(pergunta, trechos, { fetchFn, cfg, sistema = SISTEMA_AUTOS, rotulo = rotuloAutos, titulo = 'Trechos dos autos', nomes = [] } = {}) {
   const { gerarTexto, lerIa, PROVEDORES } = await import('./ia.js');
   const conf = cfg || (await lerIa());
   if (!conf || conf.provedor === 'nenhum') return { texto: null, aviso: 'A IA do escritório está desligada: veja abaixo os trechos que mais respondem à pergunta.' };
   if (!trechos.length) return { texto: NAO_ACHOU, citacoes: [] };
   const fatos = trechos.map((t, i) => `[${i + 1}] ${rotulo(t)}:\n${t.texto}`).join('\n\n');
-  const gerado = await gerarTexto({ sistema, usuario: `Pergunta: ${pergunta}\n\n${titulo}:\n${fatos}` }, { fetchFn, cfg: conf });
+  // pergunta e trechos juntos: o nome qualificado num trecho também some da pergunta e dos outros trechos
+  const mapa = novoMapa();
+  const enviado = ocultarPecas(`Pergunta: ${pergunta}\n\n${titulo}:\n${fatos}`, mapa, { nomes });
+  const gerado = await gerarTexto({ sistema: `${sistema}\n${AVISO_MARCADORES}`, usuario: enviado }, { fetchFn, cfg: conf });
   const nome = PROVEDORES[conf.provedor]?.nome ?? conf.provedor;
   if (!gerado) return { texto: null, aviso: `A IA (${nome}) não respondeu agora: veja abaixo os trechos que mais respondem à pergunta.` };
   // tira citação para trecho que não existe; a conferência de números ignora os próprios marcadores [n]
   const limpo = gerado.trim().replace(/\[(\d+)\]/g, (m, n) => (Number(n) >= 1 && Number(n) <= trechos.length ? m : ''));
   const semMarcas = limpo.replace(/\[\d+\]/g, '');
-  if (!iaConfiavel(`${pergunta}\n${fatos}`, semMarcas, { max: 4000 })) {
+  if (!iaConfiavel(enviado, semMarcas, { max: 4000 })) {
     return { texto: null, aviso: 'A resposta da IA trazia dado que não está nos trechos e foi descartada: veja os trechos abaixo.' };
   }
   const citadas = [...new Set([...limpo.matchAll(/\[(\d+)\]/g)].map((x) => Number(x[1])))].sort((a, b) => a - b);
   if (!citadas.length && !limpo.startsWith('Não encontrei')) {
     return { texto: null, aviso: 'A IA respondeu sem citar os autos e a resposta foi descartada: veja os trechos abaixo.' };
   }
-  return { texto: limpo, citacoes: citadas, provedor: nome };
+  return { texto: revelar(limpo, mapa), citacoes: citadas, provedor: nome };
 }
 
 // ---------- cache em memória (o texto não vai para o banco) ----------
@@ -323,7 +337,7 @@ export async function rotasAutos(req, caminho, corpo, u, _params, { fetchFn, bai
   }
   const melhores = escolherTrechos(trechos, pergunta);
   // para a IA (serviço externo) o CPF/CNPJ das partes vai mascarado; o advogado vê os trechos como estão nos autos
-  const ia = await responderComIa(pergunta, melhores.map((t) => ({ ...t, texto: mascararDocumentos(t.texto) })), { fetchFn });
+  const ia = await responderComIa(pergunta, melhores.map((t) => ({ ...t, texto: mascararDocumentos(t.texto) })), { fetchFn, nomes: await nomesDosProcessos([p.id]) });
   return [200, {
     resposta: ia.texto,
     citacoes: ia.citacoes || [],

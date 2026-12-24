@@ -88,6 +88,18 @@ test('IA: só vale resposta que cita os trechos e não inventa número', async (
   assert.equal(r.texto, null, 'sem citar os autos: descarta');
   r = await responderComIa('Houve recurso?', trechos, { fetchFn: com('Não encontrei isso nos trechos lidos.'), cfg });
   assert.equal(r.texto, 'Não encontrei isso nos trechos lidos.');
+  // sigilo: nome, endereço e contato da pergunta e dos trechos não saem; na resposta voltam
+  const pecas = [{ descricao: 'Procuração de João Fictício Pereira', data: '2026-01-02', pagina: 1,
+    texto: 'João Fictício Pereira, brasileiro, CPF 529.982.247-25, residente na Rua Inventada, 77, e-mail joao@exemplo.test, propôs ação contra Loja Exemplo Ltda.' }];
+  let saiu = '';
+  const responde = (t) => async (_u, op) => { saiu = JSON.parse(op.body).messages.at(-1).content; return com(t)(); };
+  r = await responderComIa('Onde mora o joão fictício pereira?', pecas, { fetchFn: responde('[NOME_1] mora na [ENDERECO_1] [1].'), cfg, nomes: ['JOAO FICTICIO PEREIRA', 'Loja Exemplo Ltda'] });
+  assert.doesNotMatch(saiu, /jo[ãa]o|fict[íi]cio|pereira|529\.982|Rua Inventada|exemplo\.test|Loja Exemplo/i, saiu);
+  assert.match(saiu, /\[1\] Procuração de \[NOME_1\] \(2026-01-02\), pág\. 1:/, 'a peça e a página continuam');
+  assert.match(r.texto, /^jo[ãa]o fict[íi]cio pereira mora na Rua Inventada, 77 \[1\]\.$/i);
+  assert.deepEqual(r.citacoes, [1]);
+  r = await responderComIa('Onde mora o autor?', pecas, { fetchFn: responde('[NOME_9] mora na [ENDERECO_1] [1].'), cfg });
+  assert.equal(r.texto, null, 'marcador inventado: descarta');
   r = await responderComIa('Qual o valor?', trechos, { cfg: { provedor: 'nenhum' } });
   assert.equal(r.texto, null);
   assert.match(r.aviso, /desligada/);
@@ -211,6 +223,12 @@ test('perguntar aos autos: baixa pelo MNI, lê o PDF, responde citando peça e p
   // à IA vão só trechos, sem o cabeçalho e o carimbo
   assert.match(ia.pedidos.at(-1), /\[1\] Sentença \(2026-12-07\), pág\. 3:/);
   assert.doesNotMatch(ia.pedidos.at(-1), /Assinado eletronicamente|PODER JUDICIARIO/);
+  // os nomes das partes que o MNI trouxe não vão para a IA, nem quando a pergunta os cita
+  const partes = (await req('GET', `/api/processos/${id}/mni`, { cookie: dona })).dados.partes;
+  assert.ok(partes?.length > 0);
+  const pessoa = partes.find((x) => x.tipo_pessoa === 'fisica') || partes[0];
+  await perguntar({ pergunta: `O que ${pessoa.nome} pediu na sentença?`, documentos: ['1003'] });
+  assert.match(ia.pedidos.at(-1), /Pergunta: O que \[NOME_\d+\] pediu/);
   // a petição de exemplo (conteúdo fictício que não é PDF de verdade) só deu erro de leitura, sem derrubar a resposta
   assert.ok(r.dados.documentos.some((d) => d.situacao === 'erro' || d.situacao === 'lido'));
 

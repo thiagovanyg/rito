@@ -22,7 +22,7 @@ import { consultarProcessoMni, ErroMni } from './mni.js';
 import { fusoDoTribunal, comVagaMni, comPrazo } from './mni-gravar.js';
 import { iaConfiavel } from './analise.js';
 import {
-  converterDocumento, partirEmTrechos, escolherTrechos, responderComIa, credencialPje, ErroLeitura, semAcento, termos, mascararDocumentos,
+  converterDocumento, partirEmTrechos, escolherTrechos, responderComIa, nomesDosProcessos, credencialPje, ErroLeitura, semAcento, termos, mascararDocumentos,
 } from './autos.js';
 
 export { mascararDocumentos };
@@ -304,7 +304,8 @@ export async function rotasAcervo(req, caminho, corpo, u, params, { fetchFn, bai
       ORDER BY ts_rank_cd(t.busca, to_tsquery('simple', $1)) DESC LIMIT 300`, [tsq, ...valores]);
     const trechos = candidatos.map((c) => ({ ...c, descricao: c.titulo, documento: c.decisao_id }));
     const melhores = escolherTrechos(trechos, pergunta);
-    const ia = await responderComIa(pergunta, melhores, { fetchFn, sistema: SISTEMA_ACERVO, rotulo: rotuloAcervo, titulo: 'Trechos do acervo' });
+    const ia = await responderComIa(pergunta, melhores, { fetchFn, sistema: SISTEMA_ACERVO, rotulo: rotuloAcervo, titulo: 'Trechos do acervo',
+      nomes: await nomesDosProcessos(melhores.map((t) => t.processo_id)) });
     return [200, {
       resposta: ia.texto, citacoes: ia.citacoes || [], provedor: ia.provedor || null,
       aviso: ia.aviso || (melhores.length ? null : 'Nada no acervo fala disso: tente outras palavras ou importe mais decisões.'),

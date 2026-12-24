@@ -8,7 +8,7 @@
 import { linha, linhas } from './db.js';
 import { classificar, sugerirPrazo } from './movimentos.js';
 import { gerarTexto, lerIa, PROVEDORES } from './ia.js';
-import { AVISO_MARCADORES, novoMapa, ocultar, revelar } from './sigilo.js';
+import { AVISO_MARCADORES, marcadoresEm, novoMapa, ocultar, revelar, semMarcadores } from './sigilo.js';
 import { sincronizando } from './monitor.js';
 import { hoje as hojeLocal } from './datas.js';
 import { FUSO_BRASILIA } from './fusos.js';
@@ -193,7 +193,10 @@ export async function resumoComIa(analise, { fetchFn } = {}) {
 // todo número da resposta precisa estar nos fatos (data, prazo, valor inventados derrubam a resposta); sem promessa
 export function iaConfiavel(fatos, gerado, { max = 2500 } = {}) {
   if (!gerado || gerado.length > max) return false;
-  const nums = (s) => (s.match(/\d+/g) || []).map((n) => String(Number(n)));
+  // marcador ([NOME_1]) não é número do processo; e a IA não pode criar marcador que não recebeu
+  const recebidos = marcadoresEm(fatos);
+  if (![...marcadoresEm(gerado)].every((m) => recebidos.has(m))) return false;
+  const nums = (s) => (semMarcadores(s).match(/\d+/g) || []).map((n) => String(Number(n)));
   const ok = new Set(nums(fatos));
   if (!nums(gerado).every((n) => ok.has(n))) return false;
   if (/\b(vai ganhar|vai perder|garant|com certeza|recomendo que|aconselho)/i.test(gerado)) return false;
