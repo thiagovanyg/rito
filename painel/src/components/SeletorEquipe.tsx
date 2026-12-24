@@ -86,7 +86,7 @@ export function SeletorEquipe() {
         ) : (
           <Users className="w-3.5 h-3.5 opacity-70" aria-hidden="true" />
         )}
-        <span className="max-w-[150px] truncate">{escolhida ? escolhida.nome : 'Todas as equipes'}</span>
+        <span className="max-sm:sr-only max-w-[150px] truncate">{escolhida ? escolhida.nome : 'Todas as equipes'}</span>
         <ChevronDown className="w-3.5 h-3.5 opacity-60" aria-hidden="true" />
       </button>
       {aberto && (

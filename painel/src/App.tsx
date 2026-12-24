@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ComponentType } from 'react';
+import { useCallback, useEffect, useState, type ComponentType, useLayoutEffect } from 'react';
 import {
   BookMarked,
   Send,
@@ -196,25 +196,30 @@ export function App() {
   // trocar a equipe no topo recarrega o conteúdo (as listas chegam recortadas pela API)
   const [versaoEquipe, setVersaoEquipe] = useState(0);
   const notif = useNotificacoes();
+  // escuro por padrão; só quem clicou no sol fica no claro (a chave antiga era gravada sozinha, sem escolha)
   const [temaEscuro, setTemaEscuro] = useState<boolean>(() => {
     try {
-      return window.localStorage.getItem('rito-tema') === 'escuro';
+      return window.localStorage.getItem('rito-tema-escolha') !== 'claro';
     } catch {
-      return false;
+      return true;
     }
   });
+  const trocarTema = () => {
+    setTemaEscuro(!temaEscuro);
+    try {
+      window.localStorage.setItem('rito-tema-escolha', temaEscuro ? 'claro' : 'escuro');
+    } catch {
+      // ignora armazenamento indisponível
+    }
+  };
   const [areasFechadas, setAreasFechadas] = useState<Set<string>>(() => new Set());
   // a barra fica recolhida e se abre enquanto o mouse (ou o teclado) está nela
   const [sobreBarra, setSobreBarra] = useState(false);
   const sidebarCurta = !sobreBarra;
 
-  useEffect(() => {
+  // antes de desenhar, para a tela não piscar no claro
+  useLayoutEffect(() => {
     document.documentElement.classList.toggle('tema-escuro', temaEscuro);
-    try {
-      window.localStorage.setItem('rito-tema', temaEscuro ? 'escuro' : 'claro');
-    } catch {
-      // ignora armazenamento indisponível
-    }
   }, [temaEscuro]);
 
   useEffect(() => {
@@ -811,7 +816,7 @@ export function App() {
           <div className="flex items-center justify-center">
             <button
               type="button"
-              onClick={() => setTemaEscuro((v) => !v)}
+              onClick={trocarTema}
               data-escuro={temaEscuro ? 'true' : 'false'}
               title={temaEscuro ? 'Alternar para modo claro' : 'Alternar para modo noturno'}
               aria-label={temaEscuro ? 'Alternar para modo claro' : 'Alternar para modo noturno'}
@@ -852,10 +857,10 @@ export function App() {
               type="button"
               onClick={() => setPaleta(true)}
               aria-label="Buscar no escritório (⌘K)"
-              className="flex-1 min-w-[120px] sm:flex-initial sm:w-56 lg:w-72 max-w-xs flex items-center gap-2 rounded-full bg-white rito-input border border-black/[0.07] pl-3.5 pr-2 py-2 text-xs text-neutral-400 hover:border-black/20 transition cursor-pointer"
+              className="flex-none w-9 h-9 justify-center sm:h-auto sm:justify-start sm:w-56 lg:w-72 max-w-xs flex items-center gap-2 rounded-full bg-white rito-input border border-black/[0.07] sm:pl-3.5 sm:pr-2 sm:py-2 text-xs text-neutral-400 hover:border-black/20 transition cursor-pointer"
             >
               <Search className="w-3.5 h-3.5 shrink-0" />
-              <span className="flex-1 text-left truncate">Buscar cliente, processo, prazo…</span>
+              <span className="hidden sm:inline flex-1 text-left truncate">Buscar cliente, processo, prazo…</span>
               <span className="hidden lg:inline-block rounded-md bg-[#f5f5f3] rito-chip-suave border border-black/[0.05] px-1.5 py-0.5 text-[10px] font-medium text-neutral-500">⌘K</span>
             </button>
 
