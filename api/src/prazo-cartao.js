@@ -174,7 +174,8 @@ export async function exigirQuemEncerra(cardId, u, faseId = null) {
   if (podeConferirPrazo(u)) return;
   if (faseId !== null && !(await faseFechada(faseId))) return;
   const card = await linha(`${selecionarCards({ papel: 'dono' })} WHERE c.id = $1`, [cardId]);
-  if (!card?.prazo_fatal || card.arquivado) return;
+  // sem conferência, quem barra é exigirPrazoConferido (vale para todos, com a mensagem que diz o que fazer)
+  if (!card?.prazo_fatal || card.prazo_a_conferir || card.arquivado) return;
   if (card.fase_fechada && (card.fluxo_config?.fases_perda?.includes(card.fase_id) || await fimDoCaminho(card.fase_id))) return;
   falha(403, `Este cartão tem prazo fatal. Só advogado ou assistente jurídico pode ${faseId === null ? 'arquivá-lo' : 'concluí-lo ou dá-lo como perdido'}.`);
 }

@@ -263,7 +263,10 @@ test('publicação sem conferência não é concluída nem arquivada, por pessoa
   assert.equal((await ver(pub.card)).prazo_a_conferir, true);
   // entre fases de trabalho, e cartão que não é de publicação, seguem livres
   await ok(EST, 'POST', `/api/cards/${pub.card}/mover`, { fase_id: ctx.ordem });
-  await ok(EST, 'POST', `/api/cards/${await manual('comum', 0)}/arquivar`, {});
+  // decisão do usuário (24/12/2026): arquivar cartão com prazo fatal é de advogado ou assistente jurídico
+  const comPrazo = await manual('comum', 0);
+  assert.equal((await EST('POST', `/api/cards/${comPrazo}/arquivar`, {})).status, 403);
+  await ok(ASS, 'POST', `/api/cards/${comPrazo}/arquivar`, {});
   // estagiário digitar a data não resolve; advogado digitando a data ao concluir, sim
   assert.equal((await mover(EST, { valores: { prazo_peticao: dia(1) } })).status, 409);
   assert.equal((await mover(ADV, { valores: { prazo_peticao: dia(2) } })).status, 200);
