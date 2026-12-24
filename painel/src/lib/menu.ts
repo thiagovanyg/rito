@@ -228,6 +228,9 @@ export function caixinhas(s: SessaoRito, p: Pendencias): Record<string, Caixinha
   return out;
 }
 
+/** seção recolhida com a tela aberta dentro: o cabeçalho dela é que fica marcado */
+export const secaoTemItem = (secao: SecaoMenu, chave: string | null) => secao.itens.some((i) => i.chave === chave);
+
 /** caixinha de uma seção recolhida: o que está escondido nela não some */
 export function caixinhaDaSecao(secao: SecaoMenu, cx: Record<string, Caixinha>): Caixinha | null {
   const dentro = secao.itens.map((i) => cx[i.chave]).filter(Boolean);

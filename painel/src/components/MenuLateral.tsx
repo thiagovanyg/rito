@@ -1,12 +1,12 @@
 // O menu: barra lateral estreita que abre por cima do conteúdo (computador) e menu completo + barra de baixo (celular).
 // A regra do que aparece está em lib/menu.ts; aqui é só o desenho.
-import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import {
   BookOpen, Bot, Briefcase, BriefcaseBusiness, Building2, CalendarDays, ChartNoAxesCombined, ChevronDown, FileSignature, FileText,
   Handshake, House, Landmark, ListChecks, LogOut, Menu as IconeMenu, MessageCircle, MessagesSquare, Newspaper, Plug, Receipt, Scale,
-  Settings, ShieldCheck, SquareKanban, UserCog, Users, Wallet, Workflow, X,
+  Settings, ShieldCheck, SquareKanban, TriangleAlert, UserCog, Users, Wallet, Workflow, X,
 } from 'lucide-react';
-import { caixinhaDaSecao, type Caixinha, type ChaveSecao, type ItemMenu, type Menu, type SecaoMenu } from '../lib/menu';
+import { caixinhaDaSecao, itensDoMenu, secaoTemItem, type Caixinha, type ChaveSecao, type ItemMenu, type Menu, type SecaoMenu } from '../lib/menu';
 import { Avatar } from './Avatar';
 import './MenuLateral.css';
 
@@ -32,6 +32,9 @@ export interface DadosDoMenu {
   recolhidas: Set<string>;
   onRecolher: (secao: ChaveSecao) => void;
   onItem: (item: ItemMenu) => void;
+  /** a busca dos quadros falhou (ou está sendo refeita): o menu avisa que faltam itens */
+  falhaQuadros: 'falhou' | 'tentando' | null;
+  onTentarQuadros: () => void;
   usuario: { nome: string; foto?: string | null; cargo: string };
   onConta: () => void;
   onSair: () => void;
@@ -75,14 +78,16 @@ function Secao({ secao, d }: { secao: SecaoMenu; d: DadosDoMenu }) {
   const fechada = d.recolhidas.has(secao.chave);
   const Ic = ICONE_SECAO[secao.chave];
   const cx = fechada ? caixinhaDaSecao(secao, d.caixinhas) : null;
+  const atual = fechada && secaoTemItem(secao, d.ativo);
   const id = `rm-secao-${secao.chave}`;
   return (
     <div className="rm-secao" data-fechada={fechada}>
-      <button type="button" className="rm-cab" aria-expanded={!fechada} aria-controls={id} onClick={() => d.onRecolher(secao.chave)}>
+      <button type="button" className="rm-cab" data-atual={atual} aria-expanded={!fechada} aria-controls={id} onClick={() => d.onRecolher(secao.chave)}>
         {/* barra fechada: um traço (ou o ícone da seção recolhida); aberta: o nome */}
         <span className="rm-traco" aria-hidden="true" />
         <Ic className="rm-icone rm-cab-icone" />
         <span className="rm-nome">{secao.rotulo}</span>
+        {atual && <span className="sr-only">: a tela aberta está nesta seção</span>}
         {cx && <Selo cx={cx} />}
         <ChevronDown className="rm-seta" />
       </button>
@@ -97,6 +102,12 @@ function Lista({ d }: { d: DadosDoMenu }) {
   return (
     <>
       {d.menu.topo.map((i) => <Item key={i.chave} item={i} d={d} />)}
+      {d.falhaQuadros && (
+        <button type="button" className="rm-item rm-falha" onClick={d.onTentarQuadros} title="Os quadros não carregaram. Clique para tentar de novo.">
+          <TriangleAlert className="rm-icone" />
+          <span className="rm-nome" role="status">{d.falhaQuadros === 'tentando' ? 'Buscando os quadros…' : 'Quadros não carregaram'}</span>
+        </button>
+      )}
       {d.menu.secoes.map((s) => <Secao key={s.chave} secao={s} d={d} />)}
       {d.menu.base.length > 0 && <div className="rm-base">{d.menu.base.map((i) => <Item key={i.chave} item={i} d={d} />)}</div>}
     </>
@@ -131,6 +142,20 @@ export function MenuLateral({ d, marca, onInicio }: { d: DadosDoMenu; marca: Mar
     else espera.current = window.setTimeout(() => setAberta(valor), ms);
   };
   useEffect(() => () => window.clearTimeout(espera.current), []);
+
+  // barra fechada: o item da tela aberta (ou a seção recolhida onde ele está) fica sempre à vista
+  const nav = useRef<HTMLElement>(null);
+  const mostrarAtual = useCallback(() => {
+    const n = nav.current;
+    const alvo = n?.querySelector('.rm-cab[data-atual="true"]') ?? n?.querySelector('[aria-current="page"]');
+    if (!n || !alvo) return;
+    const caixa = n.getBoundingClientRect();
+    const a = alvo.getBoundingClientRect();
+    if (a.top < caixa.top) n.scrollTop -= caixa.top - a.top + 12;
+    else if (a.bottom > caixa.bottom) n.scrollTop += a.bottom - caixa.bottom + 12;
+  }, []);
+  const quantos = itensDoMenu(d.menu).length;
+  useEffect(() => { if (!aberta) mostrarAtual(); }, [aberta, d.ativo, d.recolhidas, quantos, mostrarAtual]);
   return (
     <div className="rm-lugar">
       <aside
@@ -150,7 +175,12 @@ export function MenuLateral({ d, marca, onInicio }: { d: DadosDoMenu; marca: Mar
               : <span className="rm-logo-nome">{marca.nome}</span>}
           </span>
         </button>
-        <nav className="rm-nav scroll-suave" aria-label="Navegação principal"><Lista d={d} /></nav>
+        <nav
+          ref={nav}
+          className="rm-nav scroll-suave"
+          aria-label="Navegação principal"
+          onTransitionEnd={(e) => { if (!aberta && e.propertyName === 'grid-template-rows') mostrarAtual(); }}
+        ><Lista d={d} /></nav>
         <Rodape d={d} />
       </aside>
     </div>

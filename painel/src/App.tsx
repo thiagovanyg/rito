@@ -239,17 +239,36 @@ export function App() {
 
   // quadros do escritório (itens do menu): carregam ao entrar e quando a tela deles avisa que mudou
   const [quadros, setQuadros] = useState<FluxoComFases[]>([]);
+  /** a última busca falhou: o menu avisa, em vez de só ficar sem os quadros, e o painel tenta de novo sozinho */
+  const [falhaQuadros, setFalhaQuadros] = useState<'falhou' | 'tentando' | null>(null);
   const [quadroAtual, setQuadroAtual] = useState(quadroDoEndereco);
   useEffect(() => {
-    if (!sessao || !pode(sessao, 'procedimentos')) { setQuadros([]); return undefined; }
-    const carregar = () => { fluxosApi.listar().then((r) => setQuadros(r.fluxos)).catch(() => null); };
+    if (!sessao || !pode(sessao, 'procedimentos')) { setQuadros([]); setFalhaQuadros(null); return undefined; }
+    let vivo = true;
+    let espera = 0;
+    const carregar = () => {
+      window.clearTimeout(espera);
+      setFalhaQuadros((f) => (f ? 'tentando' : null));
+      fluxosApi.listar()
+        .then((r) => { if (vivo) { setQuadros(r.fluxos); setFalhaQuadros(null); } })
+        .catch(() => {
+          if (!vivo) return;
+          setFalhaQuadros('falhou');
+          window.clearTimeout(espera);
+          espera = window.setTimeout(carregar, 20000);
+        });
+    };
     const escolheu = () => setQuadroAtual(quadroDoEndereco());
     carregar();
     window.addEventListener(EVENTO_QUADROS_MUDOU, carregar);
     window.addEventListener(EVENTO_QUADRO, escolheu);
+    window.addEventListener('popstate', escolheu);
     return () => {
+      vivo = false;
+      window.clearTimeout(espera);
       window.removeEventListener(EVENTO_QUADROS_MUDOU, carregar);
       window.removeEventListener(EVENTO_QUADRO, escolheu);
+      window.removeEventListener('popstate', escolheu);
     };
   }, [sessao]);
 
@@ -386,6 +405,8 @@ export function App() {
     recolhidas,
     onRecolher: recolher,
     onItem: abrirItem,
+    falhaQuadros,
+    onTentarQuadros: () => window.dispatchEvent(new Event(EVENTO_QUADROS_MUDOU)),
     usuario: { nome: sessao.usuario.nome, foto: sessao.usuario.foto, cargo: sessao.cargo?.nome || sessao.usuario.papel_rotulo },
     onConta: () => irPara('conta'),
     onSair: () => void sair(),

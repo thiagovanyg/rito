@@ -31,7 +31,7 @@ export function PaginaProcedimentos({ sessao }: { sessao: SessaoRito }) {
   useEffect(listar, [listar]);
   // depois de mudar algo, a lista daqui e a do menu lateral se atualizam
   const carregar = useCallback(() => { listar(); window.dispatchEvent(new Event(EVENTO_QUADROS_MUDOU)); }, [listar]);
-  // escolha feita no menu lateral ou na lista de Quadros e automações
+  // escolha feita no menu lateral, na lista de Quadros e automações ou no voltar/avançar do navegador
   useEffect(() => {
     const atender = () => {
       if (sessionStorage.getItem('rito-novo-quadro')) { sessionStorage.removeItem('rito-novo-quadro'); setNovo(true); }
@@ -42,7 +42,8 @@ export function PaginaProcedimentos({ sessao }: { sessao: SessaoRito }) {
     };
     atender();
     window.addEventListener(EVENTO_QUADRO, atender);
-    return () => window.removeEventListener(EVENTO_QUADRO, atender);
+    window.addEventListener('popstate', atender);
+    return () => { window.removeEventListener(EVENTO_QUADRO, atender); window.removeEventListener('popstate', atender); };
   }, []);
   useEffect(() => {
     // sem acesso à equipe: a própria pessoa continua podendo ser escolhida
@@ -50,7 +51,7 @@ export function PaginaProcedimentos({ sessao }: { sessao: SessaoRito }) {
       .catch(() => setPessoas([{ id: sessao.usuario.id, nome: sessao.usuario.nome }]));
   }, [sessao]);
 
-  if (!fluxos) return <Pagina>{erro ? <p className="k-modal-erro">{erro}</p> : <p>Carregando…</p>}</Pagina>;
+  if (!fluxos) return <Pagina>{erro ? <div className="k-modal-erro" role="alert">Os quadros não carregaram. {erro} <Botao onClick={carregar}>Tentar de novo</Botao></div> : <p>Carregando…</p>}</Pagina>;
   const escolhido = fluxos.find((f) => f.id === atual) || fluxos[0];
 
   const corpo = !escolhido ? (

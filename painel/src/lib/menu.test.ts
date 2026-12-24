@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  SEM_PENDENCIAS, TELAS, caixinhaDaSecao, caixinhas, contarPrazos, itemDaTela, itensDoMenu, montarMenu, pode, telaDoEndereco, telaPermitida,
+  SEM_PENDENCIAS, TELAS, caixinhaDaSecao, caixinhas, contarPrazos, itemDaTela, itensDoMenu, montarMenu, pode, secaoTemItem, telaDoEndereco, telaPermitida,
   type SecaoDestino,
 } from './menu.ts';
 import { cargoPode, podeFaturar, verFaturamento } from './permissoes.ts';
@@ -180,4 +180,13 @@ test('caixinhas: vermelha só com prazo atrasado ou de hoje; sem resposta, nenhu
 
 test('toda tela tem nome', () => {
   for (const [id, t] of Object.entries(TELAS)) assert.ok(t.rotulo.length > 0, id);
+});
+
+test('seção recolhida: sabe quando a tela aberta está dentro dela', () => {
+  const menu = montarMenu(sessao('dono'), [{ id: 7, nome: 'Monitoramento', setor: 'controladoria' }]);
+  const secao = (c: string) => menu.secoes.find((x) => x.chave === c)!;
+  const ativo = itemDaTela(menu, 'procedimentos', 7)!.chave;
+  assert.equal(secaoTemItem(secao('controladoria'), ativo), true);
+  assert.equal(secaoTemItem(secao('operacional'), ativo), false);
+  assert.equal(secaoTemItem(secao('controladoria'), null), false);
 });
