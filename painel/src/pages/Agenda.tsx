@@ -1,4 +1,8 @@
-import { FalhaAoCarregar, Pagina, Pilula, Topo, Modal as Janela } from '../ui/kit';
+import { Chips, FalhaAoCarregar, Pagina, Pilula, Topo, Modal as Janela } from '../ui/kit';
+import { useAfazeres } from '../components/afazeres/Comum';
+import { FaixaDePrazos, FichaPrazo } from '../components/agenda/Prazos';
+import { separarPrazos } from '../lib/agenda-prazos';
+import { cargoPode } from '../lib/permissoes';
 import { semaforoPorDias } from '../lib/semaforo';
 import { SeletorCliente } from '../components/SeletorCliente';
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
@@ -51,10 +55,8 @@ import {
   formatarDataDiaMes,
   hojeIso,
   horaLocal as horaCurta,
-  iniciais,
   instanteDe,
   somarDiasIso,
-  tomAvatar,
 } from '../lib/format';
 import { trocarNoEndereco, useItem } from '../lib/endereco';
 
@@ -64,12 +66,6 @@ const ROTULO_TIPO: Record<TipoCompromisso, string> = {
   audiencia: 'Audiência',
   pericia: 'Perícia',
   outro: 'Outro',
-};
-const ESTILO_TIPO: Record<TipoCompromisso, string> = {
-  atendimento: 'bg-[var(--r-sup-3)] border-[var(--r-borda-forte)] text-[var(--r-tinta)]',
-  audiencia: 'bg-[color-mix(in_srgb,var(--sl-cafe)_12%,transparent)] border-[color-mix(in_srgb,var(--sl-cafe)_35%,transparent)] text-[color-mix(in_srgb,var(--sl-cafe)_55%,var(--sl-tinta))]',
-  pericia: 'bg-[var(--r-sup-3)] border-[var(--r-borda-forte)] text-[#2f343c]',
-  outro: 'bg-[#f3f1ec] border-black/[0.08] text-[#1c2026]',
 };
 const ROTULO_MODALIDADE: Record<ModalidadeCompromisso, string> = {
   presencial: 'Presencial',
@@ -83,12 +79,8 @@ const ROTULO_SITUACAO: Record<SituacaoCompromisso, string> = {
   cancelado: 'Cancelado',
   realizado: 'Realizado',
 };
-const ESTILO_SITUACAO: Record<SituacaoCompromisso, string> = {
-  agendado: 'bg-[var(--k-campo)] text-[var(--sl-tinta)]',
-  confirmado: 'bg-[var(--sem-azul)] text-[var(--sem-sobre)]',
-  remarcar: 'bg-[var(--sem-amarelo-vivo)] text-[var(--sem-sobre-vivo)]',
-  cancelado: 'bg-neutral-500/15 text-neutral-600',
-  realizado: 'bg-[var(--sem-verde)] text-[var(--sem-sobre)]',
+const TOM_SITUACAO: Record<SituacaoCompromisso, 'suave' | 'azul' | 'alerta' | 'ok' | undefined> = {
+  agendado: undefined, confirmado: 'azul', remarcar: 'alerta', cancelado: 'suave', realizado: 'ok',
 };
 const ROTULO_FILA: Record<string, string> = {
   pendente: 'Lembrete na fila',
@@ -97,13 +89,6 @@ const ROTULO_FILA: Record<string, string> = {
   cancelada: 'Lembrete cancelado',
 };
 const DIAS_SEMANA_CURTO = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
-
-const CLS_INPUT =
-  'w-full rounded-2xl border border-black/10 bg-[#faf9f7] px-3.5 py-2.5 text-sm focus:outline-none focus:bg-white focus:border-[#1c2026]';
-const CLS_BTN_PRIMARIO =
-  'inline-flex items-center justify-center gap-1.5 rounded-full bg-[#1c2026] hover:bg-black text-white px-4 py-2 text-xs font-medium transition cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed';
-const CLS_BTN_SECUNDARIO =
-  'inline-flex items-center justify-center gap-1.5 rounded-full border border-black/[0.08] bg-white hover:border-[#1c2026] text-[#1c2026] px-4 py-2 text-xs font-medium transition cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed';
 
 // ---------------------------------------------------------------- datas (fuso do escritório, não o do navegador)
 /** meia-noite, no escritório, de um dia AAAA-MM-DD, em ISO UTC para a API */
@@ -124,25 +109,20 @@ function IconeModalidade({ m, className }: { m: ModalidadeCompromisso; className
 
 function AlertaErro({ texto, onFechar }: { texto: string; onFechar?: () => void }) {
   return (
-    <div className="flex items-start gap-2.5 rounded-2xl bg-red-50 border border-red-200 p-3.5 text-sm text-red-800">
-      <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
-      <span className="flex-1">{texto}</span>
-      {onFechar && (
-        <button type="button" onClick={onFechar} className="cursor-pointer" aria-label="Fechar">
-          <X className="w-3.5 h-3.5" />
-        </button>
-      )}
+    <div className="k-aviso k-falha" data-tom="urgente" role="alert">
+      <AlertTriangle className="w-4 h-4 shrink-0" />
+      <span className="flex-1 min-w-0">{texto}</span>
+      {onFechar && <button type="button" onClick={onFechar} className="cursor-pointer" aria-label="Fechar"><X className="w-4 h-4" /></button>}
     </div>
   );
 }
 
 function AlertaSucesso({ texto, onFechar }: { texto: string; onFechar: () => void }) {
   return (
-    <div className="flex items-center justify-between gap-3 rounded-2xl bg-[#dff2ea] border border-[#bde3d3] px-4 py-3 text-xs font-medium text-[#174f3d]">
-      <span>{texto}</span>
-      <button type="button" onClick={onFechar} className="cursor-pointer" aria-label="Fechar">
-        <X className="w-3.5 h-3.5" />
-      </button>
+    <div className="k-aviso k-falha" data-tom="ok" role="status">
+      <Check className="w-4 h-4 shrink-0" />
+      <span className="flex-1 min-w-0">{texto}</span>
+      <button type="button" onClick={onFechar} className="cursor-pointer" aria-label="Fechar"><X className="w-4 h-4" /></button>
     </div>
   );
 }
@@ -152,21 +132,11 @@ function Modal({ titulo, onFechar, children }: { titulo: string; onFechar: () =>
 }
 
 function Campo({ rotulo, children }: { rotulo: string; children: ReactNode }) {
-  return (
-    <div>
-      <label className="block text-xs font-medium text-neutral-600 mb-1">{rotulo}</label>
-      {children}
-    </div>
-  );
+  return <div className="k-campo"><span>{rotulo}</span>{children}</div>;
 }
 
 function Linha({ rotulo, children }: { rotulo: string; children: ReactNode }) {
-  return (
-    <div className="flex items-start justify-between gap-3">
-      <span className="text-neutral-400 shrink-0">{rotulo}</span>
-      <span className="font-medium text-[#1c2026] text-right min-w-0 break-words">{children}</span>
-    </div>
-  );
+  return (<><dt>{rotulo}</dt><dd>{children}</dd></>);
 }
 
 // ---------------------------------------------------------------- página
@@ -224,6 +194,8 @@ interface PropsAba {
 }
 
 // ================================================================ AGENDA
+const dias7 = (inicio: string) => Array.from({ length: 7 }, (_, i) => somarDiasIso(inicio, i));
+
 interface FormCompromisso {
   tipo: TipoCompromisso;
   cliente_id: string;
@@ -270,7 +242,8 @@ function formDoCompromisso(c: Compromisso): FormCompromisso {
 
 function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: PropsAba) {
   const hoje = hojeIso();
-  const [visao, setVisao] = useState<'semana' | 'lista'>('semana');
+  // no celular a grade de sete dias não cabe: começa pela lista, para o dia de hoje não ficar fora da tela
+  const [visao, setVisao] = useState<'semana' | 'lista'>(() => (window.innerWidth < 760 ? 'lista' : 'semana'));
   const [semana, setSemana] = useState(0); // deslocamento em semanas a partir da atual
   const [filtroCliente, setFiltroCliente] = useState('');
   const [mostrarEncerrados, setMostrarEncerrados] = useState(true);
@@ -346,6 +319,20 @@ function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: P
     }
     void carregarDetalhe(selecionadoId);
   }, [selecionadoId]);
+
+  // prazos fatais: a lista da tela Prazos (cada um vê só os que vê lá). Quem não vê prazo não lê nada sobre eles.
+  const vePrazos = sessao.permissoes.juridico && (cargoPode(sessao, 'processos') || cargoPode(sessao, 'fluxos'));
+  const dosPrazos = useAfazeres(undefined, filtroCliente ? { cliente: Number(filtroCliente) } : undefined);
+  const prazos = useMemo(() => {
+    if (!vePrazos || !dosPrazos.dados) return null;
+    const q = buscaGlobal.trim().toLowerCase();
+    const itens = !q ? dosPrazos.dados.itens : dosPrazos.dados.itens.filter((i) =>
+      [i.titulo, i.cliente?.nome, i.processo?.numero_cnj, i.responsavel?.nome, i.quadro].some((t) => t?.toLowerCase().includes(q)));
+    const de = visao === 'semana' ? inicioSemana : somarDiasIso(hoje, -7);
+    const ate = visao === 'semana' ? somarDiasIso(inicioSemana, 7) : somarDiasIso(hoje, 61);
+    return { hoje: dosPrazos.dados.hoje, ...separarPrazos(itens, dosPrazos.dados.hoje, de, ate, mostrarEncerrados) };
+  }, [vePrazos, dosPrazos.dados, buscaGlobal, visao, inicioSemana, hoje, mostrarEncerrados]);
+  const temPrazoNaSemana = !!prazos && dias7(inicioSemana).some((d) => prazos.porDia.has(d));
 
   const filtrados = useMemo(() => {
     const q = buscaGlobal.trim().toLowerCase();
@@ -491,7 +478,7 @@ function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: P
     c.numero_cnj ?? (c.processo_id ? processos.find((p) => p.id === c.processo_id)?.numero_cnj ?? null : null);
 
   // ---- grade de horas da semana
-  const HORA_PX = 64;
+  const HORA_PX = 68;
   const [agoraMin, setAgoraMin] = useState(minutosDeAgora);
   useEffect(() => {
     const t = setInterval(() => setAgoraMin(minutosDeAgora()), 60_000);
@@ -587,11 +574,15 @@ function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: P
             <div className="flex flex-wrap items-center gap-3">
               <label className="inline-flex items-center gap-2 cursor-pointer">
                 <input type="checkbox" checked={mostrarEncerrados} onChange={(e) => setMostrarEncerrados(e.target.checked)} className="accent-[var(--sl-tinta)]" />
-                Cancelados e realizados
+                Cancelados, realizados e cumpridos
               </label>
               <SeletorCliente clientes={listaClientes} valor={filtroCliente} onChange={setFiltroCliente} />
             </div>
           </div>
+
+          {vePrazos && dosPrazos.falha && <FalhaAoCarregar oQue="os prazos. A agenda abaixo está sem eles" motivo={dosPrazos.falha.motivo} onTentar={() => void dosPrazos.carregar()} />}
+          {vePrazos && !dosPrazos.falha && !dosPrazos.dados && <p className="k-suave text-[13px] mb-3" role="status">Carregando os prazos…</p>}
+          {prazos && <FaixaDePrazos prazos={prazos} hoje={prazos.hoje} />}
 
           {visao === 'semana' && (
             <div className="k-agenda">
@@ -603,6 +594,16 @@ function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: P
                   </span>
                 ))}
               </div>
+              {temPrazoNaSemana && prazos && (
+                <div className="k-agenda-prazos">
+                  <span>Prazos</span>
+                  {dias.map((d) => (
+                    <div key={d.iso} aria-label={`Prazos de ${d.rotulo} ${d.dia}`}>
+                      {(prazos.porDia.get(d.iso) || []).map((i) => <FichaPrazo key={i.chave} item={i} hoje={prazos.hoje} />)}
+                    </div>
+                  ))}
+                </div>
+              )}
               <div className="k-agenda-corpo" style={{ height: horas.length * HORA_PX }}>
                 <div className="k-agenda-horas">
                   {horas.map((h) => <span key={h} style={{ top: (h - faixa.de) * HORA_PX }}>{String(h).padStart(2, '0')}:00</span>)}
@@ -633,212 +634,112 @@ function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: P
           {visao === 'lista' && (
             <div className="space-y-2">
               {!carregando && !falhouAgenda && filtrados.length === 0 && (
-                <div className="py-10 text-center text-sm text-neutral-500">Nenhum compromisso neste período.</div>
+                <p className="k-vazio">Nenhum compromisso neste período.</p>
               )}
-              {filtrados.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => setSelecionadoId(c.id)}
-                  className={`w-full text-left rounded-2xl border p-3.5 flex items-center justify-between gap-3 transition cursor-pointer ${
-                    selecionadoId === c.id ? 'bg-[#faf9f7] border-[#1c2026]' : 'bg-white border-black/[0.06] hover:bg-[#faf9f7]'
-                  }`}
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <span
-                      className={`w-10 h-10 rounded-xl border flex flex-col items-center justify-center shrink-0 ${ESTILO_TIPO[c.tipo]}`}
-                    >
-                      <span className="text-[10px] leading-none">{formatarDataDiaMes(diaLocal(c.inicio)).split(' ')[1]}</span>
-                      <span className="text-sm font-semibold leading-none tabular-nums">
-                        {diaLocal(c.inicio).slice(8, 10)}
-                      </span>
-                    </span>
-                    <div className="min-w-0">
-                      <div
-                        className={`font-medium text-sm text-[#1c2026] truncate ${
-                          c.situacao === 'cancelado' ? 'line-through text-neutral-400' : ''
-                        }`}
-                      >
-                        {ROTULO_TIPO[c.tipo]}
-                        {c.titulo ? ` · ${c.titulo}` : ''} — {c.cliente_nome}
-                      </div>
-                      <div className="text-xs text-neutral-500 mt-0.5 truncate">
-                        {[
-                          c.quando,
-                          ROTULO_MODALIDADE[c.modalidade] + (c.local && c.modalidade === 'presencial' ? `: ${c.local}` : ''),
-                          c.numero_cnj,
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="text-right shrink-0 space-y-1">
-                    <span className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-medium ${ESTILO_SITUACAO[c.situacao]}`}>
-                      {ROTULO_SITUACAO[c.situacao]}
-                    </span>
-                    {c.lembrete && (
-                      <div className="text-[10px] text-neutral-400">{ROTULO_FILA[c.lembrete] ?? c.lembrete}</div>
-                    )}
-                  </div>
+              {[
+                ...[...(prazos?.porDia ?? [])].flatMap(([dia, itens]) => itens.map((i) => ({ dia, ordem: `${dia} 0`, prazo: i, c: null }))),
+                ...filtrados.map((c) => ({ dia: diaLocal(c.inicio), ordem: `${diaLocal(c.inicio)} 1 ${c.inicio}`, prazo: null, c })),
+              ].sort((a, b) => a.ordem.localeCompare(b.ordem)).map(({ prazo, c }) => (prazo ? (
+                <FichaPrazo key={prazo.chave} item={prazo} hoje={prazos!.hoje} comData />
+              ) : (
+                <button key={c!.id} type="button" onClick={() => setSelecionadoId(c!.id)} className="k-agenda-item" data-sel={selecionadoId === c!.id}>
+                  <span className="k-agenda-item-data" data-tipo={c!.tipo}>
+                    <small>{formatarDataDiaMes(diaLocal(c!.inicio)).split(' ')[1]}</small>
+                    <b>{diaLocal(c!.inicio).slice(8, 10)}</b>
+                  </span>
+                  <span className="k-linha-corpo">
+                    <b className={c!.situacao === 'cancelado' ? 'line-through' : ''}>
+                      {ROTULO_TIPO[c!.tipo]}{c!.titulo ? ` · ${c!.titulo}` : ''} — {c!.cliente_nome}
+                    </b>
+                    <small>
+                      {[c!.quando, ROTULO_MODALIDADE[c!.modalidade] + (c!.local && c!.modalidade === 'presencial' ? `: ${c!.local}` : ''), c!.numero_cnj]
+                        .filter(Boolean).join(' · ')}
+                    </small>
+                  </span>
+                  <span className="k-agenda-item-lado">
+                    <Pilula tom={TOM_SITUACAO[c!.situacao]}>{ROTULO_SITUACAO[c!.situacao]}</Pilula>
+                    {c!.lembrete && <small>{ROTULO_FILA[c!.lembrete] ?? c!.lembrete}</small>}
+                  </span>
                 </button>
-              ))}
+              )))}
             </div>
           )}
         </section>
 
         {/* Detalhe */}
-        <aside className="xl:col-span-3 k-cartao space-y-4 xl:sticky xl:top-4 xl:mt-[18px]">
+        <aside className="xl:col-span-3 k-cartao gap-4 xl:sticky xl:top-4">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold text-[#1c2026]">Detalhes do compromisso</h3>
-            {sel && (
-              <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${ESTILO_SITUACAO[sel.situacao]}`}>
-                {ROTULO_SITUACAO[sel.situacao]}
-              </span>
-            )}
+            <h3 className="text-[15.5px] font-semibold">Detalhes do compromisso</h3>
+            {sel && <Pilula tom={TOM_SITUACAO[sel.situacao]}>{ROTULO_SITUACAO[sel.situacao]}</Pilula>}
           </div>
 
           {!sel ? (
-            <div className="py-12 text-center text-xs text-neutral-400">
-              <CalendarClock className="w-6 h-6 mx-auto mb-2 opacity-50" />
-              {carregandoDetalhe ? 'Carregando...' : 'Clique em um compromisso para ver detalhes, lembrete e ações.'}
+            <div className="py-10 text-center k-suave text-[14px]">
+              <CalendarClock className="w-6 h-6 mx-auto mb-2 opacity-60" />
+              {carregandoDetalhe ? 'Carregando…' : 'Clique em um compromisso para ver detalhes, lembrete e ações.'}
             </div>
           ) : (
             <>
               <div>
-                <h4 className="text-base font-semibold text-[#1c2026] leading-snug">
-                  {ROTULO_TIPO[sel.tipo]}
-                  {sel.titulo ? ` · ${sel.titulo}` : ''}
-                </h4>
-                <p className="text-xs k-suave font-medium mt-0.5">{sel.quando}</p>
-                <div className="mt-3 space-y-1.5 text-xs text-neutral-600">
-                  <Linha rotulo="Data e hora">
-                    <span className="tabular-nums">
-                      {formatarDataCurta(diaLocal(sel.inicio))} às {horaCurta(sel.inicio)}
-                    </span>
-                  </Linha>
+                <h4 className="text-[15.5px] font-semibold leading-snug">{ROTULO_TIPO[sel.tipo]}{sel.titulo ? ` · ${sel.titulo}` : ''}</h4>
+                <p className="text-[13px] k-suave mt-0.5">{sel.quando}</p>
+                <dl className="k-dados mt-3" style={{ gridTemplateColumns: 'auto minmax(0, 1fr)' }}>
+                  <Linha rotulo="Data e hora"><span className="tabular-nums">{formatarDataCurta(diaLocal(sel.inicio))} às {horaCurta(sel.inicio)}</span></Linha>
                   <Linha rotulo="Cliente">{sel.cliente_nome ?? '—'}</Linha>
-                  {numeroProcesso(sel) && (
-                    <Linha rotulo="Processo">
-                      <span className="font-mono text-[11px]">{numeroProcesso(sel)}</span>
-                    </Linha>
-                  )}
+                  {numeroProcesso(sel) && <Linha rotulo="Processo"><span className="tabular-nums">{numeroProcesso(sel)}</span></Linha>}
                   <Linha rotulo="Modalidade">
-                    <span className="inline-flex items-center gap-1">
-                      <IconeModalidade m={sel.modalidade} className="w-3 h-3" />
-                      {ROTULO_MODALIDADE[sel.modalidade]}
-                    </span>
+                    <span className="inline-flex items-center gap-1.5"><IconeModalidade m={sel.modalidade} className="w-3.5 h-3.5" />{ROTULO_MODALIDADE[sel.modalidade]}</span>
                   </Linha>
                   {sel.local && (
                     <Linha rotulo={sel.modalidade === 'online' ? 'Link' : 'Local'}>
-                      {sel.modalidade === 'online' && /^https?:\/\//.test(sel.local) ? (
-                        <a href={sel.local} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-full bg-[#16181d] text-white px-3 py-1 font-medium hover:opacity-90">
-                          <Video className="w-3 h-3" /> Entrar na reunião
-                        </a>
-                      ) : sel.local}
+                      {sel.modalidade === 'online' && /^https?:\/\//.test(sel.local)
+                        ? <a href={sel.local} target="_blank" rel="noreferrer" className="k-link"><Video className="w-3.5 h-3.5" /> Entrar na reunião</a>
+                        : sel.local}
                     </Linha>
                   )}
-                  {nomeResponsavel(sel.responsavel_id) && (
-                    <Linha rotulo="Responsável">
-                      <span className="inline-flex items-center gap-1.5">
-                        <span
-                          className={`w-5 h-5 rounded-full text-[10px] font-semibold flex items-center justify-center ${tomAvatar(
-                            nomeResponsavel(sel.responsavel_id) ?? '',
-                          )}`}
-                        >
-                          {iniciais(nomeResponsavel(sel.responsavel_id))}
-                        </span>
-                        {nomeResponsavel(sel.responsavel_id)}
-                      </span>
-                    </Linha>
-                  )}
+                  {nomeResponsavel(sel.responsavel_id) && <Linha rotulo="Responsável">{nomeResponsavel(sel.responsavel_id)}</Linha>}
                   {sel.instrucoes && <Linha rotulo="Orientação extra">{sel.instrucoes}</Linha>}
-                  {sel.observacoes && (
-                    <div className="rounded-xl bg-[#faf9f7] p-2.5 mt-2">
-                      <div className="text-[10px] uppercase tracking-wider text-neutral-400 mb-0.5">Observação interna</div>
-                      <div className="whitespace-pre-wrap text-[#1c2026]">{sel.observacoes}</div>
-                    </div>
-                  )}
-                </div>
+                  {sel.observacoes && <Linha rotulo="Observação interna"><span className="whitespace-pre-wrap">{sel.observacoes}</span></Linha>}
+                </dl>
               </div>
 
               {/* Ações */}
-              <div className="pt-3 border-t border-black/[0.06] space-y-2">
-                <div className="grid grid-cols-2 gap-2">
-                  {(sel.situacao === 'agendado' || sel.situacao === 'remarcar') && (
-                    <button type="button" disabled={ocupado} onClick={() => void executar(sel.id, 'confirmar')} className={CLS_BTN_PRIMARIO}>
-                      <Check className="w-3.5 h-3.5" />
-                      Confirmar
-                    </button>
-                  )}
-                  {sel.situacao !== 'cancelado' && sel.situacao !== 'realizado' && (
-                    <button type="button" disabled={ocupado} onClick={() => void executar(sel.id, 'realizado')} className={CLS_BTN_SECUNDARIO}>
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      Realizado
-                    </button>
-                  )}
-                  {sel.situacao !== 'cancelado' && sel.situacao !== 'realizado' && (
-                    <button type="button" disabled={ocupado} onClick={() => void executar(sel.id, 'cancelar')} className={CLS_BTN_SECUNDARIO}>
-                      <XCircle className="w-3.5 h-3.5" />
-                      Cancelar
-                    </button>
-                  )}
-                  {sel.situacao !== 'agendado' && (
-                    <button type="button" disabled={ocupado} onClick={() => void executar(sel.id, 'reabrir')} className={CLS_BTN_SECUNDARIO}>
-                      <RotateCcw className="w-3.5 h-3.5" />
-                      Reabrir
-                    </button>
-                  )}
-                  <button type="button" disabled={ocupado} onClick={() => abrirEdicao(sel)} className={CLS_BTN_SECUNDARIO}>
-                    <Pencil className="w-3.5 h-3.5" />
-                    Editar
-                  </button>
-                </div>
+              <div className="pt-3 border-t border-[var(--sl-linha)] flex flex-wrap gap-2">
+                {(sel.situacao === 'agendado' || sel.situacao === 'remarcar') && (
+                  <button type="button" disabled={ocupado} onClick={() => void executar(sel.id, 'confirmar')} className="k-botao k-botao-escuro"><Check className="w-4 h-4" /> Confirmar</button>
+                )}
+                {sel.situacao !== 'cancelado' && sel.situacao !== 'realizado' && (
+                  <button type="button" disabled={ocupado} onClick={() => void executar(sel.id, 'realizado')} className="k-botao"><CheckCircle2 className="w-4 h-4" /> Realizado</button>
+                )}
+                {sel.situacao !== 'cancelado' && sel.situacao !== 'realizado' && (
+                  <button type="button" disabled={ocupado} onClick={() => void executar(sel.id, 'cancelar')} className="k-botao"><XCircle className="w-4 h-4" /> Cancelar</button>
+                )}
+                {sel.situacao !== 'agendado' && (
+                  <button type="button" disabled={ocupado} onClick={() => void executar(sel.id, 'reabrir')} className="k-botao"><RotateCcw className="w-4 h-4" /> Reabrir</button>
+                )}
+                <button type="button" disabled={ocupado} onClick={() => abrirEdicao(sel)} className="k-botao"><Pencil className="w-4 h-4" /> Editar</button>
               </div>
 
               {/* Lembrete pelo WhatsApp */}
-              <div className="pt-3 border-t border-black/[0.06] space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
-                    <MessageCircle className="w-3.5 h-3.5" />
-                    Lembrete pelo WhatsApp
-                  </div>
+              <div className="pt-3 border-t border-[var(--sl-linha)] space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="flex items-center gap-1.5 text-[14px] font-semibold"><MessageCircle className="w-4 h-4" /> Lembrete pelo WhatsApp</h4>
                   {sel.situacao === 'agendado' && sel.whatsapp_autorizado && (
-                    <button
-                      type="button"
-                      disabled={ocupado}
-                      onClick={() => void enviarLembrete(sel.id)}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#1c2026] hover:underline cursor-pointer disabled:opacity-60"
-                    >
-                      <Send className="w-3.5 h-3.5" />
-                      Enviar lembrete agora
-                    </button>
+                    <button type="button" disabled={ocupado} onClick={() => void enviarLembrete(sel.id)} className="k-botao"><Send className="w-4 h-4" /> Enviar lembrete agora</button>
                   )}
                 </div>
                 {!sel.whatsapp_autorizado ? (
-                  <p className="text-xs text-amber-800 bg-amber-50 rounded-xl px-3 py-2">
-                    O cliente não autorizou receber mensagens pelo WhatsApp: nenhum lembrete será enviado.
-                  </p>
+                  <p className="k-aviso" data-tom="alerta">O cliente não autorizou receber mensagens pelo WhatsApp: nenhum lembrete será enviado.</p>
                 ) : sel.situacao !== 'agendado' ? (
-                  <p className="text-xs text-neutral-500">Só compromisso agendado (ainda sem resposta) recebe lembrete.</p>
+                  <p className="text-[13px] k-suave">Só compromisso agendado (ainda sem resposta) recebe lembrete.</p>
                 ) : null}
-                {detalhe && (
-                  <div className="rounded-2xl bg-[#dff2ea]/60 border border-[#bde3d3] p-3 text-xs text-[#174f3d] whitespace-pre-wrap break-words leading-relaxed">
-                    {detalhe.previa_lembrete}
-                  </div>
-                )}
+                {detalhe && <div className="k-agenda-previa">{detalhe.previa_lembrete}</div>}
                 {detalhe && detalhe.fila.length > 0 && (
                   <ul className="space-y-1">
                     {detalhe.fila.map((f) => (
-                      <li key={f.id} className="flex items-start justify-between gap-2 text-[11px] text-neutral-500">
-                        <span>
-                          {ROTULO_FILA[f.situacao] ?? f.situacao}
-                          {f.erro ? ` — ${f.erro}` : ''}
-                        </span>
-                        <span className="tabular-nums shrink-0">
-                          {formatarDataCurta(diaLocal(f.enviada_em ?? f.criado_em))}{' '}
-                          {horaCurta(f.enviada_em ?? f.criado_em)}
-                        </span>
+                      <li key={f.id} className="flex items-start justify-between gap-2 text-[13px] k-suave">
+                        <span>{ROTULO_FILA[f.situacao] ?? f.situacao}{f.erro ? ` — ${f.erro}` : ''}</span>
+                        <span className="tabular-nums shrink-0">{formatarDataCurta(diaLocal(f.enviada_em ?? f.criado_em))} {horaCurta(f.enviada_em ?? f.criado_em)}</span>
                       </li>
                     ))}
                   </ul>
@@ -858,7 +759,7 @@ function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: P
                 <select
                   value={form.tipo}
                   onChange={(e) => setForm((f) => ({ ...f, tipo: e.target.value as TipoCompromisso }))}
-                  className={CLS_INPUT}
+                  className="k-input"
                 >
                   {(Object.keys(ROTULO_TIPO) as TipoCompromisso[]).map((t) => (
                     <option key={t} value={t}>
@@ -873,22 +774,18 @@ function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: P
                   required
                   value={form.inicio}
                   onChange={(e) => setForm((f) => ({ ...f, inicio: e.target.value }))}
-                  className={CLS_INPUT}
+                  className="k-input"
                 />
               </Campo>
             </div>
             {modal.modo === 'editar' && (
-              <p
-                className={`text-xs rounded-xl px-3 py-2 ${
-                  inicioMudou ? 'bg-amber-50 text-amber-800 border border-amber-200' : 'text-neutral-500'
-                }`}
-              >
+              <p className={inicioMudou ? 'k-aviso' : 'text-[13px] k-suave'} data-tom={inicioMudou ? 'alerta' : undefined}>
                 Mudar a data ou a hora cancela o lembrete já programado e volta o compromisso para “agendado”; um novo
                 lembrete sai na nova antecedência.
               </p>
             )}
-            <div className="block">
-              <span className="block text-xs font-medium text-neutral-600 mb-1.5">Cliente</span>
+            <div className="k-campo">
+              <span>Cliente</span>
               <SeletorCliente largo obrigatorio clientes={clientes.map((c) => ({ id: c.id, nome: c.nome, documento: c.whatsapp_autorizado === false ? 'sem WhatsApp autorizado' : c.cpf_cnpj }))} valor={form.cliente_id}
                 onChange={(id) => setForm((f) => ({ ...f, cliente_id: id }))} />
             </div>
@@ -897,7 +794,7 @@ function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: P
                 <select
                   value={form.processo_id}
                   onChange={(e) => setForm((f) => ({ ...f, processo_id: e.target.value }))}
-                  className={CLS_INPUT}
+                  className="k-input"
                 >
                   <option value="">Sem processo</option>
                   {processos.map((p) => (
@@ -911,7 +808,7 @@ function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: P
                 <select
                   value={form.responsavel_id}
                   onChange={(e) => setForm((f) => ({ ...f, responsavel_id: e.target.value }))}
-                  className={CLS_INPUT}
+                  className="k-input"
                 >
                   <option value="">Ninguém</option>
                   {equipe.map((m) => (
@@ -927,7 +824,7 @@ function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: P
                 <select
                   value={form.modalidade}
                   onChange={(e) => setForm((f) => ({ ...f, modalidade: e.target.value as ModalidadeCompromisso }))}
-                  className={CLS_INPUT}
+                  className="k-input"
                 >
                   {(Object.keys(ROTULO_MODALIDADE) as ModalidadeCompromisso[]).map((m) => (
                     <option key={m} value={m}>
@@ -943,16 +840,16 @@ function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: P
                     maxLength={500}
                     onChange={(e) => setForm((f) => ({ ...f, local: e.target.value }))}
                     placeholder={form.modalidade === 'online' ? 'https://meet.google.com/...' : form.modalidade === 'presencial' ? 'Ex.: Fórum Central, sala 12' : ''}
-                    className={CLS_INPUT}
+                    className="k-input"
                   />
                 </Campo>
                 {form.modalidade === 'online' && (
-                  <div className="mt-2 flex flex-wrap items-center gap-2 text-[12px]">
+                  <div className="mt-2 flex flex-wrap items-center gap-2 text-[13px]">
                     <a
                       href="https://meet.google.com/new"
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-full bg-[#16181d] text-white px-3 py-1.5 font-medium hover:opacity-90"
+                      className="k-botao"
                     >
                       <Video className="w-3.5 h-3.5" /> Criar reunião no Google Meet
                     </a>
@@ -964,11 +861,11 @@ function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: P
                           if (link) setForm((f) => ({ ...f, local: link }));
                         }).catch(() => setErroModal('O navegador não deixou colar. Clique no campo do link e use Ctrl+V.'));
                       }}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.1] px-3 py-1.5 font-medium hover:bg-black/[0.03]"
+                      className="k-botao"
                     >
                       Colar link copiado
                     </button>
-                    <span className="text-neutral-500">
+                    <span className="k-suave">
                       O Meet abre numa aba nova com a sua conta Google; copie o link da sala e cole aqui. Ele vai no lembrete do cliente.
                     </span>
                   </div>
@@ -981,7 +878,7 @@ function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: P
                 maxLength={200}
                 onChange={(e) => setForm((f) => ({ ...f, titulo: e.target.value }))}
                 placeholder="Ex.: Audiência de instrução"
-                className={CLS_INPUT}
+                className="k-input"
               />
             </Campo>
             <Campo rotulo="Orientação extra ao cliente (vai no lembrete)">
@@ -990,7 +887,7 @@ function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: P
                 maxLength={1000}
                 onChange={(e) => setForm((f) => ({ ...f, instrucoes: e.target.value }))}
                 placeholder="Ex.: Leve a carteira de trabalho"
-                className={CLS_INPUT}
+                className="k-input"
               />
             </Campo>
             <Campo rotulo="Observação interna (não vai para o cliente)">
@@ -999,14 +896,14 @@ function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: P
                 maxLength={5000}
                 rows={2}
                 onChange={(e) => setForm((f) => ({ ...f, observacoes: e.target.value }))}
-                className={CLS_INPUT}
+                className="k-textarea"
               />
             </Campo>
             <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setModal(null)} className={CLS_BTN_SECUNDARIO}>
+              <button type="button" onClick={() => setModal(null)} className="k-botao">
                 Cancelar
               </button>
-              <button type="submit" disabled={salvando} className={CLS_BTN_PRIMARIO}>
+              <button type="submit" disabled={salvando} className="k-botao k-botao-escuro">
                 {salvando ? 'Salvando...' : modal.modo === 'novo' ? 'Marcar compromisso' : 'Salvar alterações'}
               </button>
             </div>
@@ -1166,58 +1063,30 @@ function AbaTarefas({ sessao, buscaGlobal, clientes, processos, equipe }: PropsA
       {aviso && <AlertaSucesso texto={aviso} onFechar={() => setAviso(null)} />}
       {erro && <AlertaErro texto={erro} onFechar={() => setErro(null)} />}
 
-      <section className="card-superficie rounded-[26px] p-5 space-y-4">
+      <section className="k-cartao gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-base font-semibold text-[#1c2026]">Tarefas</h2>
-            <p className="text-xs text-neutral-500">
-              {juridico
-                ? 'Tarefas de toda a equipe.'
-                : 'Você vê as tarefas que são suas e as que ainda não têm responsável.'}
-              {atrasadas > 0 && <span className="k-texto-urgente"> · {atrasadas} atrasada(s)</span>}
-            </p>
-          </div>
+          <p className="text-[13px] k-suave">
+            {sessao.permissoes.tarefas_equipe ? 'Tarefas de toda a equipe.' : 'Você vê as tarefas que são suas e as que ainda não têm responsável.'}
+            {atrasadas > 0 && <span className="k-texto-urgente"> · {atrasadas} atrasada(s)</span>}
+          </p>
           <div className="flex flex-wrap items-center gap-2">
             {juridico && (
-              <label className="flex items-center gap-2 text-xs text-neutral-600 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={soMinhas}
-                  onChange={(e) => setSoMinhas(e.target.checked)}
-                  className="accent-[#1c2026]"
-                />
+              <label className="flex items-center gap-2 text-[13px] cursor-pointer">
+                <input type="checkbox" checked={soMinhas} onChange={(e) => setSoMinhas(e.target.checked)} className="accent-[var(--sl-tinta)]" />
                 Só as minhas
               </label>
             )}
-            <div className="inline-flex rounded-full bg-[#f3f1ec] p-1 text-xs font-medium">
-              {(['aberta', 'concluida', 'cancelada', 'todas'] as const).map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  onClick={() => setSituacao(s)}
-                  className={`px-3 py-1 rounded-full transition cursor-pointer ${
-                    situacao === s ? 'bg-[#1c2026] text-white' : 'text-neutral-600 hover:text-[#1c2026]'
-                  }`}
-                >
-                  {s === 'aberta' ? 'Abertas' : s === 'concluida' ? 'Concluídas' : s === 'cancelada' ? 'Canceladas' : 'Todas'}
-                </button>
-              ))}
-            </div>
-            <button type="button" onClick={abrirNovo} className={CLS_BTN_PRIMARIO}>
-              <Plus className="w-3.5 h-3.5" />
-              Nova tarefa
-            </button>
+            <Chips valor={situacao} onChange={setSituacao} opcoes={[
+              { id: 'aberta', rotulo: 'Abertas' }, { id: 'concluida', rotulo: 'Concluídas' }, { id: 'cancelada', rotulo: 'Canceladas' }, { id: 'todas', rotulo: 'Todas' },
+            ]} />
+            <button type="button" onClick={abrirNovo} className="k-botao k-botao-escuro"><Plus className="w-4 h-4" /> Nova tarefa</button>
           </div>
         </div>
 
-        <div className="space-y-2">
-          {carregando && tarefas.length === 0 && (
-            <div className="py-10 text-center text-sm text-neutral-500">Carregando tarefas...</div>
-          )}
+        <div>
+          {carregando && tarefas.length === 0 && <p className="k-vazio">Carregando tarefas…</p>}
           {!carregando && falhou && <FalhaAoCarregar oQue="as tarefas" onTentar={() => void carregar()} />}
-          {!carregando && !falhou && filtradas.length === 0 && (
-            <div className="py-10 text-center text-sm text-neutral-500">Nenhuma tarefa encontrada.</div>
-          )}
+          {!carregando && !falhou && filtradas.length === 0 && <p className="k-vazio">Nenhuma tarefa encontrada.</p>}
           {filtradas.map((t) => {
             const sem = t.situacao === 'cancelada'
               ? { rotulo: 'Cancelada', completo: 'Cancelada', tom: 'suave' as const }
@@ -1225,92 +1094,35 @@ function AbaTarefas({ sessao, buscaGlobal, clientes, processos, equipe }: PropsA
             const mexe = podeMexer(t);
             const ocupado = ocupadoId === t.id;
             return (
-              <div
-                key={t.id}
-                className="rounded-2xl border border-black/[0.06] bg-white p-3.5 flex flex-wrap items-center justify-between gap-3"
-              >
-                <div className="flex items-start gap-3 min-w-0 flex-1">
-                  {t.situacao === 'aberta' && mexe ? (
-                    <button
-                      type="button"
-                      disabled={ocupado}
-                      onClick={() => void executar(t, 'concluir')}
-                      title="Concluir"
-                      className="mt-0.5 w-5 h-5 rounded-full border-2 border-black/20 hover:border-[#1c2026] hover:bg-black/5 shrink-0 cursor-pointer"
-                    />
-                  ) : (
-                    <span
-                      className={`mt-0.5 w-5 h-5 rounded-full shrink-0 flex items-center justify-center ${
-                        t.situacao === 'concluida'
-                          ? 'bg-emerald-600 text-white'
-                          : t.situacao === 'cancelada'
-                            ? 'bg-neutral-300 text-white'
-                            : 'border-2 border-black/10'
-                      }`}
-                    >
-                      {t.situacao === 'concluida' && <Check className="w-3 h-3" />}
-                      {t.situacao === 'cancelada' && <X className="w-3 h-3" />}
-                    </span>
-                  )}
-                  <div className="min-w-0">
-                    <div
-                      className={`font-medium text-sm ${
-                        t.situacao !== 'aberta' ? 'line-through text-neutral-400' : 'text-[#1c2026]'
-                      }`}
-                    >
-                      {t.titulo}
-                    </div>
-                    {t.descricao && <div className="text-xs text-neutral-600 mt-0.5 whitespace-pre-wrap">{t.descricao}</div>}
-                    <div className="text-xs text-neutral-500 mt-0.5 truncate">
-                      {[t.cliente_nome, t.numero_cnj, t.responsavel_nome ? `Resp.: ${t.responsavel_nome}` : 'Sem responsável']
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </div>
-                  </div>
+              <div key={t.id} className="k-linha flex-wrap">
+                {t.situacao === 'aberta' && mexe ? (
+                  <button type="button" disabled={ocupado} onClick={() => void executar(t, 'concluir')} title="Concluir" aria-label={`Concluir: ${t.titulo}`} className="k-tarefa-certo" />
+                ) : (
+                  <span className="k-tarefa-certo" data-feito={t.situacao === 'concluida'} data-nada={t.situacao !== 'concluida'} aria-hidden="true">
+                    {t.situacao === 'concluida' && <Check className="w-3.5 h-3.5" />}
+                    {t.situacao === 'cancelada' && <X className="w-3.5 h-3.5" />}
+                  </span>
+                )}
+                <div className="flex-1 min-w-[200px]">
+                  <p className={`text-[14px] font-medium ${t.situacao !== 'aberta' ? 'line-through k-suave' : ''}`}>{t.titulo}</p>
+                  {t.descricao && <p className="text-[13px] mt-0.5 whitespace-pre-wrap">{t.descricao}</p>}
+                  <p className="text-[13px] k-suave mt-0.5">
+                    {[t.cliente_nome, t.numero_cnj, t.responsavel_nome ? `Resp.: ${t.responsavel_nome}` : 'Sem responsável'].filter(Boolean).join(' · ')}
+                  </p>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex items-center gap-2 shrink-0 ml-auto">
                   <div className="text-right">
                     <Pilula tom={sem.tom} completo={sem.completo}>{sem.rotulo}</Pilula>
-                    {t.vencimento && (
-                      <div className="text-[11px] text-neutral-400 mt-0.5 tabular-nums">{formatarDataCurta(t.vencimento)}</div>
-                    )}
+                    {t.vencimento && <p className="text-[13px] k-suave mt-0.5 tabular-nums">{formatarDataCurta(t.vencimento)}</p>}
                   </div>
-                  {mexe && (
-                    <div className="flex items-center gap-1">
-                      {t.situacao === 'aberta' ? (
-                        <>
-                          <button
-                            type="button"
-                            disabled={ocupado}
-                            onClick={() => abrirEdicao(t)}
-                            title="Editar"
-                            className="p-1.5 rounded-full border border-black/[0.08] bg-white hover:border-[#1c2026] cursor-pointer"
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={ocupado}
-                            onClick={() => void executar(t, 'cancelar')}
-                            title="Cancelar tarefa"
-                            className="p-1.5 rounded-full border border-black/[0.08] bg-white hover:border-[#1c2026] cursor-pointer"
-                          >
-                            <XCircle className="w-3.5 h-3.5" />
-                          </button>
-                        </>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={ocupado}
-                          onClick={() => void executar(t, 'reabrir')}
-                          className={CLS_BTN_SECUNDARIO}
-                        >
-                          <RotateCcw className="w-3.5 h-3.5" />
-                          Reabrir
-                        </button>
-                      )}
-                    </div>
-                  )}
+                  {mexe && (t.situacao === 'aberta' ? (
+                    <>
+                      <button type="button" disabled={ocupado} onClick={() => abrirEdicao(t)} title="Editar" aria-label={`Editar: ${t.titulo}`} className="sl-icone-btn k-icone-borda"><Pencil className="w-4 h-4" /></button>
+                      <button type="button" disabled={ocupado} onClick={() => void executar(t, 'cancelar')} title="Cancelar tarefa" aria-label={`Cancelar tarefa: ${t.titulo}`} className="sl-icone-btn k-icone-borda"><XCircle className="w-4 h-4" /></button>
+                    </>
+                  ) : (
+                    <button type="button" disabled={ocupado} onClick={() => void executar(t, 'reabrir')} className="k-botao"><RotateCcw className="w-4 h-4" /> Reabrir</button>
+                  ))}
                 </div>
               </div>
             );
@@ -1329,7 +1141,7 @@ function AbaTarefas({ sessao, buscaGlobal, clientes, processos, equipe }: PropsA
                 value={form.titulo}
                 onChange={(e) => setForm((f) => ({ ...f, titulo: e.target.value }))}
                 placeholder="Ex.: Ligar para o cliente sobre a perícia"
-                className={CLS_INPUT}
+                className="k-input"
               />
             </Campo>
             <Campo rotulo="Descrição (opcional)">
@@ -1338,7 +1150,7 @@ function AbaTarefas({ sessao, buscaGlobal, clientes, processos, equipe }: PropsA
                 maxLength={5000}
                 value={form.descricao}
                 onChange={(e) => setForm((f) => ({ ...f, descricao: e.target.value }))}
-                className={CLS_INPUT}
+                className="k-textarea"
               />
             </Campo>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1347,14 +1159,14 @@ function AbaTarefas({ sessao, buscaGlobal, clientes, processos, equipe }: PropsA
                   type="date"
                   value={form.vencimento}
                   onChange={(e) => setForm((f) => ({ ...f, vencimento: e.target.value }))}
-                  className={CLS_INPUT}
+                  className="k-input"
                 />
               </Campo>
               <Campo rotulo="Responsável">
                 <select
                   value={form.responsavel_id}
                   onChange={(e) => setForm((f) => ({ ...f, responsavel_id: e.target.value }))}
-                  className={CLS_INPUT}
+                  className="k-input"
                 >
                   <option value="">Sem responsável</option>
                   {equipe.map((m) => (
@@ -1370,7 +1182,7 @@ function AbaTarefas({ sessao, buscaGlobal, clientes, processos, equipe }: PropsA
                 <select
                   value={form.cliente_id}
                   onChange={(e) => setForm((f) => ({ ...f, cliente_id: e.target.value }))}
-                  className={CLS_INPUT}
+                  className="k-input"
                 >
                   <option value="">Sem cliente</option>
                   {clientes.map((c) => (
@@ -1384,7 +1196,7 @@ function AbaTarefas({ sessao, buscaGlobal, clientes, processos, equipe }: PropsA
                 <select
                   value={form.processo_id}
                   onChange={(e) => setForm((f) => ({ ...f, processo_id: e.target.value }))}
-                  className={CLS_INPUT}
+                  className="k-input"
                 >
                   <option value="">Sem processo</option>
                   {processos.map((p) => (
@@ -1396,15 +1208,15 @@ function AbaTarefas({ sessao, buscaGlobal, clientes, processos, equipe }: PropsA
               </Campo>
             </div>
             {!juridico && form.responsavel_id && Number(form.responsavel_id) !== meuId && (
-              <p className="text-xs text-amber-800 bg-amber-50 rounded-xl px-3 py-2">
+              <p className="k-aviso" data-tom="alerta">
                 Tarefa de outra pessoa sai da sua lista e você não poderá mais alterá-la.
               </p>
             )}
             <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={fecharTarefa} className={CLS_BTN_SECUNDARIO}>
+              <button type="button" onClick={fecharTarefa} className="k-botao">
                 Cancelar
               </button>
-              <button type="submit" disabled={salvando} className={CLS_BTN_PRIMARIO}>
+              <button type="submit" disabled={salvando} className="k-botao k-botao-escuro">
                 {salvando ? 'Salvando...' : modal.modo === 'novo' ? 'Criar tarefa' : 'Salvar alterações'}
               </button>
             </div>

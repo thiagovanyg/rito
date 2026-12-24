@@ -44,12 +44,14 @@ export function useAfazeres(aoMudar?: () => void, filtro?: FiltroAfazeres) {
   const [falha, setFalha] = useState<{ motivo: string | null } | null>(null);
   const avisar = useRef(aoMudar);
   avisar.current = aoMudar;
+  const pedido = useRef(0);
   const carregar = useCallback(async () => {
-    try { setDados(await afazeresApi.listar({ processo, cliente })); setFalha(null); }
-    catch (e) { setFalha({ motivo: e instanceof ErroApi && e.status === 403 ? e.message : null }); }
+    const este = ++pedido.current;
+    try { const r = await afazeresApi.listar({ processo, cliente }); if (este === pedido.current) { setDados(r); setFalha(null); } }
+    catch (e) { if (este === pedido.current) setFalha({ motivo: e instanceof ErroApi && e.status === 403 ? e.message : null }); }
   }, [processo, cliente]);
   const mudou = useCallback(async () => { await carregar(); avisar.current?.(); }, [carregar]);
-  useEffect(() => { void carregar(); }, [carregar]);
+  useEffect(() => { setDados(null); setFalha(null); void carregar(); }, [carregar]);
   // mover cartão espera o "Desfazer" antes de gravar: quando grava, a lista é relida
   useEffect(() => { const parar = adiados.aoGravar(mudou); return () => { parar(); }; }, [mudou]);
   // o que mudou na janela aberta por cima (cartão ou prazo)
