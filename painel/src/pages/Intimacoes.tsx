@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
+  Settings2,
   AlertTriangle,
   BadgeCheck,
   Bell,
@@ -114,9 +115,15 @@ export function PaginaIntimacoes({ sessao, buscaGlobal }: { sessao: SessaoRito; 
     );
   }
 
+  const configurarMonitoramento = () => {
+    window.dispatchEvent(new CustomEvent('rito:ir', { detail: 'integracoes' }));
+    trocarNoEndereco('aba', 'tribunais');
+    trocarNoEndereco('sub', 'fontes');
+  };
+
   return (
     <div className="space-y-5">
-      <Topo titulo="Publicações" />
+      <Topo titulo="Publicações" lado={sessao.usuario.papel === 'dono' ? <Botao icone={Settings2} onClick={configurarMonitoramento}>Configurar monitoramento</Botao> : undefined} />
       <FaixaVigilancia vigia={vigia} falhou={vigiaFalhou} onTentar={carregarVigia} />
       <Abas
         opcoes={[
@@ -444,6 +451,15 @@ function AbaIntimacoes({
       ).includes(q),
     );
   }, [lista, buscaGlobal, buscaLocal]);
+
+  const jaAbriuSozinha = useRef(false);
+  useEffect(() => {
+    if (jaAbriuSozinha.current || carregando || !filtrada.length) return;
+    jaAbriuSozinha.current = true;
+    if (noEndereco || selecionada || modo !== 'cartoes' || window.innerWidth < 1024) return;
+    const primeira = filtrada.find((i) => i.nova);
+    if (primeira) void abrir(primeira.id);
+  }, [carregando, filtrada]);
 
   const novasNaTela = filtrada.filter((i) => i.nova).length;
   const nomeOab = (id: number | null) => {

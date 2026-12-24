@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react';
 import { detalheDe, etiquetaDe, type Afazer } from '../../lib/afazeres';
 import { Avatar, dataBr, Pilula } from '../../ui/kit';
-import { Acao, TIPOS } from './Comum';
+import { abrirProcesso, Acao, TIPOS } from './Comum';
 
 export function ListaAfazeres({ itens, hoje, curta, concluindo, onCumprir, onAbrir, onReabrir, podeReabrir, extra }: {
   itens: Afazer[]; hoje: string; curta?: boolean; concluindo: Set<string>; onCumprir: (i: Afazer) => void; onAbrir: (i: Afazer) => void;
@@ -24,9 +24,14 @@ export function ListaAfazeres({ itens, hoje, curta, concluindo, onCumprir, onAbr
         return (
           <li key={i.chave} className="k-afazer" data-feito={i.feito || concluindo.has(i.chave)}>
             <span className="k-afazer-situacao"><Pilula tom={e.tom} completo={e.completo}>{e.rotulo}</Pilula></span>
-            <button type="button" className="k-afazer-oque" onClick={() => onAbrir(i)}>
-              <b>{i.titulo}</b><small>{detalheDe(i)}</small>
-            </button>
+            <div className="k-afazer-oque">
+              <button type="button" onClick={() => onAbrir(i)}><b>{i.titulo}</b></button>
+              <small>
+                {i.processo?.numero_cnj
+                  ? <><button type="button" className="k-afazer-proc" title="Abrir o processo" onClick={() => abrirProcesso(i.processo!.id)}>{i.processo.numero_cnj}</button>{detalheDe(i).slice(i.processo.numero_cnj.length)}</>
+                  : detalheDe(i)}
+              </small>
+            </div>
             {!curta && <span className="k-afazer-tipo"><tipo.icone className="w-4 h-4" strokeWidth={1.7} />{tipo.rotulo}</span>}
             {!curta && <span className="k-afazer-data">{i.data ? dataBr(i.data) : '—'}</span>}
             <span className="k-afazer-quem">

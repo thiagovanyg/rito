@@ -1030,7 +1030,11 @@ p.k-pessoa-tarefas { cursor: default; color: var(--sl-suave); }
 .k-afazer-situacao .k-pilula { text-align: left; }
 /* iniciais legíveis nos círculos pequenos */
 .k-afazer-quem .sl-avatar, .k-cartao-prazo-pe .sl-avatar, .k-pessoas-faixa .sl-avatar { font-size: 12px !important; }
-.k-afazer-oque { grid-area: oque; min-width: 0; text-align: left; cursor: pointer; border-radius: var(--rito-canto-etiqueta); }
+.k-afazer-oque { grid-area: oque; min-width: 0; text-align: left; }
+.k-afazer-oque button { cursor: pointer; text-align: left; border-radius: var(--rito-canto-etiqueta); }
+.k-afazer-oque > button { display: block; width: 100%; }
+.k-afazer-proc { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--sl-linha); padding: 3px 0; }
+.k-afazer-proc:hover { color: inherit; text-decoration-color: currentColor; }
 .k-afazer-oque b { display: block; font-size: 15.5px; font-weight: 500; overflow-wrap: anywhere; }
 .k-afazer-oque small { display: block; font-size: 13px; color: var(--sl-suave); overflow-wrap: anywhere; }
 .k-afazer[data-feito='true'] .k-afazer-oque b { text-decoration: line-through; color: var(--sl-suave); font-weight: 400; }
