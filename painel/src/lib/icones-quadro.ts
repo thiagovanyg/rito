@@ -16,7 +16,11 @@ const PELO_NOME: Array<[RegExp, IconeQuadro]> = [
   [/monitor|controlad|publica|intima/, 'radar'], [/petic/, 'peticao'], [/protocol|distribui/, 'enviar'], [/ativa|boas.vindas|onboard/, 'foguete'],
   [/produc|redac/, 'caneta'], [/financ|cobran|recebi/, 'moeda'], [/audien/, 'martelo'], [/crm|comercial|venda|lead/, 'alvo'],
 ];
-const PELO_SETOR: Record<string, IconeQuadro> = { comercial: 'alvo', operacional: 'pasta', juridico: 'martelo', controladoria: 'radar' };
+// para quem o nome não resolveu (ou o ícone do nome já é de outro quadro)
+const PELO_SETOR: Record<string, IconeQuadro[]> = {
+  comercial: ['alvo', 'funil', 'coracao'], operacional: ['pasta', 'caixa'], juridico: ['martelo', 'bandeira'], controladoria: ['radar', 'relogio'],
+};
+const NEUTROS: IconeQuadro[] = ['quadro', 'pasta', 'bandeira', 'estrela', 'etiqueta', 'caixa', 'relogio', 'calculadora', 'megafone', 'pessoa', 'funil', 'coracao'];
 
 export interface QuadroComIcone { id: number; nome: string; setor: string; config?: { icone?: string | null } }
 
@@ -27,13 +31,21 @@ export function iconesDosQuadros(quadros: QuadroComIcone[]): Map<number, IconeQu
     const escolhido = q.config?.icone;
     if (ehIconeQuadro(escolhido)) { out.set(q.id, escolhido); usados.add(escolhido); }
   }
-  for (const q of [...quadros].sort((a, b) => a.id - b.id)) {
-    if (out.has(q.id)) continue;
+  const emOrdem = [...quadros].sort((a, b) => a.id - b.id);
+  const peloNome = (q: QuadroComIcone) => {
     const nome = q.nome.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-    const sugeridos = [PELO_NOME.find(([r]) => r.test(nome))?.[1], PELO_SETOR[q.setor]].filter((x): x is IconeQuadro => !!x);
-    const icone = [...sugeridos, ...ICONES_QUADRO.map(([id]) => id)].find((i) => !usados.has(i)) ?? sugeridos[0] ?? 'quadro';
-    out.set(q.id, icone);
-    usados.add(icone);
+    return PELO_NOME.find(([r]) => r.test(nome))?.[1];
+  };
+  const dar = (q: QuadroComIcone, icone: IconeQuadro) => { out.set(q.id, icone); usados.add(icone); };
+  // primeiro todos os nomes reconhecidos: assim um quadro sem nome próprio não toma o ícone de outro
+  for (const q of emOrdem) {
+    const icone = peloNome(q);
+    if (!out.has(q.id) && icone && !usados.has(icone)) dar(q, icone);
+  }
+  for (const q of emOrdem) {
+    if (out.has(q.id)) continue;
+    const opcoes = [...(PELO_SETOR[q.setor] ?? []), ...NEUTROS, ...ICONES_QUADRO.map(([id]) => id)];
+    dar(q, opcoes.find((i) => !usados.has(i)) ?? peloNome(q) ?? 'quadro');
   }
   return out;
 }
