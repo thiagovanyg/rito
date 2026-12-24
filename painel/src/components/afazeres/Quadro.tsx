@@ -1,5 +1,6 @@
 // "Prazos e tarefas" em colunas por vencimento. Arrastar só vale para "Feito": data nunca muda arrastando.
 import { useState } from 'react';
+import { Check } from 'lucide-react';
 import { COLUNAS, colunaDe, detalheDe, etiquetaDe, type Afazer, type Coluna } from '../../lib/afazeres';
 import { Acao, TIPOS } from './Comum';
 import { Avatar } from '../../ui/kit';
@@ -13,7 +14,16 @@ export function QuadroAfazeres({ itens, hoje, concluindo, onCumprir, onAbrir }: 
   const [sobre, setSobre] = useState(false);
   const [limites, setLimites] = useState<Partial<Record<Coluna, number>>>({});
 
+  const soltar = () => { setSobre(false); if (arrastado) onCumprir(arrastado); setArrastado(null); };
+
   return (
+    <>
+    {arrastado && (
+      // a coluna "Feito" pode estar fora da vista: enquanto se arrasta, esta faixa fica sempre à mão
+      <div className="k-solte-aqui" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); soltar(); }}>
+        <Check className="w-5 h-5" />Solte aqui para marcar como feito
+      </div>
+    )}
     <div className="k-quadro-prazos">
       {COLUNAS.map((col) => {
         const daColuna = itens.filter((i) => colunaDe(i, hoje) === col.id);
@@ -24,7 +34,7 @@ export function QuadroAfazeres({ itens, hoje, concluindo, onCumprir, onAbrir }: 
             aria-label={`${col.titulo}: ${daColuna.length}`}
             onDragOver={feito && arrastado ? (e) => { e.preventDefault(); setSobre(true); } : undefined}
             onDragLeave={feito ? () => setSobre(false) : undefined}
-            onDrop={feito ? (e) => { e.preventDefault(); setSobre(false); if (arrastado) onCumprir(arrastado); setArrastado(null); } : undefined}>
+            onDrop={feito ? (e) => { e.preventDefault(); soltar(); } : undefined}>
             <header><h2>{col.titulo}</h2><span>{daColuna.length}</span></header>
             {feito && arrastado && <p className="k-solte">Solte aqui para marcar como feito</p>}
             <ul>
@@ -33,7 +43,8 @@ export function QuadroAfazeres({ itens, hoje, concluindo, onCumprir, onAbrir }: 
                 const tipo = TIPOS[i.tipo];
                 const solta = !!i.cumprir && !i.feito;
                 // em "Hoje" e "Amanhã" a coluna já diz o dia
-                const palavra = i.a_conferir ? 'Definir prazo' : col.id === 'hoje' || col.id === 'amanha' ? null : e.rotulo;
+                // o botão já diz "Definir prazo"; aqui se avisa que a data ainda é só uma sugestão
+                const palavra = i.a_conferir ? (i.data ? 'Data sugerida' : null) : col.id === 'hoje' || col.id === 'amanha' ? null : e.rotulo;
                 return (
                   <li key={i.chave} className="k-cartao-prazo" data-feito={i.feito || concluindo.has(i.chave)} draggable={solta}
                     onDragStart={solta ? (ev) => { ev.dataTransfer.setData('text/plain', i.chave); ev.dataTransfer.effectAllowed = 'move'; setArrastado(i); } : undefined}
@@ -45,7 +56,7 @@ export function QuadroAfazeres({ itens, hoje, concluindo, onCumprir, onAbrir }: 
                     </div>
                     <button type="button" className="k-cartao-prazo-titulo" onClick={() => onAbrir(i)}>{i.titulo}</button>
                     <div className="k-cartao-prazo-pe">
-                      {i.responsavel && <Avatar nome={i.responsavel.nome} tamanho={24} />}
+                      {i.responsavel && <Avatar nome={i.responsavel.nome} tamanho={28} />}
                       <span>{detalheDe(i)}</span>
                     </div>
                   </li>
@@ -62,5 +73,6 @@ export function QuadroAfazeres({ itens, hoje, concluindo, onCumprir, onAbrir }: 
         );
       })}
     </div>
+    </>
   );
 }

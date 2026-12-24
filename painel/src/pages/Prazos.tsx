@@ -37,7 +37,8 @@ const diaDaSemana = (iso: string) => new Date(`${iso}T12:00:00Z`).getUTCDay();
 
 export function PaginaPrazos({ sessao, itens, filtro, hoje, inicial, concluindo, onCumprir, onReabrir, onAbrir, onMudou, onVerLista }: Props) {
   const [visao, setVisao] = useState<'mes' | 'semana'>('mes');
-  const [dia, setDia] = useState(() => itens.find((i) => i.prazo_id === inicial)?.data?.slice(0, 10) || hoje);
+  const dataDoInicial = () => (inicial ? itens.find((i) => i.prazo_id === inicial)?.data?.slice(0, 10) : undefined);
+  const [dia, setDia] = useState(() => dataDoInicial() || hoje);
   const [mes, setMes] = useState(() => mesDe(dia));
   const [perdidos, setPerdidos] = useState<Afazer[]>([]);
   const [semPerdidos, setSemPerdidos] = useState(false);
@@ -61,8 +62,8 @@ export function PaginaPrazos({ sessao, itens, filtro, hoje, inicial, concluindo,
 
   function irPara(data: string) { setDia(data); setMes(mesDe(data)); }
   useEffect(() => {
-    const data = itens.find((i) => i.prazo_id === inicial)?.data?.slice(0, 10);
-    if (inicial && data) irPara(data);
+    const data = dataDoInicial();
+    if (data) irPara(data);
   }, [inicial]);
 
   const todos = [...itens, ...perdidos.filter(filtro)];
@@ -202,8 +203,8 @@ function DoPrazo({ item, podeAdiar, aberto, onMudou }: { item: Afazer; podeAdiar
           {podeAdiar && (
             <form className="k-form" onSubmit={adiar}>
               {erro && <AvisoErro texto={erro} />}
-              <Campo rotulo="Nova data do prazo"><input type="date" required value={data} onChange={(e) => setData(e.target.value)} /></Campo>
-              <Campo rotulo="Motivo"><input required value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ex.: suspensão de expediente" /></Campo>
+              <Campo rotulo="Nova data do prazo"><input className="k-input" type="date" required value={data} onChange={(e) => setData(e.target.value)} /></Campo>
+              <Campo rotulo="Motivo"><input className="k-input" required value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ex.: suspensão de expediente" /></Campo>
               <Botao escuro type="submit" disabled={salvando}>{salvando ? 'Salvando…' : 'Adiar o prazo'}</Botao>
             </form>
           )}
@@ -277,7 +278,7 @@ function NovoPrazo({ hoje, onFechar, onCriado }: { hoje: string; onFechar: () =>
       <form id="novo-prazo" className="k-form" onSubmit={criar}>
         {erro && <AvisoErro texto={erro} />}
         {listas === 'falhou' && <AvisoErro texto="Não consegui carregar os processos e clientes. O prazo seria criado sem vínculo." />}
-        <Campo rotulo="Descrição"><input required autoFocus value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Ex.: Protocolar contestação" /></Campo>
+        <Campo rotulo="Descrição"><input className="k-input" required autoFocus value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Ex.: Protocolar contestação" /></Campo>
         <Campo rotulo="Processo (opcional)">
           <select value={processoId} onChange={(e) => setProcessoId(e.target.value)} disabled={listas !== 'ok'}>
             <option value="">{listas === 'carregando' ? 'Carregando…' : 'Sem processo'}</option>
@@ -295,11 +296,11 @@ function NovoPrazo({ hoje, onFechar, onCriado }: { hoje: string; onFechar: () =>
           <button type="button" data-ativo={modo === 'calcular'} aria-pressed={modo === 'calcular'} onClick={() => setModo('calcular')}>Contar dias</button>
         </nav>
         {modo === 'fixa' ? (
-          <Campo rotulo="Vencimento"><input type="date" required value={vencimento} onChange={(e) => setVencimento(e.target.value)} /></Campo>
+          <Campo rotulo="Vencimento"><input className="k-input" type="date" required value={vencimento} onChange={(e) => setVencimento(e.target.value)} /></Campo>
         ) : (
           <>
-            <Campo rotulo="Publicação ou início"><input type="date" required value={inicio} onChange={(e) => setInicio(e.target.value)} /></Campo>
-            <Campo rotulo="Quantos dias"><input type="number" min={1} max={365} required value={dias} onChange={(e) => setDias(e.target.value)} /></Campo>
+            <Campo rotulo="Publicação ou início"><input className="k-input" type="date" required value={inicio} onChange={(e) => setInicio(e.target.value)} /></Campo>
+            <Campo rotulo="Quantos dias"><input className="k-input" type="number" min={1} max={365} required value={dias} onChange={(e) => setDias(e.target.value)} /></Campo>
             <label className="k-marcar"><input type="checkbox" checked={uteis} onChange={(e) => setUteis(e.target.checked)} />Contar só dias úteis (CPC)</label>
             <Botao onClick={() => void calcular()}>Calcular prévia</Botao>
             {previa && <div className="k-aviso" data-tom="alerta" role="status"><span>Vencimento estimado: <b>{dataBr(previa.vencimento)}</b>. {previa.observacao}</span></div>}

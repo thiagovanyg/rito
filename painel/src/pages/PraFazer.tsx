@@ -164,7 +164,7 @@ function Prazos({ sessao, onAtualizarResumo }: { sessao: SessaoRito; onAtualizar
             </button>
             {ordemDasPessoas.map(([id, p]) => (
               <button key={id} type="button" data-ativo={quem === id} aria-pressed={quem === id} onClick={() => escolher({ quem: quem === id ? null : id })}>
-                {id !== 0 && <Avatar nome={p.nome} tamanho={24} />}{p.nome} <span>{p.total}</span>{p.urgentes > 0 && <em aria-label={`${p.urgentes} atrasados ou para hoje`}>{p.urgentes}</em>}
+                {id !== 0 && <Avatar nome={p.nome} tamanho={28} />}{p.nome} <span>{p.total}</span>{p.urgentes > 0 && <em aria-label={`${p.urgentes} atrasados ou para hoje`}>{p.urgentes}</em>}
               </button>
             ))}
           </div>
