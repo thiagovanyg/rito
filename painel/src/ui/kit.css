@@ -388,9 +388,9 @@ button.k-linha { width: 100%; text-align: left; cursor: pointer; }
 .k-haste[data-zero='true']::after { display: none; }
 .k-haste[data-serie='2'] { background: var(--k-grafite-claro); }
 .k-haste[data-serie='urgente'] { background: var(--sem-vermelho); }
-.k-grafico-rotulo { font-size: 12px; color: var(--sl-suave); white-space: nowrap; }
+.k-grafico-rotulo { font-size: 13px; color: var(--sl-suave); white-space: nowrap; }
 .k-grafico-col[data-atual='true'] .k-grafico-rotulo { background: var(--sl-tinta); color: var(--sl-interno); padding: 2px 9px; border-radius: 999px; }
-.k-legenda { display: flex; gap: 14px; font-size: 12.5px; color: var(--sl-suave); flex-wrap: wrap; }
+.k-legenda { display: flex; gap: 14px; font-size: 13px; color: var(--sl-suave); flex-wrap: wrap; }
 .k-legenda i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: var(--sl-tinta); }
 .k-legenda i[data-serie='2'] { background: var(--k-grafite-claro); }
 .k-legenda i[data-serie='urgente'] { background: var(--sem-vermelho); }
@@ -1029,7 +1029,7 @@ p.k-pessoa-tarefas { cursor: default; color: var(--sl-suave); }
 .k-afazer-situacao { grid-area: sit; min-width: 0; }
 .k-afazer-situacao .k-pilula { text-align: left; }
 /* iniciais legíveis nos círculos pequenos */
-.k-afazer-quem .sl-avatar, .k-cartao-prazo-pe .sl-avatar, .k-pessoas-faixa .sl-avatar { font-size: 12px !important; }
+.k-celula-nome .sl-avatar, .k-afazer-quem .sl-avatar, .k-cartao-prazo-pe .sl-avatar, .k-pessoas-faixa .sl-avatar { font-size: 12px !important; }
 .k-afazer-oque { grid-area: oque; min-width: 0; text-align: left; }
 .k-afazer-oque button { cursor: pointer; text-align: left; border-radius: var(--rito-canto-etiqueta); }
 .k-afazer-oque > button { display: block; width: 100%; }

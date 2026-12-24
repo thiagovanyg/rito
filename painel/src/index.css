@@ -529,7 +529,7 @@ html.tema-escuro .sl-palco {
 .sl-btn-escuro:hover,
 .sl-btn-claro:hover { transform: translateY(-1px); }
 .sl-btn-escuro:disabled { opacity: 0.5; cursor: wait; }
-.sl-btn-mini { padding: 6px 14px; font-size: 12.5px; flex-shrink: 0; }
+.sl-btn-mini { padding: 6px 14px; font-size: 13px; flex-shrink: 0; }
 
 /* Tribuna: o único card escuro, tom café, com mostrador */
 .sl-tribuna {
