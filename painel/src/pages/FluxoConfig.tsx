@@ -15,6 +15,7 @@ import { DESENHO_DO_QUADRO } from '../components/iconesQuadro';
 import { ICONES_QUADRO } from '../lib/icones-quadro';
 import { COR_PADRAO, FaseModal } from '../components/fluxos/FaseModal';
 import { AbaAutomacoes } from './Automacoes';
+import { confirmar } from '../ui/perguntas';
 
 export type AbaConfig = 'geral' | 'fases' | 'movimentos' | 'formularios' | 'campos' | 'automacoes';
 export const SETORES: Array<[Setor, string]> = [['comercial', 'Comercial'], ['operacional', 'Operacional'], ['juridico', 'Jurídico'], ['controladoria', 'Controladoria']];
@@ -38,14 +39,14 @@ export function PaginaFluxoConfig({ id, pessoas, abaInicial = 'geral', faseInici
   }, [id, onMudouQuadros]);
   useEffect(() => { recarregar(); }, [recarregar]);
 
-  const sair = () => !sujo || window.confirm('Há mudanças não salvas. Sair mesmo assim?');
+  const sair = async () => !sujo || confirmar({ titulo: 'Sair sem salvar?', texto: 'Há mudanças não salvas neste quadro. Elas se perdem.', botao: 'Sair sem salvar', cancelar: 'Continuar editando' });
   if (!detalhe) return erro ? <p className="k-modal-erro">{erro}</p> : <p>Carregando…</p>;
   const parte = { detalhe, recarregar, sujar };
   return (
     <>
-      <Topo linha={<Migalha rotulo="Voltar ao quadro" onClick={() => sair() && onVoltar()} />} titulo={`Configurar: ${detalhe.fluxo.nome}`} />
+      <Topo linha={<Migalha rotulo="Voltar ao quadro" onClick={() => void sair().then((ok) => { if (ok) onVoltar(); })} />} titulo={`Configurar: ${detalhe.fluxo.nome}`} />
       <div style={{ marginBottom: 16 }}>
-        <Abas<AbaConfig> valor={aba} onChange={(a) => { if (a !== aba && sair()) { sujar(false); setAba(a); } }} opcoes={[
+        <Abas<AbaConfig> valor={aba} onChange={(a) => { if (a !== aba) void sair().then((ok) => { if (ok) { sujar(false); setAba(a); } }); }} opcoes={[
           { id: 'geral', rotulo: 'Geral' }, { id: 'fases', rotulo: 'Fases' }, { id: 'movimentos', rotulo: 'Movimentos' },
           { id: 'formularios', rotulo: 'Formulários' }, { id: 'campos', rotulo: 'Campos' }, { id: 'automacoes', rotulo: 'Automações' },
         ]} />
@@ -166,7 +167,7 @@ function Geral({ detalhe, recarregar, sujar, onApagado }: Parte & { onApagado: (
       {avisos}
       <div className="k-modal-rodape" style={{ justifyContent: 'space-between' }}>
         <Botao icone={Trash2} onClick={async () => {
-          if (!window.confirm(`Apagar o quadro “${fluxo.nome}”? Só é possível se ele não tiver cartões.`)) return;
+          if (!await confirmar({ titulo: `Apagar o quadro “${fluxo.nome}”?`, texto: 'Só é possível se ele não tiver cartões.', botao: 'Apagar quadro' })) return;
           if (await salvar(() => fluxosApi.apagar(fluxo.id))) { sujar(false); onApagado(); }
         }}>Apagar quadro</Botao>
         <Botao escuro type="submit">Salvar</Botao>
@@ -304,8 +305,8 @@ function Formularios({ detalhe, recarregar, sujar, pessoas, faseInicial }: Parte
     n.splice(para, 0, ...n.splice(de, 1));
     alterar(n);
   }
-  function trocar(f: number | null) {
-    if (mudou && !window.confirm('Há mudanças não salvas neste formulário. Trocar mesmo assim?')) return;
+  async function trocar(f: number | null) {
+    if (mudou && !await confirmar({ titulo: 'Trocar sem salvar?', texto: 'Há mudanças não salvas neste formulário. Elas se perdem.', botao: 'Trocar sem salvar', cancelar: 'Continuar editando' })) return;
     setFase(f); setItens(salvos(f)); setMudou(false); sujar(false); setPrevia({});
   }
   const fora = detalhe.campos.filter((c) => c.ativo && !itens.some((i) => i.campo_id === c.id));
@@ -314,7 +315,7 @@ function Formularios({ detalhe, recarregar, sujar, pessoas, faseInicial }: Parte
     <>
       <div style={{ marginBottom: 14, maxWidth: 420 }}>
         <Campo rotulo="Qual formulário">
-          <select value={fase ?? ''} onChange={(e) => trocar(e.target.value ? Number(e.target.value) : null)}>
+          <select value={fase ?? ''} onChange={(e) => void trocar(e.target.value ? Number(e.target.value) : null)}>
             <option value="">Inicial (ao criar o cartão)</option>
             {detalhe.fases.map((f) => <option key={f.id} value={f.id}>Fase: {f.nome}</option>)}
           </select>
@@ -456,7 +457,7 @@ function Campos({ detalhe, recarregar }: Parte) {
           <div>{c.rotulo} {!c.ativo && <Pilula tom="suave">desativado</Pilula>}<small>{NOMES_TIPOS[c.tipo]}{c.opcoes.lista ? ` · ${c.opcoes.lista.join(', ')}` : ''}</small></div>
           <Botao icone={Pencil} aria-label={`Editar ${c.rotulo}`} onClick={() => setEditando(c)} />
           <Botao icone={Trash2} aria-label={`Apagar ${c.rotulo}`} onClick={async () => {
-            if (window.confirm(`Apagar o campo “${c.rotulo}”?`) && await salvar(() => fluxosApi.apagarCampo(c.id), 'Campo apagado.')) await recarregar();
+            if (await confirmar({ titulo: `Apagar o campo “${c.rotulo}”?`, texto: 'O campo sai deste quadro.', botao: 'Apagar campo' }) && await salvar(() => fluxosApi.apagarCampo(c.id), 'Campo apagado.')) await recarregar();
           }} />
         </div>
       ))}

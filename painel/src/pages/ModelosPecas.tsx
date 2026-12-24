@@ -8,6 +8,8 @@ import { ErroApi, pecasApi, type ImportacaoModelo, type ModeloPeca, type SessaoR
 import { desenharDoc, estiloDaFolha, type ConfigPecas, type Documento } from '../lib/pecas/documento';
 import { rotuloCampo } from '../lib/pecas/ferramentas';
 import './pecas.css';
+import { confirmar, perguntar } from '../ui/perguntas';
+import { Modal } from '../ui/kit';
 
 const mensagemDe = (e: unknown, padrao: string) => (e instanceof ErroApi || e instanceof Error ? e.message : padrao);
 const TIPOS: Array<[string, string]> = [['peticao', 'Petição'], ['inicial', 'Petição inicial'], ['contestacao', 'Contestação'], ['recurso', 'Recurso'], ['manifestacao', 'Manifestação'], ['procuracao', 'Procuração'], ['contrato', 'Contrato'], ['outro', 'Outro']];
@@ -38,13 +40,13 @@ export function ModelosPecas({ config, onFechar, onUsar }: { sessao: SessaoRito;
     catch (e) { setErro(mensagemDe(e, 'Não foi possível abrir o modelo.')); }
   };
   const renomear = async (m: ModeloPeca) => {
-    const nome = window.prompt('Novo nome do modelo:', m.nome)?.trim();
+    const nome = (await perguntar({ titulo: 'Renomear modelo', botao: 'Renomear', campo: { rotulo: 'Novo nome do modelo', valor: m.nome } }))?.trim();
     if (!nome || nome === m.nome) return;
     try { await pecasApi.atualizarModelo(m.id, { nome }); setAviso('Modelo renomeado.'); void carregar(); }
     catch (e) { setErro(mensagemDe(e, 'Não foi possível renomear.')); }
   };
   const apagar = async (m: ModeloPeca) => {
-    if (!window.confirm(`Apagar o modelo “${m.nome}”? As peças já criadas com ele continuam como estão.`)) return;
+    if (!await confirmar({ titulo: `Apagar o modelo “${m.nome}”?`, texto: 'As peças já criadas com ele continuam como estão.', botao: 'Apagar' })) return;
     try { await pecasApi.apagarModelo(m.id); setAviso('Modelo apagado.'); void carregar(); }
     catch (e) { setErro(mensagemDe(e, 'Não foi possível apagar.')); }
   };
@@ -142,14 +144,7 @@ function Folha({ conteudo, config }: { conteudo: Documento; config: ConfigPecas 
 }
 
 function PreviaModal({ titulo, conteudo, config, onFechar }: { titulo: string; conteudo: Documento; config: ConfigPecas | null; onFechar: () => void }) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[2px]">
-      <div className="w-full max-w-3xl space-y-3 rounded-[26px] border border-black/10 bg-white p-5 shadow-xl">
-        <div className="flex items-center justify-between"><h3 className="text-lg font-semibold text-[#1c2026]">{titulo}</h3><button type="button" onClick={onFechar} aria-label="Fechar" className="rounded-full p-1.5 hover:bg-neutral-100 cursor-pointer"><X className="h-4 w-4" /></button></div>
-        <Folha conteudo={conteudo} config={config} />
-      </div>
-    </div>
-  );
+  return <Modal titulo={titulo} onFechar={onFechar} largura={820}><Folha conteudo={conteudo} config={config} /></Modal>;
 }
 
 function SubirModelo({ config, onFechar, onSalvo }: { config: ConfigPecas | null; onFechar: () => void; onSalvo: (m: ModeloPeca, abrir: boolean) => void }) {
@@ -189,12 +184,8 @@ function SubirModelo({ config, onFechar, onSalvo }: { config: ConfigPecas | null
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[2px]">
-      <div className="flex max-h-[92vh] w-full max-w-5xl flex-col gap-4 overflow-hidden rounded-[26px] border border-black/10 bg-white p-6 shadow-xl">
-        <div className="flex items-center justify-between">
-          <h3 className="text-lg font-semibold text-[#1c2026]">Subir modelo de peça</h3>
-          <button type="button" onClick={onFechar} aria-label="Fechar" className="rounded-full p-1.5 hover:bg-neutral-100 cursor-pointer"><X className="h-4 w-4" /></button>
-        </div>
+    <Modal titulo="Subir modelo de peça" onFechar={onFechar} largura={1040}>
+      <div className="space-y-4">
         <div className="grid min-h-0 flex-1 gap-5 overflow-y-auto md:grid-cols-5">
           <div className="space-y-3 md:col-span-2">
             <div
@@ -250,6 +241,6 @@ function SubirModelo({ config, onFechar, onSalvo }: { config: ConfigPecas | null
           <button type="button" disabled={!previa || ocupado} onClick={() => void salvar(true)} className={botaoPrimario}>{ocupado ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FilePlus2 className="h-3.5 w-3.5" />} Salvar e criar peça</button>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }

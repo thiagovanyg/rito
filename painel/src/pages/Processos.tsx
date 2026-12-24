@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { AlertTriangle, ArrowRight, Briefcase, Check, Plus, Upload, X } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Briefcase, Check, Plus, Upload } from 'lucide-react';
 import { CardMonitoramento, ModalImportar } from './ProcessoDetalhe';
 import { ProcessoAberto } from './ProcessoAberto';
 import { clientesApi, ErroApi, processosApi, type Cliente, type ProcessoResumo, type SessaoRito } from '../lib/api';
 import { casosApi, type Caso } from '../lib/api-faturamento';
 
-import { Avatar, Busca, Chips, dataBr, FalhaAoCarregar, Grupo, Pagina, Pilula, Tabela, Topo, Vazio, type Coluna } from '../ui/kit';
+import { Avatar, Busca, Chips, dataBr, FalhaAoCarregar, Grupo, Pagina, Pilula, Tabela, Topo, Vazio, type Coluna, Modal } from '../ui/kit';
 import { abrirItem, fecharItem, useItem, useLugarDaLista } from '../lib/endereco';
 
 interface Props {
@@ -214,18 +214,8 @@ export function PaginaProcessos({ sessao, buscaGlobal, onAtualizarResumo, onAbri
 
       {/* Modal: Cadastrar processo CNJ */}
       {modalNovo && (
-        <div className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-center justify-center p-4">
-          <div className="w-full max-w-lg rounded-[26px] bg-white p-6 shadow-xl border border-black/10 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-lg font-semibold text-[#1c2026]">Cadastrar processo pelo CNJ</h3>
-              <button
-                type="button"
-                onClick={() => { setModalNovo(false); setErroModal(null); }}
-                className="p-1.5 rounded-full hover:bg-neutral-100 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+        <Modal titulo="Cadastrar processo pelo CNJ" onFechar={() => { setModalNovo(false); setErroModal(null); }} largura={520}>
+          <div className="space-y-4">
             {erroModal && (
               <div role="alert" className="flex items-start gap-2 rounded-2xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
                 <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
@@ -331,7 +321,7 @@ export function PaginaProcessos({ sessao, buscaGlobal, onAtualizarResumo, onAbri
               </div>
             </form>
           </div>
-        </div>
+        </Modal>
       )}
     </Pagina>
     </div>

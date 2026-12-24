@@ -24,6 +24,7 @@ import { MenuSuspenso } from '../components/fluxos/MenuSuspenso';
 import { FaseModal } from '../components/fluxos/FaseModal';
 import type { AbaConfig } from './FluxoConfig';
 import { abrirItem, fecharItem, useItem } from '../lib/endereco';
+import { avisar, confirmar } from '../ui/perguntas';
 
 const POR_COLUNA = 30;
 const FILTROS_VAZIOS: Record<string, string> = {};
@@ -239,21 +240,23 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
     window.addEventListener('keydown', tecla);
   }
 
+  /** os títulos do que vai ser afetado, para a pergunta */
+  const quais = (cartoes: Array<{ titulo: string }>) => `${cartoes.slice(0, 8).map((c) => `• ${c.titulo}`).join('\n')}${cartoes.length > 8 ? `\n…e mais ${cartoes.length - 8}` : ''}`;
   async function emMassa(rotulo: string, f: (cardId: number) => Promise<unknown>) {
-    if (!window.confirm(`${rotulo}: ${marcados.size} cartão(ões). Confirmar?`)) return;
+    if (!(await confirmar({ titulo: `${rotulo}: ${marcados.size} cartão(ões)?`, texto: quais((lista?.cards || []).filter((c) => marcados.has(c.id))), botao: 'Confirmar' }))) return;
     const falhas: string[] = [];
     for (const card of (lista?.cards || []).filter((c) => marcados.has(c.id))) {
       try { await f(card.id); } catch (e) { falhas.push(`${card.titulo}: ${mensagem(e)}`); }
     }
     setMarcados(new Set());
     atualizar();
-    if (falhas.length) window.alert(`Não deu certo em ${falhas.length}:\n${falhas.slice(0, 10).join('\n')}`);
+    if (falhas.length) await avisar({ titulo: `Não deu certo em ${falhas.length}`, texto: falhas.slice(0, 10).join('\n') });
   }
 
   /** mover ou arquivar vários: um só "Desfazer" para todos */
   async function emMassaComDesfazer(rotulo: string, texto: string, para: number | undefined) {
     const escolhidos = (lista?.cards || []).filter((c) => marcados.has(c.id) && c.fase_id !== para);
-    if (!escolhidos.length || !window.confirm(`${rotulo}: ${escolhidos.length} cartão(ões). Confirmar?`)) return;
+    if (!escolhidos.length || !(await confirmar({ titulo: `${rotulo}: ${escolhidos.length} cartão(ões)?`, texto: quais(escolhidos), botao: 'Confirmar' }))) return;
     for (const c of escolhidos) await adiados.gravarDoCartao(c.id);
     setMarcados(new Set());
     // o que a API recusaria (falta preencher, passagem não permitida) é avisado agora, não daqui a 5 segundos
@@ -262,11 +265,11 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
       const r = await Promise.allSettled(escolhidos.map((c) => fluxosApi.mover(c.id, { fase_id: para, simular: true })));
       const falhas = r.flatMap((x, n) => (x.status === 'rejected' ? [`${escolhidos[n].titulo}: ${mensagem(x.reason)}`] : []));
       podem = escolhidos.filter((_, n) => r[n].status === 'fulfilled');
-      if (falhas.length) window.alert(`Não deu para mover ${falhas.length}:\n${falhas.slice(0, 10).join('\n')}`);
+      if (falhas.length) await avisar({ titulo: `Não deu para mover ${falhas.length}`, texto: falhas.slice(0, 10).join('\n') });
     } else {
       podem = escolhidos.filter((c) => !c.prazo_a_conferir);
       const presos = escolhidos.filter((c) => c.prazo_a_conferir);
-      if (presos.length) window.alert(`Não deu para arquivar ${presos.length}. ${SEM_CONFERENCIA}\n${presos.slice(0, 10).map((c) => c.titulo).join('\n')}`);
+      if (presos.length) await avisar({ titulo: `Não deu para arquivar ${presos.length}`, texto: `${SEM_CONFERENCIA}\n${quais(presos)}` });
     }
     if (!podem.length) return;
     adiados.adiar({

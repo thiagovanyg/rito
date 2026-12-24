@@ -14,6 +14,7 @@ import { ErroApi, leadsApi, type SessaoRito } from '../lib/api';
 import { atendimentoWhatsappApi, type WaMensagem } from '../lib/api-atendimento';
 import { triagemApi, type AreaTriagem, type ConversaAssistente, type ConfigTriagem, type Entendido, type EstadoTriagem, type EtapaFunil, type LeadFunil, type PainelTriagem, type Temperatura } from '../lib/api-triagem';
 import { BotaoAssistente } from '../components/BotaoAssistente';
+import { confirmar } from '../ui/perguntas';
 
 const mensagem = (e: unknown, padrao: string) => (e instanceof ErroApi || e instanceof Error ? e.message : padrao);
 const quando = (iso: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '');
@@ -226,7 +227,7 @@ function Funil({ dados, onMudou, onErro }: { dados: PainelTriagem; onMudou: () =
   const porEtapa = useMemo(() => Object.fromEntries(ETAPAS.map((e) => [e.id, dados.leads.filter((l) => l.funil === e.id && (filtro === 'todas' || l.temperatura === filtro))])) as Record<EtapaFunil, LeadFunil[]>, [dados.leads, filtro]);
   const mover = async (l: LeadFunil, funil: EtapaFunil) => { try { await triagemApi.moverFunil(l.id, funil); onMudou(); } catch (e) { onErro(mensagem(e, 'Não foi possível mover.')); } };
   const virarCliente = async (l: LeadFunil) => {
-    if (!window.confirm(`Cadastrar ${l.nome || 'este contato'} como cliente?`)) return;
+    if (!await confirmar({ titulo: `Cadastrar ${l.nome || 'este contato'} como cliente?`, texto: 'O contato sai da fila e passa a aparecer em Clientes.', botao: 'Cadastrar' })) return;
     try { await leadsApi.virarCliente(l.id); onMudou(); } catch (e) { onErro(mensagem(e, 'Não foi possível cadastrar o cliente.')); }
   };
   return (

@@ -9,6 +9,7 @@ import {
 } from '../lib/api-agentes';
 import { Abas, Botao, Campo, Modal, Pilula, Tabela, Topo, Vazio, dataBr } from '../ui/kit';
 import { mensagem } from '../components/fluxos/Modais';
+import { confirmar } from '../ui/perguntas';
 
 const CAIXA = 'rounded-[22px] bg-[var(--sl-interno)] p-4 space-y-3';
 const ROTULO_ORIGEM: Record<string, string> = { teste: 'Teste', automacao: 'Automação', manual: 'Manual', whatsapp: 'WhatsApp' };
@@ -361,7 +362,7 @@ function DetalheAgente({ id, opcoes, podeEditar, onFechar, onEditar }: { id: num
     try { setAgente((await agentesApi.editar(agente.id, { ativo: !agente.ativo })).agente); } catch (e) { setErro(mensagem(e)); }
   }
   async function arquivar() {
-    if (!agente || !window.confirm(`Arquivar “${agente.nome}”? Ele sai da lista e deixa de rodar.`)) return;
+    if (!agente || !await confirmar({ titulo: `Arquivar “${agente.nome}”?`, texto: 'Ele sai da lista e deixa de rodar.', botao: 'Arquivar' })) return;
     try { await agentesApi.editar(agente.id, { arquivado: true }); onFechar(); } catch (e) { setErro(mensagem(e)); }
   }
   if (!agente) return <Modal titulo="Agente" onFechar={onFechar}><p className="p-4 fx-dica">{erro || 'Carregando…'}</p></Modal>;

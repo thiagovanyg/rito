@@ -8,6 +8,7 @@ import {
 } from '../lib/api-automacoes';
 import { Abas, Botao, Campo, Modal, Pilula, Vazio } from '../ui/kit';
 import { mensagem } from '../components/fluxos/Modais';
+import { confirmar } from '../ui/perguntas';
 
 const DIAS_SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 const OPERADORES: Record<string, string> = {
@@ -91,7 +92,7 @@ export function AbaAutomacoes({ detalhe }: { detalhe: DetalheFluxo }) {
                   <Botao onClick={() => tentar(() => automacoesApi.atualizar(a.id, { ativa: !a.ativa }))}>{a.ativa ? 'Desligar' : 'Ligar'}</Botao>
                   <Botao icone={Pencil} aria-label={`Editar ${a.nome}`} onClick={() => setEditando(a)}>Editar</Botao>
                   <Botao icone={Trash2} aria-label={`Apagar ${a.nome}`} onClick={() => {
-                    if (window.confirm(`Apagar a automação “${a.nome}” e o registro dela?`)) tentar(() => automacoesApi.apagar(a.id));
+                    void confirmar({ titulo: `Apagar a automação “${a.nome}”?`, texto: 'A automação e o registro do que ela já fez são apagados.', botao: 'Apagar' }).then((ok) => { if (ok) tentar(() => automacoesApi.apagar(a.id)); });
                   }}>Apagar</Botao>
                 </span>
               )}
@@ -114,7 +115,8 @@ export function AbaAutomacoes({ detalhe }: { detalhe: DetalheFluxo }) {
               <Pilula tom={SITUACOES[e.situacao][1]}>{SITUACOES[e.situacao][0]}</Pilula>
               {['ok', 'erro', 'ignorada'].includes(e.situacao) && (
                 <Botao icone={RotateCw} onClick={() => {
-                  if (e.situacao === 'erro' || window.confirm('Rodar de novo repete todas as ações desta automação. Continuar?')) tentar(() => automacoesApi.rodarDeNovo(e.id));
+                  void (e.situacao === 'erro' ? Promise.resolve(true) : confirmar({ titulo: 'Rodar de novo?', texto: 'Todas as ações desta automação se repetem.', botao: 'Rodar de novo' }))
+                    .then((ok) => { if (ok) tentar(() => automacoesApi.rodarDeNovo(e.id)); });
                 }}>Rodar de novo</Botao>
               )}
             </div>
@@ -133,7 +135,8 @@ export function AbaAutomacoes({ detalhe }: { detalhe: DetalheFluxo }) {
               <label key={n.id}>
                 <input type="checkbox" checked={n.envia_automacao} onChange={(e) => {
                   const liberar = e.target.checked;
-                  if (!liberar || window.confirm(`Liberar o número “${n.nome}” para enviar mensagens automáticas?`)) tentar(() => automacoesApi.liberarNumero(n.id, liberar));
+                  void (!liberar ? Promise.resolve(true) : confirmar({ titulo: `Liberar o número “${n.nome}”?`, texto: 'As automações passam a enviar mensagens por ele, sem ninguém clicar.', botao: 'Liberar' }))
+                    .then((ok) => { if (ok) tentar(() => automacoesApi.liberarNumero(n.id, liberar)); });
                 }} />
                 {n.nome}{n.ativo ? '' : ' (desligado)'}
               </label>
@@ -195,7 +198,9 @@ function Editor({ detalhe, opcoes, automacao, onFechar, onSalva }: {
     try { onSalva({ ...extra, ...(automacao ? await automacoesApi.atualizar(automacao.id, d) : await automacoesApi.criar(fluxoId, d)) }); } catch (x) { setErro(mensagem(x)); setSalvando(false); }
   }
   async function novoCodigo(qual: 'endereco' | 'segredo') {
-    if (!automacao || !window.confirm(qual === 'endereco' ? 'Criar um endereço novo? O atual para de funcionar.' : 'Criar uma chave nova? O outro sistema precisa ser atualizado.')) return;
+    if (!automacao || !(await confirmar(qual === 'endereco'
+      ? { titulo: 'Criar um endereço novo?', texto: 'O endereço atual para de funcionar na hora.', botao: 'Criar endereço' }
+      : { titulo: 'Criar uma chave nova?', texto: 'O outro sistema precisa ser atualizado com a chave nova.', botao: 'Criar chave' }))) return;
     try {
       const r = qual === 'endereco' ? await automacoesApi.endereco(automacao.id) : await automacoesApi.segredo(automacao.id);
       setExtra({ ...extra, ...r });

@@ -19,6 +19,7 @@ import {
 import { CamposCaso } from '../components/CamposCaso';
 import { formatarDataCurta, hojeIso, somarDiasIso } from '../lib/format';
 import { formatarRelogio, minutosDoCronometro, useCronometro } from '../lib/cronometro';
+import { confirmar } from '../ui/perguntas';
 
 const ULTIMO_CASO = 'rito.horas.ultimoCaso';
 const VISAO_SALVA = 'rito.horas.visao';
@@ -179,7 +180,7 @@ export function PaginaHoras({ sessao, casoInicial, processoInicial }: Props) {
   const casosDoFiltro = filtroCliente ? casos.filter((c) => String(c.cliente_id) === filtroCliente) : casos;
 
   async function excluir(a: Apontamento) {
-    if (!window.confirm(`Excluir o lançamento de ${formatarDuracao(a.minutos)} em ${a.caso_titulo}?`)) return;
+    if (!await confirmar({ titulo: `Excluir o lançamento de ${formatarDuracao(a.minutos)}?`, texto: `Caso: ${a.caso_titulo}.`, botao: 'Excluir' })) return;
     try {
       await horasApi.excluir(a.id);
       setAviso('Lançamento excluído.');
@@ -232,7 +233,7 @@ export function PaginaHoras({ sessao, casoInicial, processoInicial }: Props) {
               <button type="button" onClick={pararELancar} title="Parar e lançar" className="inline-flex items-center gap-1 rounded-full bg-[#1c2026] text-white px-3 py-1.5 text-xs font-medium cursor-pointer"><Square className="w-3 h-3" /> Parar e lançar</button>
               <button
                 type="button"
-                onClick={() => { if (window.confirm('Descartar o tempo do cronômetro?')) crono.zerar(); }}
+                onClick={() => void confirmar({ titulo: 'Descartar o tempo do cronômetro?', texto: 'O tempo marcado é perdido.', botao: 'Descartar' }).then((ok) => { if (ok) crono.zerar(); })}
                 title="Descartar"
                 aria-label="Descartar cronômetro"
                 className="p-2 rounded-full text-neutral-400 hover:text-red-700 hover:bg-red-50 cursor-pointer"
@@ -613,11 +614,11 @@ function ModalLancar({
   }, [onFechar]);
 
   // tipo com texto modelo: preenche a descrição vazia; com texto já escrito, pergunta antes de trocar
-  function escolherTipo(id: string) {
+  async function escolherTipo(id: string) {
     setTipoId(id);
     const modelo = tipos.find((t) => String(t.id) === id)?.modelo;
     if (!modelo || descricao === modelo) return;
-    if (descricao.trim() && !window.confirm('Trocar o texto já escrito pelo modelo deste tipo de atividade?')) return;
+    if (descricao.trim() && !await confirmar({ titulo: 'Trocar o texto já escrito?', texto: 'Ele é substituído pelo modelo deste tipo de atividade.', botao: 'Trocar texto', cancelar: 'Manter o meu' })) return;
     setDescricao(modelo);
     requestAnimationFrame(() => {
       const el = refDescricao.current;

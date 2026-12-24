@@ -7,6 +7,7 @@ import {
 import { fluxosApi, type FluxoComFases } from '../lib/api-fluxos';
 import { formatarDataCurta } from '../lib/format';
 import { Botao, Campo, FalhaAoCarregar, Grupo, Pilula, Tabela, Vazio } from '../ui/kit';
+import { confirmar } from '../ui/perguntas';
 
 const falhou = (e: unknown) => (e instanceof Error ? e.message : 'Não foi possível.');
 const mes = (m: string) => m.split('-').reverse().join('/');
@@ -59,7 +60,7 @@ export function PainelConferencia({ setAviso, setErro }: Avisos) {
                 {n.corpo && <details><summary className="cursor-pointer">Ver o que chegou</summary><pre className="whitespace-pre-wrap break-all max-h-60 overflow-auto mt-2">{n.corpo}</pre></details>}
                 <div className="flex gap-2">
                   {n.corpo && <Botao onClick={() => void fazer(() => publicacoesApi.reprocessar(n.id), 'Lido de novo.')}>Tentar ler de novo</Botao>}
-                  <Botao onClick={() => { if (window.confirm('Já conferiu este envio? Ele sai desta lista (continua guardado).')) void fazer(() => publicacoesApi.resolver(n.id)); }}>Marcar como resolvido</Botao>
+                  <Botao onClick={() => void confirmar({ titulo: 'Marcar como resolvido?', texto: 'Já conferiu este envio? Ele sai desta lista, mas continua guardado.', botao: 'Marcar como resolvido' }).then((ok) => { if (ok) void fazer(() => publicacoesApi.resolver(n.id)); })}>Marcar como resolvido</Botao>
                 </div>
               </li>
             ))}
@@ -145,7 +146,7 @@ export function PainelFontes({ setAviso, setErro }: Avisos) {
               {!f.ativa && <Pilula tom="suave">desligada</Pilula>}
               {(
                 <span className="ml-auto flex gap-2">
-                  <Botao onClick={() => { if (window.confirm('Gerar endereço novo? O antigo para de receber na hora.')) void fazer(async () => { const r = await publicacoesApi.novoEndereco(f.id); setEndereco({ nome: f.nome, url: r.endereco }); }); }}>Endereço novo</Botao>
+                  <Botao onClick={() => void confirmar({ titulo: 'Gerar um endereço novo?', texto: 'O antigo para de receber na hora.', botao: 'Gerar endereço' }).then((ok) => { if (ok) void fazer(async () => { const r = await publicacoesApi.novoEndereco(f.id); setEndereco({ nome: f.nome, url: r.endereco }); });  })}>Endereço novo</Botao>
                   <Botao onClick={() => void fazer(() => publicacoesApi.editarFonte(f.id, !f.ativa))}>{f.ativa ? 'Desligar' : 'Ligar'}</Botao>
                 </span>
               )}

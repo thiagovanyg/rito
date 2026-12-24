@@ -1,4 +1,4 @@
-import { FalhaAoCarregar, Pagina, Pilula, Topo } from '../ui/kit';
+import { FalhaAoCarregar, Pagina, Pilula, Topo, Modal as Janela } from '../ui/kit';
 import { semaforoPorDias } from '../lib/semaforo';
 import { SeletorCliente } from '../components/SeletorCliente';
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
@@ -56,7 +56,6 @@ import {
   somarDiasIso,
   tomAvatar,
 } from '../lib/format';
-import { useJanela } from '../ui/janela';
 import { trocarNoEndereco, useItem } from '../lib/endereco';
 
 // ---------------------------------------------------------------- rótulos e estilos
@@ -149,20 +148,7 @@ function AlertaSucesso({ texto, onFechar }: { texto: string; onFechar: () => voi
 }
 
 function Modal({ titulo, onFechar, children }: { titulo: string; onFechar: () => void; children: ReactNode }) {
-  const { janela, idTitulo } = useJanela();
-  return (
-    <div className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-center justify-center p-4">
-      <div {...janela} className="outline-none w-full max-w-xl max-h-[92vh] overflow-y-auto rounded-[26px] bg-white p-6 shadow-xl border border-black/10 space-y-4">
-        <div className="flex items-center justify-between">
-          <h3 id={idTitulo} className="text-lg font-semibold text-[#1c2026]">{titulo}</h3>
-          <button type="button" onClick={onFechar} aria-label="Fechar" className="p-1.5 rounded-full hover:bg-neutral-100 cursor-pointer">
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-        {children}
-      </div>
-    </div>
-  );
+  return <Janela titulo={titulo} onFechar={onFechar} largura={576}><div className="space-y-4">{children}</div></Janela>;
 }
 
 function Campo({ rotulo, children }: { rotulo: string; children: ReactNode }) {

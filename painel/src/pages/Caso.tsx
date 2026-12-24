@@ -16,6 +16,7 @@ import {
   type ProcessoDoCaso,
 } from '../lib/api-faturamento';
 import { formatarDataCurta } from '../lib/format';
+import { confirmar } from '../ui/perguntas';
 
 type Aba = 'resumo' | 'processos' | 'horas' | 'cobranca';
 
@@ -164,7 +165,7 @@ function AbaResumo({ sessao, caso, onSalvo, onErro }: { sessao: SessaoRito; caso
 
   async function alternarSituacao() {
     const encerrar = caso.situacao === 'ativo';
-    if (encerrar && !window.confirm(HORAS_VISIVEIS ? 'Encerrar o caso? Ele deixa de receber lançamento de horas. Dá para reabrir depois.' : 'Encerrar o caso? Dá para reabrir depois.')) return;
+    if (encerrar && !await confirmar({ titulo: 'Encerrar o caso?', texto: HORAS_VISIVEIS ? 'Ele deixa de receber lançamento de horas. Dá para reabrir depois.' : 'Dá para reabrir depois.', botao: 'Encerrar' })) return;
     try {
       const r = await casosApi.editar(caso.id, { situacao: encerrar ? 'encerrado' : 'ativo' });
       onSalvo(r.caso, encerrar ? 'Caso encerrado.' : 'Caso reaberto.');
@@ -246,7 +247,7 @@ function AbaProcessos({
     const p = candidatos.find((x) => String(x.id) === escolhido);
     if (!p) return;
     const mover = !!p.caso_id;
-    if (mover && !window.confirm(`O processo ${p.numero_cnj} já está em outro caso. Mover para este?`)) return;
+    if (mover && !await confirmar({ titulo: `Mover o processo ${p.numero_cnj} para este caso?`, texto: 'Ele já está em outro caso e sai de lá.', botao: 'Mover' })) return;
     try {
       await casosApi.ligarProcesso(caso.id, p.id, mover);
       setEscolhido('');
@@ -257,7 +258,7 @@ function AbaProcessos({
   }
 
   async function soltar(p: ProcessoDoCaso) {
-    if (!window.confirm(`Tirar o processo ${p.numero_cnj} deste caso?${HORAS_VISIVEIS ? ' As horas já lançadas continuam no caso.' : ''}`)) return;
+    if (!await confirmar({ titulo: `Tirar o processo ${p.numero_cnj} deste caso?`, texto: HORAS_VISIVEIS ? 'As horas já lançadas continuam no caso.' : undefined, botao: 'Tirar do caso' })) return;
     try {
       await casosApi.soltarProcesso(caso.id, p.id);
       onMudou(`Processo ${p.numero_cnj} solto do caso.`);

@@ -23,6 +23,7 @@ import { formatarDataCurta, hojeIso, somarDiasIso } from '../lib/format';
 import { CamposCaso } from '../components/CamposCaso';
 
 import { Paginado } from '../ui/kit';
+import { confirmar } from '../ui/perguntas';
 const ULTIMO_CASO = 'rito.despesas.ultimoCaso';
 const DIAS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 const LIMITE_BYTES = 5 * 1024 * 1024;
@@ -240,7 +241,7 @@ export function PaginaDespesas({ sessao }: { sessao: SessaoRito }) {
                       onDuplicar={d.usuario_id === sessao.usuario.id ? () => setModal({ modo: 'duplicar', d }) : undefined}
                       onEditar={() => setModal({ modo: 'editar', d })}
                       onExcluir={() => {
-                        if (window.confirm(`Excluir a despesa de ${formatarReais(d.valor_centavos)}?`)) void executar(() => despesasApi.excluir(d.id), 'Despesa excluída.');
+                        void confirmar({ titulo: `Excluir a despesa de ${formatarReais(d.valor_centavos)}?`, texto: d.descricao, botao: 'Excluir' }).then((ok) => { if (ok) void executar(() => despesasApi.excluir(d.id), 'Despesa excluída.'); });
                       }}
                       onAnexar={podeMexer(d) ? async (arquivo) => {
                         await executar(async () => despesasApi.editar(d.id, { comprovante_id: await enviarComprovante(arquivo, d.cliente_id) }), 'Comprovante anexado.');

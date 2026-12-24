@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BellRing, Check, Loader2, Trash2, X } from 'lucide-react';
+import { Check, Loader2, Trash2 } from 'lucide-react';
 import { ErroApi } from '../lib/api';
 import { cerebroApi, type AvisoCliente, type ModoAviso } from '../lib/api-cerebro';
+import { Modal } from '../ui/kit';
 
 const SITUACAO: Record<AvisoCliente['situacao'], { rotulo: string; tom: string }> = {
   revisao: { rotulo: 'Esperando revisão', tom: 'bg-amber-50 text-amber-800' },
@@ -64,22 +65,8 @@ export function AvisosClientes({ podeMudarModo, onFechar }: { podeMudarModo: boo
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4" role="dialog" aria-modal="true" aria-label="Avisos aos clientes">
-      <div className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl bg-white shadow-xl">
-        <div className="flex items-center justify-between border-b border-black/[0.06] px-6 py-4">
-          <div>
-            <h2 className="flex items-center gap-2 text-base font-semibold text-[#1c2026]">
-              <BellRing className="h-4 w-4 text-[#e07a5f]" /> Avisos aos clientes
-            </h2>
-            <p className="text-[11px] text-neutral-500">
-              Quando chega citação, audiência, decisão, sentença, acórdão, trânsito ou baixa, o cliente vinculado recebe o que aconteceu em
-              palavras simples (sem prazo, valor nem opinião). Só para quem autorizou mensagens e tem a consulta do processo liberada.
-            </p>
-          </div>
-          <button type="button" onClick={onFechar} aria-label="Fechar" className="rounded-full p-1.5 hover:bg-neutral-100 cursor-pointer">
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+    <Modal titulo="Avisos aos clientes" sub="Quando chega citação, audiência, decisão, sentença, acórdão, trânsito ou baixa, o cliente vinculado recebe o que aconteceu em palavras simples (sem prazo, valor nem opinião). Só para quem autorizou mensagens e tem a consulta do processo liberada." onFechar={onFechar} largura={680}>
+      <div className="space-y-4">
         <div className="flex-1 space-y-3 overflow-y-auto p-6">
           {erro && <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">{erro}</div>}
           <div className="flex flex-wrap gap-2">
@@ -143,6 +130,6 @@ export function AvisosClientes({ podeMudarModo, onFechar }: { podeMudarModo: boo
           ))}
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }

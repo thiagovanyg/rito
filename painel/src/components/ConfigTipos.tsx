@@ -1,8 +1,9 @@
 // Faturamento → Configuração (#58): tipos de atividade (com texto modelo) e tipos de despesa do escritório.
 // Desativar tira o tipo das opções de lançamento; o que já foi lançado mantém o tipo.
 import { useEffect, useState, type FormEvent } from 'react';
-import { Pencil, Plus, X } from 'lucide-react';
+import { Pencil, Plus } from 'lucide-react';
 import { tiposAtividadeApi, tiposDespesaApi, type TipoAtividade, type TipoDespesa } from '../lib/api-faturamento';
+import { Modal } from '../ui/kit';
 
 const CARTAO = 'rounded-[26px] border border-black/[0.06] bg-white p-5 space-y-3';
 const INPUT = 'rounded-xl border border-black/[0.08] bg-white px-3 py-2 text-sm focus:outline-none focus:border-[#e07a5f]';
@@ -87,12 +88,8 @@ function ModalTipoAtividade({ tipo, onFechar, onSalvo, onErro }: { tipo: TipoAti
     }
   }
   return (
-    <div className="fixed inset-0 z-40 bg-black/30 flex items-center justify-center p-4" onClick={onFechar}>
-      <form onSubmit={salvar} onClick={(e) => e.stopPropagation()} className="w-full max-w-xl rounded-[26px] bg-white p-6 space-y-3 shadow-xl">
-        <div className="flex items-center justify-between">
-          <div className="text-sm font-semibold">{tipo ? 'Editar tipo de atividade' : 'Novo tipo de atividade'}</div>
-          <button type="button" onClick={onFechar} className="cursor-pointer" aria-label="Fechar"><X className="w-4 h-4" /></button>
-        </div>
+    <Modal titulo={tipo ? 'Editar tipo de atividade' : 'Novo tipo de atividade'} onFechar={onFechar} largura={600}>
+      <form onSubmit={salvar} className="space-y-3">
         <label className="block space-y-1 text-[11px] font-medium text-neutral-600">
           <span>Nome</span>
           <input value={nome} onChange={(e) => setNome(e.target.value)} maxLength={80} className={`${INPUT} w-full`} autoFocus placeholder="Ex.: Audiência de conciliação" />
@@ -107,7 +104,7 @@ function ModalTipoAtividade({ tipo, onFechar, onSalvo, onErro }: { tipo: TipoAti
           <button type="submit" disabled={!nome.trim() || salvando} className={BOTAO}>{salvando ? 'Salvando…' : 'Salvar'}</button>
         </div>
       </form>
-    </div>
+    </Modal>
   );
 }
 

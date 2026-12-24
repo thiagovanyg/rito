@@ -17,6 +17,7 @@ import { CardConversa } from './CardConversa';
 import { CardContrato } from './CardContrato';
 import { CardDocumentos } from './CardDocumentos';
 import { EnviarCard, formularioDe, itensDeSaida, mensagem, MoverCard } from './Modais';
+import { confirmar } from '../../ui/perguntas';
 
 type Aba = 'dados' | 'juridico' | 'conversa' | 'contrato' | 'documentos' | 'tarefas' | 'comentarios' | 'historico' | 'arquivos';
 
@@ -103,7 +104,7 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
   const sujo = Object.keys(mudancas(original, rascunho)).length > 0 || base.titulo !== c0.titulo
     || (base.responsavel_id || 0) !== (c0.responsavel_id || 0) || base.tags !== c0.tags.join(', ')
     || (base.cliente_id || 0) !== (c0.cliente_id || 0) || (base.processo_id || 0) !== (c0.processo_id || 0) || (base.caso_id || 0) !== (c0.caso_id || 0);
-  const podeSair = () => !sujo || window.confirm('Há mudanças não salvas neste cartão. Descartar?');
+  const podeSair = async () => !sujo || confirmar({ titulo: 'Descartar as mudanças deste cartão?', texto: 'Há mudanças não salvas. Elas se perdem.', botao: 'Descartar', cancelar: 'Continuar editando' });
   // o prazo fatal e o palpite da IA ficam no topo do cartão, não no formulário
   const doTopo = new Set(detalhe.campos.filter((c) => CAMPOS_DO_TOPO.includes(c.chave)).map((c) => c.id));
   const daFase = itensDeSaida(detalhe, card.fase_id).filter((i) => !doTopo.has(i.campo_id));
@@ -119,7 +120,7 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
     && (!restringir_movimento || detalhe.transicoes.some((t) => t.de === card.fase_id && t.para === para));
   /** clique na linha do tempo: move direto; se faltar algo (obrigatório ou motivo), abre o formulário */
   async function irPara(para: number) {
-    if (!permitida(para) || !podeSair()) return;
+    if (!permitida(para) || !(await podeSair())) return;
     const destinoFase = detalhe!.fases.find((f) => f.id === para)!;
     const pedir = () => { setDestino(para); setJanela('mover'); };
     if (fases_perda?.includes(para)) { pedir(); return; }
@@ -148,7 +149,7 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
   }
 
   return (
-    <Modal titulo={card.titulo} sub={`${card.fluxo_nome} · ${card.fase_nome}${card.motivo_perda ? ` · ${card.motivo_perda}` : ''}`} onFechar={() => { if (podeSair()) onFechar(); }} largura={1040}>
+    <Modal titulo={card.titulo} sub={`${card.fluxo_nome} · ${card.fase_nome}${card.motivo_perda ? ` · ${card.motivo_perda}` : ''}`} onFechar={() => void podeSair().then((ok) => { if (ok) onFechar(); })} largura={1040}>
       <ol className="fx-trilha" aria-label="Fases do quadro">
         {detalhe.fases.filter((f) => f.ativo || f.id === card.fase_id).map((f, n, todas) => {
           const atual = f.id === card.fase_id;
@@ -172,10 +173,10 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
             window.dispatchEvent(new CustomEvent('rito:abrir-conversa', { detail: card.conversa_id }));
           }}>WhatsApp</Botao>
         )}
-        {!card.arquivado && <Botao icone={Send} onClick={() => { if (podeSair()) setJanela('enviar'); }}>Enviar para outro quadro</Botao>}
+        {!card.arquivado && <Botao icone={Send} onClick={() => void podeSair().then((ok) => { if (ok) setJanela('enviar'); })}>Enviar para outro quadro</Botao>}
         <Botao icone={card.arquivado ? RotateCcw : Archive} onClick={async () => {
           if (card.arquivado) { await fazer(() => fluxosApi.arquivar(card.id, false)); return; }
-          if (!podeSair()) return;
+          if (!(await podeSair())) return;
           if (card.prazo_a_conferir) { setErro(SEM_CONFERENCIA); return; }
           await arquivarComDesfazer(card);
           onFechar();
@@ -196,7 +197,7 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
       {aviso && <p className="k-texto-ok" role="status">{aviso}</p>}
 
       {aba === 'dados' && (
-        <form className="k-form fx-secao" onSubmit={salvar}>
+        <form className="k-form fx-secao" data-livre onSubmit={salvar}>
           <fieldset disabled={card.arquivado} className="k-form" style={{ border: 0, padding: 0 }}>
             {daFase.length > 0 && (
               <CamposFormulario itens={daFase} campos={detalhe.campos} valores={rascunho} onChange={setRascunho} pessoas={pessoas}

@@ -15,7 +15,6 @@ import {
   Search,
   Trash2,
   UserSearch,
-  X,
   FileText,
 } from 'lucide-react';
 import {
@@ -45,14 +44,14 @@ import {
 } from '../lib/api-intimacoes';
 import { formatarDataCurta, hojeIso, somarDiasIso } from '../lib/format';
 
-import { Abas, Botao, Busca, Chips, FalhaAoCarregar, Grupo, Tabela, Topo } from '../ui/kit';
+import { Abas, Botao, Busca, Chips, FalhaAoCarregar, Grupo, Tabela, Topo, Modal as Janela } from '../ui/kit';
 import { PilulaPrazo } from '../components/PilulaPrazo';
 import { PainelConferencia, PainelFontes } from './Conferencia';
 import { ConfigPje } from './ConfigPje';
 import { AutorizacoesCertificado } from '../components/AutorizacoesCertificado';
 import { ConsultarAgora, RelatorioDasConsultas } from './Monitoramento';
-import { useJanela } from '../ui/janela';
 import { trocarNoEndereco, useAba, useItem } from '../lib/endereco';
+import { confirmar } from '../ui/perguntas';
 // ---------------------------------------------------------------- estilos (mesmos das outras páginas)
 const campoCls =
   'w-full rounded-2xl border border-black/10 bg-[#faf9f7] px-3 py-2 text-sm focus:outline-none focus:border-black/30';
@@ -202,20 +201,7 @@ export function CertificadoEPje({ sessao }: { sessao: SessaoRito }) {
 }
 
 function Modal({ titulo, aoFechar, children }: { titulo: string; aoFechar: () => void; children: ReactNode }) {
-  const { janela, idTitulo } = useJanela();
-  return (
-    <div className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-center justify-center p-4">
-      <div {...janela} className="outline-none w-full max-w-lg rounded-[26px] bg-white p-6 shadow-xl border border-black/10 space-y-4 max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between">
-          <h3 id={idTitulo} className="text-lg font-semibold text-[#1c2026]">{titulo}</h3>
-          <button type="button" onClick={aoFechar} className="p-1.5 rounded-full hover:bg-neutral-100 cursor-pointer" aria-label="Fechar">
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-        {children}
-      </div>
-    </div>
-  );
+  return <Janela titulo={titulo} onFechar={aoFechar} largura={520}><div className="space-y-4">{children}</div></Janela>;
 }
 
 function Vazio({ icone, titulo, texto }: { icone: ReactNode; titulo: string; texto: string }) {
@@ -431,7 +417,7 @@ function AbaIntimacoes({
     const fora = antes.novas + depois.novas;
     const aviso = fora ? ` Há ${fora} não ${fora === 1 ? 'lida' : 'lidas'} fora deste período, que continuam como novas.` : '';
     const quais = ids.length === 1 ? 'a publicação nova que está na tela como lida' : `as ${ids.length} publicações novas que estão na tela como lidas`;
-    if (!window.confirm(`Marcar ${quais}? ${ids.length === 1 ? 'Ela sai' : 'Elas saem'} do Radar.${aviso}`)) return;
+    if (!await confirmar({ titulo: `Marcar ${quais}?`, texto: `${ids.length === 1 ? 'Ela sai' : 'Elas saem'} do Radar.${aviso}`, botao: ids.length === 1 ? 'Marcar como lida' : 'Marcar como lidas' })) return;
     setOcupado(true);
     try {
       let marcadas = 0;
@@ -1268,7 +1254,7 @@ function AbaOabs({
   }
 
   async function remover(o: OabMonitorada) {
-    if (!window.confirm(`Parar de monitorar a OAB ${o.numero}/${o.uf}? As intimações já recebidas continuam.`)) return;
+    if (!await confirmar({ titulo: `Parar de monitorar a OAB ${o.numero}/${o.uf}?`, texto: 'As intimações já recebidas continuam. As novas desta OAB deixam de chegar.', botao: 'Parar de monitorar' })) return;
     setOcupado(o.id);
     setErro(null);
     try {
@@ -1741,8 +1727,8 @@ function AbaTermos({
                         title="Parar de monitorar"
                         aria-label="Parar de monitorar"
                         disabled={ocupado === `t${t.id}`}
-                        onClick={() => {
-                          if (!window.confirm(`Parar de monitorar “${t.termo}”?`)) return;
+                        onClick={async () => {
+                          if (!await confirmar({ titulo: `Parar de monitorar “${t.termo}”?`, texto: 'O que já foi encontrado continua. Nada novo é procurado por este termo.', botao: 'Parar de monitorar' })) return;
                           void executar(`t${t.id}`, async () => {
                             await termosApi.remover(t.id);
                             return `“${t.termo}” deixou de ser monitorado.`;

@@ -102,6 +102,7 @@ import { Botao, Busca, FalhaAoCarregar, Grupo, Pilula, Tabela, Topo, Vazio } fro
 import { corDaPeca, TOM_DA_COR } from '../lib/semaforo';
 import { PaginaPeticoes } from './Peticoes';
 import { abrirItem, fecharItem, useItem } from '../lib/endereco';
+import { confirmar, avisar as avisarNaJanela, perguntar } from '../ui/perguntas';
 const SITUACOES: Record<SituacaoPeca, string> = {
   rascunho: 'Rascunho', revisao: 'Em revisão', pronta: 'Pronta', protocolada: 'Protocolada', arquivada: 'Arquivada',
 };
@@ -544,10 +545,13 @@ function Editor(props: {
     }
     agendar();
   };
-  const outroCampo = () => {
-    const nome = window.prompt('Nome do campo (letras minúsculas, ex.: testemunha_1 ou cliente.profissao):')?.trim().toLowerCase();
+  const outroCampo = async () => {
+    const onde = window.getSelection()?.rangeCount ? window.getSelection()!.getRangeAt(0).cloneRange() : null;
+    const nome = (await perguntar({ titulo: 'Criar um campo novo', texto: 'Use letras minúsculas sem acento, como testemunha_1 ou cliente.profissao.', botao: 'Inserir campo', campo: { rotulo: 'Nome do campo' } }))?.trim().toLowerCase();
     if (!nome) return;
     if (!/^[a-z_]+(?:\.[a-z_]+)?$/.test(nome)) { setErro('Use só letras minúsculas sem acento, "_" e no máximo um ponto (ex.: cliente.profissao).'); return; }
+    // a janela levou o cursor: devolve para onde estava antes de inserir
+    if (onde) { folha.current?.focus(); window.getSelection()?.removeAllRanges(); window.getSelection()?.addRange(onde); }
     inserirCampo(nome);
   };
   const preencherDeNovo = async () => {
@@ -585,7 +589,7 @@ function Editor(props: {
   const [versoes, setVersoes] = useState<VersaoPeca[] | null>(null);
   const verVersoes = () => { pecasApi.versoes(id).then((r) => setVersoes(r.versoes)).catch((e) => setErro(mensagemDe(e, 'Não foi possível ler as versões.'))); };
   const restaurar = async (v: number) => {
-    if (!window.confirm(`Restaurar a versão ${v}? O texto atual fica guardado no histórico.`)) return;
+    if (!await confirmar({ titulo: `Restaurar a versão ${v}?`, texto: 'O texto atual fica guardado no histórico.', botao: 'Restaurar' })) return;
     await salvar();
     try { await pecasApi.restaurar(id, v, versao.current); await carregar(); verVersoes(); avisar(`Versão ${v} restaurada.`); }
     catch (e) { setErro(mensagemDe(e, 'Não foi possível restaurar.')); }
@@ -602,7 +606,7 @@ function Editor(props: {
       const aviso = c.nao_verificadas.length
         ? `${c.nao_verificadas.length} citação(ões) NÃO VERIFICADA(S) — confira na fonte antes:\n${lista}${c.nao_verificadas.length > 15 ? '\n…' : ''}\n\nAprovar assim mesmo?`
         : `${c.total} citação(ões) conferida(s). Aprovar esta versão como final?`;
-      if (!window.confirm(aviso)) return;
+      if (!await confirmar({ titulo: 'Aprovar esta versão como final?', texto: aviso, botao: c.nao_verificadas.length ? 'Aprovar assim mesmo' : 'Aprovar' })) return;
       await api(`/api/pecas/${id}/aprovar`, { method: 'POST', body: { versao: versao.current, ciente_citacoes: c.nao_verificadas.length > 0 } });
       await carregar();
       avisar('Versão final aprovada.');
@@ -619,7 +623,7 @@ function Editor(props: {
   useEffect(() => { if (aba === 'modelo') pecasApi.modelos().then((r) => setMeusModelos(r.modelos.filter((m) => !m.padrao))).catch(() => {}); }, [aba]);
   const atualizarModelo = async () => {
     const alvo = meusModelos.find((m) => String(m.id) === modeloAlvo);
-    if (!alvo || !window.confirm(`Trocar o conteúdo do modelo “${alvo.nome}” pelo texto desta peça?`)) return;
+    if (!alvo || !await confirmar({ titulo: `Trocar o conteúdo do modelo “${alvo.nome}”?`, texto: 'O modelo passa a ter o texto desta peça.', botao: 'Trocar' })) return;
     await salvar();
     try { await pecasApi.atualizarModelo(alvo.id, { de_peca: id }); avisar(`Modelo “${alvo.nome}” atualizado com esta peça.`); }
     catch (e) { setErro(mensagemDe(e, 'Não foi possível atualizar o modelo.')); }
@@ -630,7 +634,7 @@ function Editor(props: {
     catch (e) { setErro(mensagemDe(e, 'Não foi possível salvar o modelo.')); }
   };
   const arquivar = async () => {
-    if (!window.confirm('Arquivar esta peça? Ela sai da lista, mas continua guardada.')) return;
+    if (!await confirmar({ titulo: 'Arquivar esta peça?', texto: 'Ela sai da lista, mas continua guardada.', botao: 'Arquivar' })) return;
     await salvar();
     try { await pecasApi.arquivar(id); onArquivada(); } catch (e) { setErro(mensagemDe(e, 'Não foi possível arquivar.')); }
   };
@@ -977,7 +981,7 @@ function Localizar({ folha, onMudou, onFechar }: { folha: HTMLElement; onMudou: 
   const trocarTodos = () => {
     const n = substituirTodos(folha, termo, por, diferenciar);
     onMudou(); refazer((x) => x + 1); setAtual(0);
-    window.alert(n ? `${n} ocorrência(s) substituída(s).` : 'Nada encontrado.');
+    void avisarNaJanela({ titulo: n ? `${n} ocorrência(s) substituída(s).` : 'Nada encontrado.' });
   };
   return (
     <div className="flex flex-wrap items-center gap-2 border-b border-black/[0.06] bg-[#faf9f7] px-4 py-1.5 text-xs">

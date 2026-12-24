@@ -1,8 +1,9 @@
 // Kit do painel: componentes com a linguagem do Radar (ver ui/kit.css).
-import { useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type ComponentType, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type ComponentType, type ReactNode, type FormEvent } from 'react';
 import { AlertTriangle, ArrowLeft, ArrowUpRight, ChevronLeft, ChevronRight, Inbox, Search, X } from 'lucide-react';
 import { iniciais, tomAvatar } from '../lib/format';
 import { useJanela } from './janela';
+import { confirmar } from './perguntas';
 import './kit.css';
 
 type Icone = ComponentType<{ className?: string; strokeWidth?: number }>;
@@ -291,21 +292,44 @@ export function Tabela<T>({ colunas, linhas, chave, onLinha, ativo, vazio, porPa
 }
 
 // ---------- modal ----------
-export function Modal({ titulo, sub, onFechar, children, rodape, largura }: {
+export function Modal({ titulo, sub, onFechar, children, rodape, largura, semAviso }: {
   titulo: ReactNode; sub?: ReactNode; onFechar: () => void; children: ReactNode; rodape?: ReactNode; largura?: number;
+  /** a janela já cuida sozinha do que foi digitado (ou não há o que perder) */
+  semAviso?: boolean;
 }) {
+  const { janela, idTitulo } = useJanela();
+  // campos em que a pessoa escreveu: fechar por Esc, pelo X ou clicando fora pergunta antes
+  const escritos = useRef(new Set<HTMLInputElement>());
+  const anotar = (e: FormEvent) => {
+    const el = e.target as HTMLInputElement;
+    if (el.tagName === 'SELECT' || ['search', 'checkbox', 'radio'].includes(el.type) || el.closest('[data-livre]')) return;
+    escritos.current.add(el);
+  };
+  const fechar = async () => {
+    const perde = !semAviso && [...escritos.current].some((el) => el.isConnected && String(el.value || el.textContent || '').trim());
+    if (perde && !(await confirmar({ titulo: 'Fechar sem salvar?', texto: 'O que você escreveu nesta janela será perdido.', botao: 'Fechar sem salvar', cancelar: 'Continuar escrevendo' }))) return;
+    onFechar();
+  };
+  const ultimoFechar = useRef(fechar);
+  ultimoFechar.current = fechar;
   useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onFechar(); };
+    // só a janela que está por cima responde ao Esc
+    const k = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      const abertas = document.querySelectorAll('[aria-modal="true"]');
+      if (abertas[abertas.length - 1] !== janela.ref.current) return;
+      e.preventDefault();
+      void ultimoFechar.current();
+    };
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
-  }, [onFechar]);
-  const { janela, idTitulo } = useJanela();
+  }, []);
   return (
-    <div className="k-modal-fundo" onMouseDown={(e) => { if (e.target === e.currentTarget) onFechar(); }}>
-      <div {...janela} className="k-modal" style={largura ? { width: `min(${largura}px, 100%)` } : undefined}>
+    <div className="k-modal-fundo" onMouseDown={(e) => { if (e.target === e.currentTarget) void fechar(); }}>
+      <div {...janela} className="k-modal" onInput={anotar} style={largura ? { width: `min(${largura}px, 100%)` } : undefined}>
         <div className="k-modal-cab">
           <div className="flex-1 min-w-0"><h2 id={idTitulo}>{titulo}</h2>{sub && <p>{sub}</p>}</div>
-          <button type="button" className="sl-icone-btn" onClick={onFechar} aria-label="Fechar"><X className="w-4 h-4" /></button>
+          <button type="button" className="sl-icone-btn" onClick={() => void fechar()} aria-label="Fechar"><X className="w-4 h-4" /></button>
         </div>
         {children}
         {rodape && <div className="k-modal-rodape">{rodape}</div>}

@@ -9,6 +9,7 @@ import { Botao, FalhaAoCarregar, Migalha, Topo } from '../ui/kit';
 import { ErroApi, type SessaoRito } from '../lib/api';
 import { peticoesApi, type Peticao } from '../lib/api-peticoes';
 import { CartaoPeticao, ConfirmarProtocolo, EditorPeticao } from '../components/Peticionar';
+import { confirmar as querMesmo } from '../ui/perguntas';
 
 type Aba = 'pendentes' | 'protocoladas';
 const mensagem = (e: unknown, padrao: string) => (e instanceof ErroApi || e instanceof Error ? e.message : padrao);
@@ -47,7 +48,7 @@ export function PaginaPeticoes({ sessao, embutida }: { sessao: SessaoRito; embut
   }, [lista, aba]);
 
   async function apagar(p: Peticao) {
-    if (!window.confirm(`Apagar o rascunho "${p.titulo}"?`)) return;
+    if (!await querMesmo({ titulo: `Apagar o rascunho "${p.titulo}"?`, texto: 'O rascunho sai da lista.', botao: 'Apagar' })) return;
     try { await peticoesApi.apagar(p.id); await carregar(); } catch (e) { setErro(mensagem(e, 'Não foi possível apagar.')); }
   }
 

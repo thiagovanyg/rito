@@ -1,9 +1,10 @@
 // Casos (pastas) do cliente na ficha de Clientes (#58): lista, novo caso e atalho para a página do caso.
 import { HORAS_VISIVEIS } from '../lib/horas';
 import { useEffect, useState, type FormEvent } from 'react';
-import { ChevronRight, FolderOpen, Plus, X } from 'lucide-react';
+import { ChevronRight, FolderOpen, Plus } from 'lucide-react';
 import { ErroApi, equipeApi, type MembroEquipe, type SessaoRito } from '../lib/api';
 import { casosApi, type Caso } from '../lib/api-faturamento';
+import { Modal } from '../ui/kit';
 
 interface Props {
   sessao: SessaoRito;
@@ -135,12 +136,8 @@ export function ModalNovoCaso({
   }
 
   return (
-    <div className="fixed inset-0 z-40 bg-black/30 flex items-center justify-center p-4" onClick={onFechar}>
-      <form onSubmit={salvar} onClick={(e) => e.stopPropagation()} className="w-full max-w-md rounded-[26px] bg-white p-6 space-y-3 shadow-xl">
-        <div className="flex items-center justify-between">
-          <div className="text-sm font-semibold">Novo caso</div>
-          <button type="button" onClick={onFechar} className="cursor-pointer" aria-label="Fechar"><X className="w-4 h-4" /></button>
-        </div>
+    <Modal titulo="Novo caso" onFechar={onFechar} largura={460}>
+      <form onSubmit={salvar} className="space-y-3">
         {erro && <div className="rounded-xl bg-red-50 border border-red-200 p-2.5 text-xs text-red-800">{erro}</div>}
         <label className="block text-xs text-neutral-600 space-y-1">
           <span>Título</span>
@@ -171,6 +168,6 @@ export function ModalNovoCaso({
           </button>
         </div>
       </form>
-    </div>
+    </Modal>
   );
 }

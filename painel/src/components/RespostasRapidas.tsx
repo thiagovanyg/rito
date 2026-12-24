@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Building2, Loader2, Pencil, Plus, Search, Trash2, UserRound, X, Zap } from 'lucide-react';
 import { ErroApi } from '../lib/api';
 import { atendimentoWhatsappApi, type WaRespostaDados, type WaRespostaRapida } from '../lib/api-atendimento';
+import { confirmar } from '../ui/perguntas';
+import { Modal } from '../ui/kit';
 
 // Respostas rápidas do WhatsApp (como as macros da GPI): escolhidas pelo botão ⚡, por Ctrl+/ ou digitando /atalho.
 // Escolher NÃO envia: o texto (com {nome}, {atendente}... já preenchidos) vai para a caixa de mensagem.
@@ -161,7 +163,7 @@ export function GerenciarRespostas({
   }
 
   async function apagar(r: WaRespostaRapida) {
-    if (!window.confirm(`Apagar a resposta "${r.titulo}"?`)) return;
+    if (!await confirmar({ titulo: `Apagar a resposta "${r.titulo}"?`, texto: 'Ela sai da lista de respostas rápidas.', botao: 'Apagar' })) return;
     try {
       await atendimentoWhatsappApi.apagarResposta(r.id);
       onMudou();
@@ -174,21 +176,8 @@ export function GerenciarRespostas({
   const campo = 'w-full rounded-xl bg-white border border-black/10 px-3 py-2 text-xs text-[#1c2026] placeholder:text-neutral-400 focus:outline-none focus:border-[#e07a5f]';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4" role="dialog" aria-modal="true" aria-label="Respostas rápidas">
-      <div className="w-full max-w-2xl max-h-[85vh] overflow-hidden rounded-3xl bg-white shadow-xl flex flex-col">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-black/[0.06]">
-          <div>
-            <h2 className="text-base font-semibold text-[#1c2026] flex items-center gap-2">
-              <Zap className="w-4 h-4 text-[#e07a5f]" /> Respostas rápidas
-            </h2>
-            <p className="text-[11px] text-neutral-500">
-              Variáveis: {'{nome}'} (primeiro nome do contato), {'{cliente}'} (nome completo), {'{atendente}'} (você), {'{escritorio}'}.
-            </p>
-          </div>
-          <button type="button" onClick={onFechar} aria-label="Fechar" className="p-1.5 rounded-full hover:bg-neutral-100 cursor-pointer">
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+    <Modal titulo="Respostas rápidas" sub={<>Variáveis: {'{nome}'} (primeiro nome do contato), {'{cliente}'} (nome completo), {'{atendente}'} (você), {'{escritorio}'}.</>} onFechar={onFechar} largura={680}>
+      <div className="space-y-4">
 
         <div className="flex-1 overflow-y-auto p-6 space-y-3">
           {erro && <div className="rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-xs text-rose-700">{erro}</div>}
@@ -288,6 +277,6 @@ export function GerenciarRespostas({
           ))}
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }

@@ -33,6 +33,7 @@ import {
   type StatusWhatsapp,
   type TesteIa,
 } from '../lib/api-whatsapp';
+import { confirmar } from '../ui/perguntas';
 
 // ---------------------------------------------------------------- estilos e utilidades
 const campoCls =
@@ -839,7 +840,7 @@ function ContaChatgpt(props: {
     }
   }
   async function sair() {
-    if (!window.confirm('Sair da conta do ChatGPT? Os tokens guardados são apagados.')) return;
+    if (!await confirmar({ titulo: 'Sair da conta do ChatGPT?', texto: 'O acesso guardado no Rito é apagado.', botao: 'Sair da conta' })) return;
     setOcupado(true);
     try {
       await whatsappApi.sairContaChatgpt();
@@ -963,7 +964,7 @@ function ContaClaude(props: {
     }
   }
   async function sair() {
-    if (!window.confirm('Sair da conta da Claude? O Claude Code continua logado no servidor; só o Rito deixa de usar.')) return;
+    if (!await confirmar({ titulo: 'Sair da conta da Claude?', texto: 'O Claude Code continua ligado no servidor; só o Rito deixa de usar.', botao: 'Sair da conta' })) return;
     setOcupado(true);
     try {
       await whatsappApi.sairContaClaude();

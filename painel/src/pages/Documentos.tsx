@@ -27,7 +27,7 @@ import {
 } from '../lib/api';
 import { formatarDataCurta } from '../lib/format';
 
-import { Avatar, Botao, Busca, Chips, FalhaAoCarregar, Grupo, Pilula, Tabela, Vazio, type Coluna } from '../ui/kit';
+import { Avatar, Botao, Busca, Chips, FalhaAoCarregar, Grupo, Pilula, Tabela, Vazio, type Coluna, Modal } from '../ui/kit';
 import { VerDocumento } from '../components/VerDocumento';
 import { FilaDrive } from './Integracoes';
 import { fecharItem, useItem } from '../lib/endereco';
@@ -309,16 +309,8 @@ export function PaginaDocumentos({ veDrive = false, noDrive = false }: { veDrive
 
       {/* Modal: Upload ou Adendo */}
       {modalUpload && (
-        <div className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-[26px] bg-white p-6 shadow-xl border border-black/10 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-lg font-semibold text-[#1c2026]">
-                {paiAdendo ? 'Anexar adendo imutável' : 'Subir documento privado'}
-              </h3>
-              <button type="button" onClick={() => setModalUpload(false)} className="p-1 rounded-full hover:bg-neutral-100 cursor-pointer">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+        <Modal titulo={paiAdendo ? 'Anexar adendo imutável' : 'Subir documento privado'} onFechar={() => setModalUpload(false)} largura={460}>
+          <div className="space-y-4">
             {paiAdendo && (
               <div className="rounded-2xl bg-[#f3f1ec]/60 px-3.5 py-2.5 text-xs text-[#6f351e]">
                 Ligado ao original: <strong>{paiAdendo.titulo}</strong> (o documento original permanece intacto).
@@ -407,19 +399,13 @@ export function PaginaDocumentos({ veDrive = false, noDrive = false }: { veDrive
               </div>
             </form>
           </div>
-        </div>
+        </Modal>
       )}
 
       {/* Modal: Solicitar pendente */}
       {modalNovo && (
-        <div className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-[26px] bg-white p-6 shadow-xl border border-black/10 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-lg font-semibold text-[#1c2026]">Solicitar documento ao cliente</h3>
-              <button type="button" onClick={() => setModalNovo(false)} className="p-1 rounded-full hover:bg-neutral-100 cursor-pointer">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+        <Modal titulo="Solicitar documento ao cliente" onFechar={() => setModalNovo(false)} largura={460}>
+          <div className="space-y-4">
             <form onSubmit={solicitarDocumento} className="space-y-3.5">
               {erroModal && (
                 <div role="alert" className="rounded-2xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs text-red-700">
@@ -471,7 +457,7 @@ export function PaginaDocumentos({ veDrive = false, noDrive = false }: { veDrive
               </div>
             </form>
           </div>
-        </div>
+        </Modal>
       )}
     </div>
   );

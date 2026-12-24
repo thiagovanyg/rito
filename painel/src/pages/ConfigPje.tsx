@@ -13,6 +13,7 @@ import {
   type LinhaLog,
   type TribunalSistema,
 } from '../lib/api-pje';
+import { confirmar } from '../ui/perguntas';
 
 const CLASSE_INPUT = 'w-full rounded-2xl border border-black/10 bg-[#faf9f7] px-3.5 py-2.5 text-sm';
 const CLASSE_PRIMARIO =
@@ -131,7 +132,7 @@ export function ConfigPje({ sessao }: { sessao: SessaoRito }) {
   }
 
   async function remover(c: CredencialPje) {
-    if (!window.confirm(`Apagar o acesso ao PJe do ${c.tribunal.toUpperCase()}? Senha e certificado guardados somem do Rito.`)) return;
+    if (!await confirmar({ titulo: `Apagar o acesso ao PJe do ${c.tribunal.toUpperCase()}?`, texto: 'A senha e o certificado guardados somem do Rito.', botao: 'Apagar acesso' })) return;
     try {
       await pjeApi.remover(c.id);
       setCredenciais((l) => l.filter((x) => x.id !== c.id));

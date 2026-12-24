@@ -8,9 +8,10 @@ import { ErroApi } from '../lib/api';
 import { arquivoEmBase64 } from '../lib/api-pje';
 import { api } from '../lib/api';
 import { abrirPdf, peticoesApi, type ArquivoEnvio, type Peticao, type Preparo, type PrazoAberto, type SituacaoPeticao, type TipoDocumento } from '../lib/api-peticoes';
-import { FalhaAoCarregar, Pilula, Grupo, Botao } from '../ui/kit';
+import { FalhaAoCarregar, Pilula, Grupo, Botao, Modal } from '../ui/kit';
 import { diffDiasIso } from '../lib/format';
 import { semaforoPorDias, type TomPilula } from '../lib/semaforo';
+import { confirmar as querMesmo } from '../ui/perguntas';
 
 const mensagem = (e: unknown, padrao: string) => (e instanceof ErroApi || e instanceof Error ? e.message : padrao);
 const dataHora = (iso: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '');
@@ -211,12 +212,8 @@ export function ConfirmarProtocolo({ peticaoId, onFeito, onFechar }: { peticaoId
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4" role="dialog" aria-modal="true" aria-label="Protocolar petição">
-      <div className="max-h-[92vh] w-full max-w-md space-y-4 overflow-y-auto rounded-[26px] bg-white p-5 shadow-xl">
-        <div className="flex items-start justify-between gap-3">
-          <h3 className="flex items-center gap-2 text-base font-semibold text-[#1c2026]"><Send className="h-4 w-4 text-neutral-500" /> Protocolar no tribunal</h3>
-          <button type="button" onClick={onFechar} disabled={enviando} aria-label="Fechar" className={icone}><X className="h-4 w-4" /></button>
-        </div>
+    <Modal titulo="Protocolar no tribunal" onFechar={() => { if (!enviando) onFechar(); }} largura={460}>
+      <div className="space-y-4">
         {!prep && !erro && <p className="flex items-center gap-2 text-xs text-neutral-400"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Conferindo certificado e arquivos…</p>}
         {p && prep && (
           <>
@@ -269,7 +266,7 @@ export function ConfirmarProtocolo({ peticaoId, onFeito, onFechar }: { peticaoId
           </button>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }
 
@@ -312,8 +309,8 @@ export function CartaoPeticao({ p, advogado, aprova, mostrarProcesso, onEditar, 
         {p.tem_recibo && <button type="button" className={botaoSec} onClick={() => void peticoesApi.recibo(p.id).then((r) => abrirPdf(r.recibo)).catch((e) => onErro(mensagem(e, 'Não abriu.')))}><ShieldCheck className="h-3.5 w-3.5" /> Recibo</button>}
         {editavel && <button type="button" className={botaoSec} onClick={onEditar}><Pencil className="h-3.5 w-3.5" /> Editar</button>}
         {aprova && !p.aprovacao && ['rascunho', 'recusada', 'incerta'].includes(p.situacao) && (
-          <button type="button" className={botaoSec} onClick={() => {
-            if (!window.confirm(`Aprovar a versão final de "${p.titulo}"?\n\nAbra o PDF e confira antes: é esta versão que vai ao tribunal.`)) return;
+          <button type="button" className={botaoSec} onClick={async () => {
+            if (!await querMesmo({ titulo: `Aprovar a versão final de "${p.titulo}"?`, texto: 'Abra o PDF e confira antes: é esta versão que vai ao tribunal.', botao: 'Aprovar' })) return;
             void peticoesApi.aprovar(p.id, p.conferencia).then(onAprovada).catch((e) => onErro(mensagem(e, 'Não foi possível aprovar.')));
           }}><ShieldCheck className="h-3.5 w-3.5" /> Aprovar versão final</button>
         )}
@@ -339,7 +336,7 @@ export function Peticionar({ processoId, advogado, aprova }: { processoId: numbe
   useEffect(() => { void carregar(); }, [carregar]);
 
   async function apagar(p: Peticao) {
-    if (!window.confirm(`Apagar o rascunho "${p.titulo}"?`)) return;
+    if (!await querMesmo({ titulo: `Apagar o rascunho "${p.titulo}"?`, texto: 'O rascunho sai da lista.', botao: 'Apagar' })) return;
     try { await peticoesApi.apagar(p.id); await carregar(); } catch (e) { setErro(mensagem(e, 'Não foi possível apagar.')); }
   }
   const trocar = (p: Peticao) => setLista((l) => { const x = l ?? []; return x.some((y) => y.id === p.id) ? x.map((y) => (y.id === p.id ? p : y)) : [p, ...x]; });

@@ -7,6 +7,7 @@ import { moverComDesfazer } from '../../lib/mover-cartao';
 import { CAMPO_FATAL, CAMPOS_DO_TOPO, destinos as destinosDe, prazoResolvido } from '../../lib/quadros-cartao';
 import { AvisoErro, Botao, Campo, Modal } from '../../ui/kit';
 import { CamposFormulario, paraRascunho, type Opcao } from './CamposFormulario';
+import { avisar } from '../../ui/perguntas';
 
 export const mensagem = (e: unknown) => (e instanceof ErroApi ? e.message : 'Algo deu errado. Tente de novo.');
 
@@ -45,7 +46,7 @@ export function NovoCard({ detalhe, pessoas, onFechar, onCriado }: {
     setErro('');
     try {
       const r = await fluxosApi.criarCard(detalhe.fluxo.id, { titulo, valores: mudancas({}, valores) });
-      if (r.possiveis_duplicados.length) window.alert('Atenção: já existe outro cartão com o mesmo título, telefone ou CPF/CNPJ neste quadro.');
+      if (r.possiveis_duplicados.length) void avisar({ titulo: 'Já existe um cartão parecido', texto: 'Há outro cartão com o mesmo título, telefone ou CPF/CNPJ neste quadro.' });
       onCriado(r.card);
     } catch (x) { setErro(mensagem(x)); setSalvando(false); }
   }

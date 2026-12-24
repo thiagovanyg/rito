@@ -305,6 +305,8 @@ button.k-kpi:hover { transform: translateY(-2px); border-color: color-mix(in srg
 @media (max-width: 640px) { .k-form-2 { grid-template-columns: 1fr; } }
 
 /* ---------- modal ---------- */
+.k-dialogo > .k-modal-fundo { z-index: 90; } /* a pergunta fica por cima de qualquer janela */
+.k-dialogo-texto { font-size: 15px; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
 .k-modal-fundo {
   position: fixed; inset: 0; z-index: 60;
   background: rgba(16, 18, 22, 0.38);

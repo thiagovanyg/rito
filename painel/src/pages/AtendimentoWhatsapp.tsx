@@ -167,6 +167,13 @@ export function PaginaAtendimentoWhatsapp({
 
   // Simulador de atendimento
   const [simuladorAberto, setSimuladorAberto] = useState(false);
+  // Esc fecha o celular simulado, como as outras janelas
+  useEffect(() => {
+    if (!simuladorAberto) return;
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) setSimuladorAberto(false); };
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [simuladorAberto]);
   const [simNome, setSimNome] = useState('João Paulo (Simulador)');
   const [simNumero, setSimNumero] = useState('11998765432');
   const [simTexto, setSimTexto] = useState('');

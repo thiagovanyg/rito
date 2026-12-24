@@ -2,6 +2,7 @@
 // autorizado enxerga o arquivo nem a senha.
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../lib/api';
+import { confirmar } from '../ui/perguntas';
 
 interface Pessoa { id: number; nome: string; papel_rotulo: string; consultar: boolean; protocolar: boolean; pode_receber_protocolar: boolean }
 
@@ -15,7 +16,7 @@ export function AutorizacoesCertificado() {
 
   async function mudar(p: Pessoa, campo: 'consultar' | 'protocolar', valor: boolean) {
     const acao = campo === 'consultar' ? 'consultar processos' : 'protocolar petições';
-    if (valor && !window.confirm(`Autorizar ${p.nome} a ${acao} com o seu certificado?\n\nO tribunal vai registrar como seu tudo o que for feito assim.`)) return;
+    if (valor && !await confirmar({ titulo: `Autorizar ${p.nome} a ${acao} com o seu certificado?`, texto: 'O tribunal vai registrar como seu tudo o que for feito assim.', botao: 'Autorizar' })) return;
     setErro('');
     try { await api(`/api/mni/autorizacoes/${p.id}`, { method: 'PUT', body: { [campo]: valor } }); } catch (e) { setErro(e instanceof Error ? e.message : 'Não foi possível salvar.'); }
     await carregar();

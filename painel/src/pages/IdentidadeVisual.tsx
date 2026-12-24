@@ -5,6 +5,7 @@ import { ErroApi } from '../lib/api';
 import { EVENTO_IDENTIDADE, identidadeApi, type Identidade } from '../lib/identidade';
 import { MarcaRito } from '../components/MarcaRito';
 import { Botao, Campo } from '../ui/kit';
+import { confirmar } from '../ui/perguntas';
 
 const LIMITE = 300 * 1024;
 const COR_DA_AMOSTRA = '#17191e';
@@ -140,7 +141,7 @@ export function AbaIdentidade() {
   }
 
   async function restaurar() {
-    if (!window.confirm('Voltar ao visual padrão do Rito? O nome, a cor e as imagens gravadas serão apagados.')) return;
+    if (!await confirmar({ titulo: 'Voltar ao visual padrão do Rito?', texto: 'O nome, a cor e as imagens gravadas serão apagados.', botao: 'Voltar ao padrão' })) return;
     setOcupado(true);
     setErro(null);
     try {

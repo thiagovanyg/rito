@@ -7,6 +7,7 @@ import { googleApi, type CartaoIntegracao, type ConfigGoogle, type ItemFila, typ
 import { agentesApi, type ProvedorIa } from '../lib/api-agentes';
 import { mensagem } from '../components/fluxos/Modais';
 import { Abas, Botao, Campo, Pilula, Vazio } from '../ui/kit';
+import { confirmar as querMesmo } from '../ui/perguntas';
 
 type Aba = 'geral' | 'google' | 'registro';
 type Aviso = { tom: 'ok' | 'erro'; texto: string } | null;
@@ -157,7 +158,7 @@ function Google({ onMudou }: { onMudou: () => void }) {
         {g.conectado ? (
           <>
             <p className="text-sm"><Pilula tom="ok">Conectado</Pilula> {g.conta_google ? `como ${g.conta_google}` : ''} {g.conectado_em ? `· desde ${quando(g.conectado_em)}` : ''}</p>
-            <Botao disabled={ocupado} onClick={() => { if (window.confirm('Desconectar do Google? O Rito para de enviar documentos e compromissos até você conectar de novo. Os arquivos que já estão no Drive continuam lá.')) void fazer(googleApi.desconectar, 'Desconectado: o token foi apagado.'); }}>Desconectar</Botao>
+            <Botao disabled={ocupado} onClick={() => void querMesmo({ titulo: 'Desconectar do Google?', texto: 'O Rito para de enviar documentos e compromissos até você conectar de novo. Os arquivos que já estão no Drive continuam lá.', botao: 'Desconectar' }).then((ok) => { if (ok) void fazer(googleApi.desconectar, 'Desconectado: o token foi apagado.'); })}>Desconectar</Botao>
           </>
         ) : (
           <Botao escuro icone={Plug} disabled={ocupado || (real && !g.cliente.definido)} onClick={() => void conectar()}>Conectar com o Google</Botao>
@@ -238,7 +239,7 @@ export function FilaDrive() {
     } catch (e) { setAviso({ tom: 'erro', texto: mensagem(e) }); } finally { setOcupado(false); }
   }
   async function descartar(id: number) {
-    if (!window.confirm('Descartar este documento? Ele não vai para o Drive (a cópia recebida no WhatsApp continua guardada).')) return;
+    if (!await querMesmo({ titulo: 'Descartar este documento?', texto: 'Ele não vai para o Drive. A cópia recebida no WhatsApp continua guardada.', botao: 'Descartar' })) return;
     try { await googleApi.descartar(id); await carregar(); } catch (e) { setAviso({ tom: 'erro', texto: mensagem(e) }); }
   }
 

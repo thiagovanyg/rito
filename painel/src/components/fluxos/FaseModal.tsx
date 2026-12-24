@@ -4,6 +4,7 @@ import { Trash2 } from 'lucide-react';
 import { fluxosApi, type DetalheFluxo, type Fase } from '../../lib/api-fluxos';
 import { Botao, Campo, Modal } from '../../ui/kit';
 import { mensagem } from './Modais';
+import { confirmar } from '../../ui/perguntas';
 
 export const COR_PADRAO = '#8a8d94';
 const CORES: Array<[string, string]> = [
@@ -51,7 +52,7 @@ export function FaseModal({ detalhe, fase, onFechar, onSalva }: { detalhe: Detal
     } catch (x) { setErro(mensagem(x)); setSalvando(false); }
   }
   async function apagar() {
-    if (!fase || !window.confirm(`Apagar a fase “${fase.nome}”?`)) return;
+    if (!fase || !await confirmar({ titulo: `Apagar a fase “${fase.nome}”?`, texto: 'A fase sai do quadro.', botao: 'Apagar fase' })) return;
     try { await fluxosApi.apagarFase(id, fase.id); onSalva(); } catch (x) { setErro(mensagem(x)); }
   }
 
