@@ -10,7 +10,7 @@
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc --noEmit",
-    "test": "node --test src/lib/semaforo.test.ts src/lib/fluxos.test.ts src/lib/menu.test.ts src/lib/quadros.test.ts src/lib/quadros-cartao.test.ts src/lib/icones-quadro.test.ts src/lib/afazeres.test.ts src/lib/format.test.ts src/lib/endereco.test.ts src/lib/publicacoes-dias.test.ts",
+    "test": "node --test src/lib/semaforo.test.ts src/lib/fluxos.test.ts src/lib/menu.test.ts src/lib/quadros.test.ts src/lib/quadros-cartao.test.ts src/lib/icones-quadro.test.ts src/lib/afazeres.test.ts src/lib/format.test.ts src/lib/endereco.test.ts src/lib/publicacoes-dias.test.ts src/lib/combina-processo.test.ts",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview"
   },

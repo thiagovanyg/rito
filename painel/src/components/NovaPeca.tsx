@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { clientesApi, ErroApi, pecasApi, processosApi, type ModeloPeca, type ProcessoResumo } from '../lib/api';
+import { useBuscaDeProcessos } from '../lib/busca-processos';
 import { AvisoErro, Busca, Campo, FalhaAoCarregar, Modal } from '../ui/kit';
 
 export interface PedidoDePeca {
@@ -15,7 +16,6 @@ export const EVENTO_NOVA_PECA = 'rito:nova-peca';
 export const pedirNovaPeca = (p: PedidoDePeca = {}) => window.dispatchEvent(new CustomEvent(EVENTO_NOVA_PECA, { detail: p }));
 
 const EM_BRANCO = { id: '' as const, nome: 'Em branco', descricao: 'Folha vazia, já com a formatação do escritório.', padrao: true };
-const soDigitos = (v: string) => v.replace(/\D/g, '');
 
 /** Sempre na mesma ordem: primeiro o processo (ou nenhum), depois o modelo (ou em branco). */
 export function NovaPeca({ pedido, onFechar, onCriada, onSubirModelo }: {
@@ -28,6 +28,8 @@ export function NovaPeca({ pedido, onFechar, onCriada, onSubirModelo }: {
   const [clientes, setClientes] = useState<Array<{ id: number; nome: string }> | null>(null);
   const [falha, setFalha] = useState<{ processos?: boolean; modelos?: boolean; clientes?: boolean }>({});
   const [busca, setBusca] = useState('');
+  const [escolhido, setEscolhido] = useState<Pick<ProcessoResumo, 'numero_cnj'> | null>(null);
+  const [variosPara, setVariosPara] = useState<string | null>(null); // Enter com mais de um achado
   const [cliente, setCliente] = useState('');
   const [titulo, setTitulo] = useState('');
   const [criando, setCriando] = useState(false);
@@ -40,6 +42,10 @@ export function NovaPeca({ pedido, onFechar, onCriada, onSubirModelo }: {
     clientesApi.listar().then((r) => setClientes(r.clientes)).catch(() => setFalha((f) => ({ ...f, clientes: true })));
   }, []);
   useEffect(() => { carregar(); }, [carregar]);
+  // vindo de dentro de um processo: mostra o número dele, esteja ou não na lista
+  useEffect(() => {
+    if (pedido.processo) processosApi.detalhe(pedido.processo).then((r) => setEscolhido((e) => e ?? r.processo)).catch(() => undefined);
+  }, [pedido.processo]);
 
   const criar = async (modelo: string | number, processoId: number) => {
     if (criando) return;
@@ -52,15 +58,14 @@ export function NovaPeca({ pedido, onFechar, onCriada, onSubirModelo }: {
       onCriada(d.peca.id);
     } catch (e) { setErro(e instanceof ErroApi ? e.message : 'Não foi possível criar a peça.'); setCriando(false); }
   };
-  const escolherProcesso = (id: number) => {
-    if (pedido.modelo !== undefined) void criar(pedido.modelo, id);
-    else setProcesso(id);
+  const escolherProcesso = (p: ProcessoResumo | null) => {
+    setEscolhido(p);
+    if (pedido.modelo !== undefined) void criar(pedido.modelo, p?.id ?? 0);
+    else setProcesso(p?.id ?? 0);
   };
 
-  const t = busca.trim().toLowerCase();
-  const achados = (processos || []).filter((p) => !t || `${p.numero_cnj} ${p.classe || ''} ${p.clientes.map((c) => c.nome).join(' ')}`.toLowerCase().includes(t)
-    || (soDigitos(t).length >= 4 && soDigitos(p.numero_cnj).includes(soDigitos(t))));
-  const escolhido = processos?.find((p) => p.id === processo);
+  const t = busca.trim();
+  const { achados, procurando, falhou, incompleta } = useBuscaDeProcessos(processos || [], busca);
   const primeiroPasso = processo === undefined;
 
   return (
@@ -71,23 +76,32 @@ export function NovaPeca({ pedido, onFechar, onCriada, onSubirModelo }: {
       {erro && <AvisoErro texto={erro} />}
       {primeiroPasso ? (
         <>
-          {/* digitar e apertar Enter escolhe o primeiro achado, sem precisar do mouse */}
-          <div onKeyDown={(e) => { if (e.key === 'Enter' && e.target instanceof HTMLInputElement && t && achados.length) { e.preventDefault(); escolherProcesso(achados[0].id); } }}>
+          {/* Enter escolhe quando só há um achado; com mais de um, a pessoa diz qual */}
+          <div onKeyDown={(e) => {
+            if (e.key !== 'Enter' || !(e.target instanceof HTMLInputElement) || !t) return;
+            e.preventDefault();
+            if (procurando || !achados.length) return;
+            if (achados.length === 1) escolherProcesso(achados[0]); else setVariosPara(t);
+          }}>
             <Busca valor={busca} onChange={setBusca} placeholder="Número do processo ou nome do cliente" autoFocus />
           </div>
+          {t && variosPara === t && achados.length > 1 && <p className="k-texto-alerta mt-2" role="status">Há mais de um processo: clique no certo.</p>}
           <div className="k-escolhas mt-3">
-            <button type="button" className="k-escolha" disabled={criando} onClick={() => escolherProcesso(0)}>
+            <button type="button" className="k-escolha" disabled={criando} onClick={() => escolherProcesso(null)}>
               <b>Sem processo</b><small>Uma peça solta, sem preenchimento automático do processo.</small>
             </button>
             {falha.processos ? <FalhaAoCarregar oQue="os processos" onTentar={carregar} />
               : !processos ? <p className="k-suave">Carregando processos…</p>
                 : achados.map((p) => (
-                  <button key={p.id} type="button" className="k-escolha" disabled={criando} onClick={() => escolherProcesso(p.id)}>
+                  <button key={p.id} type="button" className="k-escolha" disabled={criando} onClick={() => escolherProcesso(p)}>
                     <b className="k-mono">{p.numero_cnj}</b>
                     <small>{[p.clientes.map((c) => c.nome).join(', ') || 'sem cliente ligado', p.classe].filter(Boolean).join(' · ')}</small>
                   </button>
                 ))}
-            {processos && t && !achados.length && <p className="k-suave">Nenhum processo com “{busca.trim()}”.</p>}
+            {procurando && <p className="k-suave" role="status">Procurando em todos os processos…</p>}
+            {falhou && <p className="k-texto-urgente">Não consegui procurar em todos os processos. Mude a busca para tentar de novo.</p>}
+            {processos && t && !achados.length && !procurando && !falhou && <p className="k-suave">Nenhum processo com “{t}”.</p>}
+            {!t && incompleta && <p className="k-suave">Aqui estão os mais recentes. Digite para achar os outros.</p>}
           </div>
         </>
       ) : (

@@ -34,9 +34,11 @@ export function Vinculo({ tipo, valor, onChange, nomeAtual }: {
   tipo: 'cliente' | 'processo' | 'caso'; valor: number | null; onChange: (v: number | null) => void; nomeAtual?: string | null;
 }) {
   const [busca, setBusca] = useState('');
-  const [lista, setLista] = useState<Opcao[]>([]);
+  /** o resultado e a busca a que ele responde: enquanto a nova não chega, a lista velha não serve para escolher */
+  const [achados, setAchados] = useState<{ busca: string; itens: Opcao[] } | null>(null);
   const [erro, setErro] = useState('');
-  const [criado, setCriado] = useState<Opcao | null>(null);
+  const [ultimo, setUltimo] = useState<Opcao | null>(null); // o que foi escolhido (ou criado) aqui
+  const [variosPara, setVariosPara] = useState<string | null>(null); // Enter com mais de um achado
   const [aberto, setAberto] = useState(false);
 
   useEffect(() => {
@@ -54,7 +56,7 @@ export function Vinculo({ tipo, valor, onChange, nomeAtual }: {
           itens = r.casos.filter((c) => c.titulo.toLowerCase().includes(busca.trim().toLowerCase())).slice(0, 50)
             .map((c) => ({ id: c.id, nome: c.titulo }));
         }
-        if (vivo) { setLista(itens); setErro(''); }
+        if (vivo) { setAchados({ busca, itens }); setErro(''); }
       } catch (e) {
         if (vivo) setErro(e instanceof ErroApi ? e.message : 'Não foi possível buscar.');
       }
@@ -65,15 +67,23 @@ export function Vinculo({ tipo, valor, onChange, nomeAtual }: {
   async function criarCliente() {
     try {
       const { cliente } = await clientesApi.criar({ nome: busca.trim(), tipo_pessoa: 'PF' });
-      setCriado({ id: cliente.id, nome: cliente.nome });
+      setUltimo({ id: cliente.id, nome: cliente.nome });
       onChange(cliente.id);
     } catch (e) { setErro(e instanceof ErroApi ? e.message : 'Não foi possível criar o cliente.'); }
   }
 
-  const opcoes = [...(criado ? [criado] : []), ...lista.filter((o) => o.id !== criado?.id)];
-  if (valor && !opcoes.some((o) => o.id === valor)) opcoes.unshift({ id: valor, nome: nomeAtual || `Cadastro nº ${valor}` });
-  const escolhido = valor ? opcoes.find((o) => o.id === valor) : undefined;
-  const escolher = (id: number | null) => { onChange(id); setAberto(false); setBusca(''); };
+  const lista = achados?.busca === busca ? achados.itens : null;
+  const escolhido = !valor ? undefined
+    : [ultimo, ...(achados?.itens || [])].find((o) => o?.id === valor) || { id: valor, nome: nomeAtual || `Cadastro nº ${valor}` };
+  const escolher = (o: Opcao | null) => { setUltimo(o); onChange(o?.id ?? null); setAberto(false); setBusca(''); setVariosPara(null); };
+  /** Enter só escolhe quando não há dúvida: um achado, ou um só com o nome igual ao digitado */
+  function escolherPeloTeclado() {
+    const t = busca.trim().toLowerCase();
+    if (!t || !lista) return;
+    const iguais = lista.filter((o) => o.nome.trim().toLowerCase() === t);
+    const certo = iguais.length === 1 ? iguais[0] : lista.length === 1 ? lista[0] : null;
+    if (certo) escolher(certo); else setVariosPara(busca);
+  }
   return (
     <div className="k-vinculo" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setAberto(false); }}>
       <input type="search" className="k-input" value={aberto ? busca : escolhido?.nome || ''} placeholder={escolhido?.nome || `Buscar ${tipo}…`}
@@ -82,13 +92,15 @@ export function Vinculo({ tipo, valor, onChange, nomeAtual }: {
         onKeyDown={(e) => {
           if (!aberto) return;
           if (e.key === 'Escape') { e.preventDefault(); setAberto(false); }
-          if (e.key === 'Enter') { e.preventDefault(); const primeiro = lista[0]; if (primeiro) escolher(primeiro.id); }
+          if (e.key === 'Enter') { e.preventDefault(); escolherPeloTeclado(); }
         }} />
       {aberto && (
         <div className="k-vinculo-lista" onMouseDown={(e) => e.preventDefault()}>
           {!!valor && <button type="button" onClick={() => escolher(null)}>Deixar sem {tipo}</button>}
-          {lista.map((o) => <button key={o.id} type="button" aria-pressed={o.id === valor} onClick={() => escolher(o.id)}>{o.nome}</button>)}
-          {!lista.length && !erro && <span className="k-suave">Nada encontrado.</span>}
+          {!lista && !erro && <span className="k-suave" role="status">Buscando…</span>}
+          {!!lista?.length && variosPara === busca && <span className="k-texto-alerta" role="status">Há mais de um: escolha na lista.</span>}
+          {lista?.map((o) => <button key={o.id} type="button" aria-pressed={o.id === valor} onClick={() => escolher(o)}>{o.nome}</button>)}
+          {lista && !lista.length && !erro && <span className="k-suave">Nada encontrado.</span>}
           {tipo === 'cliente' && busca.trim().length > 2 && <button type="button" onClick={() => { void criarCliente(); setAberto(false); }}>Criar cliente “{busca.trim()}”</button>}
         </div>
       )}

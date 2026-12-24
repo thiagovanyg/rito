@@ -371,6 +371,53 @@ test('processo e ficha do cliente: o prazo que está só no cartão aparece e co
   await ok(ADV, 'POST', `/api/cards/${card}/arquivar`);
 });
 
+test('IA na nuvem: o título do cartão e o nome do cliente não saem; quem lê vê os dados no lugar', async () => {
+  const cliente = (await ok(DONO, 'POST', '/api/clientes', { nome: 'Joana Inventada de Souza' })).cliente.id;
+  const processo = (await ok(ADV, 'POST', '/api/processos', { numero_cnj: cnj(880), cliente_ids: [cliente] })).processo.id;
+  const card = await manual('JOANA x Banco Fictício (529.982.247-25)', 4, ctx.ordem);
+  await sql('UPDATE cards SET processo_id = $2 WHERE id = $1', [card, processo]);
+  await ok(ADV, 'POST', '/api/prazos', { processo_id: processo, descricao: 'Réplica de Joana Inventada de Souza', vencimento: dia(6) });
+  const { analisarProcesso, resumoComIa } = await import('../src/analise.js');
+  const { cerebroDoProcesso, cerebroComIa } = await import('../src/cerebro.js');
+  const prazosDeCartao = (await ok(ADV, 'GET', `/api/processos/${processo}/analise`)).prazos_de_cartao;
+  assert.equal(prazosDeCartao.length, 1);
+  const saiu = [];
+  const fetchFn = async (_url, o) => {
+    saiu.push(o.body);
+    const texto = JSON.parse(o.body).messages.at(-1).content;
+    const marcadores = texto.match(/\[NOME_\d+\]/g) || [];
+    return new Response(JSON.stringify({ message: { content: `O que exige ação: ${marcadores.join(' e ')}` }, done: true }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  };
+  process.env.IA_PROVEDOR = 'ollama';
+  try {
+    await db.comConta(ctx.conta, async () => {
+      const a = await resumoComIa(await analisarProcesso(processo, { prazosDeCartao }), { fetchFn });
+      const c = await cerebroComIa(await cerebroDoProcesso(processo, { prazosDeCartao }), { fetchFn });
+      for (const r of [a, c]) {
+        assert.equal(r.fonte, 'ia', r.aviso);
+        assert.match(r.texto, /JOANA x Banco Fictício \(529\.982\.247-25\)/);
+        assert.match(r.texto, /Joana Inventada de Souza/);
+      }
+    });
+  } finally { process.env.IA_PROVEDOR = 'nenhum'; }
+  assert.equal(saiu.length, 2);
+  for (const corpo of saiu) {
+    assert.doesNotMatch(corpo, /joana|banco fictício|529\.982/i);
+    assert.match(corpo, /prazo fatal do cartão \[NOME_1\] até/);
+  }
+});
+
+test('lista de processos: a busca olha todos, por cliente, número e tribunal, e o limite chega a 500', async () => {
+  for (let n = 900; n < 956; n++) await ok(ADV, 'POST', '/api/processos', { numero_cnj: cnj(n) });
+  const achar = async (busca) => (await ok(ADV, 'GET', `/api/processos?busca=${encodeURIComponent(busca)}`)).processos.map((p) => p.numero_cnj.replace(/\D/g, ''));
+  assert.equal((await ok(ADV, 'GET', '/api/processos')).processos.length, 50, 'sem pedir mais, 50');
+  assert.ok((await ok(ADV, 'GET', '/api/processos?limite=500')).processos.length > 55);
+  assert.deepEqual(await achar('joana inventada'), [cnj(880)], 'antigo, fora dos 50 mais novos');
+  assert.deepEqual(await achar(cnj(880).slice(0, 9)), [cnj(880)]);
+  assert.equal((await achar('tjsp')).length, 50);
+  assert.equal((await ADV('GET', '/api/processos?limite=501')).status, 400);
+});
+
 test('fuso: Manaus sem escolha; o escolhido vale no "hoje", no banco e na sessão, só naquele escritório', async () => {
   const noBanco = async () => (await sql("SELECT current_setting('TimeZone') AS fuso"))[0].fuso;
   const diaEm = (timeZone) => new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date());

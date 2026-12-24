@@ -644,11 +644,14 @@ export const paineisApi = {
   salvarPreferencias: (blocos: BlocoPainel[]) => api<{ blocos: BlocoPainel[] }>('/api/paineis/preferencias', { method: 'PUT', body: { blocos } }),
 };
 
+/** o máximo que a API devolve numa lista de clientes ou de processos */
+export const LIMITE_DAS_LISTAS = 500;
+
 export const clientesApi = {
   listar: (
     busca = '',
     situacao: 'ativos' | 'inativos' | 'todos' | boolean = 'ativos',
-    limite?: number,
+    limite = LIMITE_DAS_LISTAS,
   ) => {
     const q = new URLSearchParams();
     if (busca.trim()) q.set('busca', busca.trim());
@@ -657,9 +660,8 @@ export const clientesApi = {
     } else if (situacao !== 'ativos') {
       q.set('situacao', situacao);
     }
-    if (limite !== undefined) q.set('limite', String(limite));
-    const qs = q.toString();
-    return api<{ clientes: Cliente[] }>(`/api/clientes${qs ? `?${qs}` : ''}`);
+    q.set('limite', String(limite));
+    return api<{ clientes: Cliente[] }>(`/api/clientes?${q}`);
   },
   criar: (dados: {
     nome: string;
@@ -697,7 +699,7 @@ export const processosApi = {
   /** porEquipe: só a tela de Processos e o Radar recortam pela equipe do topo; seletores de processo pedem todos */
   listar: (busca = '', opcoes: { porEquipe?: boolean } = {}) =>
     api<{ processos: ProcessoResumo[] }>(
-      `/api/processos${busca.trim() ? `?busca=${encodeURIComponent(busca.trim())}` : ''}`,
+      `/api/processos?limite=${LIMITE_DAS_LISTAS}${busca.trim() ? `&busca=${encodeURIComponent(busca.trim())}` : ''}`,
       { porEquipe: opcoes.porEquipe },
     ),
   /** o processo novo entra na equipe escolhida no topo (a API lê o cabeçalho) */

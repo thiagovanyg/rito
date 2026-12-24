@@ -6,6 +6,7 @@ import { clientesApi, ErroApi, processosApi, type Cliente, type ProcessoResumo, 
 import { casosApi, type Caso } from '../lib/api-faturamento';
 
 import { Avatar, Busca, Chips, dataBr, FalhaAoCarregar, Grupo, Pagina, Pilula, Tabela, Topo, Vazio, type Coluna, Modal } from '../ui/kit';
+import { useBuscaDeProcessos } from '../lib/busca-processos';
 import { abrirItem, fecharItem, useItem, useLugarDaLista, useAba } from '../lib/endereco';
 
 interface Props {
@@ -98,13 +99,14 @@ export function PaginaProcessos({ sessao, buscaGlobal, onAtualizarResumo, onAbri
     return () => window.clearTimeout(t);
   }, [processos, abertoId]);
 
-  const filtrados = useMemo(() => {
-    return processos.filter((p) => {
+  const { achados, procurando, falhou: buscaFalhou, incompleta } = useBuscaDeProcessos(processos, buscaLocal, true);
+  const lista = useMemo(() => {
+    return achados.filter((p) => {
       if (aba === 'novidades') return Number(p.movimentacoes_novas || 0) > 0;
       if (aba === 'meus') return p.responsavel?.id === sessao.usuario.id;
       return true;
     });
-  }, [processos, aba, sessao.usuario.id]);
+  }, [achados, aba, sessao.usuario.id]);
 
   async function cadastrarProcesso(e: FormEvent) {
     e.preventDefault();
@@ -140,11 +142,6 @@ export function PaginaProcessos({ sessao, buscaGlobal, onAtualizarResumo, onAbri
       setSalvando(false);
     }
   }
-
-
-  const buscaT = buscaLocal.trim().toLowerCase();
-  const lista = filtrados.filter((p) => !buscaT || `${p.numero_cnj} ${p.classe || ''} ${p.tribunal || ''} ${p.clientes.map((c) => c.nome).join(' ')}`.toLowerCase().includes(buscaT)
-    || p.numero_cnj.replace(/\D/g, '').includes(buscaT.replace(/\D/g, '') || '§'));
 
   const colProc: Coluna<ProcessoResumo>[] = [
     { id: 'cnj', titulo: 'Processo', celula: (p) => (
@@ -204,8 +201,11 @@ export function PaginaProcessos({ sessao, buscaGlobal, onAtualizarResumo, onAbri
       }>
         {carregando && !processos.length ? <div className="k-tabela-caixa"><div className="k-vazio">Carregando processos…</div></div> : falhou && !processos.length ? <FalhaAoCarregar oQue="os processos" onTentar={() => void carregar()} /> : (
           <Tabela colunas={colProc} linhas={lista} chave={(p) => p.id} onLinha={(p) => abrir(p.id)} reiniciarCom={`${aba}|${buscaLocal}`} rotulo="processos" porPagina={15}
-            vazio={<Vazio icone={Briefcase} titulo="Nenhum processo aqui">Cadastre pelo número CNJ: o Rito descobre o tribunal e acompanha o DataJud.</Vazio>} />
+            vazio={procurando ? <Vazio icone={Briefcase} titulo="Procurando em todos os processos…" />
+              : buscaLocal.trim() ? <Vazio icone={Briefcase} titulo={`Nenhum processo com “${buscaLocal.trim()}”`}>{buscaFalhou ? 'Não consegui procurar em todos os processos. Mude a busca para tentar de novo.' : 'Confira o número ou o nome do cliente.'}</Vazio>
+                : <Vazio icone={Briefcase} titulo="Nenhum processo aqui">Cadastre pelo número CNJ: o Rito descobre o tribunal e acompanha o DataJud.</Vazio>} />
         )}
+        {incompleta && <p className="k-campo-dica">A lista e os números acima são dos {processos.length} processos mais recentes. A busca procura em todos.</p>}
       </Grupo>
 
       {juridico && <div className="k-embutido"><CardMonitoramento atualizarEm={versaoMonitor} /></div>}

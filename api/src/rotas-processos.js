@@ -179,10 +179,10 @@ export async function rotasProcessos(req, caminho, corpo, u, params) {
     if (busca) {
       const dig = busca.replace(/\D/g, '');
       if (dig.length >= 4) add('p.numero_limpo LIKE ?', `%${dig}%`);
-      else add(`(p.classe ILIKE ? OR EXISTS (SELECT 1 FROM processo_clientes pc JOIN clientes c ON c.id = pc.cliente_id
+      else add(`(p.classe ILIKE ? OR p.tribunal ILIKE $${valores.length + 1} OR EXISTS (SELECT 1 FROM processo_clientes pc JOIN clientes c ON c.id = pc.cliente_id
         WHERE pc.processo_id = p.id AND c.nome ILIKE $${valores.length + 1}))`, `%${busca.replace(/[%_\\]/g, '\\$&')}%`);
     }
-    const limite = inteiro(params.get('limite'), { campo: 'limite', max: 200 }) || 50;
+    const limite = inteiro(params.get('limite'), { campo: 'limite', max: 500 }) || 50;
     const lista = await linhas(`${SELECT_PROCESSO} ${filtros.length ? `WHERE ${filtros.join(' AND ')}` : ''}
       ORDER BY (SELECT count(*) FROM movimentacoes m WHERE m.processo_id = p.id AND m.vista_em IS NULL) DESC, p.criado_em DESC
       LIMIT ${limite}`, valores);
