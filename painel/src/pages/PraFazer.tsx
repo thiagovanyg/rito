@@ -97,7 +97,7 @@ export function PaginaPraFazer({ sessao, onAtualizarResumo }: { sessao: SessaoRi
   if (!juridico) {
     return (
       <Pagina>
-        <Topo titulo="Pra fazer" />
+        <Topo titulo="Prazos" />
         <div className="k-tabela-caixa">
           <Vazio icone={Lock} titulo="Seu acesso não inclui prazos">Prazos, publicações e petições são vistos pela equipe jurídica. Peça a um advogado.</Vazio>
         </div>
@@ -169,7 +169,7 @@ export function PaginaPraFazer({ sessao, onAtualizarResumo }: { sessao: SessaoRi
   return (
     <Pagina>
       <Topo
-        titulo="Pra fazer"
+        titulo="Prazos"
         lado={atrasados > 0 ? <Pilula tom="urgente">{atrasados === 1 ? '1 prazo atrasado' : `${atrasados} prazos atrasados`}</Pilula> : undefined}
         acoes={
           <nav className="k-abas" aria-label="Como ver">

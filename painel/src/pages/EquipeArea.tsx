@@ -26,7 +26,7 @@ export function PaginaEquipeArea({ sessao, secao }: { sessao: SessaoRito; secao:
   const [meio, setMeio] = useState<HTMLDivElement | null>(null);
   return (
     <Pagina>
-      <Topo titulo="Equipe" />
+      <Topo titulo="Gerenciar usuários" />
       <section className="k-grupo min-w-0">
         <div className="sl-cab k-cab k-cab-com-meio mb-4">
           <span className="sl-cab-icone">{cab.icone}</span>

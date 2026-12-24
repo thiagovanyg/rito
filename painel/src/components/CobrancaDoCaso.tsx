@@ -2,6 +2,7 @@
 // Ver: gerir_cobranca ou faturar. Alterar: gerir_cobranca.
 import { useEffect, useState, type FormEvent } from 'react';
 import { Check, Plus, Trash2 } from 'lucide-react';
+import { HORAS_VISIVEIS } from '../lib/horas';
 import { ErroApi, equipeApi, type MembroEquipe, type SessaoRito } from '../lib/api';
 import {
   cobrancaApi,
@@ -24,11 +25,19 @@ const REGIMES: Array<{ id: Regime; rotulo: string; ajuda: string }> = [
   { id: 'por_processo', rotulo: 'Por processo', ajuda: 'valor por processo do caso, mensal ou uma vez; horas faturáveis à parte' },
 ];
 
+// com Horas escondidas: sem "Por hora" e sem falar de horas
+const REGIMES_SEM_HORAS: typeof REGIMES = [
+  { id: 'fixo', rotulo: 'Fixo', ajuda: 'valor mensal ou único' },
+  { id: 'por_processo', rotulo: 'Por processo', ajuda: 'valor por processo do caso, mensal ou uma vez' },
+];
+
 export function CobrancaDoCaso({ sessao, caso, onAviso, onErro }: { sessao: SessaoRito; caso: Caso; onAviso: (m: string) => void; onErro: (m: string) => void }) {
   const pode = podeGerirCobranca(sessao);
   const [carregado, setCarregado] = useState(false);
   const [tabelas, setTabelas] = useState<TabelaHonorarios[]>([]);
-  const [regime, setRegime] = useState<Regime>('por_hora');
+  const [regime, setRegime] = useState<Regime>(HORAS_VISIVEIS ? 'por_hora' : 'fixo');
+  // caso que já tinha cobrança com horas continua mostrando tudo, para nada ficar valendo sem aparecer
+  const [comHoras, setComHoras] = useState(HORAS_VISIVEIS);
   const [tabelaId, setTabelaId] = useState('');
   const [teto, setTeto] = useState('');
   const [tetoPeriodo, setTetoPeriodo] = useState<'mensal' | 'total'>('mensal');
@@ -51,6 +60,7 @@ export function CobrancaDoCaso({ sessao, caso, onAviso, onErro }: { sessao: Sess
         setTabelas(t.tabelas);
         const c = r.cobranca;
         setDefinido(!!c);
+        setComHoras(HORAS_VISIVEIS || c?.regime === 'por_hora' || !!c?.franquia_minutos || !!c?.tabela_id || r.valores_profissional.length > 0);
         if (c) {
           setRegime(c.regime);
           setTabelaId(c.tabela_id ? String(c.tabela_id) : '');
@@ -118,9 +128,9 @@ export function CobrancaDoCaso({ sessao, caso, onAviso, onErro }: { sessao: Sess
     <div className="space-y-5 max-w-3xl">
       <form onSubmit={salvar} className={CARTAO}>
         <div className="text-sm font-semibold text-[#1c2026]">Regime de cobrança</div>
-        {!definido && <p className="text-xs text-[#8a5a00] bg-[#fef3d6] rounded-xl px-3 py-2">Sem regime definido: as horas são tratadas como “por hora” pela tabela padrão.</p>}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-          {REGIMES.map((r) => (
+        {!definido && <p className="text-xs text-[#8a5a00] bg-[#fef3d6] rounded-xl px-3 py-2">{comHoras ? 'Sem regime definido: as horas são tratadas como “por hora” pela tabela padrão.' : 'Ainda sem forma de cobrança definida.'}</p>}
+        <div className={`grid grid-cols-1 gap-2 ${comHoras ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
+          {(comHoras ? REGIMES : REGIMES_SEM_HORAS).map((r) => (
             <button key={r.id} type="button" disabled={!pode} onClick={() => setRegime(r.id)} className={`text-left rounded-2xl border px-3 py-2.5 cursor-pointer disabled:cursor-default ${regime === r.id ? 'border-[#e07a5f] bg-[#fff6f2]' : 'border-black/[0.08]'}`}>
               <div className="text-xs font-semibold text-[#1c2026]">{r.rotulo}</div>
               <div className="text-[10px] text-neutral-500">{r.ajuda}</div>
@@ -128,13 +138,13 @@ export function CobrancaDoCaso({ sessao, caso, onAviso, onErro }: { sessao: Sess
           ))}
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <label className={ROTULO}>
+          {comHoras && <label className={ROTULO}>
             <span>Tabela de honorários</span>
             <select value={tabelaId} onChange={(e) => setTabelaId(e.target.value)} disabled={!pode} className={INPUT}>
               <option value="">Padrão do escritório</option>
               {tabelas.filter((t) => t.ativa || String(t.id) === tabelaId).map((t) => <option key={t.id} value={t.id}>{t.nome}{t.padrao ? ' (padrão)' : ''}</option>)}
             </select>
-          </label>
+          </label>}
           {regime === 'por_hora' && (
             <label className={ROTULO}>
               <span>Teto (opcional)</span>
@@ -159,10 +169,10 @@ export function CobrancaDoCaso({ sessao, caso, onAviso, onErro }: { sessao: Sess
                   </select>
                 </div>
               </label>
-              <label className={ROTULO}>
+              {comHoras && <label className={ROTULO}>
                 <span>Franquia de horas (opcional)</span>
                 <input value={franquiaHoras} onChange={(e) => setFranquiaHoras(e.target.value)} disabled={!pode} inputMode="decimal" placeholder="ex.: 10 (horas)" className={INPUT} />
-              </label>
+              </label>}
             </>
           )}
           {regime === 'por_processo' && (
@@ -193,7 +203,7 @@ export function CobrancaDoCaso({ sessao, caso, onAviso, onErro }: { sessao: Sess
         )}
       </form>
 
-      <div className={CARTAO}>
+      {comHoras && <div className={CARTAO}>
         <div>
           <div className="text-sm font-semibold text-[#1c2026]">Valor da hora por profissional neste caso</div>
           <p className="text-xs text-neutral-500">Passa na frente da tabela. Vale para os lançamentos novos (o valor fica congelado no lançamento).</p>
@@ -234,7 +244,7 @@ export function CobrancaDoCaso({ sessao, caso, onAviso, onErro }: { sessao: Sess
             <button type="button" onClick={() => void salvarValores()} className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[#1c2026] text-white px-4 py-2 text-xs font-medium cursor-pointer"><Check className="w-3.5 h-3.5" /> Salvar valores</button>
           </div>
         )}
-      </div>
+      </div>}
     </div>
   );
 }

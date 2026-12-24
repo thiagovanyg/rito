@@ -683,7 +683,7 @@ function FormFatura({ casoId, onFechar, onFeito }: { casoId?: number; onFechar: 
   }, [caso, de, ate]);
   const v = pre?.valores;
   return (
-    <Modal titulo="Emitir fatura" sub="Junta as horas aprovadas e as despesas a cobrar do caso no período." onFechar={onFechar} largura={620}>
+    <Modal titulo="Emitir fatura" sub={HORAS_VISIVEIS ? 'Junta as horas aprovadas e as despesas a cobrar do caso no período.' : 'Junta os valores combinados e as despesas a cobrar do caso no período.'} onFechar={onFechar} largura={620}>
       <form className="k-form" onSubmit={f.enviar(async () => {
         exigir(pre?.pode_emitir, 'Esta fatura ainda não pode ser emitida.');
         const r = await faturasApi.emitir({ caso_id: Number(caso), de, ate, vencimento: vencimento || null });
@@ -699,7 +699,8 @@ function FormFatura({ casoId, onFechar, onFeito }: { casoId?: number; onFechar: 
         {v && (
           <div className="k-lista py-3">
             <dl className="k-dados">
-              <dt>Horas</dt><dd className="tabular-nums">{reais(v.horas_centavos)}</dd>
+              {/* escondida só quando é zero: o que entra no total sempre aparece */}
+              {(HORAS_VISIVEIS || v.horas_centavos > 0) && <><dt>Horas</dt><dd className="tabular-nums">{reais(v.horas_centavos)}</dd></>}
               {v.fixo_centavos > 0 && <><dt>Valor fixo</dt><dd className="tabular-nums">{reais(v.fixo_centavos)}</dd></>}
               {v.processos_centavos > 0 && <><dt>Por processo</dt><dd className="tabular-nums">{reais(v.processos_centavos)}</dd></>}
               {v.excedente_centavos > 0 && <><dt>Excedente</dt><dd className="tabular-nums">{reais(v.excedente_centavos)}</dd></>}

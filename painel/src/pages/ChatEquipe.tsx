@@ -100,7 +100,7 @@ export function PaginaChatEquipe({ sessao, onLidas }: { sessao: SessaoRito; onLi
 
   return (
     <Pagina>
-      <Topo titulo="Chat da equipe" />
+      <Topo titulo="Chat interno" />
       <section className="k-grupo k-pasta k-chat">
         <aside className="k-chat-salas">
           <Busca valor={busca} onChange={setBusca} placeholder="Pessoa ou equipe" />
