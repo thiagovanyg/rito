@@ -20,7 +20,9 @@ import { adiados } from './lib/adiados';
 import { TelaAuth } from './components/TelaAuth';
 import { Notificacoes } from './components/Notificacoes';
 import { Inicio } from './components/Inicio';
-import { CartaoAberto } from './components/afazeres/Comum';
+import { CartaoAberto, EVENTO_PRAZOS_MUDARAM } from './components/afazeres/Comum';
+import { PrazoAberto } from './components/PrazoAberto';
+import { abrirItem, EVENTO_TELA, fecharItem, irParaTela, useItem } from './lib/endereco';
 import { AbasDaArea } from './components/AbasDaArea';
 import { PaginaJurimetria } from './pages/Jurimetria';
 import { PaginaPaineis } from './pages/Paineis';
@@ -123,41 +125,18 @@ export function App() {
     document.documentElement.classList.toggle('tema-escuro', temaEscuro);
   }, [temaEscuro]);
 
+  // pedidos vindos das telas. Item aberto vai para o endereço (lib/endereco.ts): recarregar mantém e "voltar" fecha
   useEffect(() => {
-    const abrir = (e: Event) => {
-      const id = Number((e as CustomEvent<number>).detail);
-      if (!id) return;
-      const url = new URL(window.location.href);
-      url.searchParams.set('processo', String(id));
-      window.history.pushState(null, '', url);
-      setSecao('processos');
-    };
-    const ir = (e: Event) => { const d = (e as CustomEvent<string>).detail; if (d) { setCasoAberto(null); setSecao(d as SecaoDestino); } };
-    const abrirPeca = (e: Event) => {
-      const id = Number((e as CustomEvent<number>).detail);
-      const url = new URL(window.location.href);
-      if (id) url.searchParams.set('peca', String(id)); else url.searchParams.delete('peca');
-      window.history.pushState(null, '', url);
-      setCasoAberto(null);
-      setSecao('pecas');
-    };
-    window.addEventListener('rito:abrir-processo', abrir);
-    window.addEventListener('rito:ir', ir);
-    window.addEventListener('rito:abrir-peca', abrirPeca);
-    const abrirCliente = (e: Event) => {
-      const id = Number((e as CustomEvent<number>).detail);
-      if (!id) return;
-      setCasoAberto(null);
-      setClienteAlvo((c) => ({ id, n: (c?.n || 0) + 1 }));
-      setSecao('clientes');
-    };
-    window.addEventListener('rito:abrir-cliente', abrirCliente);
-    return () => {
-      window.removeEventListener('rito:abrir-cliente', abrirCliente);
-      window.removeEventListener('rito:abrir-processo', abrir);
-      window.removeEventListener('rito:ir', ir);
-      window.removeEventListener('rito:abrir-peca', abrirPeca);
-    };
+    const numero = (e: Event) => Number((e as CustomEvent<number>).detail) || 0;
+    const abrirProcesso = (e: Event) => { if (numero(e)) abrirItem('processo', numero(e), 'processos'); };
+    const abrirCliente = (e: Event) => { if (numero(e)) abrirItem('cliente', numero(e), 'clientes'); };
+    const abrirPeca = (e: Event) => { if (numero(e)) abrirItem('peca', numero(e), 'pecas'); else { irParaTela('pecas'); setCasoAberto(null); setSecao('pecas'); } };
+    const ir = (e: Event) => { const d = (e as CustomEvent<string>).detail; if (d) { irParaTela(d); setCasoAberto(null); setSecao(d as SecaoDestino); } };
+    const tela = (e: Event) => { setCasoAberto(null); setSecao((e as CustomEvent<string>).detail as SecaoDestino); };
+    const ouvir: Array<[string, (e: Event) => void]> = [['rito:abrir-processo', abrirProcesso], ['rito:abrir-cliente', abrirCliente],
+      ['rito:abrir-peca', abrirPeca], ['rito:ir', ir], [EVENTO_TELA, tela]];
+    for (const [nome, f] of ouvir) window.addEventListener(nome, f);
+    return () => { for (const [nome, f] of ouvir) window.removeEventListener(nome, f); };
   }, []);
 
   const [destinoConfig, setDestinoConfig] = useState<{ wa: AbaWhatsApp; n: number } | null>(null);
@@ -188,10 +167,12 @@ export function App() {
 
   // endereço acompanha a tela (#clientes, #financeiro…): dá para voltar, recarregar e mandar o link
   useEffect(() => {
-    if (secaoDoEndereco() !== secao) {
+    const noEndereco = secaoDoEndereco();
+    if (noEndereco !== secao) {
       const url = new URL(window.location.href);
       url.hash = `#${secao}`;
-      window.history.pushState(null, '', url);
+      // sem tela no endereço (primeira entrada): completa o passo atual, para o "voltar" não cair numa tela sem nome
+      window.history[noEndereco ? 'pushState' : 'replaceState'](null, '', url);
     }
   }, [secao]);
   useEffect(() => {
@@ -202,7 +183,8 @@ export function App() {
   }, []);
 
   const [paleta, setPaleta] = useState(false);
-  const [clienteAlvo, setClienteAlvo] = useState<{ id: number; n: number } | null>(null);
+  const cartaoNoEndereco = useItem('cartao');
+  const prazoNoEndereco = useItem('prazo');
 
   function irPara(s: SecaoDestino) {
     const daArea = notificacaoDaArea[s];
@@ -210,40 +192,44 @@ export function App() {
     setCasoAberto(null);
     setAcaoFin(null);
     setMenuAberto(false);
-    setSecao(sessao ? telaPermitida(sessao, s) : s);
+    const destino = sessao ? telaPermitida(sessao, s) : s;
+    irParaTela(destino);
+    setSecao(destino);
   }
 
   function escolherNaBusca(e: EscolhaBusca) {
     setPaleta(false);
     if (e.tipo === 'tela') return irPara(e.id as SecaoDestino);
-    if (e.tipo === 'clientes') { irPara('clientes'); setClienteAlvo((c) => ({ id: e.id, n: (c?.n || 0) + 1 })); return; }
-    if (e.tipo === 'processos') { window.dispatchEvent(new CustomEvent('rito:abrir-processo', { detail: e.id })); return; }
-    irPara(e.tipo === 'pecas' ? 'pecas' : e.tipo === 'documentos' ? 'documentos' : 'prazos');
+    if (e.tipo === 'clientes') return abrirItem('cliente', e.id, 'clientes');
+    if (e.tipo === 'processos') return abrirItem('processo', e.id, 'processos');
+    if (e.tipo === 'pecas') return abrirItem('peca', e.id, 'pecas');
+    if (e.tipo === 'documentos') return abrirItem('documento', e.id, 'documentos');
+    abrirItem('prazo', e.id);
   }
 
-  // notificação: vai exatamente para o item (o processo, a conversa, o cliente); sem destino próprio, para a tela dele
-  const [cartaoDoSino, setCartaoDoSino] = useState<number | null>(null);
+  // notificação: vai exatamente para o item; sem destino próprio, para a tela dele
   function abrirNotificacao(i: Notificacao) {
     const processoId = typeof i.processo === 'object' && i.processo ? i.processo.id : null;
     const clienteId = typeof i.cliente === 'object' && i.cliente ? i.cliente.id : null;
     const numero = Number(String(i.id).split(':')[1]) || null;
     if (i.destino) return irPara(i.destino);
-    if (i.card_id) return setCartaoDoSino(i.card_id);
+    if (i.card_id) return abrirItem('cartao', i.card_id);
     if (i.tipo === 'whatsapp' && numero) {
       sessionStorage.setItem('rito-abrir-conversa', String(numero));
       irPara('whatsapp');
       window.dispatchEvent(new CustomEvent('rito:abrir-conversa', { detail: numero }));
       return;
     }
-    if (processoId && ['prazo', 'movimentacao', 'intimacao', 'processo', 'novo_processo', 'compartilhado'].includes(i.tipo)) {
+    // o próprio item: o prazo, a publicação, a tarefa ou o compromisso
+    if (i.tipo === 'prazo' && numero && String(i.id).startsWith('prazo:')) return abrirItem('prazo', numero);
+    if (i.tipo === 'intimacao' && numero) return abrirItem('publicacao', numero, 'intimacoes');
+    if (i.tipo === 'tarefa' && numero) return abrirItem('tarefa', numero, 'tarefas');
+    if (i.tipo === 'compromisso' && numero) return abrirItem('compromisso', numero, 'agenda');
+    if (processoId && ['prazo', 'movimentacao', 'processo', 'novo_processo', 'compartilhado'].includes(i.tipo)) {
       window.dispatchEvent(new CustomEvent('rito:abrir-processo', { detail: processoId }));
       return;
     }
-    if (clienteId && ['lead', 'documento'].includes(i.tipo)) {
-      irPara('clientes');
-      setClienteAlvo((c) => ({ id: clienteId, n: (c?.n || 0) + 1 }));
-      return;
-    }
+    if (clienteId && ['lead', 'documento'].includes(i.tipo)) return abrirItem('cliente', clienteId, 'clientes');
     const tela: Record<string, SecaoDestino> = { intimacao: 'intimacoes', tarefa: 'tarefas', compromisso: 'agenda', documento: 'documentos', lead: 'contatos', faturamento: 'financeiro', prazo: 'prazos' };
     irPara(tela[i.tipo] || 'radar');
   }
@@ -331,6 +317,8 @@ export function App() {
     }
   }, []);
   const atualizarDaTela = useCallback(() => atualizarResumo(), [atualizarResumo]);
+  /** mudou algo no prazo ou cartão aberto por cima: o menu e a lista de baixo releem */
+  const mudouNoItem = useCallback(() => { atualizarResumo(); window.dispatchEvent(new Event(EVENTO_PRAZOS_MUDARAM)); }, [atualizarResumo]);
   useEffect(() => {
     if (!sessao) { setPendencias(SEM_PENDENCIAS); return undefined; }
     atualizarResumo(sessao);
@@ -412,7 +400,7 @@ export function App() {
   const menu = montarMenu(sessao, quadros);
   const itemAtivo = casoAberto !== null ? itemDaTela(menu, 'clientes') : itemDaTela(menu, tela, quadroAtual || quadros[0]?.id || 0);
   const numeros = caixinhas(sessao, pendencias);
-  function abrirItem(i: ItemMenu) {
+  function escolherNoMenu(i: ItemMenu) {
     if (i.quadro !== undefined) irParaQuadro(i.quadro);
     irPara(i.telas[0]);
   }
@@ -422,7 +410,7 @@ export function App() {
     caixinhas: numeros,
     recolhidas,
     onRecolher: recolher,
-    onItem: abrirItem,
+    onItem: escolherNoMenu,
     falhaQuadros,
     onTentarQuadros: () => window.dispatchEvent(new Event(EVENTO_QUADROS_MUDOU)),
     usuario: { nome: sessao.usuario.nome, foto: sessao.usuario.foto, cargo: sessao.cargo?.nome || sessao.usuario.papel_rotulo },
@@ -621,10 +609,9 @@ export function App() {
               )}
               {(tela === 'clientes' || tela === 'contatos' || tela === 'documentos' || tela === 'drive' || tela === 'campanhas') && (
                 <PaginaClientes
-                  key={`${clienteAlvo?.n ?? 0}-${tela}`}
+                  key={tela}
                   abaInicial={tela === 'drive' ? 'documentos' : tela}
                   noDrive={tela === 'drive'}
-                  clienteInicial={clienteAlvo?.id ?? null}
                   sessao={sessao}
                   buscaGlobal={busca}
                   onAtualizarResumo={atualizarDaTela}
@@ -636,7 +623,7 @@ export function App() {
                   sessao={sessao}
                   filtroInicial={FILTRO_FIN[tela] || 'tudo'}
                   acaoInicial={acaoFin}
-                  onAbrirCliente={(id) => escolherNaBusca({ tipo: 'clientes', id })}
+                  onAbrirCliente={(id) => abrirItem('cliente', id, 'clientes')}
                 />
               )}
               {tela === 'relatorios' && <PaginaRelatorios sessao={sessao} />}
@@ -649,8 +636,12 @@ export function App() {
 
       {menuAberto && <MenuCelular d={dadosMenu} onFechar={fecharMenu} />}
       <BarraCelular botoes={atalhos} menuAberto={menuAberto} onMenu={() => setMenuAberto((v) => !v)} />
-      {cartaoDoSino !== null && (
-        <CartaoAberto key={cartaoDoSino} cardId={cartaoDoSino} sessao={sessao} onFechar={() => setCartaoDoSino(null)} onMudou={atualizarDaTela} />
+      {/* o quadro abre o cartão por conta própria; nas outras telas, por cima delas */}
+      {cartaoNoEndereco !== null && tela !== 'procedimentos' && (
+        <CartaoAberto key={cartaoNoEndereco} cardId={cartaoNoEndereco} sessao={sessao} onFechar={() => fecharItem('cartao')} onMudou={mudouNoItem} />
+      )}
+      {prazoNoEndereco !== null && (
+        <PrazoAberto key={prazoNoEndereco} id={prazoNoEndereco} sessao={sessao} onFechar={() => fecharItem('prazo')} onMudou={mudouNoItem} />
       )}
       {paleta && (
         <BuscaGlobal

@@ -37,10 +37,11 @@ import { Peticionar } from '../components/Peticionar';
 import { ModalEditarProcesso, SecaoCapa, SecaoClientes, SecaoEquipe, SecaoResumoCliente } from './ProcessoDetalhe';
 import { EquipeDoProcesso } from '../components/EquipeDoProcesso';
 import { Abas, Botao, Busca, Chips, FalhaAoCarregar, Grupo, Migalha, Pagina, Pilula, Topo, Vazio } from '../ui/kit';
-import { ehFatal, ordenar, type Afazer } from '../lib/afazeres';
-import { CartaoAberto, useAcoes, useAfazeres } from '../components/afazeres/Comum';
+import { ehFatal, ordenar } from '../lib/afazeres';
+import { abrirAfazer, useAcoes, useAfazeres } from '../components/afazeres/Comum';
 import { ListaAfazeres } from '../components/afazeres/Lista';
 import { ProximoPrazo } from '../components/afazeres/ProximoPrazo';
+import { useAba } from '../lib/endereco';
 import { TrabalhoDoProcesso } from '../components/TrabalhoDoProcesso';
 
 const mensagemDe = (e: unknown, padrao: string) => (e instanceof ErroApi || e instanceof Error ? e.message : padrao);
@@ -79,10 +80,9 @@ export function ProcessoAberto({ id, sessao, clientes, onVoltar, onArquivado, on
   const [filtro, setFiltro] = useState<Filtro>('tudo');
   const [busca, setBusca] = useState('');
   const [limite, setLimite] = useState(POR_PAGINA);
-  const [aba, setAba] = useState<AbaDados>('capa');
+  const [aba, setAba] = useAba<AbaDados>(['capa', 'clientes', 'equipe'], 'capa');
   const [modalEditar, setModalEditar] = useState(false);
   const [ocupado, setOcupado] = useState<string | null>(null);
-  const [cartao, setCartao] = useState<number | null>(null);
   const antes = useRef<{ andamentos: number; publicacoes: number } | null>(null);
   const juridico = sessao.permissoes.juridico;
   const advogado = sessao.permissoes.advogado;
@@ -230,10 +230,6 @@ export function ProcessoAberto({ id, sessao, clientes, onVoltar, onArquivado, on
   const prazosUrgentes = fatais.filter((i) => i.data && i.data <= prazos.dados!.hoje).length;
   // já encerrados (cumpridos e perdidos): ficam no histórico do processo
   const encerrados = an.prazos.filter((z) => z.situacao !== 'aberto');
-  const abrirItem = (i: Afazer) => {
-    if (i.card_id) setCartao(i.card_id);
-    else document.getElementById('prazos-do-processo')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
   const irParaDados = (qual: AbaDados) => {
     setAba(qual);
     window.setTimeout(() => document.getElementById('dados-do-processo')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
@@ -311,7 +307,7 @@ export function ProcessoAberto({ id, sessao, clientes, onVoltar, onArquivado, on
           )}
         </Grupo>
         {juridico && <ProximoPrazo dados={prazos.dados} falha={prazos.falha} onTentar={() => void prazos.carregar()} concluindo={acoes.concluindo}
-          onCumprir={(i) => void acoes.cumprir(i)} onAbrir={abrirItem} />}
+          onCumprir={(i) => void acoes.cumprir(i)} onAbrir={abrirAfazer} />}
       </div>
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-1 text-[13px] k-suave">
@@ -411,7 +407,7 @@ export function ProcessoAberto({ id, sessao, clientes, onVoltar, onArquivado, on
               {prazos.falha ? <FalhaAoCarregar oQue="os prazos deste processo" motivo={prazos.falha.motivo} onTentar={() => void prazos.carregar()} />
                 : !prazos.dados ? <p className="k-suave">Carregando…</p>
                   : fatais.length ? <ListaAfazeres itens={fatais} hoje={prazos.dados.hoje} curta concluindo={acoes.concluindo}
-                    onCumprir={(i) => void acoes.cumprir(i)} onAbrir={abrirItem} />
+                    onCumprir={(i) => void acoes.cumprir(i)} onAbrir={abrirAfazer} />
                     : <p className="k-proximo-nada">Nenhum prazo fatal em aberto.</p>}
               {encerrados.length > 0 && (
                 <details className="k-encerrados">
@@ -466,7 +462,6 @@ export function ProcessoAberto({ id, sessao, clientes, onVoltar, onArquivado, on
         </aside>
       </div>
 
-      {cartao && <CartaoAberto cardId={cartao} sessao={sessao} onFechar={() => setCartao(null)} onMudou={() => void prazos.mudou()} />}
       {acoes.janelas}
 
       {modalEditar && processo && (

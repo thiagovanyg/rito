@@ -6,11 +6,12 @@ import { cargoPode, prazosApi, type PrazosEmDia, type SessaoRito } from '../lib/
 import { afazeresApi, type NumerosDoDia } from '../lib/api-afazeres';
 import { compromissosApi, type Compromisso } from '../lib/api-agenda';
 import { publicacoesApi, type Vigilancia } from '../lib/api-intimacoes';
-import { colunaDe, contar, detalheDe, ehFatal, ordenar, type Afazer } from '../lib/afazeres';
+import { colunaDe, contar, detalheDe, ehFatal, ordenar } from '../lib/afazeres';
 import { diaLocal, hojeIso, horaLocal as hora, instanteDe, primeiroNome, saudacao } from '../lib/format';
 import type { SecaoDestino } from '../lib/menu';
 import { FalhaAoCarregar, Kpi, Pagina, Pilula, Vazio } from '../ui/kit';
-import { abrirProcesso, CartaoAberto, useAcoes, useAfazeres } from './afazeres/Comum';
+import { abrirAfazer, useAcoes, useAfazeres } from './afazeres/Comum';
+import { abrirItem } from '../lib/endereco';
 import { ListaAfazeres } from './afazeres/Lista';
 import { GraficoSemanas } from './afazeres/GraficoSemanas';
 import { Blocos } from './afazeres/Blocos';
@@ -47,7 +48,6 @@ export function Inicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }: Pro
   const vePrazos = juridico && cargoPode(sessao, 'processos');
   const [aba, setAba] = useState<'tudo' | 'prazos' | 'tarefas'>('tudo');
   const [soMeus, setSoMeus] = useState(false);
-  const [cartao, setCartao] = useState<number | null>(null);
   const { dados, falha, carregar, mudou } = useAfazeres(onAtualizarResumo);
   const { cumprir, concluindo, erro, janelas } = useAcoes(mudou);
   const hoje = dados?.hoje || hojeIso();
@@ -77,13 +77,6 @@ export function Inicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }: Pro
     ...doFiltro.filter((i) => i.feito && diaLocal(i.feito_em) === hoje).slice(0, 3)];
   const restantes = abertos.length - Math.min(abertos.length, Math.max(LINHAS, obrigatorios));
   const meusFora = soMeus ? todos.filter((i) => !i.feito && ehFatal(i) && i.responsavel?.id !== sessao.usuario.id && ['atrasado', 'hoje'].includes(colunaDe(i, hoje))).length : 0;
-
-  function abrir(i: Afazer) {
-    if (i.card_id) setCartao(i.card_id);
-    else if (i.tipo === 'tarefa') onIrPara('tarefas');
-    else if (i.processo) abrirProcesso(i.processo.id);
-    else onIrPara('prazos');
-  }
 
   const agora = Date.now();
   const compromissos = ok(agenda);
@@ -165,7 +158,7 @@ export function Inicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }: Pro
           </div>
           {meusFora > 0 && <div className="k-aviso" data-tom="urgente" role="status">{meusFora === 1 ? 'Há 1 prazo atrasado ou para hoje de outra pessoa ou sem responsável.' : `Há ${meusFora} prazos atrasados ou para hoje de outras pessoas ou sem responsável.`}</div>}
           {!dados ? (falha ? null : <div className="k-inicio-corpo"><Blocos linhas={5} /></div>)
-            : mostrados.length ? <ListaAfazeres itens={mostrados} hoje={hoje} curta concluindo={concluindo} onCumprir={(i) => void cumprir(i)} onAbrir={abrir} />
+            : mostrados.length ? <ListaAfazeres itens={mostrados} hoje={hoje} curta concluindo={concluindo} onCumprir={(i) => void cumprir(i)} onAbrir={abrirAfazer} />
               : <Vazio icone={Check} titulo="Nada pendente">Sem prazo aberto nem tarefa.</Vazio>}
           {dados && (
             <button type="button" className="k-mais k-inicio-corpo" onClick={() => onIrPara(vePrazos ? 'prazos' : 'tarefas')}>
@@ -205,7 +198,7 @@ export function Inicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }: Pro
                     {compromissos.map((c) => (
                       <li key={c.id} data-proximo={c.id === proximo?.id} data-passou={Date.parse(c.inicio) <= agora}>
                         <time dateTime={c.inicio}>{hora(c.inicio)}</time>
-                        <button type="button" onClick={() => onIrPara('agenda')}>
+                        <button type="button" onClick={() => abrirItem('compromisso', c.id, 'agenda')}>
                           <b>{c.titulo || (c.tipo === 'audiencia' ? 'Audiência' : c.tipo === 'pericia' ? 'Perícia' : 'Atendimento')}</b>
                           <small>{[c.cliente_nome, c.id === proximo?.id ? faltam : ''].filter(Boolean).join(' · ')}</small>
                         </button>
@@ -226,7 +219,6 @@ export function Inicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }: Pro
       )}
 
       {janelas}
-      {cartao && <CartaoAberto cardId={cartao} sessao={sessao} onFechar={() => setCartao(null)} onMudou={() => void mudou()} />}
     </Pagina>
   );
 }

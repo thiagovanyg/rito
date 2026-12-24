@@ -212,6 +212,8 @@ export async function rotasEscritorio(req, caminho, corpo, u, params) {
     const vals = [];
     const f = [];
     if (situacao !== 'todos') { vals.push(situacao); f.push(`z.situacao = $${vals.length}`); }
+    const um = inteiro(params.get('id'), { campo: 'prazo' }); // um prazo só, para abrir o próprio item
+    if (um) { vals.push(um); f.push(`z.id = $${vals.length}`); }
     const proc = inteiro(params.get('processo'), { campo: 'processo' });
     if (proc) { vals.push(proc); f.push(`z.processo_id = $${vals.length}`); }
     const equipe = equipeDoPedido(req); // equipe escolhida no painel (X-Rito-Equipe)

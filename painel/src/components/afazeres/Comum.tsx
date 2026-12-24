@@ -7,6 +7,7 @@ import { tarefasApi } from '../../lib/api-agenda';
 import { afazeresApi, type FiltroAfazeres } from '../../lib/api-afazeres';
 import { fluxosApi, type DetalheCard, type DetalheFluxo, type FluxoComFases } from '../../lib/api-fluxos';
 import { adiados } from '../../lib/adiados';
+import { abrirItem } from '../../lib/endereco';
 import type { Afazer, Afazeres, TipoAfazer } from '../../lib/afazeres';
 import { diaLocal } from '../../lib/format';
 import { CardDetalhe } from '../fluxos/CardDetalhe';
@@ -21,12 +22,18 @@ export const TIPOS: Record<TipoAfazer, { rotulo: string; icone: typeof Check }> 
 
 export const ir = (secao: string) => window.dispatchEvent(new CustomEvent('rito:ir', { detail: secao }));
 /** abre o processo na tela de Processos (?processo=ID) */
-export function abrirProcesso(id: number) {
-  const url = new URL(window.location.href);
-  url.searchParams.set('processo', String(id));
-  window.history.replaceState(null, '', url);
-  ir('processos');
+export const abrirProcesso = (id: number) => abrirItem('processo', id, 'processos');
+
+/** Todo item abre a si mesmo: o cartão e o prazo por cima da tela; a tarefa, na janela dela em Tarefas. */
+export function abrirAfazer(i: Afazer) {
+  if (i.card_id) abrirItem('cartao', i.card_id);
+  else if (i.tipo === 'tarefa') abrirItem('tarefa', i.tarefa_id!, 'tarefas');
+  else if (i.prazo_id) abrirItem('prazo', i.prazo_id);
+  else if (i.processo) abrirProcesso(i.processo.id); // prazo de um quadro que a pessoa não vê: só o processo
 }
+
+/** algo mudou num prazo ou cartão aberto por cima da tela: quem lista relê */
+export const EVENTO_PRAZOS_MUDARAM = 'rito:prazos-mudaram';
 
 const mensagem = (e: unknown, padrao: string) => (e instanceof ErroApi ? e.message : padrao);
 
@@ -45,6 +52,11 @@ export function useAfazeres(aoMudar?: () => void, filtro?: FiltroAfazeres) {
   useEffect(() => { void carregar(); }, [carregar]);
   // mover cartão espera o "Desfazer" antes de gravar: quando grava, a lista é relida
   useEffect(() => { const parar = adiados.aoGravar(mudou); return () => { parar(); }; }, [mudou]);
+  // o que mudou na janela aberta por cima (cartão ou prazo)
+  useEffect(() => {
+    window.addEventListener(EVENTO_PRAZOS_MUDARAM, mudou);
+    return () => window.removeEventListener(EVENTO_PRAZOS_MUDARAM, mudou);
+  }, [mudou]);
   return { dados, falha, carregar, mudou };
 }
 

@@ -23,6 +23,7 @@ import { mensagem, MoverCard, NovoCard } from '../components/fluxos/Modais';
 import { MenuSuspenso } from '../components/fluxos/MenuSuspenso';
 import { FaseModal } from '../components/fluxos/FaseModal';
 import type { AbaConfig } from './FluxoConfig';
+import { abrirItem, fecharItem, useItem } from '../lib/endereco';
 
 const POR_COLUNA = 30;
 const FILTROS_VAZIOS: Record<string, string> = {};
@@ -57,7 +58,7 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
   const [arquivados, setArquivados] = useState(false);
   const [erro, setErro] = useState(''); // não carregou: cabe tentar de novo
   const [recusa, setRecusa] = useState(''); // a API não deixou: repetir não adianta
-  const [aberto, setAberto] = useState<number | null>(null);
+  const aberto = useItem('cartao'); // o cartão aberto fica no endereço (?cartao=ID)
   const [novo, setNovo] = useState(false);
   const [mover, setMover] = useState<{ card: Card; fase?: number } | null>(null);
   const [alvo, setAlvo] = useState<number | null>(null);
@@ -159,7 +160,7 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
   async function abrir(cardId: number) {
     setRecusa('');
     await adiados.gravarDoCartao(cardId);
-    setAberto(cardId);
+    abrirItem('cartao', cardId);
   }
 
   /** move com "Desfazer"; se a API pedir algo (obrigatório ou motivo), abre o formulário */
@@ -547,7 +548,7 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
       {novo && <NovoCard detalhe={detalhe} pessoas={pessoas} onFechar={() => setNovo(false)} onCriado={() => { setNovo(false); atualizar(); }} />}
       {mover && <MoverCard detalhe={detalhe} card={mover.card} faseInicial={mover.fase} pessoas={pessoas}
         onFechar={() => setMover(null)} onMovido={() => setMover(null)} />}
-      {aberto && <CardDetalhe cardId={aberto} fluxos={fluxos} pessoas={pessoas} sessao={sessao} onFechar={() => setAberto(null)} onMudou={atualizar} />}
+      {aberto && <CardDetalhe key={aberto} cardId={aberto} fluxos={fluxos} pessoas={pessoas} sessao={sessao} onFechar={() => fecharItem('cartao')} onMudou={atualizar} />}
       {duplicados && (
         <Modal titulo="Possíveis duplicados" sub="Mesmo título, telefone ou CPF/CNPJ neste quadro" onFechar={() => setDuplicados(null)} largura={620}>
           {!duplicados.length && <Vazio titulo="Nenhum duplicado encontrado" />}

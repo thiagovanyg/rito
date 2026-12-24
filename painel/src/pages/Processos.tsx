@@ -6,6 +6,7 @@ import { clientesApi, ErroApi, processosApi, type Cliente, type ProcessoResumo, 
 import { casosApi, type Caso } from '../lib/api-faturamento';
 
 import { Avatar, Busca, Chips, dataBr, Grupo, Pagina, Pilula, Tabela, Topo, Vazio, type Coluna } from '../ui/kit';
+import { abrirItem, fecharItem, useItem, useLugarDaLista } from '../lib/endereco';
 
 interface Props {
   sessao: SessaoRito;
@@ -15,14 +16,13 @@ interface Props {
   onLancarHoras?: (casoId: number, processoId?: number | null) => void;
 }
 
-const processoDaUrl = () => Number(new URLSearchParams(window.location.search).get('processo')) || null;
 
 export function PaginaProcessos({ sessao, buscaGlobal, onAtualizarResumo, onAbrirCaso, onLancarHoras }: Props) {
   const [aba, setAba] = useState<'todos' | 'novidades' | 'meus'>('todos');
   const [processos, setProcessos] = useState<ProcessoResumo[]>([]);
   const [clientes, setClientes] = useState<Cliente[]>([]);
-  // processo aberto na tela detalhada (fica na URL: ?processo=ID)
-  const [abertoId, setAbertoId] = useState<number | null>(processoDaUrl);
+  // processo aberto na tela detalhada (fica no endereço: ?processo=ID)
+  const abertoId = useItem('processo');
   const [carregando, setCarregando] = useState(true);
   const [aviso, setAviso] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -56,11 +56,11 @@ export function PaginaProcessos({ sessao, buscaGlobal, onAtualizarResumo, onAbri
   const juridico = sessao.permissoes.juridico;
   const advogado = sessao.permissoes.advogado;
 
+  const guardarLugar = useLugarDaLista(!!abertoId, () => void carregar());
   function abrir(id: number | null) {
-    setAbertoId(id);
-    const url = new URL(window.location.href);
-    if (id) url.searchParams.set('processo', String(id)); else url.searchParams.delete('processo');
-    window.history.replaceState(null, '', url);
+    if (!id) return fecharItem('processo');
+    guardarLugar();
+    abrirItem('processo', id);
   }
 
   async function carregar() {
@@ -137,22 +137,6 @@ export function PaginaProcessos({ sessao, buscaGlobal, onAtualizarResumo, onAbri
   }
 
 
-  if (abertoId) {
-    return (
-      <ProcessoAberto
-        key={abertoId}
-        id={abertoId}
-        sessao={sessao}
-        clientes={clientes}
-        onVoltar={() => { abrir(null); void carregar(); }}
-        onArquivado={(msg) => { abrir(null); setAviso(msg); void carregar(); }}
-        onAtualizarResumo={onAtualizarResumo}
-        onAbrirCaso={onAbrirCaso}
-        onLancarHoras={onLancarHoras}
-      />
-    );
-  }
-
   const buscaT = buscaLocal.trim().toLowerCase();
   const lista = filtrados.filter((p) => !buscaT || `${p.numero_cnj} ${p.classe || ''} ${p.tribunal || ''} ${p.clientes.map((c) => c.nome).join(' ')}`.toLowerCase().includes(buscaT)
     || p.numero_cnj.replace(/\D/g, '').includes(buscaT.replace(/\D/g, '') || '§'));
@@ -177,6 +161,21 @@ export function PaginaProcessos({ sessao, buscaGlobal, onAtualizarResumo, onAbri
   ];
 
   return (
+    <>
+    {abertoId && (
+      <ProcessoAberto
+        key={abertoId}
+        id={abertoId}
+        sessao={sessao}
+        clientes={clientes}
+        onVoltar={() => abrir(null)}
+        onArquivado={(msg) => { setAviso(msg); abrir(null); }}
+        onAtualizarResumo={onAtualizarResumo}
+        onAbrirCaso={onAbrirCaso}
+        onLancarHoras={onLancarHoras}
+      />
+    )}
+    <div hidden={!!abertoId}>
     <Pagina>
       <Topo
         titulo="Processos"
@@ -328,5 +327,7 @@ export function PaginaProcessos({ sessao, buscaGlobal, onAtualizarResumo, onAbri
         </div>
       )}
     </Pagina>
+    </div>
+    </>
   );
 }

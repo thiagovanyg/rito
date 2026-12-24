@@ -30,6 +30,7 @@ import { formatarDataCurta } from '../lib/format';
 import { Avatar, Botao, Busca, Chips, Grupo, Pilula, Tabela, Vazio, type Coluna } from '../ui/kit';
 import { VerDocumento } from '../components/VerDocumento';
 import { FilaDrive } from './Integracoes';
+import { fecharItem, useItem } from '../lib/endereco';
 function lerArquivoBase64(file: File): Promise<string> {
   return new Promise((ok, erro) => {
     const reader = new FileReader();
@@ -75,6 +76,13 @@ export function PaginaDocumentos({ veDrive = false, noDrive = false }: { veDrive
   const [clienteId, setClienteId] = useState('');
   const [descricao, setDescricao] = useState('');
   const [ate, setAte] = useState('');
+
+  // ?documento=ID (vindo da busca): abre o próprio documento
+  const noEndereco = useItem('documento');
+  useEffect(() => {
+    const d = noEndereco ? arquivos.find((a) => a.id === noEndereco) : null;
+    if (d) setVendo(d);
+  }, [noEndereco, arquivos]);
 
   async function carregar() {
     setErro(null);
@@ -290,7 +298,7 @@ export function PaginaDocumentos({ veDrive = false, noDrive = false }: { veDrive
         )}
       </Grupo>
 
-      {vendo && <VerDocumento doc={vendo} onFechar={() => setVendo(null)} />}
+      {vendo && <VerDocumento doc={vendo} onFechar={() => { setVendo(null); if (noEndereco) fecharItem('documento'); }} />}
 
       {/* Modal: Upload ou Adendo */}
       {modalUpload && (

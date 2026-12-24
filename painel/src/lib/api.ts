@@ -748,6 +748,8 @@ export const prazosApi = {
     if (clienteId !== undefined) q.set('cliente', String(clienteId));
     return api<{ prazos: Prazo[] }>(`/api/prazos?${q.toString()}`, { porEquipe: opcoes.porEquipe });
   },
+  /** um prazo só, qualquer que seja a situação; null = não existe ou a pessoa não vê */
+  um: (id: number) => api<{ prazos: Prazo[] }>(`/api/prazos?situacao=todos&id=${id}`).then((r) => r.prazos.find((p) => p.id === id) ?? null),
   emDia: () => api<{ em_dia: PrazosEmDia }>('/api/prazos/em-dia', { porEquipe: true }),
   calcular: (dados: { inicio: string; dias: number; dias_uteis: boolean }) =>
     api<{

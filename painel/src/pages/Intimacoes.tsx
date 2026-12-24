@@ -52,6 +52,7 @@ import { ConfigPje } from './ConfigPje';
 import { AutorizacoesCertificado } from '../components/AutorizacoesCertificado';
 import { ConsultarAgora, RelatorioDasConsultas } from './Monitoramento';
 import { useJanela } from '../ui/janela';
+import { trocarNoEndereco, useAba, useItem } from '../lib/endereco';
 // ---------------------------------------------------------------- estilos (mesmos das outras páginas)
 const campoCls =
   'w-full rounded-2xl border border-black/10 bg-[#faf9f7] px-3 py-2 text-sm focus:outline-none focus:border-black/30';
@@ -85,7 +86,7 @@ export function PaginaIntimacoes({ sessao, buscaGlobal }: { sessao: SessaoRito; 
   const [aviso, setAviso] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const podeAdvogar = sessao.permissoes.advogado;
-  const [aba, setAba] = useState<AbaMonitoramento>('publicacoes');
+  const [aba, setAba] = useAba<AbaMonitoramento>(['publicacoes', 'consultar', 'relatorio'], 'publicacoes');
   const [visao, setVisao] = useState<'linha' | 'conferencia' | 'nomes'>('linha');
   const [vigia, setVigia] = useState<Vigilancia | null>(null);
   const [vigiaFalhou, setVigiaFalhou] = useState(false);
@@ -391,8 +392,13 @@ function AbaIntimacoes({
     }
   }, [podeAdvogar]);
 
+  // ?publicacao=ID: aberta por um aviso, por um link ou ao recarregar
+  const noEndereco = useItem('publicacao');
+  useEffect(() => { if (noEndereco && noEndereco !== selecionada) void abrir(noEndereco); }, [noEndereco]);
+
   async function abrir(id: number) {
     setSelecionada(id);
+    trocarNoEndereco('publicacao', String(id));
     setCarregandoDetalhe(true);
     setDetalhe(null);
     try {

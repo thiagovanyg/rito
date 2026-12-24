@@ -57,6 +57,7 @@ import {
   tomAvatar,
 } from '../lib/format';
 import { useJanela } from '../ui/janela';
+import { trocarNoEndereco, useItem } from '../lib/endereco';
 
 // ---------------------------------------------------------------- rótulos e estilos
 const ROTULO_TIPO: Record<TipoCompromisso, string> = {
@@ -286,7 +287,8 @@ function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: P
   const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
 
-  const [selecionadoId, setSelecionadoId] = useState<number | null>(null);
+  const selecionadoId = useItem('compromisso'); // fica no endereço (?compromisso=ID)
+  const setSelecionadoId = (id: number | null) => trocarNoEndereco('compromisso', id ? String(id) : null);
   const [detalhe, setDetalhe] = useState<DetalheCompromisso | null>(null);
   const [carregandoDetalhe, setCarregandoDetalhe] = useState(false);
   const [ocupado, setOcupado] = useState(false);
@@ -1070,6 +1072,18 @@ function AbaTarefas({ sessao, buscaGlobal, clientes, processos, equipe }: PropsA
     void carregar();
   }, [situacao, soMinhas]);
 
+  // ?tarefa=ID: abre a janela da própria tarefa, mesmo concluída ou fora do filtro
+  const tarefaNoEndereco = useItem('tarefa');
+  useEffect(() => {
+    if (!tarefaNoEndereco) return;
+    void tarefasApi.listar('todas').then((r) => {
+      const t = r.tarefas.find((x) => x.id === tarefaNoEndereco);
+      if (t) abrirEdicao(t);
+      else setErro('Esta tarefa não existe mais, ou você não tem acesso a ela.');
+    }).catch(() => setErro('Não consegui abrir a tarefa. Confira a conexão e recarregue a página.'));
+  }, [tarefaNoEndereco]);
+  const fecharTarefa = () => { setModal(null); trocarNoEndereco('tarefa', null); };
+
   const filtradas = useMemo(() => {
     const q = buscaGlobal.trim().toLowerCase();
     if (!q) return tarefas;
@@ -1122,7 +1136,7 @@ function AbaTarefas({ sessao, buscaGlobal, clientes, processos, equipe }: PropsA
         await tarefasApi.atualizar(modal.tarefa.id, dados);
         setAviso('Tarefa atualizada.');
       }
-      setModal(null);
+      fecharTarefa();
       await carregar();
     } catch (err) {
       setErroModal(erroTexto(err, 'Erro ao salvar a tarefa.'));
@@ -1307,7 +1321,7 @@ function AbaTarefas({ sessao, buscaGlobal, clientes, processos, equipe }: PropsA
       </section>
 
       {modal && (
-        <Modal titulo={modal.modo === 'novo' ? 'Nova tarefa' : 'Editar tarefa'} onFechar={() => setModal(null)}>
+        <Modal titulo={modal.modo === 'novo' ? 'Nova tarefa' : 'Editar tarefa'} onFechar={fecharTarefa}>
           <form onSubmit={salvar} className="space-y-3.5">
             {erroModal && <AlertaErro texto={erroModal} />}
             <Campo rotulo="Título">
@@ -1389,7 +1403,7 @@ function AbaTarefas({ sessao, buscaGlobal, clientes, processos, equipe }: PropsA
               </p>
             )}
             <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setModal(null)} className={CLS_BTN_SECUNDARIO}>
+              <button type="button" onClick={fecharTarefa} className={CLS_BTN_SECUNDARIO}>
                 Cancelar
               </button>
               <button type="submit" disabled={salvando} className={CLS_BTN_PRIMARIO}>

@@ -23,7 +23,6 @@ interface Props {
   filtro: (i: Afazer) => boolean;
   hoje: string;
   /** prazo a abrir já escolhido */
-  inicial: number | null;
   concluindo: Set<string>;
   onCumprir: (i: Afazer) => void;
   onReabrir: (i: Afazer) => Promise<void>;
@@ -35,10 +34,9 @@ interface Props {
 const mesDe = (iso: string) => ({ ano: Number(iso.slice(0, 4)), mes: Number(iso.slice(5, 7)) - 1 });
 const diaDaSemana = (iso: string) => new Date(`${iso}T12:00:00Z`).getUTCDay();
 
-export function PaginaPrazos({ sessao, itens, filtro, hoje, inicial, concluindo, onCumprir, onReabrir, onAbrir, onMudou, onVerLista }: Props) {
+export function PaginaPrazos({ sessao, itens, filtro, hoje, concluindo, onCumprir, onReabrir, onAbrir, onMudou, onVerLista }: Props) {
   const [visao, setVisao] = useState<'mes' | 'semana'>('mes');
-  const dataDoInicial = () => (inicial ? itens.find((i) => i.prazo_id === inicial)?.data?.slice(0, 10) : undefined);
-  const [dia, setDia] = useState(() => dataDoInicial() || hoje);
+  const [dia, setDia] = useState(hoje);
   const [mes, setMes] = useState(() => mesDe(dia));
   const [perdidos, setPerdidos] = useState<Afazer[]>([]);
   const [semPerdidos, setSemPerdidos] = useState(false);
@@ -61,10 +59,6 @@ export function PaginaPrazos({ sessao, itens, filtro, hoje, inicial, concluindo,
   useEffect(() => { void carregarPerdidos(); }, [itens]);
 
   function irPara(data: string) { setDia(data); setMes(mesDe(data)); }
-  useEffect(() => {
-    const data = dataDoInicial();
-    if (data) irPara(data);
-  }, [inicial]);
 
   const todos = [...itens, ...perdidos.filter(filtro)];
   const porDia = new Map<string, Afazer[]>();
@@ -156,7 +150,7 @@ export function PaginaPrazos({ sessao, itens, filtro, hoje, inicial, concluindo,
           <h2>{dia === hoje ? `Hoje, ${formatarDataDiaMes(dia)}` : dataBr(dia)}</h2>
           {doDia.length ? (
             <ListaAfazeres itens={doDia} hoje={hoje} curta concluindo={concluindo} onCumprir={onCumprir} onAbrir={onAbrir} onReabrir={(i) => void onReabrir(i).then(carregarPerdidos)} podeReabrir={podeReabrir(sessao)}
-              extra={(i) => (i.prazo_id ? <DoPrazo item={i} podeAdiar={sessao.permissoes.advogado && !i.feito && !i.perdido} aberto={i.prazo_id === inicial} onMudou={onMudou} /> : null)} />
+              extra={(i) => (i.prazo_id ? <DoPrazo item={i} podeAdiar={sessao.permissoes.advogado && !i.feito && !i.perdido} aberto={false} onMudou={onMudou} /> : null)} />
           ) : <p className="k-coluna-nada">Nada neste dia</p>}
         </aside>
       </div>
@@ -167,7 +161,7 @@ export function PaginaPrazos({ sessao, itens, filtro, hoje, inicial, concluindo,
 }
 
 /** Adiar (com motivo) e histórico de um prazo cadastrado. */
-function DoPrazo({ item, podeAdiar, aberto, onMudou }: { item: Afazer; podeAdiar: boolean; aberto: boolean; onMudou: () => Promise<void> }) {
+export function DoPrazo({ item, podeAdiar, aberto, onMudou }: { item: Pick<Afazer, 'prazo_id' | 'data'>; podeAdiar: boolean; aberto: boolean; onMudou: () => Promise<void> }) {
   const [vendo, setVendo] = useState(aberto);
   const [historico, setHistorico] = useState<HistoricoPrazo[] | null | 'falhou'>(null);
   const [data, setData] = useState(() => somarDiasIso(item.data || '', 3));

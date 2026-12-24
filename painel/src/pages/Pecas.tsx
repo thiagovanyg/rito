@@ -101,6 +101,7 @@ import './pecas.css';
 import { Botao, Busca, FalhaAoCarregar, Grupo, Pilula, Tabela, Topo, Vazio } from '../ui/kit';
 import { corDaPeca, TOM_DA_COR } from '../lib/semaforo';
 import { PaginaPeticoes } from './Peticoes';
+import { abrirItem, fecharItem, useItem } from '../lib/endereco';
 const SITUACOES: Record<SituacaoPeca, string> = {
   rascunho: 'Rascunho', revisao: 'Em revisão', pronta: 'Pronta', protocolada: 'Protocolada', arquivada: 'Arquivada',
 };
@@ -124,7 +125,8 @@ export function PaginaPecas({ sessao, buscaGlobal, inicial = 'pecas' }: { sessao
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
   const [falhou, setFalhou] = useState(false);
-  const [aberta, setAberta] = useState<number | null>(() => (inicial === 'modelos' ? null : Number(new URLSearchParams(window.location.search).get('peca')) || null));
+  const noEndereco = useItem('peca');
+  const aberta = inicial === 'modelos' ? null : noEndereco;
   const [config, setConfig] = useState<{ config: ConfigPecas; padrao: ConfigPecas } | null>(null);
   const [nova, setNova] = useState(false);
   // "Modelos" é uma aba própria de Documentos e peças
@@ -147,12 +149,7 @@ export function PaginaPecas({ sessao, buscaGlobal, inicial = 'pecas' }: { sessao
     pecasApi.config().then(setConfig).catch((e) => setErro(mensagemDe(e, 'Não foi possível ler a formatação do escritório.')));
   }, [carregar]);
 
-  const abrir = (id: number | null) => {
-    setAberta(id);
-    const url = new URL(window.location.href);
-    if (id) url.searchParams.set('peca', String(id)); else url.searchParams.delete('peca');
-    window.history.replaceState(null, '', url);
-  };
+  const abrir = (id: number | null) => (id ? abrirItem('peca', id) : fecharItem('peca'));
 
   const filtradas = useMemo(() => {
     const q = (buscaLocal || buscaGlobal).trim().toLowerCase();

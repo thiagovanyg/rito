@@ -9,7 +9,7 @@ import { afazeresApi, type NumerosDoDia } from '../lib/api-afazeres';
 import { colunaDe, contar, detalheDe, ehFatal, ordenar, ORDENS, type Afazer, type Ordem } from '../lib/afazeres';
 import { diaLocal } from '../lib/format';
 import { Avatar, Busca, Chips, FalhaAoCarregar, Pagina, Pilula, Topo, Vazio } from '../ui/kit';
-import { abrirProcesso, CartaoAberto, ir, podeReabrir, useAcoes, useAfazeres } from '../components/afazeres/Comum';
+import { abrirAfazer, ir, podeReabrir, useAcoes, useAfazeres } from '../components/afazeres/Comum';
 import { ListaAfazeres } from '../components/afazeres/Lista';
 import { QuadroAfazeres } from '../components/afazeres/Quadro';
 import { Blocos } from '../components/afazeres/Blocos';
@@ -52,8 +52,6 @@ function Prazos({ sessao, onAtualizarResumo }: { sessao: SessaoRito; onAtualizar
   const [escolhas, setEscolhas] = useState(() => lerEscolhas(sessao.usuario.id));
   const [busca, setBusca] = useState('');
   const [antigos, setAntigos] = useState(false);
-  const [cartao, setCartao] = useState<number | null>(null);
-  const [prazoNoCalendario, setPrazoNoCalendario] = useState<number | null>(null);
   const [numeros, setNumeros] = useState<NumerosDoDia | 'falhou' | null>(null);
   const { dados, falha, carregar, mudou } = useAfazeres(onAtualizarResumo);
   const { cumprir, reabrir, concluindo, erro, janelas } = useAcoes(mudou);
@@ -63,13 +61,6 @@ function Prazos({ sessao, onAtualizarResumo }: { sessao: SessaoRito; onAtualizar
     try { localStorage.setItem(chaveDe(sessao.usuario.id), JSON.stringify(escolhas)); } catch { /* sem armazenamento: vale só agora */ }
   }, [escolhas, sessao.usuario.id]);
   useEffect(() => { afazeresApi.numeros().then(setNumeros).catch(() => setNumeros('falhou')); }, [dados]);
-
-  function abrir(i: Afazer) {
-    if (i.card_id) setCartao(i.card_id);
-    else if (i.tipo === 'tarefa') ir('tarefas');
-    else if (i.processo) abrirProcesso(i.processo.id);
-    else { setPrazoNoCalendario(i.prazo_id); escolher({ vista: 'calendario' }); }
-  }
 
   const { vista, tipo, ordem, quem } = escolhas;
   const hoje = dados?.hoje || '';
@@ -120,7 +111,7 @@ function Prazos({ sessao, onAtualizarResumo }: { sessao: SessaoRito; onAtualizar
         acoes={
           <nav className="k-abas" aria-label="Como ver">
             {([['lista', 'Lista'], ['quadro', 'Quadro'], ['calendario', 'Calendário']] as const).map(([id, rotulo]) => (
-              <button key={id} type="button" data-ativo={vista === id} aria-pressed={vista === id} onClick={() => { setPrazoNoCalendario(null); escolher({ vista: id }); }}>{rotulo}</button>
+              <button key={id} type="button" data-ativo={vista === id} aria-pressed={vista === id} onClick={() => escolher({ vista: id })}>{rotulo}</button>
             ))}
           </nav>
         }
@@ -179,15 +170,15 @@ function Prazos({ sessao, onAtualizarResumo }: { sessao: SessaoRito; onAtualizar
           )}
 
           {vista === 'calendario' ? (
-            <PaginaPrazos sessao={sessao} itens={filtrados} filtro={passa} hoje={hoje} inicial={prazoNoCalendario} concluindo={concluindo}
-              onCumprir={(i) => void cumprir(i)} onReabrir={reabrir} onAbrir={abrir} onMudou={mudou} onVerLista={() => escolher({ vista: 'lista' })} />
+            <PaginaPrazos sessao={sessao} itens={filtrados} filtro={passa} hoje={hoje} concluindo={concluindo}
+              onCumprir={(i) => void cumprir(i)} onReabrir={reabrir} onAbrir={abrirAfazer} onMudou={mudou} onVerLista={() => escolher({ vista: 'lista' })} />
           ) : vista === 'quadro' ? (
-            <QuadroAfazeres itens={filtrados} hoje={hoje} concluindo={concluindo} onCumprir={(i) => void cumprir(i)} onAbrir={abrir} />
+            <QuadroAfazeres itens={filtrados} hoje={hoje} concluindo={concluindo} onCumprir={(i) => void cumprir(i)} onAbrir={abrirAfazer} />
           ) : (
             <>
               <div className="k-tabela-caixa">
                 {naLista.length > 0
-                  ? <ListaAfazeres itens={naLista} hoje={hoje} concluindo={concluindo} onCumprir={(i) => void cumprir(i)} onAbrir={abrir}
+                  ? <ListaAfazeres itens={naLista} hoje={hoje} concluindo={concluindo} onCumprir={(i) => void cumprir(i)} onAbrir={abrirAfazer}
                       onReabrir={(i) => void reabrir(i)} podeReabrir={podeReabrir(sessao)} />
                   : todos.length > 0
                     ? <Vazio titulo="Nada com este filtro">Troque o tipo, a pessoa ou a busca.</Vazio>
@@ -204,7 +195,6 @@ function Prazos({ sessao, onAtualizarResumo }: { sessao: SessaoRito; onAtualizar
       )}
 
       {janelas}
-      {cartao && <CartaoAberto cardId={cartao} sessao={sessao} onFechar={() => setCartao(null)} onMudou={() => void mudou()} />}
     </Pagina>
   );
 }

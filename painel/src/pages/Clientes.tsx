@@ -6,8 +6,8 @@ import {
   Mail, MapPin, Megaphone, MessageCircle, Pencil, Phone, Plus, Receipt, RotateCcw, ShieldAlert, UserCheck, UserPlus, Users, UserX,
 } from 'lucide-react';
 import {
-  clientesApi, ErroApi, honorariosApi, leadsApi, lgpdApi, prazosApi,
-  type Cliente, type FichaCliente, type Honorario, type Lead, type Prazo, type SessaoRito,
+  clientesApi, ErroApi, honorariosApi, leadsApi, lgpdApi, 
+  type Cliente, type FichaCliente, type Honorario, type Lead, type SessaoRito,
 } from '../lib/api';
 import { documentoValido, emailValido, limparDocumento, mascaraCpfCnpj } from '../lib/documento';
 import { diffDiasIso, formatarCpfCnpj, hojeIso } from '../lib/format';
@@ -18,6 +18,10 @@ import { CamposPersonalizados } from '../components/CamposPersonalizados';
 import { CampanhasMeta } from '../components/CampanhasMeta';
 import { PaginaDocumentos } from './Documentos';
 import { VerContrato } from '../components/VerContrato';
+import { abrirItem, fecharItem, useItem, useLugarDaLista } from '../lib/endereco';
+import { ehFatal, ordenar } from '../lib/afazeres';
+import { abrirAfazer, useAcoes, useAfazeres } from '../components/afazeres/Comum';
+import { ListaAfazeres } from '../components/afazeres/Lista';
 import {
  Avatar, Busca, Campo, Chips, dataBr, FalhaAoCarregar, Grupo, Kpi, Modal, Pagina, Pilula, reais, Tabela, Topo, Vazio, type Coluna,
 } from '../ui/kit';
@@ -41,7 +45,7 @@ const ORIGEM: Record<Lead['origem'], string> = {
 const erroMsg = (e: unknown, padrao: string) => (e instanceof ErroApi ? e.message : padrao);
 const ir = (secao: string) => window.dispatchEvent(new CustomEvent('rito:ir', { detail: secao }));
 
-export function PaginaClientes({ sessao, onAtualizarResumo, onAbrirCaso, clienteInicial, abaInicial = 'clientes', noDrive = false }: Props) {
+export function PaginaClientes({ sessao, onAtualizarResumo, onAbrirCaso, abaInicial = 'clientes', noDrive = false }: Props) {
   const [aba] = useState<'clientes' | 'contatos' | 'documentos' | 'campanhas'>(abaInicial);
   const [clientes, setClientes] = useState<Cliente[] | null>(null);
   const [leads, setLeads] = useState<Lead[]>([]);
@@ -52,12 +56,10 @@ export function PaginaClientes({ sessao, onAtualizarResumo, onAbrirCaso, cliente
   const [tipo, setTipo] = useState<'todos' | 'PF' | 'PJ'>('todos');
   const [resp, setResp] = useState<string>('todos');
   const [segmento, setSegmento] = useState<'todos' | 'atrasados' | 'receber' | 'sem-processo' | 'novos'>('todos');
-  const [aberto, setAberto] = useState<number | null>(clienteInicial ?? null);
+  const aberto = useItem('cliente');
   const [form, setForm] = useState<Cliente | 'novo' | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
-
-  useEffect(() => { if (clienteInicial) setAberto(clienteInicial); }, [clienteInicial]);
 
   const carregar = useCallback(async () => {
     const [c, l] = await Promise.allSettled([clientesApi.listar('', 'todos', 500), leadsApi.listar('abertos')]);
@@ -67,6 +69,8 @@ export function PaginaClientes({ sessao, onAtualizarResumo, onAbrirCaso, cliente
     setFalha({ clientes: c.status === 'rejected', leads: l.status === 'rejected' });
   }, []);
   useEffect(() => { void carregar(); }, [carregar]);
+  const guardarLugar = useLugarDaLista(!!aberto, () => void carregar());
+  const abrirCliente = (id: number) => { guardarLugar(); abrirItem('cliente', id); };
 
   const lista = clientes || [];
   const juridico = sessao.permissoes.juridico;
@@ -105,26 +109,11 @@ export function PaginaClientes({ sessao, onAtualizarResumo, onAbrirCaso, cliente
       setAviso(`${r.cliente.nome} agora é cliente.`);
       await carregar();
       onAtualizarResumo?.();
-      setAberto(r.cliente.id);
+      abrirCliente(r.cliente.id);
     } catch (e) { setErro(erroMsg(e, 'Não foi possível converter o contato.')); }
   }
   async function arquivarLead(l: Lead) {
     try { await leadsApi.arquivar(l.id); await carregar(); onAtualizarResumo?.(); } catch (e) { setErro(erroMsg(e, 'Não foi possível arquivar.')); }
-  }
-
-  if (aberto) {
-    return (
-      <PaginaDoCliente
-        id={aberto}
-        sessao={sessao}
-        onVoltar={() => { setAberto(null); void carregar(); }}
-        onEditar={(c) => setForm(c)}
-        onAbrirCaso={onAbrirCaso}
-        recarregarLista={carregar}
-        form={form}
-        fecharForm={() => setForm(null)}
-      />
-    );
   }
 
   const primeiroNome = (n: string) => n.split(' ')[0];
@@ -178,6 +167,21 @@ export function PaginaClientes({ sessao, onAtualizarResumo, onAbrirCaso, cliente
   ];
 
   return (
+    <>
+    {aberto && (
+      <PaginaDoCliente
+        key={aberto}
+        id={aberto}
+        sessao={sessao}
+        onVoltar={() => fecharItem('cliente')}
+        onEditar={(c) => setForm(c)}
+        onAbrirCaso={onAbrirCaso}
+        recarregarLista={carregar}
+        form={form}
+        fecharForm={() => setForm(null)}
+      />
+    )}
+    <div hidden={!!aberto}>
     <Pagina>
       <Topo
         titulo={({ clientes: 'Clientes', contatos: 'Contatos', documentos: 'Documentos', campanhas: 'Campanhas' } as const)[aba]}
@@ -240,7 +244,7 @@ export function PaginaClientes({ sessao, onAtualizarResumo, onAbrirCaso, cliente
             colunas={colunas}
             linhas={filtrados}
             chave={(c) => c.id}
-            onLinha={(c) => setAberto(c.id)}
+            onLinha={(c) => abrirCliente(c.id)}
             reiniciarCom={`${busca}|${situacao}|${tipo}|${resp}|${segmento}`}
             rotulo="clientes"
             porPagina={25}
@@ -265,7 +269,7 @@ export function PaginaClientes({ sessao, onAtualizarResumo, onAbrirCaso, cliente
 
       {aba === 'campanhas' && <Grupo icone={Megaphone} titulo="Anúncios da Meta"><div className="k-tabela-caixa p-5"><CampanhasMeta /></div></Grupo>}
 
-      {form && (
+      {form && !aberto && (
         <FormCliente
           cliente={form === 'novo' ? null : form}
           onFechar={() => setForm(null)}
@@ -274,11 +278,13 @@ export function PaginaClientes({ sessao, onAtualizarResumo, onAbrirCaso, cliente
             setAviso(novo ? `${c.nome} cadastrado.` : `Cadastro de ${c.nome} atualizado.`);
             await carregar();
             onAtualizarResumo?.();
-            if (novo) setAberto(c.id);
+            if (novo) abrirCliente(c.id);
           }}
         />
       )}
     </Pagina>
+    </div>
+    </>
   );
 }
 
@@ -288,8 +294,7 @@ function PaginaDoCliente({ id, sessao, onVoltar, onEditar, onAbrirCaso, recarreg
   recarregarLista: () => Promise<void>; form: Cliente | 'novo' | null; fecharForm: () => void;
 }) {
   const [ficha, setFicha] = useState<FichaCliente | null>(null);
-  const [prazos, setPrazos] = useState<Prazo[] | null>(null); // nulo: não carregou
-  const [honorarios, setHonorarios] = useState<Honorario[]>([]);
+  const [honorarios, setHonorarios] = useState<Honorario[] | null>([]); // nulo: não carregou
   const [contratoAberto, setContratoAberto] = useState<Honorario | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -299,15 +304,16 @@ function PaginaDoCliente({ id, sessao, onVoltar, onEditar, onAbrirCaso, recarreg
 
   const carregar = useCallback(async () => {
     try {
-      const [f, p, h] = await Promise.all([
+      const [f, h] = await Promise.all([
         clientesApi.ficha(id),
-        juridico ? prazosApi.listar('aberto', id).then((r) => r.prazos).catch(() => null) : Promise.resolve([]),
-        financeiro ? honorariosApi.listar(id).then((r) => r.honorarios).catch(() => []) : Promise.resolve([]),
+        financeiro ? honorariosApi.listar(id).then((r) => r.honorarios).catch(() => null) : Promise.resolve([]),
       ]);
-      setFicha(f); setPrazos(p); setHonorarios(h);
+      setFicha(f); setHonorarios(h); setErro(null);
     } catch (e) { setErro(erroMsg(e, 'Não foi possível abrir o cliente.')); }
-  }, [id, juridico, financeiro]);
+  }, [id, financeiro]);
   useEffect(() => { void carregar(); }, [carregar]);
+  const dosPrazos = useAfazeres(recarregarLista, { cliente: id });
+  const acoes = useAcoes(dosPrazos.mudou);
 
   if (!ficha) {
     return (
@@ -318,9 +324,11 @@ function PaginaDoCliente({ id, sessao, onVoltar, onEditar, onAbrirCaso, recarreg
     );
   }
   const c = ficha.cliente;
-  const emAberto = honorarios.reduce((s, h) => s + (h.em_aberto_centavos || 0), 0);
-  const recebido = honorarios.reduce((s, h) => s + (h.recebido_centavos || 0), 0);
-  const atrasados = (prazos || []).filter((p) => p.vencimento < hojeIso()).length;
+  const emAberto = (honorarios || []).reduce((s, h) => s + (h.em_aberto_centavos || 0), 0);
+  const recebido = (honorarios || []).reduce((s, h) => s + (h.recebido_centavos || 0), 0);
+  // prazo fatal em aberto, na ordem do vencimento; sem resposta do servidor não há número nem "nada atrasado"
+  const fatais = dosPrazos.dados ? ordenar(dosPrazos.dados.itens.filter((i) => ehFatal(i) && !i.feito), 'proximo', dosPrazos.dados.hoje) : [];
+  const atrasados = fatais.filter((i) => i.data && i.data < dosPrazos.dados!.hoje).length;
   const pendentes = ficha.documentos_pendentes.filter((d) => d.situacao === 'pendente');
 
   async function alternarAtivo() {
@@ -370,12 +378,15 @@ function PaginaDoCliente({ id, sessao, onVoltar, onEditar, onAbrirCaso, recarreg
       <Grupo icone={FolderOpen} titulo="Resumo">
         <div className="k-grade k-g4">
           <Kpi icone={Briefcase} rotulo="Processos" valor={ficha.processos.length} nota={`${ficha.processos.filter((p) => !p.arquivado).length} ativos`} />
-          <Kpi icone={CalendarClock} rotulo="Prazos em aberto" valor={juridico && prazos ? prazos.length : '—'} tom={atrasados ? 'urgente' : undefined}
-            nota={!juridico ? 'sem acesso ao jurídico' : !prazos ? 'não consegui carregar' : atrasados ? `${atrasados} atrasado${atrasados > 1 ? 's' : ''}` : 'nada atrasado'} />
-          <Kpi escuro icone={Receipt} rotulo="A receber" valor={financeiro ? reais(emAberto, true) : '—'} nota={financeiro ? `${reais(recebido, true)} já recebido` : 'sem acesso ao financeiro'} />
+          <Kpi icone={CalendarClock} rotulo="Prazos em aberto" valor={juridico && dosPrazos.dados ? fatais.length : '—'} tom={atrasados ? 'urgente' : undefined}
+            nota={!juridico ? 'sem acesso ao jurídico' : dosPrazos.falha ? 'não consegui carregar' : !dosPrazos.dados ? 'carregando…' : atrasados ? `${atrasados} atrasado${atrasados > 1 ? 's' : ''}` : 'nada atrasado'} />
+          <Kpi escuro icone={Receipt} rotulo="A receber" valor={financeiro && honorarios ? reais(emAberto, true) : '—'} nota={!financeiro ? 'sem acesso ao financeiro' : !honorarios ? 'não consegui carregar' : `${reais(recebido, true)} já recebido`} />
           <Kpi icone={FileText} rotulo="Documentos pendentes" valor={pendentes.length} tom={pendentes.length ? 'alerta' : undefined} nota={pendentes.length ? 'aguardando o cliente' : 'nada pendente'} />
         </div>
       </Grupo>
+
+      {acoes.erro && <div className="k-aviso" data-tom="urgente" role="alert">{acoes.erro}</div>}
+      {acoes.janelas}
 
       <CamposPersonalizados alvo="cliente" id={c.id} podeEditar />
 
@@ -400,26 +411,16 @@ function PaginaDoCliente({ id, sessao, onVoltar, onEditar, onAbrirCaso, recarreg
 
           {juridico && (
             <Grupo icone={CalendarClock} titulo="Prazos em aberto">
-              {!prazos ? <FalhaAoCarregar oQue="os prazos deste cliente" onTentar={() => void carregar()} /> : prazos.length ? (
-                <div className="k-lista">
-                  {prazos.map((p) => {
-                    const sem = semaforoPorDias(diffDiasIso(p.vencimento));
-                    return (
-                      <div key={p.id} className="k-linha">
-                        <span className="sl-data">{dataBr(p.vencimento).slice(0, 5)}</span>
-                        <span className="k-linha-corpo"><b>{p.descricao}</b><small>{p.numero_cnj || 'sem processo'}{p.responsavel_nome ? ` · ${p.responsavel_nome}` : ''}</small></span>
-                        <Pilula tom={sem.tom} completo={sem.completo}>{sem.rotulo}</Pilula>
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : <div className="k-lista"><div className="k-vazio">Nenhum prazo em aberto.</div></div>}
+              {dosPrazos.falha ? <FalhaAoCarregar oQue="os prazos deste cliente" motivo={dosPrazos.falha.motivo} onTentar={() => void dosPrazos.carregar()} />
+                : !dosPrazos.dados ? <p className="k-suave">Carregando…</p>
+                  : fatais.length ? <ListaAfazeres itens={fatais} hoje={dosPrazos.dados.hoje} curta concluindo={acoes.concluindo} onCumprir={(i) => void acoes.cumprir(i)} onAbrir={abrirAfazer} />
+                    : <div className="k-lista"><div className="k-vazio">Nenhum prazo fatal em aberto.</div></div>}
             </Grupo>
           )}
 
           {financeiro && (
             <Grupo icone={Receipt} titulo="Honorários">
-              {honorarios.length ? (
+              {!honorarios ? <FalhaAoCarregar oQue="os honorários deste cliente" onTentar={() => void carregar()} /> : honorarios.length ? (
                 <div className="k-lista">
                   {honorarios.map((h) => (
                     <button type="button" key={h.id} className="k-linha k-linha-clicavel w-full text-left" onClick={() => setContratoAberto(h)}>
