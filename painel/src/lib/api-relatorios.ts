@@ -35,6 +35,10 @@ export interface ResumoFinanceiro {
   serie: Array<{ mes: string; entradas_centavos: number; saidas_centavos: number; faturado_centavos: number }>;
   lancamentos: LancamentoFinanceiro[];
   a_receber: Array<{ id: number; descricao: string; vencimento: string | null; modalidade: string; cliente_nome: string | null; cliente_id: number; saldo: number; atrasado: boolean }>;
+  esperados?: {
+    exito: { contratos: number; estimados: number; valor_centavos: number | null; sem_percentual: number; sem_processo: number; sem_valor_causa: number; processo_arquivado: number };
+    causas: { processos: number; com_valor: number; sem_valor: number; valor_causa_centavos: number | null };
+  };
 }
 
 type Serie = Array<{ mes: string; valor: number }>;

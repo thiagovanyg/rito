@@ -702,6 +702,8 @@ export const processosApi = {
       `/api/processos?limite=${LIMITE_DAS_LISTAS}${busca.trim() ? `&busca=${encodeURIComponent(busca.trim())}` : ''}`,
       { porEquipe: opcoes.porEquipe },
     ),
+  /** para ligar um contrato ao processo do cliente (arquivados ficam fora) */
+  doCliente: (cliente: number) => api<{ processos: ProcessoResumo[] }>(`/api/processos?cliente=${cliente}&limite=500`),
   /** o processo novo entra na equipe escolhida no topo (a API lê o cabeçalho) */
   criar: (dados: {
     numero_cnj: string;

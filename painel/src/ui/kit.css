@@ -1313,3 +1313,12 @@ button.k-nome-link:hover { text-decoration: underline; text-underline-offset: 3p
 button.k-tarefa-certo { cursor: pointer; }
 button.k-tarefa-certo:hover { border-color: var(--sem-verde); background: color-mix(in srgb, var(--sem-verde) var(--sem-pf), transparent); }
 .k-tarefa-certo[data-feito='true'] { border-color: transparent; background: color-mix(in srgb, var(--sem-verde) var(--sem-pf), transparent); color: var(--sem-verde); }
+
+/* ---------- honorários esperados ---------- */
+.k-esperado { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 12px 14px; border-radius: var(--rito-canto); border: 1px solid var(--sl-linha); background: var(--sl-interno); }
+.k-esperado > span { font-size: 14px; font-weight: 500; }
+.k-esperado > b { font-size: 28px; font-weight: 300; letter-spacing: -0.03em; line-height: 1.1; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.k-esperado > small { font-size: 13px; color: var(--sl-suave); line-height: 1.4; }
+.k-esperado > small.k-texto-alerta { color: var(--sem-amarelo); }
+button.k-rank-nome { cursor: pointer; text-align: left; text-decoration: underline; text-decoration-color: var(--sl-linha); text-underline-offset: 3px; }
+button.k-rank-nome:hover { text-decoration-color: currentColor; }

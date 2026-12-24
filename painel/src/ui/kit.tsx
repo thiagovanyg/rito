@@ -382,14 +382,17 @@ export function Legenda({ series }: { series: Array<{ nome: string; tom?: '2' | 
   return <div className="k-legenda">{series.map((s) => <span key={s.nome}><i data-serie={s.tom} />{s.nome}</span>)}</div>;
 }
 
-export function Ranking({ itens, formatar = String, tom }: { itens: Array<{ nome: string; valor: number; nota?: string; tom?: 'urgente' | 'azul'; aviso?: string }>; formatar?: (n: number) => string; tom?: 'urgente' | 'azul' }) {
+export function Ranking({ itens, formatar = String, tom }: { itens: Array<{ chave?: string; nome: string; valor: number; nota?: string; tom?: 'urgente' | 'azul'; aviso?: string; abrir?: () => void }>; formatar?: (n: number) => string; tom?: 'urgente' | 'azul' }) {
   const max = Math.max(1, ...itens.map((i) => i.valor));
   if (!itens.length) return <div className="k-vazio">Sem dados no período.</div>;
   return (
     <div className="k-rank">
       {itens.map((i) => (
-        <div key={i.nome} className="k-rank-linha">
-          <span className="truncate">{i.nome}{i.nota && <span className="k-suave"> · {i.nota}</span>}</span>
+        <div key={i.chave ?? i.nome} className="k-rank-linha">
+          <span className="truncate">
+            {i.abrir ? <button type="button" className="k-rank-nome" onClick={i.abrir}>{i.nome}</button> : i.nome}
+            {i.nota && <span className="k-suave"> · {i.nota}</span>}
+          </span>
           <span className="tabular-nums">{i.aviso && <span className="k-texto-urgente">{i.aviso} · </span>}{formatar(i.valor)}</span>
           <div className="k-rank-trilho"><i data-tom={i.tom ?? tom} style={{ width: `${(i.valor / max) * 100}%` }} /></div>
         </div>

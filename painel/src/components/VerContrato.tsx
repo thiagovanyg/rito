@@ -4,6 +4,8 @@ import { arquivosApi, type DocumentoArquivo, type Honorario } from '../lib/api';
 import { dataBr, Modal, Pilula, reais } from '../ui/kit';
 import { podeVer, VerDocumento } from './VerDocumento';
 
+/** null = o cargo não vê valores: nunca "R$ 0,00" */
+const quantia = (v: number | null) => (v === null || v === undefined ? '—' : reais(v));
 const MODALIDADE: Record<Honorario['modalidade'], string> = { fixo: 'Fixo', parcelado: 'Parcelado', exito: 'Êxito', fatura: 'Fatura' };
 
 // Ficha do contrato de honorários + o arquivo assinado (quando está no cofre do cliente).
@@ -21,6 +23,8 @@ export function VerContrato({ contrato: h, onFechar }: { contrato: Honorario; on
       .catch(() => setArquivos([]));
   }, [h.cliente_id, h.processo_id]);
 
+  // êxito puro: não há valor combinado em dinheiro, há o percentual
+  const soExito = h.modalidade === 'exito' && h.valor_total_centavos === 0;
   const pct = h.valor_total_centavos ? Math.min(100, Math.round((h.recebido_centavos / h.valor_total_centavos) * 100)) : 0;
   const linhas: Array<[string, string]> = [
     ['Cliente', h.cliente_nome || '—'],
@@ -38,13 +42,13 @@ export function VerContrato({ contrato: h, onFechar }: { contrato: Honorario; on
           <div className="k-contrato-topo">
             <div>
               <span className="k-suave text-[13px]">Combinado</span>
-              <div className="text-[28px] tracking-[-0.03em] tabular-nums">{reais(h.valor_total_centavos)}</div>
+              <div className="text-[28px] tracking-[-0.03em] tabular-nums">{soExito ? `Só no êxito${h.percentual_exito ? ` · ${h.percentual_exito}%` : ''}` : quantia(h.valor_total_centavos)}</div>
             </div>
             {h.situacao === 'quitado' ? <Pilula tom="ok">Quitado</Pilula> : h.situacao === 'cancelado' ? <Pilula tom="suave">Cancelado</Pilula> : h.atrasado ? <Pilula tom="urgente">Atrasado</Pilula> : <Pilula tom="azul">Em aberto</Pilula>}
           </div>
           <div>
-            <div className="flex justify-between text-[13px] mb-1.5"><span>Recebido {reais(h.recebido_centavos)}</span><span className="k-suave">falta {reais(h.em_aberto_centavos)}</span></div>
-            <div className="k-rank-trilho"><i style={{ width: `${pct}%` }} data-tom={h.atrasado ? 'urgente' : undefined} /></div>
+            <div className="flex justify-between text-[13px] mb-1.5"><span>Recebido {quantia(h.recebido_centavos)}</span>{!soExito && <span className="k-suave">falta {quantia(h.em_aberto_centavos)}</span>}</div>
+            {!soExito && h.valor_total_centavos !== null && <div className="k-rank-trilho"><i style={{ width: `${pct}%` }} data-tom={h.atrasado ? 'urgente' : undefined} /></div>}
           </div>
           <dl className="k-ficha">
             {linhas.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}

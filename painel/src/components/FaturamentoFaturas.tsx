@@ -13,6 +13,7 @@ import {
   type PreFatura,
 } from '../lib/api-faturamento';
 import { formatarDataCurta, hojeIso } from '../lib/format';
+import { FaturaAberta } from './VerFatura';
 
 const CARTAO = 'rounded-[26px] border border-black/[0.06] bg-white p-5 space-y-4';
 const INPUT = 'w-full rounded-xl border border-black/[0.08] bg-white px-3 py-2 text-sm focus:outline-none focus:border-[#e07a5f]';
@@ -134,7 +135,6 @@ export function FaturamentoFaturas({ onAbrirCaso, onIrRevisao, onAviso, onErro }
             onAviso(`Fatura nº ${f.numero} cancelada. As horas voltaram para aprovadas e a conta em Honorários foi cancelada.`);
             void carregar();
           }}
-          onErro={(e) => erro(e, 'Erro na fatura.')}
         />
       )}
     </div>
@@ -339,121 +339,6 @@ function Memoria({ pre }: { pre: PreFatura }) {
           ))}
         </ul>
       )}
-    </div>
-  );
-}
-
-function FaturaAberta({ id, onFechar, onCancelada, onErro }: { id: number; onFechar: () => void; onCancelada: (f: Fatura) => void; onErro: (e: unknown) => void }) {
-  const [dados, setDados] = useState<Awaited<ReturnType<typeof faturasApi.ver>> | null>(null);
-  const [cancelando, setCancelando] = useState(false);
-  const [motivo, setMotivo] = useState('');
-
-  useEffect(() => {
-    faturasApi.ver(id).then(setDados).catch((e) => { onErro(e); onFechar(); });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
-
-  async function cancelar(e: FormEvent) {
-    e.preventDefault();
-    if (!motivo.trim()) return;
-    try {
-      const r = await faturasApi.cancelar(id, motivo.trim());
-      onCancelada(r.fatura);
-    } catch (err) {
-      onErro(err);
-    }
-  }
-
-  const f = dados?.fatura;
-  return (
-    <div className="fixed inset-0 z-40 bg-black/30 flex justify-end" onClick={onFechar}>
-      <div onClick={(e) => e.stopPropagation()} className="w-full max-w-xl h-full overflow-y-auto bg-white p-6 space-y-4 shadow-xl">
-        <div className="flex items-center justify-between">
-          <div className="text-sm font-semibold">{f ? `Fatura nº ${f.numero}` : 'Carregando…'}</div>
-          <button type="button" onClick={onFechar} className="cursor-pointer" aria-label="Fechar"><X className="w-4 h-4" /></button>
-        </div>
-        {f && dados && (
-          <>
-            <div className="text-xs text-neutral-500 space-y-0.5">
-              <div>{f.cliente_nome} · {f.caso_titulo} · {REGIME[f.regime] || f.regime}</div>
-              <div>Período {formatarDataCurta(f.periodo_de)} a {formatarDataCurta(f.periodo_ate)} · vencimento {formatarDataCurta(f.vencimento)}</div>
-              {f.situacao === 'cancelada' && <div className="text-red-700">Cancelada em {formatarDataCurta(f.cancelada_em)}: {f.motivo_cancelamento}</div>}
-            </div>
-            <div className="rounded-2xl bg-[#faf9f7] p-4 space-y-1 text-xs">
-              {([
-                ['Horas', n(f.valor_horas_centavos) + n(f.desconto_teto_centavos)],
-                ['Corte pelo teto', -n(f.desconto_teto_centavos)],
-                ['Valor fixo', n(f.valor_fixo_centavos)],
-                ['Excedente da franquia', n(f.valor_excedente_centavos)],
-                ['Por processo', n(f.valor_processos_centavos)],
-                ['Despesas reembolsáveis', n(f.valor_despesas_centavos)],
-              ] as Array<[string, number]>)
-                .filter(([, v]) => v !== 0)
-                .map(([r, v]) => (
-                  <div key={r} className="flex justify-between"><span className="text-neutral-600">{r}</span><span className={`tabular-nums ${v < 0 ? 'text-red-700' : ''}`}>{formatarReais(v)}</span></div>
-                ))}
-              <div className="flex justify-between border-t border-black/[0.06] pt-1.5 font-semibold"><span>Total</span><span className="tabular-nums">{formatarReais(n(f.valor_total_centavos))}</span></div>
-            </div>
-            {f.observacoes && <p className="text-xs text-neutral-600">{f.observacoes}</p>}
-            {dados.apontamentos.length > 0 && (
-              <div className="space-y-1.5">
-                <div className="text-xs font-semibold">Horas ({dados.apontamentos.length})</div>
-                <ul className="divide-y divide-black/[0.05] rounded-xl border border-black/[0.06]">
-                  {dados.apontamentos.map((a) => (
-                    <li key={a.id} className="px-3 py-2 text-[11px]">
-                      <div className="flex justify-between gap-2">
-                        <span>{formatarDataCurta(a.data)} · {a.usuario_nome}</span>
-                        <span className="tabular-nums">{a.situacao === 'glosado' ? 'glosado' : formatarDuracao(a.minutos_faturados ?? a.minutos)}{a.faturavel ? '' : ' · não faturável'}</span>
-                      </div>
-                      <div className="text-neutral-500 break-words">{a.descricao}</div>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            {dados.processos.length > 0 && (
-              <div className="space-y-1.5">
-                <div className="text-xs font-semibold">Processos cobrados ({dados.processos.length})</div>
-                <ul className="text-[11px] space-y-1">
-                  {dados.processos.map((p) => (
-                    <li key={`${p.processo_id}-${p.competencia}`} className="flex justify-between"><span className="font-mono">{p.numero_cnj}{p.competencia ? ` · ${p.competencia.slice(5, 7)}/${p.competencia.slice(0, 4)}` : ''}</span><span className="tabular-nums">{formatarReais(n(p.valor_centavos))}</span></li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            {dados.despesas.length > 0 && (
-              <div className="space-y-1.5">
-                <div className="text-xs font-semibold">Despesas ({dados.despesas.length})</div>
-                <ul className="divide-y divide-black/[0.05] rounded-xl border border-black/[0.06]">
-                  {dados.despesas.map((d) => (
-                    <li key={d.id} className="px-3 py-2 text-[11px]">
-                      <div className="flex justify-between gap-2">
-                        <span>{formatarDataCurta(d.data)} · {d.usuario_nome}{d.tipo_despesa_nome ? ` · ${d.tipo_despesa_nome}` : ''}</span>
-                        <span className="tabular-nums">{formatarReais(n(d.valor_centavos))}</span>
-                      </div>
-                      <div className="text-neutral-500 break-words">{d.descricao}</div>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            {f.situacao === 'emitida' && (
-              cancelando ? (
-                <form onSubmit={cancelar} className="rounded-2xl border border-red-200 p-3 space-y-2">
-                  <div className="text-xs text-red-800">Cancelar devolve as horas e despesas para “aprovado” e cancela a conta em Honorários. Se já houver pagamento, estorne antes em Honorários.</div>
-                  <input value={motivo} onChange={(e) => setMotivo(e.target.value)} maxLength={500} placeholder="Motivo do cancelamento" className={INPUT} autoFocus />
-                  <div className="flex justify-end gap-2">
-                    <button type="button" onClick={() => setCancelando(false)} className="rounded-full px-4 py-2 text-xs text-neutral-600 hover:bg-[#f6f5f2] cursor-pointer">Voltar</button>
-                    <button type="submit" disabled={!motivo.trim()} className="rounded-full bg-red-700 text-white px-4 py-2 text-xs font-medium disabled:opacity-40 cursor-pointer">Cancelar fatura</button>
-                  </div>
-                </form>
-              ) : (
-                <button type="button" onClick={() => setCancelando(true)} className="rounded-full border border-red-200 text-red-700 px-4 py-2 text-xs cursor-pointer">Cancelar fatura…</button>
-              )
-            )}
-          </>
-        )}
-      </div>
     </div>
   );
 }

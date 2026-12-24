@@ -6,6 +6,9 @@ import type { PermissaoFaturamento } from './api-faturamento';
 export const cargoPode = (s: SessaoRito, modulo: ModuloCargo, acao: AcaoCargo = 'ver') =>
   !s.cargo || s.usuario.papel === 'dono' || !!s.cargo.permissoes.modulos[modulo]?.includes(acao);
 
+/** o cargo mostra dinheiro? Sem isso a API manda os valores vazios, e a tela não pode desenhar "R$ 0,00" no lugar */
+export const veValores = (s: SessaoRito) => !s.cargo || s.usuario.papel === 'dono' || s.cargo.permissoes.especiais.includes('ver_valores');
+
 export function temPermissao(s: SessaoRito, p: PermissaoFaturamento): boolean {
   return s.usuario.papel === 'dono' || (s.permissoes.faturamento ?? []).includes(p);
 }
