@@ -1,6 +1,7 @@
 // Cliente das rotas de configuração: senha, ajustes do Radar, tokens pessoais, webhooks e chaves de integração.
 // Formatos conferidos em api/src/auth.js, ajustes.js, webhooks.js e integracao.js.
 import { api, type SessaoRito } from './api';
+import { definirFusoEscritorio } from './format';
 
 // ---------------------------------------------------------------- conta
 export const contaApi = {
@@ -28,13 +29,15 @@ export interface Ajustes {
   limites: LimitesRadar;
   /** feriados locais, AAAA-MM-DD (usados na contagem de prazos) */
   feriados: string[];
+  /** fuso em uso (o escolhido ou, sem escolha, Manaus) */
+  fuso: string;
 }
 
 export const ajustesApi = {
   obter: () => api<Ajustes & { padrao: { limites: LimitesRadar } }>('/api/ajustes'),
   /** PUT /api/ajustes — os limites enviados são mesclados aos atuais; feriados (se enviados) substituem a lista */
-  salvar: (dados: { limites?: Partial<LimitesRadar>; feriados?: string[] }) =>
-    api<Ajustes>('/api/ajustes', { method: 'PUT', body: dados }),
+  salvar: (dados: { limites?: Partial<LimitesRadar>; feriados?: string[]; fuso?: string }) =>
+    api<Ajustes>('/api/ajustes', { method: 'PUT', body: dados }).then((r) => { definirFusoEscritorio(r.fuso); return r; }),
 };
 
 // ---------------------------------------------------------------- tokens de API pessoais (cada um os seus)

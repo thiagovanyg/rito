@@ -80,7 +80,7 @@ function cnj(n) {
   const dv = 98n - (BigInt(`${seq}2026826010000`) % 97n);
   return `${seq}${String(dv).padStart(2, '0')}20268260100`;
 }
-const HOJE = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+const HOJE = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Manaus' }).format(new Date());
 const dia = (n) => new Date(Date.parse(`${HOJE}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 const TEXTO = (x) => `Intimação fictícia ${x}: fica a parte autora intimada para se manifestar sobre a contestação no prazo legal.`;
 

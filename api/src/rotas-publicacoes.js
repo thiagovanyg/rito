@@ -5,6 +5,7 @@ import { falha, texto, inteiro, booleano, data } from './http.js';
 import { exigirJuridico, exigirAdvogado } from './auth.js';
 import { registrarAuditoria } from './auditoria.js';
 import { hoje as hojeLocal, somarDias } from './datas.js';
+import { FUSO_BRASILIA } from './fusos.js';
 import { chaveDe } from './fluxos.js';
 import { origemPublica } from './rotas-conexoes.js';
 import { fasesDe } from './rotas-fluxos.js';
@@ -141,7 +142,7 @@ export async function rotasPublicacoes(req, caminho, corpo, u, params) {
 
   if (caminho === '/api/publicacoes/conferencia' && m === 'GET') {
     exigirAdvogado(u);
-    const ate = data(params.get('ate'), { campo: 'até' }) ?? hojeLocal();
+    const ate = data(params.get('ate'), { campo: 'até' }) ?? hojeLocal(new Date(), FUSO_BRASILIA);
     const de = data(params.get('de'), { campo: 'desde' }) ?? somarDias(ate, -180);
     return [200, { de, ate, fontes: await conferencia({ de, ate }), datas_a_conferir: await datasAConferir() }];
   }

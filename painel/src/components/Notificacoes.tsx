@@ -17,6 +17,7 @@ const ICONE: Record<string, typeof Bell> = {
 
 function quandoTexto(q?: string | null): string {
   if (!q) return '';
+  if (q.length === 10 && diffDiasIso(q) === 0) return 'hoje'; // data sem hora: "8 h" pareceria o tempo que falta
   const d = new Date(q.length === 10 ? `${q}T12:00:00` : q);
   if (Number.isNaN(d.getTime())) return '';
   const min = Math.round((Date.now() - d.getTime()) / 60000);

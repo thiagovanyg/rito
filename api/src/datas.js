@@ -8,7 +8,7 @@
 // O RESULTADO É UMA ESTIMATIVA: feriados locais e suspensões de expediente de cada tribunal não estão aqui
 // (o escritório pode cadastrar os seus em ajustes.feriados).
 
-import { FUSO } from './db.js';
+import { fusoAtual } from './db.js';
 
 const DIA = 86400000;
 const paraData = (s) => { const [a, m, d] = s.split('-').map(Number); return new Date(Date.UTC(a, m - 1, d)); };
@@ -18,8 +18,8 @@ export const diasEntre = (de, ate) => Math.round((paraData(ate) - paraData(de)) 
 export const dataValida = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && paraTexto(paraData(s)) === s;
 
 // hoje no fuso do escritório
-// (o 2º argumento é o fuso do escritório; sem ele vale o do servidor)
-export const hoje = (agora = new Date(), fuso = FUSO) => new Intl.DateTimeFormat('en-CA', { timeZone: fuso }).format(agora);
+// (sem o 2º argumento, o do escritório atendido agora)
+export const hoje = (agora = new Date(), fuso = fusoAtual()) => new Intl.DateTimeFormat('en-CA', { timeZone: fuso }).format(agora);
 
 // Domingo de Páscoa (algoritmo de Meeus/Jones/Butcher)
 function pascoa(ano) {

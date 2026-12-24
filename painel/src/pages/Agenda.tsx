@@ -45,11 +45,14 @@ import {
   type TipoCompromisso,
 } from '../lib/api-agenda';
 import {
+  diaLocal,
   diffDiasIso,
   formatarDataCurta,
   formatarDataDiaMes,
   hojeIso,
+  horaLocal as horaCurta,
   iniciais,
+  instanteDe,
   somarDiasIso,
   tomAvatar,
 } from '../lib/format';
@@ -102,23 +105,13 @@ const CLS_BTN_PRIMARIO =
 const CLS_BTN_SECUNDARIO =
   'inline-flex items-center justify-center gap-1.5 rounded-full border border-black/[0.08] bg-white hover:border-[#1c2026] text-[#1c2026] px-4 py-2 text-xs font-medium transition cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed';
 
-// ---------------------------------------------------------------- datas (fuso do navegador)
-function isoLocal(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-/** meia-noite local de um dia AAAA-MM-DD, em ISO UTC para a API */
-function inicioDoDiaIso(dia: string): string {
-  const [y, m, d] = dia.split('-').map(Number);
-  return new Date(y, m - 1, d, 0, 0, 0).toISOString();
-}
-function horaCurta(iso: string): string {
-  return new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-}
+// ---------------------------------------------------------------- datas (fuso do escritório, não o do navegador)
+/** meia-noite, no escritório, de um dia AAAA-MM-DD, em ISO UTC para a API */
+const inicioDoDiaIso = (dia: string) => instanteDe(dia)!;
 /** ISO -> valor de <input type="datetime-local"> */
-function paraInputDataHora(iso: string): string {
-  const d = new Date(iso);
-  return `${isoLocal(d)}T${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-}
+const paraInputDataHora = (iso: string) => `${diaLocal(iso)}T${horaCurta(iso)}`;
+const minutosDoDia = (iso: string) => { const [h, m] = horaCurta(iso).split(':').map(Number); return h * 60 + m; };
+const minutosDeAgora = () => minutosDoDia(new Date().toISOString());
 function erroTexto(err: unknown, padrao: string): string {
   return err instanceof ErroApi ? err.message : padrao;
 }
@@ -377,7 +370,7 @@ function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: P
           rotulo: DIAS_SEMANA_CURTO[i],
           dia: iso.slice(8, 10),
           ehHoje: iso === hoje,
-          itens: filtrados.filter((c) => isoLocal(new Date(c.inicio)) === iso),
+          itens: filtrados.filter((c) => diaLocal(c.inicio) === iso),
         };
       }),
     [filtrados, inicioSemana, hoje],
@@ -414,8 +407,9 @@ function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: P
       setErroModal('Escolha o cliente.');
       return;
     }
-    const data = new Date(form.inicio);
-    if (!form.inicio || Number.isNaN(data.getTime())) {
+    const [dia, hora] = form.inicio.split('T');
+    const inicio = instanteDe(dia, hora?.slice(0, 5));
+    if (!hora || !inicio) {
       setErroModal('Informe a data e a hora.');
       return;
     }
@@ -434,14 +428,14 @@ function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: P
     setErroModal(null);
     try {
       if (modal.modo === 'novo') {
-        const r = await compromissosApi.criar({ ...dados, tipo: form.tipo, cliente_id: Number(form.cliente_id), inicio: data.toISOString() });
+        const r = await compromissosApi.criar({ ...dados, tipo: form.tipo, cliente_id: Number(form.cliente_id), inicio });
         setAviso(`${ROTULO_TIPO[r.compromisso.tipo]} marcado para ${r.compromisso.quando}.`);
         setModal(null);
         await carregar();
         setSelecionadoId(r.compromisso.id);
       } else {
         // só manda `inicio` se mudou: mandar o mesmo horário também cancelaria o lembrete
-        const r = await compromissosApi.atualizar(modal.original.id, inicioMudou ? { ...dados, inicio: data.toISOString() } : dados);
+        const r = await compromissosApi.atualizar(modal.original.id, inicioMudou ? { ...dados, inicio } : dados);
         setAviso(
           inicioMudou
             ? `Compromisso remarcado para ${r.compromisso.quando}. O lembrete antigo foi cancelado e um novo sai na nova antecedência.`
@@ -501,10 +495,9 @@ function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: P
 
   // ---- grade de horas da semana
   const HORA_PX = 64;
-  const minutosDoDia = (iso: string) => { const d = new Date(iso); return d.getHours() * 60 + d.getMinutes(); };
-  const [agoraMin, setAgoraMin] = useState(() => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); });
+  const [agoraMin, setAgoraMin] = useState(minutosDeAgora);
   useEffect(() => {
-    const t = setInterval(() => { const d = new Date(); setAgoraMin(d.getHours() * 60 + d.getMinutes()); }, 60_000);
+    const t = setInterval(() => setAgoraMin(minutosDeAgora()), 60_000);
     return () => clearInterval(t);
   }, []);
   const faixa = useMemo(() => {
@@ -655,9 +648,9 @@ function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: P
                     <span
                       className={`w-10 h-10 rounded-xl border flex flex-col items-center justify-center shrink-0 ${ESTILO_TIPO[c.tipo]}`}
                     >
-                      <span className="text-[10px] leading-none">{formatarDataDiaMes(isoLocal(new Date(c.inicio))).split(' ')[1]}</span>
+                      <span className="text-[10px] leading-none">{formatarDataDiaMes(diaLocal(c.inicio)).split(' ')[1]}</span>
                       <span className="text-sm font-semibold leading-none tabular-nums">
-                        {isoLocal(new Date(c.inicio)).slice(8, 10)}
+                        {diaLocal(c.inicio).slice(8, 10)}
                       </span>
                     </span>
                     <div className="min-w-0">
@@ -721,7 +714,7 @@ function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: P
                 <div className="mt-3 space-y-1.5 text-xs text-neutral-600">
                   <Linha rotulo="Data e hora">
                     <span className="tabular-nums">
-                      {formatarDataCurta(isoLocal(new Date(sel.inicio)))} às {horaCurta(sel.inicio)}
+                      {formatarDataCurta(diaLocal(sel.inicio))} às {horaCurta(sel.inicio)}
                     </span>
                   </Linha>
                   <Linha rotulo="Cliente">{sel.cliente_nome ?? '—'}</Linha>
@@ -843,7 +836,7 @@ function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: P
                           {f.erro ? ` — ${f.erro}` : ''}
                         </span>
                         <span className="tabular-nums shrink-0">
-                          {formatarDataCurta(isoLocal(new Date(f.enviada_em ?? f.criado_em)))}{' '}
+                          {formatarDataCurta(diaLocal(f.enviada_em ?? f.criado_em))}{' '}
                           {horaCurta(f.enviada_em ?? f.criado_em)}
                         </span>
                       </li>

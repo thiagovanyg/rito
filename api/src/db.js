@@ -6,6 +6,7 @@
 import crypto from 'node:crypto';
 import pg from 'pg';
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { FUSO_PADRAO, fusoDosAjustes } from './fusos.js';
 
 pg.types.setTypeParser(1082, (v) => v); // date → 'AAAA-MM-DD'
 pg.types.setTypeParser(1114, (v) => v); // timestamp sem fuso → texto
@@ -17,7 +18,8 @@ pg.types.setTypeParser(1184, (v) => {
 pg.types.setTypeParser(20, (v) => Number(v)); // bigint (COUNT)
 pg.types.setTypeParser(1700, (v) => Number(v)); // numeric
 
-export const FUSO = process.env.APP_TIMEZONE || 'America/Sao_Paulo';
+// fuso do servidor: só para o que roda fora de um escritório. Dentro de um, vale o do escritório (fusoAtual)
+export const FUSO = process.env.APP_TIMEZONE || FUSO_PADRAO;
 
 let pool = null;
 const TEMPO_CONSULTA_MS = Math.max(0, Math.floor(Number(process.env.PG_TEMPO_CONSULTA_MS ?? 30000))) || 0;
@@ -94,6 +96,21 @@ export async function fecharBanco() { bancoLocal = false; if (pool) { const p = 
 
 const contexto = new AsyncLocalStorage();
 export const ctx = () => contexto.getStore() || null;
+/** o fuso do escritório atendido agora ("hoje", hora das automações, datas das peças); fora de um, o do servidor */
+export const fusoAtual = () => ctx()?.fuso || FUSO;
+
+// O fuso é lido dos ajustes uma vez por minuto por escritório (e relido na hora quando o dono troca)
+const FUSO_VALE_MS = 60000;
+const fusos = new Map(); // conta → { fuso, ate }
+export const esquecerFuso = (contaId) => fusos.delete(contaId);
+async function fusoDaConta(cliente, contaId) {
+  const guardado = fusos.get(contaId);
+  if (guardado && guardado.ate > Date.now()) return guardado.fuso;
+  const { rows: [r] } = await cliente.query('SELECT dados FROM ajustes');
+  const fuso = fusoDosAjustes(r?.dados);
+  fusos.set(contaId, { fuso, ate: Date.now() + FUSO_VALE_MS });
+  return fuso;
+}
 // roda fn FORA do contexto da requisição (tarefa em segundo plano que continua depois da resposta: usa conexões próprias)
 export const foraDoContexto = (fn) => contexto.exit(fn);
 
@@ -116,11 +133,14 @@ export async function comConta(contaId, fn, extra = {}) {
     await cliente.query(`SELECT set_config('app.conta_id', $1, false), set_config('app.usuario_id', $2, false), set_config('app.ve_todos', $3, false), set_config('app.so_lista', $4, false)`,
       [String(contaId), extra.usuarioId ? String(extra.usuarioId) : '', (extra.usuarioId ? extra.veTodos === true : extra.veTodos !== false) ? 'on' : 'off',
         extra.usuarioId && extra.soLista === true ? 'on' : 'off']);
+    // o banco também conta os dias (current_date, ::date) no fuso do escritório
+    store.fuso = await fusoDaConta(cliente, contaId);
+    await cliente.query("SELECT set_config('TimeZone', $1, false)", [store.fuso]);
     return await contexto.run(store, fn);
   } finally {
     store.liberado = true;
     // a conexão volta ao pool sem conta nem usuário definidos; se não der para limpar, é descartada
-    try { await cliente.query('RESET app.conta_id; RESET app.usuario_id; RESET app.ve_todos; RESET app.so_lista'); cliente.release(); } catch (e) { cliente.release(e); }
+    try { await cliente.query('RESET app.conta_id; RESET app.usuario_id; RESET app.ve_todos; RESET app.so_lista; RESET TimeZone'); cliente.release(); } catch (e) { cliente.release(e); }
   }
 }
 

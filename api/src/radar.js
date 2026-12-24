@@ -10,9 +10,11 @@ import { linhas } from './db.js';
 import { falha, inteiro } from './http.js';
 import { ehJuridico, veTarefasDaEquipe } from './auth.js';
 import { ordenarRadar, NIVEIS } from './urgencia.js';
+import { DIAS_URGENTE } from './prazo-cartao.js';
 import { classificar } from './movimentos.js';
 import { hoje as hojeLocal } from './datas.js';
 import { lerAjustes } from './ajustes.js';
+import { listarAfazeres } from './rotas-afazeres.js';
 import { escopoDe } from './rotas-apontamentos.js';
 import { permissoesDe } from './rotas-cobranca.js';
 import { equipeDoPedido, filtrarRadarPorEquipe } from './rotas-equipes.js';
@@ -115,6 +117,20 @@ export async function montarRadar(u, { de = 'eu', dias = 7, tipos = TIPOS, agora
         processo_id: z.processo_id, numero_cnj: z.numero_cnj, cliente: z.cliente_id ? { id: z.cliente_id, nome: z.cliente_nome } : null,
         responsavel: z.responsavel_id ? { id: z.responsavel_id, nome: z.responsavel_nome } : null,
         acoes: juridico ? ['abrir', 'cumprir', 'adiar'] : [] });
+    }
+    // o prazo fatal que está só no cartão avisa como os cadastrados (a mesma lista da tela Prazos, sem repetir)
+    if (juridico) {
+      const cadastrados = new Map(itens.map((i) => [Number(i.id.split(':')[1]), i]));
+      const urgente = new Date(Date.parse(`${hoje}T12:00:00Z`) + DIAS_URGENTE * 86400000).toISOString().slice(0, 10);
+      for (const i of (await listarAfazeres(u)).itens) {
+        if (i.tipo === 'tarefa' || i.feito || !i.data || i.data > (i.a_conferir ? urgente : ate)) continue;
+        const cadastrado = cadastrados.get(i.prazo_id);
+        if (cadastrado) { if (i.data < cadastrado.vencimento) cadastrado.vencimento = i.data; continue; }
+        if (i.tipo === 'prazo' && i.prazo_id && !i.antecipado) continue; // cadastrado que a consulta de cima deixou de fora
+        if (meu && i.responsavel && i.responsavel.id !== u.id) continue;
+        itens.push({ id: i.chave, tipo: 'prazo', titulo: i.a_conferir ? `Definir prazo: ${i.titulo}` : i.titulo, vencimento: i.data, card_id: i.card_id,
+          processo_id: i.processo?.id ?? null, numero_cnj: i.processo?.numero_cnj ?? null, cliente: i.cliente, responsavel: i.responsavel, acoes: ['abrir'] });
+      }
     }
   }
 

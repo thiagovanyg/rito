@@ -11,7 +11,7 @@
 //     1 e 2 só valem como resposta a um lembrete ainda sem resposta;
 //   • a equipe respondeu na conversa: o assistente fica quieto ali por algumas horas (os lembretes continuam).
 import { avisoAindaVale } from './cerebro.js';
-import { banco, comConta, linha, linhas, query, transacao, FUSO } from './db.js';
+import { banco, comConta, linha, linhas, query, transacao, fusoAtual } from './db.js';
 import { falha, texto, inteiro, opcao, booleano } from './http.js';
 import { ehJuridico, veTodosProcessos } from './auth.js';
 import { jidDoTelefone, provedor } from './whatsapp.js';
@@ -102,14 +102,14 @@ function validarConfig(corpo, atual) {
 }
 
 // ---------- datas no fuso do escritório ----------
-// fuso: o do escritório (cfg.fuso, de lerConfig); sem ele, o do servidor (APP_TIMEZONE)
+// fuso: o do escritório (cfg.fuso, de lerConfig); sem ele, o do escritório atendido agora
 const partes = (d, fuso) => Object.fromEntries(new Intl.DateTimeFormat('pt-BR', { timeZone: fuso, weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
   .formatToParts(d).map((x) => [x.type, x.value]));
 const diaLocal = (d, fuso) => new Date(d).toLocaleDateString('en-CA', { timeZone: fuso });
 const horaTexto = (p) => (p.minute === '00' ? `${Number(p.hour)}h` : `${Number(p.hour)}h${p.minute}`);
 
 // "hoje às 14h30" · "amanhã (sexta, 11/12) às 9h" · "na quarta, 16/12, às 10h"
-export function quandoTexto(inicio, agora = new Date(), fuso = FUSO) {
+export function quandoTexto(inicio, agora = new Date(), fuso = fusoAtual()) {
   const d = new Date(inicio);
   const p = partes(d, fuso);
   const dias = Math.round((Date.parse(diaLocal(d, fuso)) - Date.parse(diaLocal(agora, fuso))) / 86400000);
@@ -120,15 +120,15 @@ export function quandoTexto(inicio, agora = new Date(), fuso = FUSO) {
   return `${artigo} ${semana}, ${p.day}/${p.month}, às ${horaTexto(p)}`;
 }
 
-function agoraNoFuso(agora = new Date(), fuso = FUSO) {
+function agoraNoFuso(agora = new Date(), fuso = fusoAtual()) {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: fuso, weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
     .formatToParts(agora).map((x) => [x.type, x.value]));
   return { dia: { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 }[p.weekday], min: (Number(p.hour) % 24) * 60 + Number(p.minute) };
 }
 const minutos = (hhmm) => { const [h, m] = String(hhmm).split(':').map(Number); return h * 60 + (m || 0); };
-export const dentroDaJanela = (cfg, agora) => { const { min } = agoraNoFuso(agora, cfg.fuso || FUSO); return min >= minutos(cfg.janela.ini) && min < minutos(cfg.janela.fim); };
+export const dentroDaJanela = (cfg, agora) => { const { min } = agoraNoFuso(agora, cfg.fuso || fusoAtual()); return min >= minutos(cfg.janela.ini) && min < minutos(cfg.janela.fim); };
 export function foraDoExpediente(cfg, agora) {
-  const { dia, min } = agoraNoFuso(agora, cfg.fuso || FUSO);
+  const { dia, min } = agoraNoFuso(agora, cfg.fuso || fusoAtual());
   return !cfg.expediente.dias.includes(dia) || min < minutos(cfg.expediente.ini) || min >= minutos(cfg.expediente.fim);
 }
 const NOMES_DIA = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
@@ -280,7 +280,7 @@ export async function tratarRespostaLembrete(cliente, mensagem) {
 }
 
 // próximos compromissos do cliente, para "3 - meus compromissos"
-export async function agendaDoCliente(clienteId, fuso = FUSO) {
+export async function agendaDoCliente(clienteId, fuso = fusoAtual()) {
   const cs = await linhas(`SELECT * FROM compromissos WHERE cliente_id = $1 AND situacao IN ('agendado', 'confirmado', 'remarcar') AND inicio > now()
     ORDER BY inicio LIMIT 3`, [clienteId]);
   if (!cs.length) return 'Não encontrei compromisso marcado para você. Se quiser marcar um atendimento, responda 2 que a equipe fala com você.';

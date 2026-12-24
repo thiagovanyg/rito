@@ -39,7 +39,7 @@ const servidorDj = http.createServer((req, res) => {
 // OAB 123456/SP e nomes inventados. OUTRO = processo que o escritório ainda não cadastrou.
 const djen = { modo: 'normal', chamadas: [], extras: [] };
 let OUTRO;
-function diasAtras(n) { return new Date(Date.now() - n * 86400000).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }); }
+function diasAtras(n) { return new Date(Date.now() - n * 86400000).toLocaleDateString('en-CA', { timeZone: 'America/Manaus' }); }
 function comunicacao(id, numero, dias, tipoComunicacao, tipoDocumento, orgao, oab = true) {
   return {
     id, data_disponibilizacao: diasAtras(dias), siglaTribunal: 'TRF1', tipoComunicacao, nomeOrgao: orgao, idOrgao: 1,
@@ -205,6 +205,7 @@ test('ajustes: UF define o fuso do escritório; só o dono muda; valores inváli
   let r = await A('GET', '/api/ajustes');
   assert.equal(r.status, 200);
   assert.equal(r.corpo.uf, null);
+  assert.equal(r.corpo.fuso, 'America/Manaus', 'sem escolha, vale Manaus');
   r = await A('PUT', '/api/ajustes', { uf: 'AC' });
   assert.equal(r.status, 200, JSON.stringify(r.corpo));
   assert.equal(r.corpo.uf, 'AC');
@@ -215,9 +216,9 @@ test('ajustes: UF define o fuso do escritório; só o dono muda; valores inváli
   assert.equal(r.corpo.fuso, 'America/Manaus');
   assert.equal((await B('GET', '/api/ajustes')).corpo.uf, null); // outro escritório não é afetado
   assert.equal((await SEC('PUT', '/api/ajustes', { uf: 'SP' })).status, 403);
-  r = await A('PUT', '/api/ajustes', { uf: null, fuso: null }); // volta ao padrão do servidor
+  r = await A('PUT', '/api/ajustes', { uf: null, fuso: null }); // volta ao padrão (Manaus)
   assert.equal(r.corpo.uf, null);
-  assert.equal(r.corpo.fuso, 'America/Sao_Paulo');
+  assert.equal(r.corpo.fuso, 'America/Manaus');
 });
 
 test('escrita sem JSON é recusada (proteção contra formulário de outro site)', async () => {

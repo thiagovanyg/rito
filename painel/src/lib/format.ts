@@ -1,6 +1,7 @@
 // "Hoje" no fuso do ESCRITÓRIO (o mesmo da API), não no do navegador: num computador em UTC ou de quem viaja, depois
-// das 21h "vence hoje" e "atrasado" mudavam de dia. O Radar informa o fuso (definirFusoEscritorio).
-let fusoEscritorio = 'America/Sao_Paulo';
+// das 21h "vence hoje" e "atrasado" mudavam de dia. O fuso vem com a sessão (definirFusoEscritorio); o padrão é Manaus.
+let fusoEscritorio = 'America/Manaus';
+export const fusoDoEscritorio = () => fusoEscritorio;
 export function definirFusoEscritorio(fuso: string | null | undefined) {
   if (!fuso) return;
   try {
@@ -12,6 +13,25 @@ export function definirFusoEscritorio(fuso: string | null | undefined) {
 }
 export function hojeIso(): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: fusoEscritorio, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+}
+
+/** o dia (AAAA-MM-DD), no fuso do escritório, de um instante vindo do servidor */
+export const diaLocal = (iso: string | null | undefined) => (iso ? new Intl.DateTimeFormat('en-CA', { timeZone: fusoEscritorio }).format(new Date(iso)) : '');
+/** a hora (HH:MM), no fuso do escritório */
+export const horaLocal = (iso: string | null | undefined) => (iso
+  ? new Intl.DateTimeFormat('pt-BR', { timeZone: fusoEscritorio, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso)) : '');
+/** o contrário: dia e hora do escritório → instante em UTC, para mandar à API. null = data ou hora inválida */
+export function instanteDe(dia: string, hora = '00:00'): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dia) || !/^\d{2}:\d{2}$/.test(hora)) return null;
+  const alvo = Date.parse(`${dia}T${hora}:00Z`);
+  if (Number.isNaN(alvo)) return null;
+  let t = alvo;
+  // a segunda volta acerta a virada do horário de verão, onde ele existe
+  for (let i = 0; i < 2; i++) {
+    const iso = new Date(t).toISOString();
+    t += alvo - Date.parse(`${diaLocal(iso)}T${horaLocal(iso)}:00Z`);
+  }
+  return new Date(t).toISOString();
 }
 
 export function somarDiasIso(iso: string, dias: number): string {
@@ -85,7 +105,7 @@ export function primeiroNome(nome?: string | null): string {
 }
 
 export function saudacao(): string {
-  const h = new Date().getHours();
+  const h = Number(horaLocal(new Date().toISOString()).slice(0, 2));
   if (h < 12) return 'Bom dia';
   if (h < 18) return 'Boa tarde';
   return 'Boa noite';

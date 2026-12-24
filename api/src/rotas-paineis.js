@@ -4,7 +4,7 @@
 // Comercial e uso: só dono/advogado/assistente jurídico (a atividade por pessoa da equipe, só o dono), e só dos quadros que a pessoa pode ver (podeVerFluxo). Os cartões
 // de processo restrito já ficam fora pela RLS. As quantidades usam a chave `n` (o filtro de cargo apaga `total*`);
 // os valores em R$ usam `valor` (em centavos) e saem nulos para quem não vê valores.
-import { linha, linhas, query, FUSO } from './db.js';
+import { linha, linhas, query, fusoAtual } from './db.js';
 import { booleano, falha, inteiro } from './http.js';
 import { exigirAdvogado } from './auth.js';
 import { podeVerFluxo, calcularSemValores } from './fluxos.js';
@@ -49,7 +49,7 @@ export function ultimosMeses(mesAtual, n) {
   return Array.from({ length: n }, (_, i) => new Date(Date.UTC(a, m - 1 - (n - 1 - i), 1)).toISOString().slice(0, 7));
 }
 
-const mesDeHoje = () => new Intl.DateTimeFormat('en-CA', { timeZone: FUSO, year: 'numeric', month: '2-digit' }).format(new Date()).slice(0, 7);
+const mesDeHoje = () => new Intl.DateTimeFormat('en-CA', { timeZone: fusoAtual(), year: 'numeric', month: '2-digit' }).format(new Date()).slice(0, 7);
 
 async function quadrosVisiveis(u, setor = null) {
   return (await linhas('SELECT id, nome, setor, config FROM fluxos WHERE ativo ORDER BY posicao, id'))
@@ -108,7 +108,7 @@ export async function montarComercial(u, { fluxoId = null, meses = 6 } = {}) {
   const nMeses = Math.min(Math.max(meses, 1), 24);
   const lista12 = ultimosMeses(mesDeHoje(), nMeses);
   const ganhosMes = new Map((await linhas(`SELECT to_char(c.entrou_na_fase_em AT TIME ZONE $3::text, 'YYYY-MM') AS mes, count(*)::int AS n, ${somaDe(4)} AS valor
-    FROM cards c WHERE c.fluxo_id = $1 AND NOT c.arquivado AND c.fase_id = ANY($2::int[]) GROUP BY 1`, [fluxo.id, [...ganho], FUSO, ...extra])).map((x) => [x.mes, x]));
+    FROM cards c WHERE c.fluxo_id = $1 AND NOT c.arquivado AND c.fase_id = ANY($2::int[]) GROUP BY 1`, [fluxo.id, [...ganho], fusoAtual(), ...extra])).map((x) => [x.mes, x]));
 
   return {
     quadros: lista, quadro: { id: fluxo.id, nome: fluxo.nome, campo_valor: campoValor ? campoValor.chave : null,

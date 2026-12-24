@@ -72,12 +72,14 @@ test('secretaria: lê a resposta ao lembrete (1 confirma, 2 remarca, SAIR)', () 
 });
 
 test('secretaria: data em linguagem de gente e horário de atendimento no fuso do escritório', () => {
-  const agora = new Date('2026-12-07T13:00:00Z'); // segunda, 10h em Brasília
-  assert.equal(quandoTexto('2026-12-07T17:30:00Z', agora), 'hoje às 14h30');
-  assert.equal(quandoTexto('2026-12-08T12:00:00Z', agora), 'amanhã (terça, 08/12) às 9h');
-  assert.equal(quandoTexto('2026-12-12T13:00:00Z', agora), 'no sábado, 12/12, às 10h');
-  assert.equal(quandoTexto('2026-12-10T13:00:00Z', agora), 'na quinta, 10/12, às 10h');
-  const cfg = mesclarConfig({});
+  const agora = new Date('2026-12-07T13:00:00Z'); // segunda, 10h em Brasília, 9h em Manaus
+  const brasilia = 'America/Sao_Paulo';
+  assert.equal(quandoTexto('2026-12-07T17:30:00Z', agora), 'hoje às 13h30', 'sem escolha, Manaus');
+  assert.equal(quandoTexto('2026-12-07T17:30:00Z', agora, brasilia), 'hoje às 14h30');
+  assert.equal(quandoTexto('2026-12-08T12:00:00Z', agora, brasilia), 'amanhã (terça, 08/12) às 9h');
+  assert.equal(quandoTexto('2026-12-12T13:00:00Z', agora, brasilia), 'no sábado, 12/12, às 10h');
+  assert.equal(quandoTexto('2026-12-10T13:00:00Z', agora, brasilia), 'na quinta, 10/12, às 10h');
+  const cfg = { ...mesclarConfig({}), fuso: brasilia };
   assert.equal(foraDoExpediente(cfg, agora), false);
   assert.equal(foraDoExpediente(cfg, new Date('2026-12-07T22:00:00Z')), true, '19h: fechado');
   assert.equal(foraDoExpediente(cfg, new Date('2026-12-12T13:00:00Z')), true, 'sábado');

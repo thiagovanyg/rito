@@ -9,9 +9,11 @@ import { linha, linhas } from './db.js';
 import { classificar, sugerirPrazo } from './movimentos.js';
 import { gerarTexto, lerIa, PROVEDORES } from './ia.js';
 import { sincronizando } from './monitor.js';
+import { hoje as hojeLocal } from './datas.js';
+import { FUSO_BRASILIA } from './fusos.js';
 
-const FUSO = () => process.env.APP_TIMEZONE || 'America/Sao_Paulo';
-const diaLocal = (ts) => new Date(ts).toLocaleDateString('en-CA', { timeZone: FUSO() });
+// dia dos fatos do tribunal: horário oficial, não o do escritório
+const diaLocal = (ts) => new Date(ts).toLocaleDateString('en-CA', { timeZone: FUSO_BRASILIA });
 const dm = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 const diasDesde = (iso, hoje) => Math.round((Date.parse(`${hoje}T12:00:00Z`) - Date.parse(`${iso}T12:00:00Z`)) / 86400000);
 
@@ -41,7 +43,7 @@ function fase(eventos, p) {
 }
 
 /** Junta os fatos do processo (só o que a RLS deixa a pessoa ver). null se o processo não existe/não é visível. */
-export async function analisarProcesso(processoId, { hoje = diaLocal(Date.now()) } = {}) {
+export async function analisarProcesso(processoId, { hoje = hojeLocal() } = {}) {
   const p = await linha(`SELECT id, numero_cnj, tribunal, segmento, classe, assuntos, orgao_julgador, grau, data_ajuizamento, nivel_sigilo,
       monitorar, arquivado_em, encontrado, sincronizado_em, proxima_sincronizacao, falhas_seguidas, ultimo_erro, conta_id
     FROM processos WHERE id = $1`, [processoId]);

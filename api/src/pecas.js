@@ -1,6 +1,6 @@
 // Rotas do editor de peças: peças, versões, modelos, preferências de formatação e .docx.
 // Só a equipe jurídica (advogados e estagiários). Peça de processo que a pessoa não vê também some (RLS, migração 020).
-import { linha, linhas, query } from './db.js';
+import { fusoAtual, linha, linhas, query } from './db.js';
 import { falha, texto, inteiro, opcao } from './http.js';
 import { exigirJuridico, exigirDono, exigirInscrito } from './auth.js';
 import { registrarAuditoria } from './auditoria.js';
@@ -42,7 +42,7 @@ export async function valoresDosCampos(u, { processoId, clienteId } = {}) {
   }
   const v = {
     'escritorio.nome': conta?.nome, 'escritorio.cidade': cfg.cidade || null,
-    data: new Date().toLocaleDateString('pt-BR', { timeZone: process.env.APP_TIMEZONE || 'America/Sao_Paulo' }), data_extenso: dataExtenso(),
+    data: new Date().toLocaleDateString('pt-BR', { timeZone: fusoAtual() }), data_extenso: dataExtenso(),
     'advogado.nome': eu?.nome, 'advogado.oab': eu?.oab,
     'cliente.nome': c?.nome?.toUpperCase(), 'cliente.documento': c?.cpf_cnpj ? formatarDocumento(c.cpf_cnpj) : null,
     'cliente.endereco': c?.endereco, 'cliente.qualificacao': qualificacao,

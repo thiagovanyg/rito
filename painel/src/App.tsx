@@ -20,6 +20,7 @@ import { adiados } from './lib/adiados';
 import { TelaAuth } from './components/TelaAuth';
 import { Notificacoes } from './components/Notificacoes';
 import { Inicio } from './components/Inicio';
+import { CartaoAberto } from './components/afazeres/Comum';
 import { AbasDaArea } from './components/AbasDaArea';
 import { PaginaJurimetria } from './pages/Jurimetria';
 import { PaginaPaineis } from './pages/Paineis';
@@ -212,11 +213,13 @@ export function App() {
   }
 
   // notificação: vai exatamente para o item (o processo, a conversa, o cliente); sem destino próprio, para a tela dele
+  const [cartaoDoSino, setCartaoDoSino] = useState<number | null>(null);
   function abrirNotificacao(i: Notificacao) {
     const processoId = typeof i.processo === 'object' && i.processo ? i.processo.id : null;
     const clienteId = typeof i.cliente === 'object' && i.cliente ? i.cliente.id : null;
     const numero = Number(String(i.id).split(':')[1]) || null;
     if (i.destino) return irPara(i.destino);
+    if (i.card_id) return setCartaoDoSino(i.card_id);
     if (i.tipo === 'whatsapp' && numero) {
       sessionStorage.setItem('rito-abrir-conversa', String(numero));
       irPara('whatsapp');
@@ -637,6 +640,9 @@ export function App() {
 
       {menuAberto && <MenuCelular d={dadosMenu} onFechar={fecharMenu} />}
       <BarraCelular botoes={atalhos} menuAberto={menuAberto} onMenu={() => setMenuAberto((v) => !v)} />
+      {cartaoDoSino !== null && (
+        <CartaoAberto key={cartaoDoSino} cardId={cartaoDoSino} sessao={sessao} onFechar={() => setCartaoDoSino(null)} onMudou={atualizarDaTela} />
+      )}
       {paleta && (
         <BuscaGlobal
           telas={telasDaBusca}

@@ -9,6 +9,7 @@
 import { banco, comConta, transacao, linha, linhas, query, foraDoContexto, ctx } from './db.js';
 import { consultarComunicacoes, normalizarComunicacao, baixarCertidao, ErroDjen } from './djen.js';
 import { somarDias, temExpediente, hoje as hojeLocal } from './datas.js';
+import { FUSO_BRASILIA } from './fusos.js';
 import { calendarioDoTribunal } from './calendarios.js';
 import { lerAjustes } from './ajustes.js';
 import { proximaAposFalha } from './monitor.js';
@@ -116,7 +117,7 @@ export async function consultarOab(contaId, oabId, { fetchFn, manual = false } =
 }
 
 async function consultarOabNoDjen(contaId, o, { fetchFn, manual }) {
-  const hoje = hojeLocal();
+  const hoje = hojeLocal(new Date(), FUSO_BRASILIA); // o dia do diário oficial
   const primeira = !o.ultima_data;
   const inicio = primeira ? somarDias(hoje, -DIAS_PRIMEIRA_OAB) : somarDias(o.ultima_data, -1); // 1 dia de folga
   let r;
@@ -150,7 +151,7 @@ export async function consultarProcessoDjen(contaId, processoId, { fetchFn, manu
 }
 
 async function consultarProcessoNoDjen(contaId, p, { fetchFn }) {
-  const hoje = hojeLocal();
+  const hoje = hojeLocal(new Date(), FUSO_BRASILIA); // o dia do diário oficial
   const primeira = !p.djen_ultima_data;
   let r;
   try {

@@ -13,6 +13,7 @@
 // página no canto superior direito, cabeçalho/rodapé do timbrado.
 import zlib from 'node:zlib';
 import { falha } from './http.js';
+import { fusoAtual } from './db.js';
 
 // ---------- formatação (ABNT NBR 14724, 10520, 6024 + prática forense) ----------
 export const FONTES = ['Times New Roman', 'Arial'];
@@ -186,7 +187,7 @@ export function preencherCampos(doc, valores) {
 }
 
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
-export function dataExtenso(d = new Date(), fuso = process.env.APP_TIMEZONE || 'America/Sao_Paulo') {
+export function dataExtenso(d = new Date(), fuso = fusoAtual()) {
   const [a, m, dia] = d.toLocaleDateString('en-CA', { timeZone: fuso }).split('-').map(Number);
   return `${dia === 1 ? '1º' : dia} de ${MESES[m - 1]} de ${a}`;
 }

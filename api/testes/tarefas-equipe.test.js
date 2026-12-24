@@ -62,7 +62,7 @@ after(async () => {
   if (pasta) fs.rmSync(pasta, { recursive: true, force: true });
 });
 
-const HOJE = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+const HOJE = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Manaus' }).format(new Date());
 const sql = (texto, vals) => db.comConta(ctx.conta, () => db.linhas(texto, vals));
 
 async function ok(quem, metodo, caminho, corpo) {

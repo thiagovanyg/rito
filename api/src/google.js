@@ -627,8 +627,8 @@ export async function sincronizarAgenda({ usuario = null } = {}) {
   const cfg = await lerConfigGoogle();
   if (!estaConectado(cfg) || !cfg.agenda_ativa || !cfg.agenda_id) return { ativo: false, criados: 0, atualizados: 0, removidos: 0, erros: 0 };
   const contaId = await contaAtual();
-  const { FUSO } = await import('./db.js');
-  const fuso = FUSO || 'America/Sao_Paulo';
+  const { fusoAtual } = await import('./db.js');
+  const fuso = fusoAtual();
   return emFila(contaId, async () => {
     const g = clienteDe(contaId, cfg);
     const comps = await linhas(`SELECT id, tipo, titulo, inicio, local FROM compromissos WHERE situacao NOT IN ('cancelado', 'realizado') AND inicio > now() - interval '1 day' ORDER BY inicio LIMIT 500`);
@@ -666,10 +666,10 @@ export async function sincronizarAgenda({ usuario = null } = {}) {
 export async function criarEventoAvulso({ titulo, inicio, duracaoMin = 60, descricao = '' }) {
   const { cfg, contaId } = await exigirConexao();
   if (!cfg.agenda_id) throw new ErroGoogle('Nenhuma agenda foi escolhida.', { codigo: 'sem_agenda', status: 409 });
-  const { FUSO } = await import('./db.js');
+  const { fusoAtual } = await import('./db.js');
   const ini = new Date(inicio);
-  const ev = { summary: String(titulo).slice(0, 200), description: String(descricao || 'Criado por uma automação do Rito.').slice(0, 1000), start: { dateTime: ini.toISOString(), timeZone: FUSO || 'America/Sao_Paulo' },
-    end: { dateTime: new Date(ini.getTime() + duracaoMin * 60000).toISOString(), timeZone: FUSO || 'America/Sao_Paulo' } };
+  const ev = { summary: String(titulo).slice(0, 200), description: String(descricao || 'Criado por uma automação do Rito.').slice(0, 1000), start: { dateTime: ini.toISOString(), timeZone: fusoAtual() },
+    end: { dateTime: new Date(ini.getTime() + duracaoMin * 60000).toISOString(), timeZone: fusoAtual() } };
   return emFila(contaId, () => registrando('google_agenda', 'Criar evento (automação)', () => clienteDe(contaId, cfg).salvarEvento(cfg.agenda_id, ev, null)));
 }
 

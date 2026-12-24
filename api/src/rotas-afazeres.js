@@ -5,6 +5,9 @@
 // Vêm TODOS os abertos, sem limite (nenhum atrasado nem de hoje fica de fora), e os concluídos dos últimos 30 dias.
 // "prazo" é só o fatal: os prazos cadastrados e os cartões com prazo fatal. Um cartão e o prazo criado da mesma
 // publicação são um item só (src/prazo-ligado.js). Publicação sem conferência aparece para definir o prazo.
+//
+// Cartão de quadro que a pessoa não vê: se é de um processo a que ela tem acesso, o prazo confirmado aparece como prazo
+// do processo, sem o nome do cartão nem do quadro, e abre o processo.
 import { linhas } from './db.js';
 import { ehAdvogado, ehJuridico } from './auth.js';
 import { comCargo, pode } from './cargos.js';
@@ -32,8 +35,8 @@ async function prazos({ equipe }) {
     ORDER BY z.vencimento, z.id`, vals);
 }
 
-async function cartoes(u, { equipe }) {
-  const quadros = (await linhas('SELECT id, config FROM fluxos')).filter((f) => podeVerFluxo(u, f.config)).map((f) => f.id);
+async function cartoes(u, { equipe, veQuadros, veProcessos }) {
+  const quadros = veQuadros ? (await linhas('SELECT id, config FROM fluxos')).filter((f) => podeVerFluxo(u, f.config)).map((f) => f.id) : [];
   const fimDoQuadro = new Set((await linhas(`SELECT DISTINCT fa.fluxo_id FROM fluxo_fases fa WHERE fa.ativo AND ${sqlFimDoCaminho('fa')}`)).map((x) => x.fluxo_id));
   const vals = [quadros];
   let daEquipe = '';
@@ -45,12 +48,12 @@ async function cartoes(u, { equipe }) {
       x.cliente_id, x.cliente_nome, x.processo_id, p.numero_cnj, x.publicacoes, x.prazo_fatal, x.prazo_a_conferir,
       ${sqlFimDoCaminho('fa')} AS fim,
       (coalesce(x.fluxo_config->'fases_perda', '[]'::jsonb) @> to_jsonb(x.fase_id)) AS perdido
-    FROM (${selecionarCards(u)} WHERE NOT c.arquivado AND c.fluxo_id = ANY($1::int[])) x
+    FROM (${selecionarCards(u)} WHERE NOT c.arquivado AND (c.fluxo_id = ANY($1::int[])${veProcessos ? ' OR c.processo_id IS NOT NULL' : ''})) x
     JOIN fluxo_fases fa ON fa.id = x.fase_id
     LEFT JOIN processos p ON p.id = x.processo_id
     WHERE (x.prazo_fatal IS NOT NULL OR x.prazo_a_conferir OR EXISTS (SELECT 1 FROM prazos z WHERE z.cumprido_pelo_cartao = x.id)) ${daEquipe}
     ORDER BY x.prazo_fatal NULLS LAST, x.id`, vals);
-  return lista.map((c) => ({ ...c, tem_fim: fimDoQuadro.has(c.fluxo_id) }));
+  return lista.map((c) => ({ ...c, tem_fim: fimDoQuadro.has(c.fluxo_id), restrito: !quadros.includes(c.fluxo_id) }));
 }
 
 async function tarefas(u) {
@@ -76,11 +79,12 @@ export async function listarAfazeres(u, { equipe = null } = {}) {
   const juridico = ehJuridico(u);
   const { fuso } = await lerAjustes();
   const zs = juridico && ve('processos') ? await prazos({ equipe }) : [];
-  const cs = juridico && ve('fluxos') ? await cartoes(u, { equipe }) : [];
+  const cs = juridico && (ve('fluxos') || ve('processos')) ? await cartoes(u, { equipe, veQuadros: ve('fluxos'), veProcessos: ve('processos') }) : [];
   const ts = ve('agenda') ? await tarefas(u) : [];
   const corte = Date.now() - DIAS_FEITOS * 86400000;
   const usados = new Set();
   const itens = [];
+  const maisCedo = new Map(); // prazo cadastrado → data anterior a ele, que está só num cartão que a pessoa não vê
 
   const podePrazo = ehAdvogado(u) && ve('processos', 'editar');
   for (const c of cs) {
@@ -88,6 +92,15 @@ export async function listarAfazeres(u, { equipe = null } = {}) {
     let data = c.prazo_fatal;
     const ligados = zs.filter((z) => !usados.has(z.id) && c.publicacoes?.includes(z.intimacao_id));
     const aberto = ligados.find((z) => z.situacao === 'aberto');
+    if (c.restrito) {
+      if (c.fim || !data || c.prazo_a_conferir) continue;
+      if (aberto) { if (data < aberto.vencimento) maisCedo.set(aberto.id, data); continue; }
+      itens.push({
+        chave: `card:${c.id}`, tipo: 'prazo', titulo: 'Prazo fatal do processo', data, a_conferir: false, feito: false, feito_em: null,
+        card_id: null, prazo_id: null, tarefa_id: null, quadro: null, fase: null, cumprir: null, ...base(c),
+      });
+      continue;
+    }
     if (c.fim) {
       // no fim do caminho o cartão é "feito"; um prazo ainda aberto da publicação continua aparecendo sozinho
       if (aberto || new Date(c.entrou_na_fase_em).getTime() < corte) continue;
@@ -111,8 +124,9 @@ export async function listarAfazeres(u, { equipe = null } = {}) {
     if (usados.has(z.id)) continue;
     const feito = z.situacao === 'cumprido';
     itens.push({
-      chave: `prazo:${z.id}`, tipo: 'prazo', titulo: z.descricao, data: z.vencimento, a_conferir: false,
+      chave: `prazo:${z.id}`, tipo: 'prazo', titulo: z.descricao, data: (!feito && maisCedo.get(z.id)) || z.vencimento, a_conferir: false,
       feito, feito_em: feito ? z.cumprido_em : null, card_id: null, prazo_id: z.id, tarefa_id: null, quadro: null, fase: null,
+      ...(!feito && maisCedo.has(z.id) ? { antecipado: true } : {}),
       cumprir: !feito && podePrazo ? 'prazo' : null, ...base(z),
     });
   }

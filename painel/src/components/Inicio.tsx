@@ -6,8 +6,8 @@ import { cargoPode, prazosApi, type PrazosEmDia, type SessaoRito } from '../lib/
 import { afazeresApi, type NumerosDoDia } from '../lib/api-afazeres';
 import { compromissosApi, type Compromisso } from '../lib/api-agenda';
 import { publicacoesApi, type Vigilancia } from '../lib/api-intimacoes';
-import { colunaDe, contar, detalheDe, diaLocal, ehFatal, ordenar, type Afazer } from '../lib/afazeres';
-import { hojeIso, primeiroNome, saudacao } from '../lib/format';
+import { colunaDe, contar, detalheDe, ehFatal, ordenar, type Afazer } from '../lib/afazeres';
+import { diaLocal, hojeIso, horaLocal as hora, instanteDe, primeiroNome, saudacao } from '../lib/format';
 import type { SecaoDestino } from '../lib/menu';
 import { FalhaAoCarregar, Kpi, Pagina, Pilula, Vazio } from '../ui/kit';
 import { abrirProcesso, CartaoAberto, useAcoes, useAfazeres } from './afazeres/Comum';
@@ -40,7 +40,6 @@ function usar<T>(pedir: (() => Promise<T>) | null, mudou: unknown): Resposta<T> 
 }
 const ok = <T,>(r: Resposta<T>): T | null => (r === undefined || r === 'falhou' ? null : r);
 
-const hora = (iso: string) => new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
 const EXTENSO = ['Nenhum', 'Um', 'Dois', 'Três', 'Quatro', 'Cinco', 'Seis', 'Sete', 'Oito', 'Nove', 'Dez'];
 
 export function Inicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }: Props) {
@@ -56,9 +55,11 @@ export function Inicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }: Pro
   const numeros = usar<NumerosDoDia>(() => afazeresApi.numeros(), dados);
   const emDia = usar<PrazosEmDia>(vePrazos ? () => prazosApi.emDia().then((r) => r.em_dia) : null, dados);
   const agenda = usar<Compromisso[]>(cargoPode(sessao, 'agenda')
-    ? () => compromissosApi.listar({ de: `${hoje}T00:00:00-03:00`, ate: `${hoje}T23:59:59-03:00` }).then((r) => r.compromissos.filter((c) => c.situacao !== 'cancelado'))
+    ? () => compromissosApi.listar({ de: instanteDe(hoje)!, ate: instanteDe(hoje, '23:59')! }).then((r) => r.compromissos.filter((c) => c.situacao !== 'cancelado'))
     : null, hoje);
-  const vigia = usar<Vigilancia>(juridico ? () => publicacoesApi.vigilancia().then((r) => r.vigilancia) : null, juridico);
+  // só para quem vê Publicações: para os outros a API recusa, e o aviso de falha não seria com eles
+  const vePublicacoes = juridico && cargoPode(sessao, 'intimacoes');
+  const vigia = usar<Vigilancia>(vePublicacoes ? () => publicacoesApi.vigilancia().then((r) => r.vigilancia) : null, vePublicacoes);
 
   const num = ok(numeros);
   const todos = dados?.itens || [];
@@ -91,7 +92,7 @@ export function Inicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }: Pro
   const faltam = !proximo ? '' : emMinutos < 60 ? `daqui a ${emMinutos} min` : emMinutos < 120 ? 'daqui a 1 hora' : `daqui a ${Math.floor(emMinutos / 60)} horas`;
 
   const frase = [
-    !vePrazos || !dados ? '' : urgentes === 0 ? 'Nenhum prazo atrasado nem para hoje.'
+    !vePrazos || !dados ? '' : urgentes === 0 ? (n.aDefinir ? 'Nenhum prazo definido está atrasado ou vence hoje.' : 'Nenhum prazo atrasado nem para hoje.')
       : `${EXTENSO[urgentes] || urgentes} ${urgentes === 1 ? 'prazo pede' : 'prazos pedem'} você hoje.`,
     proximo ? `O próximo compromisso é às ${hora(proximo.inicio)}.` : '',
   ].filter(Boolean).join(' ');
@@ -99,11 +100,13 @@ export function Inicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }: Pro
   const semDjen = vigia && vigia !== 'falhou' && (!vigia.oabs.length ? 'Nenhuma OAB está sendo vigiada no DJEN.'
     : vigia.oabs.some((o) => o.erro || !o.consultado_em || agora - Date.parse(o.consultado_em) > 48 * 3600000) ? 'A consulta ao DJEN precisa ser conferida: pode haver publicação que não chegou.' : '');
 
-  const novidades = num ? ([
-    [num.novidades.publicacoes, 'publicação nova', 'publicações novas', 'intimacoes'],
-    [num.novidades.andamentos, 'andamento novo', 'andamentos novos', 'processos'],
-    [num.novidades.contatos, 'contato novo', 'contatos novos', 'clientes'],
-  ] as const).filter(([q]) => q !== null) : [];
+  const novidades = ([
+    // publicação cujo prazo ninguém conferiu: não é "nenhum prazo", é prazo que ainda não se sabe
+    [vePrazos && n.aDefinir ? n.aDefinir : null, 'publicação espera definir o prazo', 'publicações esperam definir o prazo', 'prazos'],
+    [num?.novidades.publicacoes ?? null, 'publicação nova', 'publicações novas', 'intimacoes'],
+    [num?.novidades.andamentos ?? null, 'andamento novo', 'andamentos novos', 'processos'],
+    [num?.novidades.contatos ?? null, 'contato novo', 'contatos novos', 'clientes'],
+  ] as const).filter(([q]) => q !== null);
 
   const cartaoNumero = (rotulo: string, icone: typeof Check, valor: ReactNode, nota: ReactNode, destino: SecaoDestino, tom?: 'urgente' | 'alerta') => (
     <Kpi rotulo={rotulo} icone={icone} valor={valor} nota={nota} tom={tom} onClick={() => onIrPara(destino)} />
@@ -142,7 +145,7 @@ export function Inicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }: Pro
       {novidades.length > 0 && (
         <div className="k-faixa-aviso">
           {novidades.map(([q, um, varios, destino]) => (
-            <button key={destino} type="button" onClick={() => onIrPara(destino)}><b>{q}</b> {q === 1 ? um : varios} <span>Abrir</span></button>
+            <button key={destino} type="button" data-tom={destino === 'prazos' ? 'alerta' : undefined} onClick={() => onIrPara(destino)}><b>{q}</b> {q === 1 ? um : varios} <span>Abrir</span></button>
           ))}
         </div>
       )}

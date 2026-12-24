@@ -67,7 +67,7 @@ function cnj(n) {
   const dv = 98n - (BigInt(`${seq}2026826010000`) % 97n);
   return `${seq}${String(dv).padStart(2, '0')}20268260100`;
 }
-const HOJE = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+const HOJE = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Manaus' }).format(new Date());
 const dia = (n) => new Date(Date.parse(`${HOJE}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 const sql = (texto, vals) => db.comConta(ctx.conta, () => db.linhas(texto, vals));
 
@@ -260,6 +260,93 @@ test('"Prazos em dia" conta o prazo do cartão, uma vez só', async () => {
   assert.equal(fim.com_atraso, depois.com_atraso + 1);
   assert.equal((await prazoDe(prazo.id)).situacao, 'cumprido');
   await ok(ADV, 'POST', `/api/cards/${atrasado}/arquivar`);
+});
+
+test('CRM: fase de conclusão que é de perda não cumpre prazo; ali só se abre o cartão', async () => {
+  const crm = (await ok(DONO, 'POST', '/api/fluxos', { nome: 'CRM fictício', setor: 'comercial' })).fluxo.id;
+  const fase = async (nome, extra = {}) => (await ok(DONO, 'POST', `/api/fluxos/${crm}/fases`, { nome, ...extra })).fase.id;
+  const entrada = await fase('Contato');
+  const fechado = await fase('Contrato fechado', { conclusao: true });
+  const fora = await fase('Desqualificado', { conclusao: true });
+  await ok(DONO, 'PATCH', `/api/fluxos/${crm}`, { config: { fases_perda: [fora] } });
+  await ok(DONO, 'POST', '/api/automacoes', { fluxo_id: crm, nome: 'Fechado: passar adiante', ativa: false,
+    gatilho: { tipo: 'entrou_fase', fase_id: fechado }, acoes: [{ tipo: 'enviar', fluxo_id: ctx.pet, fase_id: ctx.petEntrada }] });
+  const card = await manual('contato fictício', 1, entrada, crm);
+  assert.equal((await oItem(card)).cumprir, null);
+  assert.equal((await ADV('POST', `/api/cards/${card}/cumprir`)).status, 409);
+  assert.equal((await faseDe(card)).fase_id, entrada, 'o cartão não saiu do lugar');
+  await ok(ADV, 'POST', `/api/cards/${card}/mover`, { fase_id: fora });
+  assert.equal((await doCartao(card)).length, 0, 'perdido sai da lista e não aparece como cumprido');
+});
+
+const doRadar = async (quem, de = 'todos') => (await ok(quem, 'GET', `/api/radar?de=${de}&dias=7`)).itens.filter((i) => i.tipo === 'prazo');
+
+test('sino: o prazo que está só no cartão avisa, uma vez só, e quem não vê prazos não recebe', async () => {
+  const card = await manual('prazo só no cartão', 1, ctx.ordem);
+  const longe = await manual('prazo longe', 30, ctx.ordem);
+  const it = (await doRadar(ADV)).filter((i) => i.card_id === card);
+  assert.deepEqual(it.map((i) => [i.titulo, i.urgencia, i.quando]), [['prazo só no cartão', 'alta', dia(1)]]);
+  assert.equal((await doRadar(ADV)).filter((i) => i.card_id === longe).length, 0);
+  assert.ok((await ok(ADV, 'GET', '/api/notificacoes')).itens.some((i) => i.card_id === card));
+  assert.equal((await doRadar(SEC)).filter((i) => i.card_id).length, 0);
+  assert.ok(!JSON.stringify((await ok(SEC, 'GET', '/api/notificacoes')).itens).includes('prazo só no cartão'));
+  // com prazo cadastrado da mesma publicação, um aviso só, com a data mais próxima
+  const pub = await publicacao(4);
+  await ok(ADV, 'POST', `/api/cards/${pub.card}/conferir-prazo`, { prazo: dia(2) });
+  const { prazo } = await ok(ADV, 'POST', `/api/intimacoes/${pub.intimacao}/prazo`, { dias: 1, inicio: dia(-1) });
+  const dela = (await doRadar(ADV)).filter((i) => i.id === `prazo:${prazo.id}` || i.card_id === pub.card);
+  assert.equal(dela.length, 1, JSON.stringify(dela));
+  assert.equal(dela[0].quando, (await oItem(pub.card)).data);
+  // cumprido, o aviso sai
+  await ok(ADV, 'POST', `/api/cards/${card}/cumprir`);
+  assert.equal((await doRadar(ADV)).filter((i) => i.card_id === card).length, 0);
+});
+
+test('quadro restrito: quem tem o processo vê o prazo, sem o cartão; quem não tem o processo não vê nada', async () => {
+  const numero = cnj(77);
+  const { processo } = await ok(DONO, 'POST', '/api/processos', { numero_cnj: numero });
+  const card = await manual('NOME INTERNO DO CARTÃO', 1, ctx.ordem);
+  const solto = await manual('CARTÃO SEM PROCESSO', 1, ctx.ordem);
+  await sql('UPDATE cards SET processo_id = $2 WHERE id = $1', [card, processo.id]);
+  const antes = await emDia();
+  const cargo = (await ok(DONO, 'POST', '/api/cargos', { nome: 'Controladoria fictícia', papel_base: 'advogado' })).cargo.id;
+  await ok(DONO, 'PATCH', `/api/fluxos/${ctx.quadro}`, { config: { fases_perda: [ctx.perda], cargos: [cargo] } });
+  const tudo = await afazeres(EST);
+  const meu = tudo.filter((i) => i.chave === `card:${card}`);
+  assert.deepEqual(meu.map((i) => [i.tipo, i.data, i.card_id, i.cumprir, i.quadro, i.fase, i.processo.id]), [['prazo', dia(1), null, null, null, null, processo.id]]);
+  assert.ok(!JSON.stringify(tudo).includes('NOME INTERNO') && !JSON.stringify(tudo).includes('CARTÃO SEM PROCESSO'));
+  assert.equal((await EST('GET', `/api/cards/${card}`)).status, 404, 'o cartão continua fechado');
+  const aviso = (await doRadar(EST)).filter((i) => i.id === `card:${card}`);
+  assert.deepEqual(aviso.map((i) => [i.card_id, i.processo.id, i.titulo]), [[null, processo.id, 'Prazo fatal do processo']]);
+  // quem vê o quadro continua com uma linha só, a do cartão
+  assert.equal((await oItem(card, DONO)).titulo, 'NOME INTERNO DO CARTÃO');
+  assert.deepEqual(await emDia(), antes);
+  // sem acesso ao processo, o prazo não aparece
+  const [est] = await sql(`SELECT id FROM usuarios WHERE email = 'estagiario@exemplo.test'`);
+  await sql(`UPDATE usuarios SET acesso_processos = 'selecionados' WHERE id = $1`, [est.id]);
+  assert.equal((await afazeres(EST)).filter((i) => i.chave === `card:${card}`).length, 0);
+  await sql(`UPDATE usuarios SET acesso_processos = 'todos' WHERE id = $1`, [est.id]);
+  await ok(DONO, 'PATCH', `/api/fluxos/${ctx.quadro}`, { config: { fases_perda: [ctx.perda], cargos: [] } });
+  for (const c of [card, solto]) await ok(ADV, 'POST', `/api/cards/${c}/arquivar`);
+});
+
+test('fuso: Manaus sem escolha; o escolhido vale no "hoje", no banco e na sessão, só naquele escritório', async () => {
+  const noBanco = async () => (await sql("SELECT current_setting('TimeZone') AS fuso"))[0].fuso;
+  const diaEm = (timeZone) => new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date());
+  assert.equal((await ok(EST, 'GET', '/api/eu')).conta.fuso, 'America/Manaus');
+  assert.equal(await noBanco(), 'America/Manaus');
+  assert.equal((await ADV('PUT', '/api/ajustes', { fuso: 'Pacific/Kiritimati' })).status, 403, 'só o dono');
+  // um fuso 18 horas à frente: na maior parte do dia, o "hoje" é outro
+  await ok(DONO, 'PUT', '/api/ajustes', { fuso: 'Pacific/Kiritimati' });
+  assert.equal((await ok(ADV, 'GET', '/api/afazeres')).hoje, diaEm('Pacific/Kiritimati'));
+  assert.equal((await ok(ADV, 'GET', '/api/afazeres/numeros')).hoje, diaEm('Pacific/Kiritimati'));
+  assert.equal((await ok(ADV, 'GET', '/api/eu')).conta.fuso, 'Pacific/Kiritimati');
+  assert.equal(await noBanco(), 'Pacific/Kiritimati');
+  assert.equal((await ok(OUTRO, 'GET', '/api/eu')).conta.fuso, 'America/Manaus', 'o outro escritório não muda');
+  assert.equal((await ok(OUTRO, 'GET', '/api/afazeres')).hoje, diaEm('America/Manaus'));
+  for (const fuso of ['-04:00', 'Marte/Olimpo', 'US/Inexistente']) assert.equal((await DONO('PUT', '/api/ajustes', { fuso })).status, 400, fuso);
+  await ok(DONO, 'PUT', '/api/ajustes', { fuso: null });
+  assert.equal(await noBanco(), 'America/Manaus');
 });
 
 test('listas longas: nenhum atrasado ou de hoje fica de fora, e a contagem é de todos', async () => {

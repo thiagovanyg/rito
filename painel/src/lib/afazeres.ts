@@ -1,6 +1,7 @@
 // Prazos e tarefas juntos (E14c, passo 4): em que coluna cada item cai, a ordem, a cor e as contagens. A lista vem
 // inteira do servidor (GET /api/afazeres): as contas daqui consideram TODOS os itens.
 // "prazo" é só o fatal (prazo cadastrado ou prazo fatal de cartão). A tarefa tem vencimento.
+import { diaLocal } from './format.ts';
 import { semaforoPorDias, type CorSemaforo, type TomPilula } from './semaforo.ts';
 
 export type TipoAfazer = 'prazo' | 'cartao' | 'tarefa';
@@ -113,9 +114,6 @@ export function contar(itens: Afazer[], hoje: string) {
     tarefasFeitasHoje: itens.filter((i) => !ehFatal(i) && i.feito && diaLocal(i.feito_em) === hoje).length,
   };
 }
-
-/** o dia, no fuso do escritório, de um instante vindo do servidor */
-export const diaLocal = (iso: string | null) => (iso ? new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date(iso)) : '');
 
 /** subtítulo da linha: de onde é e de quem */
 export const detalheDe = (i: Afazer) => [i.processo?.numero_cnj, i.cliente?.nome, i.quadro && `${i.quadro}${i.fase ? `: ${i.fase}` : ''}`]

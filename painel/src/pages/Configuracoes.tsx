@@ -63,7 +63,7 @@ type Aba = 'conta' | 'pje' | 'radar' | 'campos' | 'importar' | 'pedagio' | 'goog
 export type ModoConfiguracoes = 'geral' | 'integracoes' | 'conta';
 const TITULO: Record<ModoConfiguracoes, string> = { geral: 'Configurações', integracoes: 'Integrações', conta: 'Minha conta' };
 const CURTO: Record<Aba, string> = {
-  conta: 'Meus dados', pje: 'Certificado e PJe', cobranca: 'Cobrança', radar: 'Radar', campos: 'Campos', importar: 'Importar', pedagio: 'Pedágio',
+  conta: 'Meus dados', pje: 'Certificado e PJe', cobranca: 'Cobrança', radar: 'Horário e Radar', campos: 'Campos', importar: 'Importar', pedagio: 'Pedágio',
   google: 'Google e situação', tribunais: 'Tribunais e OABs',
   whatsapp: 'WhatsApp', meta: 'Instagram', site: 'Site', tokens: 'Tokens', claude: 'Claude', webhooks: 'Webhooks', integracoes: 'Serviços conectados', identidade: 'Identidade', crm: 'CRM e contratos',
 };
@@ -262,7 +262,7 @@ export function PaginaConfiguracoes({
       ehDono && item('site', 'Site do escritório', <Globe className="w-4 h-4" />, 'Textos, fotos e contatos da página do escritório.'),
       podeGerirCobranca(sessao) && item('cobranca', HORAS_VISIVEIS ? 'Cobrança e valor-hora' : 'Cobrança', <Wallet className="w-4 h-4" />,
         HORAS_VISIVEIS ? 'Categorias profissionais, tabelas de honorários e arredondamento das horas.' : 'Tipos de despesa e quem pode faturar e configurar a cobrança.'),
-      item('radar', 'Radar e urgência', <Gauge className="w-4 h-4" />, 'Quando cada coisa vira média, alta ou crítica no Radar.'),
+      item('radar', 'Radar, horário e feriados', <Gauge className="w-4 h-4" />, 'Fuso horário do escritório, feriados locais e quando cada coisa vira urgente.'),
       pode(sessao, 'bases') && item('campos', 'Campos de clientes e processos', <Pencil className="w-4 h-4" />, 'Campos a mais nas fichas.'),
       pode(sessao, 'bases') && ehDono && item('importar', 'Importar do Infinitum', <Send className="w-4 h-4" />, 'Trazer as bases de clientes e processos.'),
       CONTRIBUIDORES.length > 0 && item('pedagio', 'Pedágio', <Gauge className="w-4 h-4" />, 'Quem construiu o Rito.'),
@@ -524,7 +524,7 @@ function SeusDados({ sessao, onSessao }: { sessao: SessaoRito; onSessao?: (s: Se
   );
 }
 
-// ---------------------------------------------------------------- 2. Radar e urgência
+// ---------------------------------------------------------------- 2. Radar, horário e feriados
 
 const LIMITES: Array<{ chave: keyof LimitesRadar; rotulo: string; ajuda: string; unidade: 'dias' | 'horas' }> = [
   { chave: 'prazo_dias_media', rotulo: 'Prazo próximo', unidade: 'dias', ajuda: 'Prazo que vence em até N dias aparece como urgência média. Vencido ou vencendo hoje é sempre crítico; amanhã, alto.' },
@@ -537,11 +537,22 @@ const LIMITES: Array<{ chave: keyof LimitesRadar; rotulo: string; ajuda: string;
   { chave: 'doc_prazo_dias_critica', rotulo: 'Documento pendente ligado a prazo', unidade: 'dias', ajuda: 'Documento pedido ao cliente vira crítico quando o prazo ligado a ele vence em até N dias.' },
 ];
 
+// os quatro fusos do Brasil; o padrão do Rito é o primeiro
+const FUSOS: Array<[string, string]> = [
+  ['America/Manaus', 'Manaus (AM), MT, MS, RO e RR: 1 hora a menos que Brasília'],
+  ['America/Sao_Paulo', 'Brasília e demais estados'],
+  ['America/Rio_Branco', 'Acre e oeste do Amazonas: 2 horas a menos que Brasília'],
+  ['America/Noronha', 'Fernando de Noronha: 1 hora a mais que Brasília'],
+];
+
 function AbaRadar({ podeEditar }: { podeEditar: boolean }) {
   const [valores, setValores] = useState<Record<string, string>>({});
   const [padrao, setPadrao] = useState<LimitesRadar | null>(null);
   const [feriados, setFeriados] = useState<string[]>([]);
   const [novoFeriado, setNovoFeriado] = useState('');
+  /** em uso no servidor e o escolhido na tela */
+  const [fusoAtual, setFusoAtual] = useState('');
+  const [fuso, setFuso] = useState('');
   const [carregando, setCarregando] = useState(true);
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -557,6 +568,8 @@ function AbaRadar({ podeEditar }: { podeEditar: boolean }) {
       .obter()
       .then((r) => {
         aplicar(r.limites, r.feriados);
+        setFuso(r.fuso);
+        setFusoAtual(r.fuso);
         setPadrao(r.padrao.limites);
       })
       .catch((err) => setErro(mensagemDe(err, 'Erro ao carregar os ajustes.')))
@@ -568,8 +581,10 @@ function AbaRadar({ podeEditar }: { podeEditar: boolean }) {
     setErro(null);
     setOk(null);
     try {
-      const r = await ajustesApi.salvar({ limites: limitesEnviar, feriados: lista });
+      const r = await ajustesApi.salvar({ limites: limitesEnviar, feriados: lista, ...(fuso !== fusoAtual ? { fuso } : {}) });
       aplicar(r.limites, r.feriados);
+      setFuso(r.fuso);
+      setFusoAtual(r.fuso);
       setOk(mensagem);
     } catch (err) {
       setErro(mensagemDe(err, 'Erro ao salvar os ajustes.'));
@@ -603,6 +618,23 @@ function AbaRadar({ podeEditar }: { podeEditar: boolean }) {
           Só o responsável pelo escritório muda estes ajustes. Você está vendo os valores em uso.
         </div>
       )}
+
+      <Cartao
+        titulo="Fuso horário do escritório"
+      >
+        <Rotulo>Horário usado pelo escritório</Rotulo>
+        <select aria-label="Fuso horário do escritório" disabled={!podeEditar} value={fuso} onChange={(e) => setFuso(e.target.value)} className={`${CLASSE_INPUT} max-w-[460px] disabled:opacity-70`}>
+          {fuso && !FUSOS.some(([id]) => id === fuso) && <option value={fuso}>{fuso}</option>}
+          {FUSOS.map(([id, rotulo]) => <option key={id} value={id}>{rotulo}</option>)}
+        </select>
+        <p className="mt-1 text-xs text-neutral-500 leading-snug">
+          Vale para o “hoje” dos prazos e tarefas, a agenda, a hora das automações e a data das peças. As datas dos tribunais e do DJEN continuam no horário
+          oficial de Brasília.
+        </p>
+        <p className="mt-1 text-xs text-neutral-500 leading-snug">
+          Atenção ao último dia de um prazo: vale o horário do tribunal. Num tribunal que segue Brasília, o dia acaba às 23h de Manaus.
+        </p>
+      </Cartao>
 
       <Cartao
         titulo="Limites de urgência do Radar"

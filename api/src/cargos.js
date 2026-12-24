@@ -317,7 +317,8 @@ export async function filtrarRadar(u, radar, { niveis, tipos }) {
   }
   const itens = [];
   for (const i of radar.itens) {
-    if (!pode(p, RADAR_MODULO[i.tipo] || '?', 'ver')) continue;
+    // o prazo que está num cartão é de quem vê os quadros; os demais, de quem vê processos
+    if (!pode(p, i.tipo === 'prazo' && i.card_id ? 'fluxos' : RADAR_MODULO[i.tipo] || '?', 'ver')) continue;
     if (i.tipo === 'whatsapp') {
       const c = conv.get(Number(String(i.id).split(':')[1]));
       if (!c || !(await conversaNoAlcance(u, c))) continue;

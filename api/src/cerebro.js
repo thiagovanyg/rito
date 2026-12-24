@@ -13,14 +13,15 @@ import crypto from 'node:crypto';
 import { comConta, linha, linhas, query } from './db.js';
 import { analisarProcesso } from './analise.js';
 import { classificar } from './movimentos.js';
+import { FUSO_BRASILIA } from './fusos.js';
 import { CONHECIMENTO, AVISAM_CLIENTE, ramoDoProcesso, LINKS_OFICIAIS } from './cerebro-conhecimento.js';
 import { ATALHOS } from './legislacao-consultas.js';
 import { consultarLegislacaoSeHouver } from './legislacao.js';
 import { lerIa, reescreverParaCliente } from './ia.js';
 
 const CAMINHO_DA_SIGLA = Object.fromEntries(ATALHOS.map((a) => [a.sigla, a.caminho]));
-const FUSO = () => process.env.APP_TIMEZONE || 'America/Sao_Paulo';
-const diaLocal = (ts) => new Date(ts).toLocaleDateString('en-CA', { timeZone: FUSO() });
+// dia dos fatos do tribunal: horário oficial, não o do escritório
+const diaLocal = (ts) => new Date(ts).toLocaleDateString('en-CA', { timeZone: FUSO_BRASILIA });
 const dm = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 const primeiroNome = (n) => String(n || '').trim().split(/\s+/)[0] || '';
 const DIAS_NOVIDADE = 30;

@@ -6,7 +6,7 @@
 // Quais processos cada advogado/estagiário vê: usuarios.acesso_processos = todos | selecionados (o dono escolhe), mais
 // os processos de que é responsável e os compartilhados com ele (migracoes/008, aplicado pelo banco).
 import crypto from 'node:crypto';
-import { banco, bancoAberto, query, linha, linhas, transacao } from './db.js';
+import { banco, bancoAberto, query, linha, linhas, transacao, ctx, fusoAtual } from './db.js';
 import { falha, texto, opcao, inteiro, verificarSetupTokenCadastro } from './http.js';
 import { registrarAuditoria } from './auditoria.js';
 
@@ -163,7 +163,8 @@ export async function usuarioDaRequisicao(req) {
 
 const publico = (u) => ({
   usuario: { id: u.id, nome: u.nome, email: u.email, papel: u.papel, papel_rotulo: PAPEIS[u.papel].rotulo, oab: u.oab || null },
-  conta: { id: u.conta_id, nome: u.conta_nome },
+  // o fuso só vai dentro do escritório (/api/eu): no login ainda não se sabe qual é
+  conta: { id: u.conta_id, nome: u.conta_nome, ...(ctx() ? { fuso: fusoAtual() } : {}) },
   permissoes: { juridico: PAPEIS[u.papel].juridico, advogado: PAPEIS[u.papel].advogado, aprova: !!PAPEIS[u.papel].inscrito, admin: PAPEIS[u.papel].admin,
     processos: veTodosProcessos(u) ? 'todos' : 'selecionados',
     tarefas_equipe: veTarefasDaEquipe(u),

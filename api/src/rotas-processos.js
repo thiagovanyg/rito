@@ -1,6 +1,7 @@
 // Rotas de processos e movimentações (monitoramento pelo DataJud).
 // Secretaria: vê número, tribunal e clientes do processo; NÃO vê movimentações, anotações nem prazos.
-import { linha, linhas, query, transacao, FUSO } from './db.js';
+import { linha, linhas, query, transacao } from './db.js';
+import { FUSO_BRASILIA } from './fusos.js';
 import { valoresVisiveis } from './rotas-bases.js';
 import { falha, texto, inteiro, opcao, booleano, data, ErroHttp } from './http.js';
 import { ehJuridico, exigirJuridico, exigirAdvogado, exigirMembro } from './auth.js';
@@ -25,7 +26,6 @@ const ROTULO_ANDAMENTO = {
 async function ultimosAndamentos(ids) {
   const out = new Map();
   if (!ids.length) return out;
-  const fuso = process.env.APP_TIMEZONE || 'America/Sao_Paulo';
   // uma consulta depois da outra: dentro de comConta() é a mesma conexão, e o pg não aceita consultas em paralelo nela
   const movs = await linhas(`SELECT DISTINCT ON (processo_id) processo_id, id, data_hora, nome, complementos, vista_em
       FROM movimentacoes WHERE processo_id = ANY($1) ORDER BY processo_id, data_hora DESC, id DESC`, [ids]);
@@ -35,7 +35,7 @@ async function ultimosAndamentos(ids) {
   for (const m of movs) {
     const { relevante, tipo } = classificar(m);
     out.set(m.processo_id, {
-      origem: 'datajud', id: m.id, data: new Date(m.data_hora).toLocaleDateString('en-CA', { timeZone: fuso }), data_hora: m.data_hora,
+      origem: 'datajud', id: m.id, data: new Date(m.data_hora).toLocaleDateString('en-CA', { timeZone: FUSO_BRASILIA }), data_hora: m.data_hora,
       nome: m.nome, relevante, tipo, rotulo: tipo ? ROTULO_ANDAMENTO[tipo] : null, novo: !m.vista_em,
     });
   }
@@ -365,7 +365,7 @@ export async function rotasProcessos(req, caminho, corpo, u, params) {
     exigirAdvogado(u);
     const mv = await linha(`SELECT m.*, p.segmento, p.tribunal, p.grau AS grau_processo, p.responsavel_id,
         to_char(m.data_hora AT TIME ZONE $2, 'YYYY-MM-DD') AS dia_local
-      FROM movimentacoes m JOIN processos p ON p.id = m.processo_id WHERE m.id = $1`, [Number(r[1]), FUSO]);
+      FROM movimentacoes m JOIN processos p ON p.id = m.processo_id WHERE m.id = $1`, [Number(r[1]), FUSO_BRASILIA]);
     if (!mv) falha(404, 'Movimentação não encontrada.');
     const sugestao = sugerirPrazo(mv, { segmento: mv.segmento, grau: mv.grau || mv.grau_processo }) || { dias: 15, dias_uteis: true, descricao: mv.nome };
     const dias = inteiro(corpo.dias, { campo: 'dias', max: 3650 }) ?? sugestao.dias;

@@ -124,7 +124,7 @@
 }
 .rm-cx[data-urgente='true'] { background: #cf2a1e; color: #ffffff; }
 /* barra fechada: a caixinha fica no canto do ícone */
-.rm[data-aberta='false'] .rm-item .rm-cx, .rm[data-aberta='false'] .rm-cab .rm-cx { position: absolute; top: -1px; left: 24px; min-width: 18px; height: 18px; padding: 0 3px; }
+.rm[data-aberta='false'] .rm-item .rm-cx, .rm[data-aberta='false'] .rm-cab .rm-cx { position: absolute; top: -1px; right: 1px; min-width: 18px; height: 18px; padding: 0 3px; font-size: 11px; }
 
 /* ---------- rodapé ---------- */
 .rm-rodape { flex: none; padding: 8px 9px 9px; border-top: 1px solid var(--rito-linha-interna); }

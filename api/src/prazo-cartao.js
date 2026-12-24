@@ -18,7 +18,7 @@
 //
 // Publicação sem conferência não chega a fase de conclusão ou de perda nem é arquivada (exigirPrazoConferido).
 //
-// "Fim do caminho" = fase de conclusão que nenhuma automação passa adiante. Só ali o prazo fatal conta como cumprido:
+// "Fim do caminho" = fase de conclusão, que não é de perda, e que nenhuma automação passa adiante. Só ali o prazo fatal conta como cumprido:
 // "Concluído" no Peticionamento envia o cartão para o Protocolo, e a peça ainda não foi protocolada. Cartão com prazo
 // aberto só vai para conclusão ou perda, ou é arquivado, por advogado ou assistente jurídico (exigirQuemEncerra).
 //
@@ -163,9 +163,10 @@ export async function exigirPrazoConferido(cardId, faseId = null) {
   }
 }
 
-/** SQL: a fase `fa` é o fim do caminho? Automação pausada também conta: melhor mostrar o prazo a mais do que a menos. */
+/** SQL: a fase `fa` é o fim do caminho? Fase de perda não é: desqualificar um contato não cumpre prazo. Automação pausada também conta: melhor mostrar o prazo a mais do que a menos. */
 export const sqlFimDoCaminho = (fa = 'fa') => `(${fa}.conclusao AND NOT EXISTS (SELECT 1 FROM automacoes au
-  WHERE au.gatilho->>'tipo' = 'entrou_fase' AND au.gatilho->>'fase_id' = ${fa}.id::text AND au.acoes @> '[{"tipo":"enviar"}]'::jsonb))`;
+  WHERE au.gatilho->>'tipo' = 'entrou_fase' AND au.gatilho->>'fase_id' = ${fa}.id::text AND au.acoes @> '[{"tipo":"enviar"}]'::jsonb)
+  AND NOT EXISTS (SELECT 1 FROM fluxos fx WHERE fx.id = ${fa}.fluxo_id AND coalesce(fx.config->'fases_perda', '[]'::jsonb) @> to_jsonb(${fa}.id)))`;
 
 export const fimDoCaminho = async (faseId) => (await linha(`SELECT ${sqlFimDoCaminho('fa')} AS fim FROM fluxo_fases fa WHERE fa.id = $1`, [faseId]))?.fim === true;
 

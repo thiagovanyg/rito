@@ -8,7 +8,10 @@
 // Municípios do AM a oeste da linha (UTC-5, ex.: Eirunepé, Tabatinga) também escolhem à mão: a UF sozinha não decide.
 // Os nomes são os da base IANA (tzdata): America/Rio_Branco = UTC-5, America/Manaus = UTC-4.
 
-export const FUSO_PADRAO = 'America/Sao_Paulo';
+// padrão do escritório que não escolheu nada em Configurações (decisão de 24/12/2026: Manaus/AM)
+export const FUSO_PADRAO = 'America/Manaus';
+// horário oficial dos tribunais e do CNJ (DataJud, DJEN, MNI): não muda com a escolha do escritório
+export const FUSO_BRASILIA = 'America/Sao_Paulo';
 
 const POR_UF = {
   AC: 'America/Rio_Branco',
@@ -23,10 +26,14 @@ export const UFS = ['AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 
   'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO'];
 
 export const ufValida = (uf) => typeof uf === 'string' && UFS.includes(uf);
-export const fusoDaUF = (uf) => (ufValida(uf) ? POR_UF[uf] || FUSO_PADRAO : FUSO_PADRAO);
+export const fusoDaUF = (uf) => (ufValida(uf) ? POR_UF[uf] || FUSO_BRASILIA : FUSO_PADRAO);
 
 // confere se o nome existe na base IANA do Node (impede gravar texto qualquer em "fuso")
 export function fusoValido(nome) {
-  if (typeof nome !== 'string' || nome.length > 64) return false;
+  // só nome de lugar ("America/Manaus"): deslocamento ("-04:00") tem o sinal invertido no PostgreSQL
+  if (typeof nome !== 'string' || !/^[A-Za-z][A-Za-z_/-]{2,63}$/.test(nome)) return false;
   try { new Intl.DateTimeFormat('en-CA', { timeZone: nome }); return true; } catch { return false; }
 }
+
+/** O fuso do escritório, a partir dos ajustes gravados: o escolhido; sem ele, o da UF; sem UF, Manaus. */
+export const fusoDosAjustes = (d) => (fusoValido(d?.fuso) ? d.fuso : fusoDaUF(d?.uf));

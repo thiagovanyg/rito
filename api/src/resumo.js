@@ -2,6 +2,7 @@
 // A IA (src/ia.js) só deixa a linguagem mais simples, e é descartada se inventar algo.
 import { linha, linhas } from './db.js';
 import { classificar } from './movimentos.js';
+import { FUSO_BRASILIA } from './fusos.js';
 import { reescreverParaCliente, lerIa } from './ia.js';
 import { CONHECIMENTO } from './cerebro-conhecimento.js';
 
@@ -20,7 +21,7 @@ const LEIGO = {
 const LEIGO_DOC = { sentença: 'sentenca', sentenca: 'sentenca', decisão: 'decisao', decisao: 'decisao', despacho: 'despacho', acórdão: 'acordao', acordao: 'acordao', notificação: 'intimacao', notificacao: 'intimacao', intimação: 'intimacao', intimacao: 'intimacao', citação: 'citacao', citacao: 'citacao' };
 
 const dm = (d) => { const s = typeof d === 'string' ? d : new Date(d).toISOString(); return `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}`; };
-const dataLocal = (ts) => new Date(ts).toLocaleDateString('en-CA', { timeZone: process.env.APP_TIMEZONE || 'America/Sao_Paulo' });
+const dataLocal = (ts) => new Date(ts).toLocaleDateString('en-CA', { timeZone: FUSO_BRASILIA });
 
 export async function fatosDoProcesso(processoId) {
   const p = await linha(`SELECT id, numero_cnj, tribunal, classe, orgao_julgador, nivel_sigilo, arquivado_em FROM processos WHERE id = $1`, [processoId]);

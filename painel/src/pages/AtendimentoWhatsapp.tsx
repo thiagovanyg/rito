@@ -47,7 +47,7 @@ import {
   type WaRespostaRapida,
   type WaSetor,
 } from '../lib/api-atendimento';
-import { iniciais, tomAvatar } from '../lib/format';
+import { horaLocal as horaCurta, iniciais, tomAvatar } from '../lib/format';
 
 type FiltroVista = 'aguardando' | 'minhas' | 'abertas' | 'resolvidas' | 'assistente';
 
@@ -72,15 +72,6 @@ function formatarTelefoneBr(numero: string | null | undefined): string {
       : `+55 (${ddd}) ${resto.slice(0, 4)}-${resto.slice(4)}`;
   }
   return d ? `+${d}` : 'Sem número';
-}
-
-function horaCurta(iso: string | null | undefined): string {
-  if (!iso) return '';
-  return new Date(iso).toLocaleTimeString('pt-BR', {
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: 'America/Sao_Paulo',
-  });
 }
 
 function textoEspera(iso: string | null | undefined): string {

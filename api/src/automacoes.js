@@ -9,7 +9,7 @@
 // que ele cria a partir de um processo fica ligado ao processo (mesma restrição de acesso).
 // O que sai para fora (WhatsApp, webhook) é marcado como feito ANTES de sair: se o sistema cair no meio, não repete.
 import crypto from 'node:crypto';
-import { FUSO, banco, comConta, ctx, foraDoContexto, linha, linhas, query, transacao } from './db.js';
+import { fusoAtual, banco, comConta, ctx, foraDoContexto, linha, linhas, query, transacao } from './db.js';
 import { data, falha } from './http.js';
 import { calcularVencimento, hoje, dataValida } from './datas.js';
 import { lerAjustes } from './ajustes.js';
@@ -187,7 +187,7 @@ export async function aoChegarIntimacao(intimacoes, { oabId = null } = {}) {
 // ---------- o que a execução enxerga ----------
 export async function lerCard(id, { travar = false } = {}) {
   return linha(`SELECT c.*, c.prazo::text AS prazo, f.nome AS fluxo_nome, f.ativo AS fluxo_ativo, fa.nome AS fase_nome,
-      ((c.entrou_na_fase_em AT TIME ZONE '${FUSO.replace(/'/g, '')}')::date + fa.prazo_dias)::text AS vence_na_fase_em,
+      ((c.entrou_na_fase_em AT TIME ZONE '${fusoAtual().replace(/'/g, '')}')::date + fa.prazo_dias)::text AS vence_na_fase_em,
       r.nome AS responsavel_nome, cl.nome AS cliente_nome, cv.nome AS contato_nome, cv.numero AS contato_numero
     FROM cards c JOIN fluxos f ON f.id = c.fluxo_id JOIN fluxo_fases fa ON fa.id = c.fase_id
     LEFT JOIN usuarios r ON r.id = c.responsavel_id LEFT JOIN clientes cl ON cl.id = c.cliente_id
@@ -784,7 +784,7 @@ export function despertar(contaId) {
 }
 
 // ---------- o que depende do relógio ----------
-const horaLocal = (agora) => new Intl.DateTimeFormat('en-GB', { timeZone: FUSO, hour: '2-digit', minute: '2-digit', hour12: false }).format(agora);
+const horaLocal = (agora) => new Intl.DateTimeFormat('en-GB', { timeZone: fusoAtual(), hour: '2-digit', minute: '2-digit', hour12: false }).format(agora);
 const minutos = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
 const HORA_DOS_PRAZOS = '08:00'; // avisos de prazo não saem de madrugada
 const DIAS_DE_ATRASO = 3; // automação recém-ligada não dispara para prazos vencidos há muito tempo
@@ -801,7 +801,7 @@ export async function rotinaTemporal(agora = new Date()) {
     JOIN fluxo_fases d ON d.id = fa.mover_ao_vencer_para AND d.ativo
     WHERE NOT c.arquivado AND f.ativo AND fa.prazo_dias IS NOT NULL AND (c.entrou_na_fase_em AT TIME ZONE $1)::date + fa.prazo_dias < $2::date
       AND (c.entrou_na_fase_em AT TIME ZONE $1)::date + fa.prazo_dias >= $2::date - $3::int
-    ORDER BY c.id LIMIT 200`, [FUSO, dia, DIAS_DE_ATRASO]);
+    ORDER BY c.id LIMIT 200`, [fusoAtual(), dia, DIAS_DE_ATRASO]);
   for (const v of vencidos) {
     // fase de destino com trava (peça, aprovação, protocolo): o cartão fica onde está
     await transacao(async () => {
@@ -823,7 +823,7 @@ export async function rotinaTemporal(agora = new Date()) {
     const g = a.gatilho;
     const base = `SELECT c.id, ${vence}::text AS vence FROM cards c JOIN fluxos f ON f.id = c.fluxo_id JOIN fluxo_fases fa ON fa.id = c.fase_id
       WHERE c.fluxo_id = $2 AND NOT c.arquivado AND f.ativo AND ($3::int IS NULL AND NOT fa.conclusao OR c.fase_id = $3)`;
-    const params = [FUSO, a.fluxo_id, g.fase_id ?? null];
+    const params = [fusoAtual(), a.fluxo_id, g.fase_id ?? null];
     let cards = [];
     if (g.tipo === 'agendado') {
       const semana = new Date(`${dia}T12:00:00Z`).getUTCDay();

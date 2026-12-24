@@ -7,6 +7,7 @@ import { exigirJuridico, exigirAdvogado, excedeu } from './auth.js';
 import { consultarComunicacoes, ErroDjen } from './djen.js';
 import { lerNumeroCnj } from './cnj.js';
 import { somarDias, diasEntre, hoje as hojeLocal } from './datas.js';
+import { FUSO_BRASILIA } from './fusos.js';
 import { capaDoProcesso, envolvidosDoProcesso, resumoTecnico, tribunaisCobertos } from './processo-dados.js';
 import { agruparPorProcesso, consultarTermo } from './termos.js';
 import { emSegundoPlano, consultandoDjen } from './intimacoes.js';
@@ -36,7 +37,7 @@ export async function rotasConsultas(req, caminho, corpo, u, params) {
   if (caminho === '/api/consultas/djen' && m === 'GET') {
     exigirAdvogado(u);
     if (excedeu(`consulta-djen:${u.id}`, 30, 60)) falha(429, 'Muitas consultas seguidas. Espere alguns minutos.');
-    const hoje = hojeLocal();
+    const hoje = hojeLocal(new Date(), FUSO_BRASILIA); // o dia do diário oficial
     const ate = data(params.get('ate'), { campo: 'ate' }) || hoje;
     const de = data(params.get('de'), { campo: 'de' }) || somarDias(ate, -90);
     if (de > ate) falha(400, 'Período invertido.');

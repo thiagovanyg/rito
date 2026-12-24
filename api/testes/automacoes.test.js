@@ -175,7 +175,7 @@ test('entrar em uma fase: condições, variáveis, tarefa, responsável, campo e
   const v1 = await verCard(c1.id);
   const v2 = await verCard(c2.id);
   assert.deepEqual([v1.card.responsavel_id, v2.card.responsavel_id].sort(), [ctx.advogado, ctx.estagiario].sort(), 'rodízio divide');
-  const daqui3 = new Date(Date.now() + 3 * 86400000).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+  const daqui3 = new Date(Date.now() + 3 * 86400000).toLocaleDateString('en-CA', { timeZone: 'America/Manaus' });
   assert.equal(v1.card.valores.retorno, daqui3);
   assert.equal(v1.card.valores.resumo, 'Maria veio de Anúncio');
   assert.equal(v1.tarefas[0].titulo, 'Ligar para Maria');
@@ -282,12 +282,12 @@ test('prazo da fase (mover ao vencer), prazo para vencer, vencido e horário mar
   const venceu = (await automacao({ gatilho: { tipo: 'prazo_venceu' }, acoes: [{ tipo: 'comentar', texto: 'venceu' }] })).automacao;
   const agenda = (await automacao({ gatilho: { tipo: 'agendado', hora: '09:00', dias_semana: [0, 1, 2, 3, 4, 5, 6], fase_id: ctx.contato }, acoes: [{ tipo: 'comentar', texto: 'bom dia' }] })).automacao;
   const parado = await novoCard({ titulo: 'Parado', fase_id: prazoFase });
-  const amanha = new Date(Date.now() + 86400000).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
-  const ontem = new Date(Date.now() - 86400000).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+  const amanha = new Date(Date.now() + 86400000).toLocaleDateString('en-CA', { timeZone: 'America/Manaus' });
+  const ontem = new Date(Date.now() - 86400000).toLocaleDateString('en-CA', { timeZone: 'America/Manaus' });
   const comPrazo = await novoCard({ titulo: 'Amanhã', prazo: amanha });
   const atrasado = await novoCard({ titulo: 'Ontem', prazo: ontem });
-  const hoje = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
-  const as = (h) => new Date(`${hoje}T${h}:00-03:00`);
+  const hoje = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Manaus' });
+  const as = (h) => new Date(`${hoje}T${h}:00-04:00`);
   const textos = async (id) => (await verCard(id)).comentarios.map((x) => x.texto);
 
   await motor.rodadaAutomacoes({ agora: as('06:00') });
@@ -552,7 +552,7 @@ test('o mesmo contato não recebe duas vezes; teto de 20 por dia; vencido há mu
   const curta = (await ok(A, 'POST', `/api/fluxos/${ctx.fluxo}/fases`, { nome: 'Curta', prazo_dias: 1, mover_ao_vencer_para: ctx.contato })).fase.id;
   const antigo = await novoCard({ titulo: 'Antigo', fase_id: curta });
   await sql("UPDATE cards SET entrou_na_fase_em = now() - interval '30 days' WHERE id = $1", [antigo.id]);
-  const hoje = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+  const hoje = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Manaus' });
   await motor.rodadaAutomacoes({ agora: new Date(`${hoje}T09:00:00-03:00`) });
   assert.equal((await verCard(antigo.id)).card.fase_id, curta);
 });

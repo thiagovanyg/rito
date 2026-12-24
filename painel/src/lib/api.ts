@@ -19,6 +19,8 @@ export interface SessaoRito {
   conta: {
     id: number;
     nome: string;
+    /** fuso do escritório (não vem na resposta do login, só em /api/eu) */
+    fuso?: string;
   };
   permissoes: {
     juridico: boolean;
@@ -146,6 +148,8 @@ export interface ItemRadar {
   acoes?: string[];
   cliente?: { id: number; nome: string } | string | null;
   processo?: { id: number | null; numero_cnj: string } | string | null;
+  /** prazo que está num cartão de quadro: abre o cartão */
+  card_id?: number | null;
   responsavel?: { id: number; nome: string } | string | null;
   /** lembretes do faturamento (#58): seção do painel que resolve o item */
   destino?: 'faturamento' | 'horas' | 'despesas';
@@ -555,7 +559,7 @@ export async function api<T>(
 }
 
 export const authApi = {
-  eu: () => api<SessaoRito>('/api/eu'),
+  eu: () => api<SessaoRito>('/api/eu').then((s) => { definirFusoEscritorio(s.conta.fuso); return s; }),
   /** instalação nova (sem escritório) mostra o passo a passo da primeira conta em vez do login */
   estado: () => api<{ primeira_conta: boolean; cadastro: boolean }>('/api/auth/estado'),
   entrar: (email: string, senha: string) =>

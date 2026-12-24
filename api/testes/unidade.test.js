@@ -10,7 +10,7 @@ import { calcularVencimento, feriadosNacionais, motivoNaoUtil } from '../src/dat
 import { classificar, sugerirPrazo, impressao } from '../src/movimentos.js';
 import { ordenarRadar, classificarItem } from '../src/urgencia.js';
 import { normalizar } from '../src/datajud.js';
-import { fusoDaUF, fusoValido, ufValida, UFS, FUSO_PADRAO } from '../src/fusos.js';
+import { fusoDaUF, fusoDosAjustes, fusoValido, ufValida, UFS, FUSO_BRASILIA, FUSO_PADRAO } from '../src/fusos.js';
 import { hoje } from '../src/datas.js';
 
 test('número CNJ: confere o dígito verificador e acha o tribunal', () => {
@@ -211,9 +211,14 @@ test('publicação da intimação respeita o calendário do tribunal (recesso de
 test('fuso por estado (Lei 12.876/2013): AC em UTC-5, MT/MS/RO/RR/AM em UTC-4, o resto em Brasília', () => {
   assert.equal(UFS.length, 27);
   assert.equal(fusoDaUF('AC'), 'America/Rio_Branco');
-  for (const uf of ['AM', 'RO', 'RR', 'MT', 'MS']) assert.notEqual(fusoDaUF(uf), FUSO_PADRAO, uf);
-  for (const uf of UFS.filter((u) => !['AC', 'AM', 'RO', 'RR', 'MT', 'MS'].includes(u))) assert.equal(fusoDaUF(uf), FUSO_PADRAO, uf);
+  for (const uf of ['AM', 'RO', 'RR', 'MT', 'MS']) assert.notEqual(fusoDaUF(uf), FUSO_BRASILIA, uf);
+  for (const uf of UFS.filter((u) => !['AC', 'AM', 'RO', 'RR', 'MT', 'MS'].includes(u))) assert.equal(fusoDaUF(uf), FUSO_BRASILIA, uf);
+  assert.equal(FUSO_PADRAO, 'America/Manaus');
   assert.equal(fusoDaUF('XX'), FUSO_PADRAO);
+  assert.equal(fusoDosAjustes({}), FUSO_PADRAO, 'sem escolha, Manaus');
+  assert.equal(fusoDosAjustes({ uf: 'SP' }), FUSO_BRASILIA);
+  assert.equal(fusoDosAjustes({ uf: 'SP', fuso: 'America/Rio_Branco' }), 'America/Rio_Branco', 'a escolha vale mais que a UF');
+  assert.equal(fusoValido('-04:00'), false, 'o PostgreSQL lê o sinal ao contrário');
   assert.equal(ufValida('sp'), false); // só sigla em maiúsculas
   assert.ok(fusoValido('America/Rio_Branco'));
   assert.equal(fusoValido('Marte/Olimpo'), false);
