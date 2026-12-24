@@ -3,7 +3,7 @@
  * citações, versões, formatação do escritório e modelos. Tudo pela API do Rito (/api/pecas e /api/legislacao).
  * O texto vai e volta como documento JSON (blocos e trechos), nunca HTML; o texto das leis entra na folha como texto.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   AlertTriangle,
   AlignCenter,
@@ -116,6 +116,25 @@ const mensagemDe = (e: unknown, padrao: string) => (e instanceof ErroApi || e in
 const campoCls = 'w-full rounded-2xl border border-black/10 bg-[#faf9f7] px-3 py-2 text-sm focus:outline-none focus:border-black/30';
 const botaoPrimario = 'inline-flex items-center gap-1.5 rounded-full bg-[#1c2026] hover:bg-black text-white px-4 py-2 text-xs font-medium transition cursor-pointer shadow-xs disabled:opacity-50 disabled:cursor-not-allowed';
 const botaoSecundario = 'inline-flex items-center gap-1.5 rounded-full bg-white border border-black/[0.08] hover:border-black/25 text-[#1c2026] px-3.5 py-1.5 text-xs font-medium transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
+
+/** a folha já fechou: espera o que estiver sendo salvo, salva o resto e, se não der, avisa e deixa tentar de novo */
+async function salvarAoSair(id: number, dados: Pick<Parameters<typeof pecasApi.salvar>[1], 'titulo' | 'conteudo' | 'situacao'>,
+  { versao, salvando, pendente }: { versao: { current: number }; salvando: { current: boolean }; pendente: { current: boolean } }) {
+  const mudou = pendente.current;
+  for (let i = 0; salvando.current && i < 150; i++) await new Promise((ok) => { window.setTimeout(ok, 200); });
+  if (!mudou && !pendente.current) return; // o que estava a caminho chegou
+  for (;;) {
+    try { await pecasApi.salvar(id, { versao: versao.current, ...dados }); return; }
+    catch (e) {
+      if (e instanceof ErroApi && e.status === 409) {
+        await avisarNaJanela({ titulo: 'As últimas mudanças da peça não foram salvas', texto: `Outra pessoa salvou “${dados.titulo}” enquanto você escrevia. Abra a peça e confira o final do texto.` });
+        return;
+      }
+      const deNovo = await confirmar({ titulo: 'Não consegui salvar a peça', texto: `As últimas mudanças de “${dados.titulo}” ainda não foram salvas. ${mensagemDe(e, 'O servidor não respondeu.')}`, botao: 'Tentar de novo', cancelar: 'Perder as mudanças' });
+      if (!deNovo) return;
+    }
+  }
+}
 
 // ---------------------------------------------------------------- página
 export function PaginaPecas({ sessao, buscaGlobal, inicial = 'pecas' }: { sessao: SessaoRito; buscaGlobal: string; inicial?: 'pecas' | 'peticoes' | 'modelos' }) {
@@ -359,7 +378,16 @@ function Editor(props: {
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => void salvar(), 1500);
   }, [conflito, salvar, atualizarPainel]);
-  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+  // saiu sem passar pelo "voltar" da folha (o do navegador, o menu, outro item): o que faltava salvar vai agora.
+  // useLayoutEffect: a limpeza roda com a folha ainda na página
+  const conflitoRef = useRef(conflito);
+  conflitoRef.current = conflito;
+  useLayoutEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+    if (!folha.current || conflitoRef.current || !(pendente.current || salvando.current)) return;
+    const dados = { titulo: tituloRef.current.trim() || 'Sem título', conteudo: lerDoc(folha.current), situacao: situacaoRef.current };
+    void salvarAoSair(id, dados, { versao, salvando, pendente });
+  }, [id]);
   useEffect(() => {
     const sair = (e: BeforeUnloadEvent) => { if (pendente.current) { void salvar(); e.preventDefault(); } };
     window.addEventListener('beforeunload', sair);

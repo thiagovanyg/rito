@@ -9,12 +9,13 @@ import { AvisoErro, Botao, dataBr, FalhaAoCarregar, Modal, Pilula } from '../ui/
 
 export function PrazoAberto({ id, sessao, onFechar, onMudou }: { id: number; sessao: SessaoRito; onFechar: () => void; onMudou: () => void }) {
   const [prazo, setPrazo] = useState<Prazo | null | undefined>(undefined); // undefined: carregando
-  const [falhou, setFalhou] = useState(false);
+  const [falha, setFalha] = useState<{ motivo: string | null } | null>(null);
   const [erro, setErro] = useState('');
   const [ocupado, setOcupado] = useState(false);
   const carregar = useCallback(async () => {
-    try { setPrazo(await prazosApi.um(id)); setFalhou(false); }
-    catch { setFalhou(true); }
+    try { setPrazo(await prazosApi.um(id)); setFalha(null); }
+    // sem acesso, repetir não adianta: diz o motivo, sem "Tentar de novo"
+    catch (e) { setFalha({ motivo: e instanceof ErroApi && e.status === 403 ? 'Seu acesso não inclui os prazos fatais. Fale com o responsável pelo escritório.' : null }); }
   }, [id]);
   useEffect(() => { void carregar(); }, [carregar]);
   const mudou = async () => { await carregar(); onMudou(); };
@@ -33,7 +34,7 @@ export function PrazoAberto({ id, sessao, onFechar, onMudou }: { id: number; ses
       rodape={prazo && sessao.permissoes.advogado ? (prazo.situacao === 'aberto'
         ? <Botao escuro icone={Check} disabled={ocupado} onClick={() => void fazer('cumprir')}>Cumprir o prazo</Botao>
         : <Botao icone={RotateCcw} disabled={ocupado} onClick={() => void fazer('reabrir')}>Reabrir o prazo</Botao>) : undefined}>
-      {falhou ? <FalhaAoCarregar oQue="este prazo" onTentar={() => void carregar()} />
+      {falha ? <FalhaAoCarregar oQue="este prazo" motivo={falha.motivo} onTentar={() => void carregar()} />
         : prazo === undefined ? <p className="k-suave">Carregando…</p>
           : !prazo ? <p>Este prazo não existe mais, ou você não tem acesso a ele.</p>
             : (

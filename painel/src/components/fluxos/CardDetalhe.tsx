@@ -1,5 +1,5 @@
 // O cartão aberto: formulário da fase, demais campos, ligações, tarefas, comentários, histórico e arquivos.
-import { useCallback, useEffect, useState, type CSSProperties, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { Archive, MessageCircle, Paperclip, RotateCcw, Send } from 'lucide-react';
 import { cargoPode, type SessaoRito } from '../../lib/api';
 import { fluxosApi, type DetalheCard, type DetalheFluxo, type EventoCard, type FluxoComFases, type Valores } from '../../lib/api-fluxos';
@@ -18,7 +18,7 @@ import { CardContrato } from './CardContrato';
 import { CardDocumentos } from './CardDocumentos';
 import { EnviarCard, formularioDe, itensDeSaida, mensagem, MoverCard } from './Modais';
 import { confirmar } from '../../ui/perguntas';
-import { useAba } from '../../lib/endereco';
+import { useAba, useTextoNaoSalvo } from '../../lib/endereco';
 
 type Aba = 'dados' | 'juridico' | 'conversa' | 'contrato' | 'documentos' | 'tarefas' | 'comentarios' | 'historico' | 'arquivos';
 
@@ -89,6 +89,16 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
     try { await f(); await carregar(manterRascunho); onMudou(); setAviso(ok); return true; } catch (e) { setErro(mensagem(e)); return false; }
   }
 
+  // Esc, clique fora e "voltar" do navegador não podem jogar fora o que foi digitado e não salvo
+  const c0 = dados?.card;
+  const sujo = !!c0 && (Object.keys(mudancas(original, rascunho)).length > 0 || base.titulo !== c0.titulo
+    || (base.responsavel_id || 0) !== (c0.responsavel_id || 0) || base.tags !== c0.tags.join(', ')
+    || (base.cliente_id || 0) !== (c0.cliente_id || 0) || (base.processo_id || 0) !== (c0.processo_id || 0) || (base.caso_id || 0) !== (c0.caso_id || 0));
+  const descartar = () => confirmar({ titulo: 'Descartar as mudanças deste cartão?', texto: 'Há mudanças não salvas. Elas se perdem.', botao: 'Descartar', cancelar: 'Continuar editando' });
+  const podeSair = async () => !sujo || descartar();
+  const descartado = useRef(false); // já aceitou perder: não pergunta de novo
+  useTextoNaoSalvo((novo) => sujo && !descartado.current && new URL(novo).searchParams.get('cartao') !== String(cardId), descartar);
+
   if (!dados || !detalhe) {
     return <Modal titulo="Cartão" onFechar={onFechar} largura={820}>{erro ? <p className="k-modal-erro">{erro}</p> : <p>Carregando…</p>}</Modal>;
   }
@@ -100,12 +110,6 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
 
   const juridico = sessao.permissoes.juridico;
   const temConversa = !!(card.conversa_id || card.lead_id) && cargoPode(sessao, 'whatsapp', 'ver');
-  // Esc ou clique fora não podem jogar fora o que foi digitado e não salvo
-  const c0 = card;
-  const sujo = Object.keys(mudancas(original, rascunho)).length > 0 || base.titulo !== c0.titulo
-    || (base.responsavel_id || 0) !== (c0.responsavel_id || 0) || base.tags !== c0.tags.join(', ')
-    || (base.cliente_id || 0) !== (c0.cliente_id || 0) || (base.processo_id || 0) !== (c0.processo_id || 0) || (base.caso_id || 0) !== (c0.caso_id || 0);
-  const podeSair = async () => !sujo || confirmar({ titulo: 'Descartar as mudanças deste cartão?', texto: 'Há mudanças não salvas. Elas se perdem.', botao: 'Descartar', cancelar: 'Continuar editando' });
   // o prazo fatal e o palpite da IA ficam no topo do cartão, não no formulário
   const doTopo = new Set(detalhe.campos.filter((c) => CAMPOS_DO_TOPO.includes(c.chave)).map((c) => c.id));
   const daFase = itensDeSaida(detalhe, card.fase_id).filter((i) => !doTopo.has(i.campo_id));
@@ -168,11 +172,13 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
         {card.arquivado && <Pilula tom="suave">Arquivado</Pilula>}
         <span className="fx-fim" />
         {card.conversa_id && (
-          <Botao icone={MessageCircle} onClick={() => {
+          <Botao icone={MessageCircle} onClick={() => void podeSair().then((ok) => {
+            if (!ok) return;
+            descartado.current = true;
             sessionStorage.setItem('rito-abrir-conversa', String(card.conversa_id));
             window.dispatchEvent(new CustomEvent('rito:ir', { detail: 'whatsapp' }));
             window.dispatchEvent(new CustomEvent('rito:abrir-conversa', { detail: card.conversa_id }));
-          }}>WhatsApp</Botao>
+          })}>WhatsApp</Botao>
         )}
         {!card.arquivado && <Botao icone={Send} onClick={() => void podeSair().then((ok) => { if (ok) setJanela('enviar'); })}>Enviar para outro quadro</Botao>}
         <Botao icone={card.arquivado ? RotateCcw : Archive} onClick={async () => {

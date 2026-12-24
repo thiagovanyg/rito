@@ -22,7 +22,7 @@ import { Notificacoes } from './components/Notificacoes';
 import { Inicio } from './components/Inicio';
 import { CartaoAberto, EVENTO_PRAZOS_MUDARAM } from './components/afazeres/Comum';
 import { PrazoAberto } from './components/PrazoAberto';
-import { abrirItem, EVENTO_TELA, fecharItem, irParaTela, numeroDoEndereco, useItem } from './lib/endereco';
+import { abrirItem, anotarEndereco, EVENTO_TELA, fecharItem, irParaTela, numeroDoEndereco, semItens, sePuder, useItem } from './lib/endereco';
 import { AbasDaArea } from './components/AbasDaArea';
 import { PaginaJurimetria } from './pages/Jurimetria';
 import { PaginaPaineis } from './pages/Paineis';
@@ -132,7 +132,7 @@ export function App() {
     const abrirProcesso = (e: Event) => { if (numero(e)) abrirItem('processo', numero(e), 'processos'); };
     const abrirCliente = (e: Event) => { if (numero(e)) abrirItem('cliente', numero(e), 'clientes'); };
     const abrirPeca = (e: Event) => { if (numero(e)) abrirItem('peca', numero(e), 'pecas'); else { irParaTela('pecas'); setCasoAberto(null); setSecao('pecas'); } };
-    const ir = (e: Event) => { const d = (e as CustomEvent<string>).detail; if (d) { irParaTela(d); setCasoAberto(null); setSecao(d as SecaoDestino); } };
+    const ir = (e: Event) => { const d = (e as CustomEvent<string>).detail; if (d) sePuder(semItens(window.location.href, d), () => { irParaTela(d); setCasoAberto(null); setSecao(d as SecaoDestino); }); };
     const tela = (e: Event) => { setCasoAberto(null); setSecao((e as CustomEvent<string>).detail as SecaoDestino); };
     const ouvir: Array<[string, (e: Event) => void]> = [['rito:abrir-processo', abrirProcesso], ['rito:abrir-cliente', abrirCliente],
       ['rito:abrir-peca', abrirPeca], ['rito:ir', ir], [EVENTO_TELA, tela]];
@@ -174,6 +174,7 @@ export function App() {
       url.hash = `#${secao}`;
       // sem tela no endereço (primeira entrada): completa o passo atual, para o "voltar" não cair numa tela sem nome
       window.history[noEndereco ? 'pushState' : 'replaceState'](null, '', url);
+      anotarEndereco();
     }
   }, [secao]);
   useEffect(() => {
@@ -194,14 +195,16 @@ export function App() {
   }, []);
 
   function irPara(s: SecaoDestino) {
-    const daArea = notificacaoDaArea[s];
-    if (daArea) marcarNotificacoes(daArea);
-    setCasoAberto(null);
-    setAcaoFin(null);
-    setMenuAberto(false);
     const destino = sessao ? telaPermitida(sessao, s) : s;
-    irParaTela(destino);
-    setSecao(destino);
+    setMenuAberto(false);
+    sePuder(semItens(window.location.href, destino), () => {
+      const daArea = notificacaoDaArea[s];
+      if (daArea) marcarNotificacoes(daArea);
+      setCasoAberto(null);
+      setAcaoFin(null);
+      irParaTela(destino);
+      setSecao(destino);
+    });
   }
 
   function escolherNaBusca(e: EscolhaBusca) {

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type C
 import { AlertTriangle, ArrowLeft, ArrowUpRight, ChevronLeft, ChevronRight, Inbox, Search, X } from 'lucide-react';
 import { iniciais, tomAvatar } from '../lib/format';
 import { useJanela } from './janela';
+import { useTextoNaoSalvo } from '../lib/endereco';
 import { confirmar } from './perguntas';
 import './kit.css';
 
@@ -105,7 +106,7 @@ export function Kpi({ icone: I, rotulo, valor, unidade, nota, tom, escuro, onCli
 
 export function Busca({ valor, onChange, placeholder = 'Buscar…', autoFocus }: { valor: string; onChange: (v: string) => void; placeholder?: string; autoFocus?: boolean }) {
   return (
-    <label className="k-busca">
+    <label className="k-busca" data-livre>
       <Search className="w-4 h-4 shrink-0" strokeWidth={1.8} />
       <input value={valor} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} autoFocus={autoFocus} />
       {valor && (
@@ -305,11 +306,11 @@ export function Modal({ titulo, sub, onFechar, children, rodape, largura, semAvi
     if (el.tagName === 'SELECT' || ['search', 'checkbox', 'radio'].includes(el.type) || el.closest('[data-livre]')) return;
     escritos.current.add(el);
   };
-  const fechar = async () => {
-    const perde = !semAviso && [...escritos.current].some((el) => el.isConnected && String(el.value || el.textContent || '').trim());
-    if (perde && !(await confirmar({ titulo: 'Fechar sem salvar?', texto: 'O que você escreveu nesta janela será perdido.', botao: 'Fechar sem salvar', cancelar: 'Continuar escrevendo' }))) return;
-    onFechar();
-  };
+  const perde = () => !semAviso && [...escritos.current].some((el) => el.isConnected && String(el.value || el.textContent || '').trim());
+  const perguntar = () => confirmar({ titulo: 'Fechar sem salvar?', texto: 'O que você escreveu nesta janela será perdido.', botao: 'Fechar sem salvar', cancelar: 'Continuar escrevendo' });
+  const fechar = async () => { if (!perde() || await perguntar()) onFechar(); };
+  // o "voltar" do navegador também pergunta; ir para outra tela por um botão da própria janela, não
+  useTextoNaoSalvo((_novo, voltando) => voltando && perde(), perguntar);
   const ultimoFechar = useRef(fechar);
   ultimoFechar.current = fechar;
   useEffect(() => {

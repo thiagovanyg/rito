@@ -27,20 +27,86 @@ export function semItens(href: string, tela: string): string {
   return url.href;
 }
 
+/**
+ * O endereço de um item. Com `tela`, a pessoa está indo para lá: o que estava aberto (a janela do prazo ou do cartão, o
+ * item da outra tela) sai junto, senão ficaria por cima. Na mesma tela, a aba escolhida fica.
+ */
+export function paraItem(href: string, nome: Item, valor: number | string, tela?: string): string {
+  if (!tela) return comItem(href, nome, valor);
+  const url = new URL(semItens(href, tela));
+  const antes = new URL(href);
+  if (antes.hash === `#${tela}`) for (const n of ['aba', 'sub'] as const) { const v = antes.searchParams.get(n); if (v) url.searchParams.set(n, v); }
+  return comItem(url.href, nome, valor, tela);
+}
+
 export const doEndereco = (nome: Item) => new URLSearchParams(window.location.search).get(nome);
 export const numeroDoEndereco = (nome: Item) => Number(doEndereco(nome)) || null;
+
+// ---------- texto não salvo: sair pergunta antes ----------
+type Perde = (novoHref: string, voltando: boolean) => boolean;
+interface Guarda { perde: Perde; perguntar: () => Promise<boolean> }
+const guardas: Guarda[] = [];
+/** onde a pessoa está: o "voltar" do navegador muda o endereço antes de avisar, e é preciso saber desfazer */
+let atual = { href: '', estado: null as unknown };
+/** quem muda o endereço por conta própria (fora deste arquivo) chama depois de mudar */
+export const anotarEndereco = () => { atual = { href: window.location.href, estado: window.history.state }; };
+let semPergunta = false; // o próximo "voltar" já foi confirmado (ou é o fechar da própria janela)
+let perguntando = false;
+
+const quemPerde = (href: string, voltando: boolean) => [...guardas].reverse().find((g) => g.perde(href, voltando));
+/** Faz `seguir` se não houver texto não salvo no caminho, ou depois que a pessoa aceitar perder. */
+export function sePuder(href: string, seguir: () => void, voltando = false) {
+  const g = quemPerde(href, voltando);
+  if (!g) return seguir();
+  if (perguntando) return;
+  perguntando = true;
+  void g.perguntar().then((ok) => { if (ok) seguir(); }).finally(() => { perguntando = false; });
+}
+
+function aoVoltar(e: Event) {
+  const jaConfirmado = semPergunta;
+  semPergunta = false;
+  if (jaConfirmado || !atual.href || !quemPerde(window.location.href, true)) { anotarEndereco(); return; }
+  // volta o endereço para onde estava e só então pergunta; as telas nem ficam sabendo
+  e.stopImmediatePropagation();
+  const destino = window.location.href;
+  window.history.pushState(atual.estado, '', atual.href);
+  sePuder(destino, () => { semPergunta = true; window.history.back(); }, true);
+}
+// primeiro da fila: este arquivo carrega antes de qualquer tela
+if (typeof document !== 'undefined') { anotarEndereco(); window.addEventListener('popstate', aoVoltar, true); }
+
+/**
+ * `perde` diz se há texto não salvo que sumiria ao ir para o endereço novo (`voltando`: pelo "voltar" do navegador);
+ * `perguntar`, se a pessoa aceita perder.
+ */
+export function useTextoNaoSalvo(perde: Perde, perguntar: () => Promise<boolean>) {
+  const agora = useRef({ perde, perguntar });
+  agora.current = { perde, perguntar };
+  useEffect(() => {
+    const g: Guarda = { perde: (href, voltando) => agora.current.perde(href, voltando), perguntar: () => agora.current.perguntar() };
+    guardas.push(g);
+    return () => { guardas.splice(guardas.indexOf(g), 1); };
+  }, []);
+}
 
 function escrever(href: string, estado: unknown, substituir = false) {
   if (href === window.location.href) return;
   window.history[substituir ? 'replaceState' : 'pushState'](estado, '', href);
+  anotarEndereco();
   window.dispatchEvent(new Event(EVENTO_ENDERECO));
 }
 
 /** Abre um item: um passo novo no histórico. Com `tela`, muda também de tela. */
 export function abrirItem(nome: Item, valor: number | string, tela?: string) {
-  const saiuDaTela = !!tela && window.location.hash !== `#${tela}`;
-  escrever(comItem(window.location.href, nome, valor, tela), { item: nome, saiuDaTela });
-  if (tela) window.dispatchEvent(new CustomEvent(EVENTO_TELA, { detail: tela }));
+  const href = paraItem(window.location.href, nome, valor, tela);
+  const abrir = () => {
+    // com uma janela por cima, fechar o item não pode "voltar" para ela
+    const saiuDaTela = !!tela && (window.location.hash !== `#${tela}` || !!(doEndereco('prazo') || doEndereco('cartao')));
+    escrever(href, { item: nome, saiuDaTela });
+    if (tela) window.dispatchEvent(new CustomEvent(EVENTO_TELA, { detail: tela }));
+  };
+  if (tela) sePuder(href, abrir); else abrir();
 }
 
 /**
@@ -49,7 +115,7 @@ export function abrirItem(nome: Item, valor: number | string, tela?: string) {
  */
 export function fecharItem(nome: Item) {
   const estado = window.history.state as { item?: string; saiuDaTela?: boolean } | null;
-  if (estado?.item === nome && !estado.saiuDaTela) window.history.back();
+  if (estado?.item === nome && !estado.saiuDaTela) { semPergunta = true; window.history.back(); }
   else escrever(comItem(window.location.href, nome, null), null, true);
 }
 

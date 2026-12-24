@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { comItem, semItens } from './endereco.ts';
+import { comItem, paraItem, semItens } from './endereco.ts';
 
 test('abrir um item guarda o que já estava no endereço, inclusive endereços antigos', () => {
   assert.equal(comItem('http://x/?quadro=3#procedimentos', 'cartao', 7), 'http://x/?quadro=3&cartao=7#procedimentos');
@@ -10,6 +10,14 @@ test('abrir um item guarda o que já estava no endereço, inclusive endereços a
 
 test('trocar de tela pelo menu não leva o item da anterior, e o quadro escolhido continua', () => {
   assert.equal(semItens('http://x/?processo=5&cartao=2&aba=oabs&quadro=3#processos', 'inicio'), 'http://x/?quadro=3#inicio');
+});
+
+test('ir de uma janela para outra tela fecha a janela; na mesma tela, a aba escolhida fica', () => {
+  assert.equal(paraItem('http://x/?prazo=1#prazos', 'processo', 5, 'processos'), 'http://x/?processo=5#processos');
+  assert.equal(paraItem('http://x/?processo=5&cartao=2#processos', 'peca', 9, 'pecas'), 'http://x/?peca=9#pecas');
+  assert.equal(paraItem('http://x/?aba=novidades&prazo=1#processos', 'processo', 5, 'processos'), 'http://x/?aba=novidades&processo=5#processos');
+  assert.equal(paraItem('http://x/?aba=oabs&quadro=3#integracoes', 'cliente', 4, 'clientes'), 'http://x/?quadro=3&cliente=4#clientes');
+  assert.equal(paraItem('http://x/?processo=5#processos', 'prazo', 1), 'http://x/?processo=5&prazo=1#processos', 'por cima, o processo fica');
 });
 
 test('a aba de dentro não passa para outra aba, nem a aba de um item para outro', () => {
