@@ -315,9 +315,16 @@ test('corrigir a data da publicação faz o cartão pedir conferência de novo, 
   assert.equal((await ver(pub.card)).prazo_a_conferir, false, 'só confirmar a data não muda nada');
   await marcar(pub.intimacao);
   await ok(ADV, 'POST', `/api/intimacoes/${pub.intimacao}/data-conferida`, { data: dia(-3) });
-  assert.equal((await ver(pub.card)).prazo_a_conferir, true);
+  let r = await ver(pub.card);
+  assert.equal(r.prazo_a_conferir, true);
+  assert.equal(r.prazo_refazer, true);
+  assert.equal(r.prazo_sugerido, null, 'o prazo contado da data errada não é sugerido');
+  assert.equal(r.prazo_efetivo, dia(9), 'mas continua na cor e na ordem até alguém conferir');
   await ok(ADV, 'POST', `/api/cards/${pub.card}/conferir-prazo`, { prazo: dia(7) });
-  assert.equal((await ver(pub.card)).prazo_a_conferir, false);
+  r = await ver(pub.card);
+  assert.equal(r.prazo_a_conferir, false);
+  assert.equal(r.prazo_refazer, false);
+  assert.equal(r.prazo_sugerido, dia(7));
 
   const com = await publicacao(12);
   await marcar(com.intimacao);

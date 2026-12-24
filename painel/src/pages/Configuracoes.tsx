@@ -54,6 +54,7 @@ import {
   type TokenApi,
   type Webhook,
 } from '../lib/api-config';
+import { useJanela } from '../ui/janela';
 
 // ---------------------------------------------------------------- utilidades e peças visuais
 
@@ -155,12 +156,13 @@ function SegredoUmaVez({
 }
 
 function Modal({ titulo, aoFechar, children }: { titulo: string; aoFechar: () => void; children: ReactNode }) {
+  const { janela, idTitulo } = useJanela();
   return (
     <div className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-center justify-center p-4">
-      <div className="w-full max-w-md rounded-[26px] bg-white p-6 shadow-xl border border-black/10 space-y-4">
+      <div {...janela} className="outline-none w-full max-w-md rounded-[26px] bg-white p-6 shadow-xl border border-black/10 space-y-4">
         <div className="flex items-center justify-between">
-          <h3 className="text-lg font-semibold text-[#1c2026]">{titulo}</h3>
-          <button type="button" onClick={aoFechar} className="p-1 rounded-full hover:bg-neutral-100 cursor-pointer">
+          <h3 id={idTitulo} className="text-lg font-semibold text-[#1c2026]">{titulo}</h3>
+          <button type="button" aria-label="Fechar" onClick={aoFechar} className="p-1 rounded-full hover:bg-neutral-100 cursor-pointer">
             <X className="w-4 h-4" />
           </button>
         </div>

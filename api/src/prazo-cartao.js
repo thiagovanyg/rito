@@ -38,7 +38,7 @@ export function selecionarCards(u) {
   return `SELECT c.*, f.nome AS fluxo_nome, f.config AS fluxo_config, fa.nome AS fase_nome,
     (c.entrou_na_fase_em::date + fa.prazo_dias)::text AS vence_na_fase_em,
     r.nome AS responsavel_nome, cl.nome AS cliente_nome,
-    pc.publicacao, pc.fase_fechada, pc.prazo_efetivo, pc.prazo_sugerido,
+    pc.publicacao, pc.fase_fechada, pc.prazo_efetivo, pc.prazo_sugerido, pc.prazo_refazer,
     (pc.publicacao AND NOT pc.conferido AND NOT pc.fase_fechada) AS prazo_a_conferir
   FROM cards c
   JOIN fluxos f ON f.id = c.fluxo_id
@@ -61,7 +61,10 @@ export function selecionarCards(u) {
           ${CAMPOS_DE_PRAZO.map((k) => comoData(`c.valores->>'${k}'`)).join(', ')},
           CASE WHEN ${juridico} THEN ia.vencimento END) END
       )::text AS prazo_efetivo,
-      CASE WHEN p.publicacao THEN coalesce(c.prazo, ${comoData("c.valores->>'data_prazo_ia'")},
+      -- a data da publicação foi corrigida e ninguém conferiu depois: a data que está no cartão contou da errada, e não é
+      -- sugerida (um clique a confirmaria)
+      (NOT ok.conferido AND coalesce(conf.dados->>'conferido' = 'false', FALSE)) AS prazo_refazer,
+      CASE WHEN p.publicacao AND (ok.conferido OR conf.dados->>'conferido' IS DISTINCT FROM 'false') THEN coalesce(c.prazo, ${comoData("c.valores->>'data_prazo_ia'")},
         CASE WHEN ${juridico} THEN ia.vencimento END)::text END AS prazo_sugerido
     FROM (SELECT EXISTS (SELECT 1 FROM card_eventos e LEFT JOIN automacoes a ON a.id = e.automacao_id
         WHERE e.card_id = c.id AND e.tipo = 'criado'

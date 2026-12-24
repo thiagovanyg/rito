@@ -1,7 +1,8 @@
 // Kit do painel: componentes com a linguagem do Radar (ver ui/kit.css).
-import { useEffect, useMemo, useState, type ButtonHTMLAttributes, type ComponentType, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type ComponentType, type ReactNode } from 'react';
 import { AlertTriangle, ArrowLeft, ArrowUpRight, ChevronLeft, ChevronRight, Inbox, Search, X } from 'lucide-react';
 import { iniciais, tomAvatar } from '../lib/format';
+import { useJanela } from './janela';
 import './kit.css';
 
 type Icone = ComponentType<{ className?: string; strokeWidth?: number }>;
@@ -298,11 +299,12 @@ export function Modal({ titulo, sub, onFechar, children, rodape, largura }: {
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
   }, [onFechar]);
+  const { janela, idTitulo } = useJanela();
   return (
     <div className="k-modal-fundo" onMouseDown={(e) => { if (e.target === e.currentTarget) onFechar(); }}>
-      <div className="k-modal" role="dialog" aria-modal="true" style={largura ? { width: `min(${largura}px, 100%)` } : undefined}>
+      <div {...janela} className="k-modal" style={largura ? { width: `min(${largura}px, 100%)` } : undefined}>
         <div className="k-modal-cab">
-          <div className="flex-1 min-w-0"><h2>{titulo}</h2>{sub && <p>{sub}</p>}</div>
+          <div className="flex-1 min-w-0"><h2 id={idTitulo}>{titulo}</h2>{sub && <p>{sub}</p>}</div>
           <button type="button" className="sl-icone-btn" onClick={onFechar} aria-label="Fechar"><X className="w-4 h-4" /></button>
         </div>
         {children}
@@ -310,6 +312,13 @@ export function Modal({ titulo, sub, onFechar, children, rodape, largura }: {
       </div>
     </div>
   );
+}
+
+/** Aviso de erro ou recusa. Se nascer fora da parte visível (janela comprida, celular), a tela rola até ele. */
+export function AvisoErro({ texto, children }: { texto: string; children?: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => { ref.current?.scrollIntoView({ block: 'nearest' }); }, [texto]);
+  return <div ref={ref} className="k-modal-erro" role="alert">{texto} {children}</div>;
 }
 
 export function Campo({ rotulo, children, className = '' }: { rotulo: ReactNode; children: ReactNode; className?: string }) {

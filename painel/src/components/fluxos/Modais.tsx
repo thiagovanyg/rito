@@ -5,7 +5,7 @@ import { fluxosApi, type Card, type DetalheFluxo, type FluxoComFases, type ItemF
 import { mudancas } from '../../lib/fluxos';
 import { moverComDesfazer } from '../../lib/mover-cartao';
 import { destinos as destinosDe } from '../../lib/quadros-cartao';
-import { Botao, Campo, Modal } from '../../ui/kit';
+import { AvisoErro, Botao, Campo, Modal } from '../../ui/kit';
 import { CamposFormulario, paraRascunho, type Opcao } from './CamposFormulario';
 
 export const mensagem = (e: unknown) => (e instanceof ErroApi ? e.message : 'Algo deu errado. Tente de novo.');
@@ -33,6 +33,7 @@ export function NovoCard({ detalhe, pessoas, onFechar, onCriado }: {
   async function criar(e: FormEvent) {
     e.preventDefault();
     setSalvando(true);
+    setErro('');
     try {
       const r = await fluxosApi.criarCard(detalhe.fluxo.id, { titulo, valores: mudancas({}, valores) });
       if (r.possiveis_duplicados.length) window.alert('Atenção: já existe outro cartão com o mesmo título, telefone ou CPF/CNPJ neste quadro.');
@@ -44,7 +45,7 @@ export function NovoCard({ detalhe, pessoas, onFechar, onCriado }: {
       <form className="k-form" onSubmit={criar}>
         <Campo rotulo="Título *"><input className="k-input" value={titulo} onChange={(e) => setTitulo(e.target.value)} required maxLength={200} autoFocus /></Campo>
         <CamposFormulario itens={formularioDe(detalhe, null)} campos={detalhe.campos} valores={valores} onChange={setValores} pessoas={pessoas} />
-        {erro && <div className="k-modal-erro" role="alert">{erro}</div>}
+        {erro && <AvisoErro texto={erro} />}
         <div className="k-modal-rodape">
           <Botao onClick={onFechar}>Cancelar</Botao>
           <Botao escuro type="submit" disabled={salvando}>Criar</Botao>
@@ -70,6 +71,7 @@ export function MoverCard({ detalhe, card, faseInicial, pessoas, onFechar, onMov
   async function mover(e: FormEvent) {
     e.preventDefault();
     setSalvando(true);
+    setErro('');
     try {
       const para = destinos.find((f) => f.id === fase)!;
       await moverComDesfazer(card, para, { valores: mudancas(original, valores), ...(perda && motivo ? { motivo_perda: motivo } : {}) });
@@ -94,7 +96,7 @@ export function MoverCard({ detalhe, card, faseInicial, pessoas, onFechar, onMov
           )}
           <CamposFormulario itens={itensDeSaida(detalhe, card.fase_id)} campos={detalhe.campos} valores={valores} onChange={setValores}
             pessoas={pessoas} cardId={card.id} nomeCliente={card.cliente_nome} />
-          {erro && <div className="k-modal-erro" role="alert">{erro}</div>}
+          {erro && <AvisoErro texto={erro} />}
           <div className="k-modal-rodape">
             <Botao onClick={onFechar}>Cancelar</Botao>
             <Botao escuro type="submit" disabled={salvando || !fase}>Mover</Botao>
@@ -121,6 +123,7 @@ export function EnviarCard({ detalhe, card, fluxos, pessoas, onFechar, onEnviado
     e.preventDefault();
     if (!destino) return;
     setSalvando(true);
+    setErro('');
     try {
       const r = await fluxosApi.enviar(card.id, { fluxo_id: destino.fluxo.id, valores: mudancas(original, valores) });
       onEnviado(r.card);
@@ -141,7 +144,7 @@ export function EnviarCard({ detalhe, card, fluxos, pessoas, onFechar, onEnviado
         <p className="k-campo-dica">O cartão leva junto os valores, o histórico e os comentários. Quem vê o quadro de destino passa a lê-los.</p>
         {destino && <CamposFormulario itens={itens} campos={destino.campos} valores={valores} onChange={setValores}
           pessoas={pessoas} cardId={card.id} nomeCliente={card.cliente_nome} />}
-        {erro && <div className="k-modal-erro" role="alert">{erro}</div>}
+        {erro && <AvisoErro texto={erro} />}
         <div className="k-modal-rodape">
           <Botao onClick={onFechar}>Cancelar</Botao>
           <Botao escuro type="submit" disabled={!destino || salvando}>Enviar</Botao>

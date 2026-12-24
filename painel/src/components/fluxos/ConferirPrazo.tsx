@@ -19,7 +19,8 @@ export function ConferirPrazo({ card, podeConferir, onConferir }: {
   }
   return (
     <section className="fx-conferir" aria-label="Conferência do prazo">
-      <p><CalendarOff aria-hidden className="w-4 h-4" /><b>Ninguém conferiu o prazo deste cartão ainda.</b>
+      <p><CalendarOff aria-hidden className="w-4 h-4" /><b>{card.prazo_refazer ? 'O prazo deste cartão precisa ser conferido de novo.' : 'Ninguém conferiu o prazo deste cartão ainda.'}</b>
+        {card.prazo_refazer && <span>A data da publicação foi corrigida{card.prazo ? ` e o prazo que está no cartão (${dataBr(card.prazo)}) pode ter sido contado da data antiga` : ''}. Calcule de novo antes de confirmar.</span>}
         {card.prazo_sugerido && <span>Data sugerida: {dataBr(card.prazo_sugerido)}.</span>}</p>
       {!podeConferir ? <p>Um advogado ou assistente jurídico precisa conferir.</p> : semPrazo ? (
         <div className="fx-linha">

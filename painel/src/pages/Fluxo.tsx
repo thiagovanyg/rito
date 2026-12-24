@@ -15,7 +15,7 @@ import {
   aplicarMudancas, corDaFase, destinos, escondidasSalvas, ORDENS, ordemSalva, parteDoCartao, prazoNoCartao, proximaFase,
   salvarEscondidas, salvarOrdem, type Coluna as ColunaCards, type Mudanca, type Ordem,
 } from '../lib/quadros-cartao';
-import { baixarCsv, Botao, Busca, Campo, dataBr, Modal, Pilula, Tabela, Topo, Vazio, type Coluna } from '../ui/kit';
+import { AvisoErro, baixarCsv, Botao, Busca, Campo, dataBr, Modal, Pilula, Tabela, Topo, Vazio, type Coluna } from '../ui/kit';
 import { CartaoQuadro, type LinhaDoCartao } from '../components/fluxos/CartaoQuadro';
 import { EntradaCampo, type Opcao } from '../components/fluxos/CamposFormulario';
 import { CardDetalhe } from '../components/fluxos/CardDetalhe';
@@ -55,7 +55,8 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
   const [filtros, setFiltros] = useState(FILTROS_VAZIOS);
   const [editarFase, setEditarFase] = useState<Fase | 'nova' | null>(null);
   const [arquivados, setArquivados] = useState(false);
-  const [erro, setErro] = useState('');
+  const [erro, setErro] = useState(''); // não carregou: cabe tentar de novo
+  const [recusa, setRecusa] = useState(''); // a API não deixou: repetir não adianta
   const [aberto, setAberto] = useState<number | null>(null);
   const [novo, setNovo] = useState(false);
   const [mover, setMover] = useState<{ card: Card; fase?: number } | null>(null);
@@ -156,6 +157,7 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
   });
 
   async function abrir(cardId: number) {
+    setRecusa('');
     await adiados.gravarDoCartao(cardId);
     setAberto(cardId);
   }
@@ -164,12 +166,12 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
   async function moverPara(card: Card, faseId: number) {
     if (card.fase_id === faseId) return;
     if (ehPerda(faseId)) { setMover({ card, fase: faseId }); return; }
-    setErro('');
+    setRecusa('');
     try {
       await moverComDesfazer(card, fases.find((f) => f.id === faseId)!);
     } catch (e) {
       if ((e as { dados?: { faltando?: string[] } }).dados?.faltando) setMover({ card, fase: faseId });
-      else setErro(mensagem(e));
+      else setRecusa(mensagem(e));
     }
   }
 
@@ -349,7 +351,7 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
           );
         })}
         <span className="fx-fim" />
-        <button type="button" onClick={() => fluxosApi.duplicados(id).then((r) => setDuplicados(r.grupos)).catch((e) => setErro(mensagem(e)))}>
+        <button type="button" onClick={() => fluxosApi.duplicados(id).then((r) => setDuplicados(r.grupos)).catch((e) => setRecusa(mensagem(e)))}>
           <Copy className="w-4 h-4" strokeWidth={1.8} />Duplicados
         </button>
         {sessao.usuario.papel === 'dono' && <button type="button" onClick={() => setImportar(true)}><FileUp className="w-4 h-4" strokeWidth={1.8} />Importar</button>}
@@ -430,6 +432,7 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
       </div>
 
       {erro && <div className="k-modal-erro" role="alert">{erro} <Botao onClick={() => { setErro(''); void carregar(); }}>Tentar de novo</Botao></div>}
+      {recusa && <AvisoErro texto={recusa}><Botao onClick={() => setRecusa('')}>Entendi</Botao></AvisoErro>}
       {!fases.length && <Vazio titulo="Este quadro ainda não tem fases">{podeConfigurar && <Botao onClick={() => onConfigurar('fases')}>Criar as fases</Botao>}</Vazio>}
 
       {emLista ? (

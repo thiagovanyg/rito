@@ -50,6 +50,7 @@ import { PainelConferencia, PainelFontes } from './Conferencia';
 import { ConfigPje } from './ConfigPje';
 import { AutorizacoesCertificado } from '../components/AutorizacoesCertificado';
 import { ConsultarAgora, RelatorioDasConsultas } from './Monitoramento';
+import { useJanela } from '../ui/janela';
 // ---------------------------------------------------------------- estilos (mesmos das outras páginas)
 const campoCls =
   'w-full rounded-2xl border border-black/10 bg-[#faf9f7] px-3 py-2 text-sm focus:outline-none focus:border-black/30';
@@ -199,11 +200,12 @@ export function CertificadoEPje({ sessao }: { sessao: SessaoRito }) {
 }
 
 function Modal({ titulo, aoFechar, children }: { titulo: string; aoFechar: () => void; children: ReactNode }) {
+  const { janela, idTitulo } = useJanela();
   return (
     <div className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-center justify-center p-4">
-      <div className="w-full max-w-lg rounded-[26px] bg-white p-6 shadow-xl border border-black/10 space-y-4 max-h-[90vh] overflow-y-auto">
+      <div {...janela} className="outline-none w-full max-w-lg rounded-[26px] bg-white p-6 shadow-xl border border-black/10 space-y-4 max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between">
-          <h3 className="text-lg font-semibold text-[#1c2026]">{titulo}</h3>
+          <h3 id={idTitulo} className="text-lg font-semibold text-[#1c2026]">{titulo}</h3>
           <button type="button" onClick={aoFechar} className="p-1.5 rounded-full hover:bg-neutral-100 cursor-pointer" aria-label="Fechar">
             <X className="w-4 h-4" />
           </button>

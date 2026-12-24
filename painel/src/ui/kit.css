@@ -326,6 +326,7 @@ button.k-kpi:hover { transform: translateY(-2px); border-color: color-mix(in srg
   padding: 22px;
   box-shadow: inset 0 1px 0 var(--rito-brilho), 0 30px 80px -30px rgba(0, 0, 0, 0.55);
 }
+.k-modal:focus { outline: none; }
 .k-modal-cab { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 18px; }
 .k-modal-cab h2 { font-size: 20px; font-weight: 600; letter-spacing: -0.02em; }
 .k-modal-cab p { font-size: 14px; color: var(--sl-suave); margin-top: 4px; }

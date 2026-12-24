@@ -9,7 +9,7 @@ import { corDaFase, prazoNoCartao } from '../../lib/quadros-cartao';
 import { ConferirPrazo } from './ConferirPrazo';
 import { diffDiasIso } from '../../lib/format';
 import { semaforoPorDias, TOM_DA_COR } from '../../lib/semaforo';
-import { Abas, Botao, Campo, dataBr, Modal, Pilula, Vazio } from '../../ui/kit';
+import { Abas, AvisoErro, Botao, Campo, dataBr, Modal, Pilula, Vazio } from '../../ui/kit';
 import { arquivoEmBase64, CamposFormulario, paraRascunho, Vinculo, type Opcao } from './CamposFormulario';
 import { CardJuridico } from './CardJuridico';
 import { CardConversa } from './CardConversa';
@@ -181,8 +181,9 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
           onFechar();
         }}>{card.arquivado ? 'Desarquivar' : 'Arquivar'}</Botao>
       </div>
+      {erro && <AvisoErro texto={erro} />}
       {card.prazo_a_conferir && !card.arquivado && (
-        <ConferirPrazo card={card} podeConferir={sessao.permissoes.advogado}
+        <ConferirPrazo key={`${card.id}-${card.prazo_sugerido}`} card={card} podeConferir={sessao.permissoes.advogado}
           onConferir={(dados) => fazer(() => fluxosApi.conferirPrazo(card.id, dados), false, 'Prazo conferido.')} />
       )}
       {fase?.descricao && <p className="k-campo-dica fx-texto" style={{ marginBottom: 12 }}>{fase.descricao}</p>}
@@ -194,7 +195,6 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
         { id: 'comentarios', rotulo: 'Comentários', qtd: dados.comentarios.length }, { id: 'historico', rotulo: 'Histórico' },
         { id: 'arquivos', rotulo: 'Arquivos', qtd: dados.anexos.length },
       ]} />
-      {erro && <div className="k-modal-erro" role="alert">{erro}</div>}
       {aviso && <p className="k-texto-ok" role="status">{aviso}</p>}
 
       {aba === 'dados' && (

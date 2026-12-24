@@ -107,6 +107,8 @@ export interface Card {
   prazo_a_conferir?: boolean;
   /** o que propor no campo de "Confirmar prazo" */
   prazo_sugerido?: string | null;
+  /** a data da publicação foi corrigida: o prazo que está no cartão contou da data errada */
+  prazo_refazer?: boolean;
   fase_fechada?: boolean;
 }
 

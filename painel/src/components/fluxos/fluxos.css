@@ -162,6 +162,7 @@ main:has(.fx-colunas) { max-width: none; padding-left: 14px; padding-right: 14px
 .k-modal:has(.fx-trilha, .fx-duas) :is(small, .k-campo-dica), .fx-gaveta :is(small, .k-campo-dica) { font-size: 13px; }
 .fx-nota { font-size: 13px; color: var(--sl-suave); }
 .fx-conferir { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; padding: 12px; border-radius: 12px; border: 1px solid var(--rito-contorno); background: var(--rito-recuo); font-size: 14px; }
+.k-modal-erro + .fx-conferir { margin-top: 14px; }
 .fx-conferir > p { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .fx-conferir-acoes { align-items: flex-end; }
 /* avisos com "Desfazer" (um embaixo do outro) */
