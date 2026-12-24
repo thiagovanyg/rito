@@ -27,6 +27,8 @@ export interface SessaoRito {
     aprova: boolean;
     admin: boolean;
     processos: 'todos' | 'selecionados';
+    /** vê as tarefas dos colegas (o dono sempre; os demais com a autorização dele) */
+    tarefas_equipe: boolean;
     faturamento?: Array<'aprovar_horas' | 'aprovar_horas_todos' | 'faturar' | 'gerir_cobranca'>;
   };
   /** cargo da pessoa (Recepcionista, Estagiário...): o painel esconde telas; a API confere de novo */
@@ -355,6 +357,8 @@ export interface MembroEquipe {
   ultimo_acesso: string | null;
   acesso_processos: 'todos' | 'selecionados';
   processos_liberados: number;
+  /** vê e altera as tarefas dos colegas (o dono sempre) */
+  ver_tarefas_equipe: boolean;
   cargo_id?: number | null;
   cargo_nome?: string | null;
   cargo_cor?: string | null;
@@ -807,6 +811,7 @@ export const equipeApi = {
       papel?: 'advogado' | 'assistente' | 'estagiario' | 'secretaria';
       acesso_processos?: 'todos' | 'selecionados';
       ativo?: boolean;
+      ver_tarefas_equipe?: boolean;
     },
   ) => api<{ usuario: MembroEquipe }>(`/api/equipe/${id}`, { method: 'PATCH', body: dados }),
 };

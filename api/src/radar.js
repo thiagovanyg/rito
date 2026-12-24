@@ -8,7 +8,7 @@
 import { filtrarRadar } from './cargos.js';
 import { linhas } from './db.js';
 import { falha, inteiro } from './http.js';
-import { ehJuridico } from './auth.js';
+import { ehJuridico, veTarefasDaEquipe } from './auth.js';
 import { ordenarRadar, NIVEIS } from './urgencia.js';
 import { classificar } from './movimentos.js';
 import { hoje as hojeLocal } from './datas.js';
@@ -173,7 +173,7 @@ export async function montarRadar(u, { de = 'eu', dias = 7, tipos = TIPOS, agora
   }
 
   if (quer('tarefa')) {
-    const filtro = juridico ? filtroResp('t.responsavel_id') : 'AND (t.responsavel_id = $1 OR t.responsavel_id IS NULL)';
+    const filtro = veTarefasDaEquipe(u) ? filtroResp('t.responsavel_id') : 'AND (t.responsavel_id = $1 OR t.responsavel_id IS NULL)';
     const rs = await linhas(`SELECT t.id, t.titulo, t.vencimento, t.cliente_id, c.nome AS cliente_nome, t.processo_id, p.numero_cnj,
         t.responsavel_id, r.nome AS responsavel_nome
       FROM tarefas t LEFT JOIN clientes c ON c.id = t.cliente_id LEFT JOIN processos p ON p.id = t.processo_id

@@ -8,6 +8,7 @@
 import crypto from 'node:crypto';
 import { banco, bancoAberto, query, linha, linhas, transacao } from './db.js';
 import { falha, texto, opcao, inteiro, verificarSetupTokenCadastro } from './http.js';
+import { registrarAuditoria } from './auditoria.js';
 
 export const PAPEIS = {
   dono: { rotulo: 'Advogado(a) responsável', juridico: true, advogado: true, inscrito: true, admin: true },
@@ -21,6 +22,8 @@ export const PAPEIS = {
 // vê todos os processos do escritório? (o dono sempre; a secretaria vê a lista sem o conteúdo jurídico)
 export const veTodosProcessos = (u) => u.papel === 'dono' || u.papel === 'secretaria' || (u.acesso_processos || 'todos') === 'todos';
 // o que vai para o banco (RLS, migracoes/029): a secretaria vê a lista de processos, mas não o conteúdo jurídico
+/** tarefas da equipe: o dono sempre; os demais só com a autorização dele. Sem ela, cada um vê as suas e as sem responsável. */
+export const veTarefasDaEquipe = (u) => u.papel === 'dono' || u.ver_tarefas_equipe === true;
 export const contextoProcessos = (u) => ({ usuarioId: u.id, veTodos: u.papel !== 'secretaria' && veTodosProcessos(u), soLista: u.papel === 'secretaria' });
 
 const COOKIE = 'rito_sessao';
@@ -129,7 +132,7 @@ async function usuarioDoToken(req) {
   const m = String(req.headers.authorization || '').match(/^Bearer ritopat_(\d{1,10})_([A-Za-z0-9_-]{20,100})$/);
   if (!m || Number(m[1]) > 2147483647) return null;
   const { rows } = await banco().query(`
-    SELECT u.id, u.conta_id, u.nome, u.email, u.papel, u.oab, u.acesso_processos, u.permissoes_extras, u.cargo_id, c.nome AS conta_nome, t.id AS token_id, t.hash, t.escopo
+    SELECT u.id, u.conta_id, u.nome, u.email, u.papel, u.oab, u.acesso_processos, u.permissoes_extras, u.ver_tarefas_equipe, u.cargo_id, c.nome AS conta_nome, t.id AS token_id, t.hash, t.escopo
     FROM tokens_api t JOIN usuarios u ON u.id = t.usuario_id JOIN contas c ON c.id = u.conta_id
     WHERE t.id = $1 AND t.revogado_em IS NULL AND (t.expira_em IS NULL OR t.expira_em > now()) AND u.ativo AND c.ativo AND t.conta_id = u.conta_id`, [Number(m[1])]);
   const t = rows[0];
@@ -147,7 +150,7 @@ export async function usuarioDaRequisicao(req) {
   const token = lerCookie(req, COOKIE);
   if (!token || token.length > 100) return null;
   const { rows } = await banco().query(`
-    SELECT u.id, u.conta_id, u.nome, u.email, u.papel, u.oab, u.acesso_processos, u.permissoes_extras, u.cargo_id, c.nome AS conta_nome, s.id AS sessao,
+    SELECT u.id, u.conta_id, u.nome, u.email, u.papel, u.oab, u.acesso_processos, u.permissoes_extras, u.ver_tarefas_equipe, u.cargo_id, c.nome AS conta_nome, s.id AS sessao,
       s.expira_em < LOCALTIMESTAMP(0) + make_interval(days => $2) AS renovar
     FROM sessoes s JOIN usuarios u ON u.id = s.usuario_id JOIN contas c ON c.id = u.conta_id
     WHERE s.id = $1 AND s.expira_em > LOCALTIMESTAMP(0) AND u.ativo AND c.ativo
@@ -163,6 +166,7 @@ const publico = (u) => ({
   conta: { id: u.conta_id, nome: u.conta_nome },
   permissoes: { juridico: PAPEIS[u.papel].juridico, advogado: PAPEIS[u.papel].advogado, aprova: !!PAPEIS[u.papel].inscrito, admin: PAPEIS[u.papel].admin,
     processos: veTodosProcessos(u) ? 'todos' : 'selecionados',
+    tarefas_equipe: veTarefasDaEquipe(u),
     // permissões extras do faturamento (#58); o dono tem todas. O painel usa só para mostrar menus: a API confere de novo.
     faturamento: u.papel === 'dono' ? ['aprovar_horas', 'aprovar_horas_todos', 'faturar', 'gerir_cobranca'] : (u.permissoes_extras || []) },
   // cargo (src/cargos.js): o painel usa para esconder telas; a API confere de novo em cada requisição
@@ -299,7 +303,7 @@ export async function rotasConta(req, caminho, corpo, u) {
 
   if (caminho === '/api/equipe' && req.method === 'GET') {
     const equipe = (await query(`SELECT u.id, u.nome, u.email, u.papel, u.oab, u.ativo, u.ultimo_acesso, u.acesso_processos,
-        u.cargo_id, cg.nome AS cargo_nome, cg.cor AS cargo_cor,
+        u.ver_tarefas_equipe OR u.papel = 'dono' AS ver_tarefas_equipe, u.cargo_id, cg.nome AS cargo_nome, cg.cor AS cargo_cor,
         (SELECT count(*) FROM processo_acessos a WHERE a.usuario_id = u.id)::int AS processos_liberados
       FROM usuarios u LEFT JOIN cargos cg ON cg.id = u.cargo_id WHERE u.conta_id = $1 ORDER BY u.ativo DESC, u.nome`, [u.conta_id])).rows;
     return [200, { equipe: equipe.map((p) => ({ ...p, papel_rotulo: PAPEIS[p.papel].rotulo, acesso_processos: veTodosProcessos(p) ? 'todos' : 'selecionados' })) }];
@@ -357,8 +361,18 @@ export async function rotasConta(req, caminho, corpo, u) {
     const acesso = corpo.acesso_processos === undefined ? alvo.acesso_processos : opcao(corpo.acesso_processos, ['todos', 'selecionados'], { campo: 'acesso_processos' });
     if (corpo.ativo !== undefined && typeof corpo.ativo !== 'boolean') falha(400, 'ativo: true ou false.');
     const ativo = corpo.ativo === undefined ? alvo.ativo : corpo.ativo;
-    const novo = await linha(`UPDATE usuarios SET cargo_id = CASE WHEN papel <> $2 THEN NULL ELSE cargo_id END, papel = $2, acesso_processos = $3, ativo = $4 WHERE id = $1
-      RETURNING id, nome, email, papel, oab, ativo, acesso_processos`, [alvo.id, papel, acesso, ativo]);
+    if (corpo.ver_tarefas_equipe !== undefined && typeof corpo.ver_tarefas_equipe !== 'boolean') falha(400, 'ver_tarefas_equipe: true ou false.');
+    const verTarefas = corpo.ver_tarefas_equipe === undefined ? alvo.ver_tarefas_equipe : corpo.ver_tarefas_equipe;
+    const novo = await transacao(async () => {
+      const salvo = await linha(`UPDATE usuarios SET cargo_id = CASE WHEN papel <> $2 THEN NULL ELSE cargo_id END, papel = $2, acesso_processos = $3, ativo = $4,
+          ver_tarefas_equipe = $5 WHERE id = $1
+        RETURNING id, nome, email, papel, oab, ativo, acesso_processos, ver_tarefas_equipe`, [alvo.id, papel, acesso, ativo, verTarefas]);
+      if (verTarefas !== alvo.ver_tarefas_equipe) {
+        await registrarAuditoria({ usuario: u, acao: verTarefas ? 'equipe.liberar_tarefas' : 'equipe.retirar_tarefas', entidade: 'equipe',
+          entidadeId: alvo.id, antes: { ver_tarefas_equipe: alvo.ver_tarefas_equipe }, depois: { ver_tarefas_equipe: verTarefas }, req, obrigatoria: true });
+      }
+      return salvo;
+    });
     if (!ativo) {
       // desativado: sai de tudo, inclusive dos tokens de API
       await query('DELETE FROM sessoes WHERE usuario_id = $1', [alvo.id]);
@@ -430,7 +444,7 @@ export function exigirDono(u) {
   if (u.papel !== 'dono') falha(403, 'Só o responsável pelo escritório administra a equipe.');
 }
 async function membro(id, u) {
-  const m = await linha('SELECT id, nome, papel, ativo, acesso_processos FROM usuarios WHERE id = $1 AND conta_id = $2', [id, u.conta_id]);
+  const m = await linha('SELECT id, nome, papel, ativo, acesso_processos, ver_tarefas_equipe FROM usuarios WHERE id = $1 AND conta_id = $2', [id, u.conta_id]);
   if (!m) falha(404, 'Pessoa não encontrada na equipe.');
   return m;
 }

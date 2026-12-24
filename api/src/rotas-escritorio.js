@@ -3,7 +3,7 @@
 import { linha, linhas, query, transacao, comConta, banco } from './db.js';
 import { podeVerFluxo } from './fluxos.js';
 import { falha, texto, inteiro, opcao, data, booleano } from './http.js';
-import { ehJuridico, ehAdvogado, exigirJuridico, exigirAdvogado, exigirMembro, excedeu, ipDe } from './auth.js';
+import { ehJuridico, ehAdvogado, exigirJuridico, exigirAdvogado, exigirMembro, excedeu, ipDe, veTarefasDaEquipe } from './auth.js';
 import { calcularVencimento, motivoNaoUtil, somarDias, hoje } from './datas.js';
 import { calendarioDoTribunal, anosDoPrazo, avisosDoCalendario } from './calendarios.js';
 import { lerAjustes } from './ajustes.js';
@@ -69,12 +69,14 @@ const conflitoCpf = (e) => {
   throw e;
 };
 
-// tarefa criada a partir de um cartão só aparece para quem vê o quadro dele (ou é a responsável pela tarefa)
+// Listas de tarefas: sem a autorização "ver tarefas da equipe", só as próprias e as sem responsável. Tarefa criada a
+// partir de um cartão também só aparece para quem vê o quadro dele (ou é a responsável pela tarefa).
 async function soTarefasVisiveis(u, vals, t = 't') {
   const quadros = (await linhas('SELECT id, config FROM fluxos')).filter((f) => podeVerFluxo(u, f.config)).map((f) => f.id);
   vals.push(quadros, u.id);
+  const daPessoa = veTarefasDaEquipe(u) ? '' : ` AND (${t}.responsavel_id = $${vals.length} OR ${t}.responsavel_id IS NULL)`;
   return `(${t}.card_id IS NULL OR ${t}.responsavel_id = $${vals.length}
-    OR EXISTS (SELECT 1 FROM cards k WHERE k.id = ${t}.card_id AND k.fluxo_id = ANY($${vals.length - 1}::int[])))`;
+    OR EXISTS (SELECT 1 FROM cards k WHERE k.id = ${t}.card_id AND k.fluxo_id = ANY($${vals.length - 1}::int[])))${daPessoa}`;
 }
 
 export async function rotasEscritorio(req, caminho, corpo, u, params) {
@@ -308,7 +310,7 @@ export async function rotasEscritorio(req, caminho, corpo, u, params) {
     const vals = [];
     const f = [];
     if (situacao !== 'todas') { vals.push(situacao); f.push(`t.situacao = $${vals.length}`); }
-    if (params.get('responsavel') === 'eu' || !ehJuridico(u)) { vals.push(u.id); f.push(`(t.responsavel_id = $${vals.length} OR t.responsavel_id IS NULL)`); }
+    if (params.get('responsavel') === 'eu') { vals.push(u.id); f.push(`(t.responsavel_id = $${vals.length} OR t.responsavel_id IS NULL)`); }
     f.push(await soTarefasVisiveis(u, vals));
     return [200, { tarefas: await linhas(`SELECT t.*, r.nome AS responsavel_nome, c.nome AS cliente_nome, p.numero_cnj
       FROM tarefas t LEFT JOIN usuarios r ON r.id = t.responsavel_id LEFT JOIN clientes c ON c.id = t.cliente_id
@@ -342,7 +344,11 @@ export async function rotasEscritorio(req, caminho, corpo, u, params) {
     const id = Number(r[1]);
     const t = await linha('SELECT * FROM tarefas WHERE id = $1', [id]);
     if (!t) falha(404, 'Tarefa não encontrada.');
-    if (!ehJuridico(u) && t.responsavel_id && t.responsavel_id !== u.id) falha(403, 'Esta tarefa é de outra pessoa da equipe.');
+    // tarefa de colega: quem tem a autorização altera em qualquer lugar; o jurídico, na tarefa de um cartão (dentro do
+    // cartão nada muda: quem vê o quadro marca todas as tarefas dele, conferido logo abaixo)
+    if (t.responsavel_id && t.responsavel_id !== u.id && !veTarefasDaEquipe(u) && !(t.card_id && ehJuridico(u))) {
+      falha(403, 'Esta tarefa é de outra pessoa da equipe.');
+    }
     if (t.card_id && t.responsavel_id !== u.id) {
       const q = await linha('SELECT f.config FROM cards k JOIN fluxos f ON f.id = k.fluxo_id WHERE k.id = $1', [t.card_id]);
       if (!q || !podeVerFluxo(u, q.config)) falha(404, 'Tarefa não encontrada.');

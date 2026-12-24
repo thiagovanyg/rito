@@ -973,3 +973,28 @@ html.tema-escuro .k-pagina input[type='date'] { color-scheme: dark; }
 .rito-martelinho { animation: rito-martelinho-entra 260ms cubic-bezier(.2,.8,.2,1) both; }
 .rito-martelinho svg { transform-origin: 20% 80%; animation: rito-martelinho-bate 700ms 60ms cubic-bezier(.45,0,.25,1) both; }
 @media (prefers-reduced-motion: reduce) { .rito-martelinho, .rito-martelinho svg { animation: none; } }
+
+/* Gerenciar usuários: um cartão por pessoa */
+.k-pessoa { gap: 14px; justify-content: space-between; }
+.k-pessoa-inativa { opacity: 0.65; }
+.k-pessoa-quem { display: flex; gap: 12px; align-items: flex-start; min-width: 0; }
+.k-pessoa-quem > div { min-width: 0; }
+.k-pessoa-quem strong, .k-pessoa-quem small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.k-pessoa-quem strong { font-size: 15.5px; font-weight: 600; }
+.k-pessoa-quem small { font-size: 13px; color: var(--sl-suave); }
+.k-pessoa-avatar { width: 40px; height: 40px; flex: none; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 600; }
+.k-pessoa-etiquetas { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; font-size: 13px; }
+.k-pessoa-etiquetas > span:not(.k-cargo-pilula) { padding: 2px 10px; border-radius: 999px; background: var(--k-campo); }
+.k-pessoa .k-cargo-pilula, .k-pessoa .k-cargo-escolha { font-size: 13px; }
+.k-pessoa-tarefas { display: flex; align-items: flex-start; gap: 10px; font-size: 14px; cursor: pointer; }
+p.k-pessoa-tarefas { cursor: default; color: var(--sl-suave); }
+.k-pessoa-tarefas input { width: 18px; height: 18px; margin-top: 1px; flex: none; }
+.k-pessoa-tarefas small { display: block; font-size: 13px; color: var(--sl-suave); }
+.k-pessoa-rodape { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding-top: 12px;
+  border-top: 1px solid color-mix(in srgb, var(--rito-tinta) 10%, transparent); font-size: 13px; }
+.k-pessoa-rodape > span { display: inline-flex; align-items: center; gap: 6px; color: var(--sl-suave); }
+.k-pessoa-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.k-pessoa-icone { width: 34px; height: 34px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--k-campo); cursor: pointer; }
+.k-pessoa-topo { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; font-size: 14px; }
+.k-senha-nova { gap: 12px; }
+.k-senha-texto { font-family: ui-monospace, monospace; font-size: 13px; padding: 6px 10px; border-radius: 10px; background: var(--k-campo); overflow-wrap: anywhere; }
