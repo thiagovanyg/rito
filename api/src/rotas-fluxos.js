@@ -517,8 +517,13 @@ async function cumprirCard(id, corpo, u, req) {
   const fim = await linha(`SELECT fa.id, fa.nome FROM fluxo_fases fa WHERE fa.fluxo_id = $1 AND fa.ativo AND ${sqlFimDoCaminho('fa')}
     ORDER BY fa.posicao, fa.id LIMIT 1`, [card.fluxo_id]);
   if (!fim) falha(409, 'Neste quadro o prazo não é cumprido: abra o cartão e siga o fluxo até o fim.');
-  const [status, resposta] = await moverCard(id, { ...corpo, fase_id: fim.id }, u, req);
-  return [status, { ...resposta, fase: fim }];
+  try {
+    const [status, resposta] = await moverCard(id, { ...corpo, fase_id: fim.id }, u, req);
+    return [status, { ...resposta, fase: fim }];
+  } catch (e) {
+    if (e.extra?.faltando) e.extra.fase_id = fim.id; // a tela abre o formulário já na fase certa
+    throw e;
+  }
 }
 
 /** "Desfazer" do cumprir: volta o cartão para a fase de onde saiu, mesmo que o quadro restrinja a volta. */

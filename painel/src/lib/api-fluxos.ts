@@ -221,6 +221,9 @@ export const fluxosApi = {
   cards: (id: number, params: URLSearchParams) => api<{ cards: Card[]; quantidade: number; urgentes: number; soma?: number }>(`/api/fluxos/${id}/cards?${params}`),
   criarCard: (id: number, dados: DadosCard) => post<{ card: Card; possiveis_duplicados: number[] }>(`/api/fluxos/${id}/cards`, dados),
   card: (id: number) => api<DetalheCard>(`/api/cards/${id}`),
+  /** leva o cartão ao fim do caminho ("Cumprir"); 400 com `faltando` e `fase_id` quando o quadro pede formulário */
+  cumprir: (id: number) => post<{ card: Card }>(`/api/cards/${id}/cumprir`, {}),
+  desfazerCumprir: (id: number) => post<{ ok: true }>(`/api/cards/${id}/desfazer-cumprir`, {}),
   editarCard: (id: number, dados: DadosCard) => patch<{ card: Card }>(`/api/cards/${id}`, dados),
   mover: (id: number, dados: DadosMover, opcoes: { aoSair?: boolean } = {}) => escrever<{ card: Card; simulado?: boolean }>(`/api/cards/${id}/mover`, dados, opcoes.aoSair),
   conferirPrazo: (id: number, dados: { prazo: string } | { sem_prazo: true }) => post<{ card: Card }>(`/api/cards/${id}/conferir-prazo`, dados),

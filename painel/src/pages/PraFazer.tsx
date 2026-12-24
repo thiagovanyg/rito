@@ -1,213 +1,209 @@
-// PRA FAZER — prazos abertos, intimações novas e petições a protocolar numa lista só.
-// O calendário de prazos é outra forma de ver a mesma coisa (botão Lista | Calendário).
-// Regra: o que não carregou aparece como falha, nunca como lista vazia ("Nada pendente").
-import { semaforoPorDias, type TomPilula } from '../lib/semaforo';
+// PRAZOS — prazos fatais, tarefas e cartões com prazo num lugar só, em Lista, Quadro (colunas por vencimento) ou
+// Calendário. "prazo" é só o fatal; a tarefa tem vencimento.
+// Regra: o que não carregou aparece como falha, nunca como lista vazia ("Nada pendente"); e nenhum filtro esconde prazo
+// atrasado ou de hoje sem avisar.
 import { useEffect, useState } from 'react';
-import { AlertTriangle, ArrowRight, CalendarClock, Check, Gavel, ListChecks, Lock, RotateCcw, Send } from 'lucide-react';
-import { ErroApi, prazosApi, type Prazo, type SessaoRito } from '../lib/api';
-import { intimacoesApi, type IntimacaoResumo } from '../lib/api-intimacoes';
-import { peticoesApi, type Peticao } from '../lib/api-peticoes';
-import { diffDiasIso, hojeIso, somarDiasIso } from '../lib/format';
-import { Busca, Chips, dataBr, FalhaAoCarregar, Grupo, Pagina, Pilula, Tabela, Topo, Vazio, type Coluna } from '../ui/kit';
-import { AvisoDesfazer, type PrazoMudado } from '../components/AvisoDesfazer';
+import { AlertTriangle, Check, Lock } from 'lucide-react';
+import type { SessaoRito } from '../lib/api';
+import { afazeresApi, type NumerosDoDia } from '../lib/api-afazeres';
+import { colunaDe, contar, detalheDe, diaLocal, ehFatal, ordenar, ORDENS, type Afazer, type Ordem } from '../lib/afazeres';
+import { Avatar, Busca, Chips, FalhaAoCarregar, Pagina, Pilula, Topo, Vazio } from '../ui/kit';
+import { abrirProcesso, CartaoAberto, ir, podeReabrir, useAcoes, useAfazeres } from '../components/afazeres/Comum';
+import { ListaAfazeres } from '../components/afazeres/Lista';
+import { QuadroAfazeres } from '../components/afazeres/Quadro';
+import { Blocos } from '../components/afazeres/Blocos';
 import { PaginaPrazos } from './Prazos';
 
-type Tipo = 'prazo' | 'intimacao' | 'peticao';
-type Fonte = Tipo | 'cumprido';
-interface Item {
-  chave: string;
-  tipo: Tipo;
-  id: number;
-  processo_id: number | null;
-  data: string;
-  titulo: string;
-  sub: string;
-  situacao: { rotulo: string; tom?: TomPilula; completo?: string };
-  ordem: string;
-  cumprido?: boolean;
+type Vista = 'lista' | 'quadro' | 'calendario';
+type Tipo = 'tudo' | 'prazos' | 'tarefas' | 'cartoes';
+/** quem: id do responsável, 0 = sem responsável, null = todos */
+interface Escolhas { vista: Vista; tipo: Tipo; ordem: Ordem; quem: number | null }
+
+const PADRAO: Escolhas = { vista: 'lista', tipo: 'tudo', ordem: 'proximo', quem: null };
+const chaveDe = (usuario: number) => `rito.prazos.${usuario}`;
+
+/** as escolhas ficam no navegador de cada pessoa */
+function lerEscolhas(usuario: number): Escolhas {
+  try { return { ...PADRAO, ...JSON.parse(localStorage.getItem(chaveDe(usuario)) || '{}') as Partial<Escolhas> }; }
+  catch { return PADRAO; }
 }
 
-const NOMES: Record<Fonte, string> = { prazo: 'os prazos', intimacao: 'as intimações', peticao: 'as petições', cumprido: 'os prazos cumpridos' };
-
-const ir = (secao: string) => window.dispatchEvent(new CustomEvent('rito:ir', { detail: secao }));
-/** abre o processo na tela de Processos (?processo=ID) */
-function abrirProcesso(id: number) {
-  const url = new URL(window.location.href);
-  url.searchParams.set('processo', String(id));
-  window.history.replaceState(null, '', url);
-  ir('processos');
-}
+const doTipo: Record<Tipo, (i: Afazer) => boolean> = {
+  tudo: () => true, prazos: ehFatal, tarefas: (i) => i.tipo === 'tarefa', cartoes: (i) => i.tipo === 'cartao',
+};
+const daPessoa = (quem: number | null) => (i: Afazer) => quem === null || (i.responsavel?.id ?? 0) === quem;
 
 export function PaginaPraFazer({ sessao, onAtualizarResumo }: { sessao: SessaoRito; onAtualizarResumo?: () => void }) {
-  const advogado = sessao.permissoes.advogado;
-  const juridico = sessao.permissoes.juridico;
-  const [vista, setVista] = useState<'lista' | 'calendario'>('lista');
-  const [filtro, setFiltro] = useState<'tudo' | Fonte>('tudo');
-  const [busca, setBusca] = useState('');
-  const [prazos, setPrazos] = useState<Prazo[]>([]);
-  const [cumpridos, setCumpridos] = useState<Prazo[]>([]);
-  const [intimacoes, setIntimacoes] = useState<IntimacaoResumo[]>([]);
-  const [peticoes, setPeticoes] = useState<Peticao[]>([]);
-  // o que não carregou; motivo = recusa da API por falta de acesso
-  const [falhas, setFalhas] = useState<Partial<Record<Fonte, { motivo: string | null }>>>({});
-  const [carregando, setCarregando] = useState(true);
-  const [erro, setErro] = useState<string | null>(null);
-  const [desfazer, setDesfazer] = useState<PrazoMudado | null>(null);
-
-  async function carregar() {
-    const [z, c, i, t] = await Promise.allSettled([
-      prazosApi.listar('aberto', undefined, { porEquipe: true }).then((r) => r.prazos),
-      prazosApi.listar('cumprido', undefined, { porEquipe: true }).then((r) => r.prazos),
-      intimacoesApi.listar({ novas: true, limite: 200 }).then((r) => r.intimacoes.filter((x) => !x.cancelada)),
-      peticoesApi.fila().then((r) => r.peticoes.filter((x) => x.situacao !== 'protocolada')),
-    ]);
-    const novas: Partial<Record<Fonte, { motivo: string | null }>> = {};
-    const ler = <T,>(fonte: Fonte, r: PromiseSettledResult<T[]>): T[] => {
-      if (r.status === 'fulfilled') return r.value;
-      novas[fonte] = { motivo: r.reason instanceof ErroApi && r.reason.status === 403 ? r.reason.message : null };
-      return [];
-    };
-    const limite = somarDiasIso(hojeIso(), -30);
-    setPrazos(ler('prazo', z));
-    setCumpridos(ler('cumprido', c).filter((x) => String(x.cumprido_em || '').slice(0, 10) >= limite));
-    setIntimacoes(ler('intimacao', i));
-    setPeticoes(ler('peticao', t));
-    setFalhas(novas);
-    setCarregando(false);
-  }
-  useEffect(() => { if (juridico) void carregar(); }, [juridico]);
-  const tentarDeNovo = () => { setCarregando(true); void carregar(); };
-  const depoisDeMudar = async () => { await carregar(); onAtualizarResumo?.(); };
-
-  async function cumprir(id: number, descricao: string) {
-    setErro(null);
-    try { await prazosApi.cumprir(id); setDesfazer({ id, descricao, acao: 'cumprido' }); await depoisDeMudar(); }
-    catch (e) { setErro(e instanceof ErroApi ? e.message : 'Não foi possível cumprir o prazo.'); }
-  }
-  async function reabrir(id: number, descricao: string) {
-    setErro(null);
-    try { await prazosApi.reabrir(id); setDesfazer({ id, descricao, acao: 'reaberto' }); await depoisDeMudar(); }
-    catch (e) { setErro(e instanceof ErroApi ? e.message : 'Não foi possível reabrir o prazo.'); }
-  }
-  async function marcarLida(id: number) {
-    try { await intimacoesApi.marcarLida(id); await depoisDeMudar(); }
-    catch (e) { setErro(e instanceof ErroApi ? e.message : 'Não foi possível marcar como lida.'); }
-  }
-
-  if (!juridico) {
+  if (!sessao.permissoes.juridico) {
     return (
       <Pagina>
         <Topo titulo="Prazos" />
         <div className="k-tabela-caixa">
-          <Vazio icone={Lock} titulo="Seu acesso não inclui prazos">Prazos, publicações e petições são vistos pela equipe jurídica. Peça a um advogado.</Vazio>
+          <Vazio icone={Lock} titulo="Seu acesso não inclui prazos">Prazos são vistos pela equipe jurídica. As suas tarefas estão na aba Tarefas.</Vazio>
         </div>
       </Pagina>
     );
   }
+  return <Prazos sessao={sessao} onAtualizarResumo={onAtualizarResumo} />;
+}
 
-  const hoje = hojeIso();
-  const prazoItem = (z: Prazo): Omit<Item, 'situacao' | 'ordem'> => ({
-    chave: `prazo-${z.id}`, tipo: 'prazo', id: z.id, processo_id: z.processo_id, data: z.vencimento,
-    titulo: z.descricao, sub: [z.numero_cnj, z.cliente_nome, z.responsavel_nome].filter(Boolean).join(' · '),
-  });
-  const itens: Item[] = [
-    ...prazos.map((z): Item => {
-      const sem = semaforoPorDias(diffDiasIso(z.vencimento));
-      return { ...prazoItem(z), ordem: z.vencimento, situacao: { rotulo: sem.rotulo, tom: sem.tom, completo: sem.completo } };
-    }),
-    ...intimacoes.map((i): Item => ({
-      chave: `int-${i.id}`, tipo: 'intimacao', id: i.id, processo_id: i.processo_id, data: (i.data_disponibilizacao || '').slice(0, 10),
-      ordem: (i.data_disponibilizacao || '').slice(0, 10),
-      titulo: i.resumo || i.tipo_comunicacao || 'Intimação', sub: [i.numero_cnj, i.sigla_tribunal, i.nome_orgao].filter(Boolean).join(' · '),
-      situacao: { rotulo: i.tem_prazo ? 'Nova · com prazo' : 'Nova', tom: 'alerta' },
-    })),
-    ...peticoes.map((t): Item => ({
-      chave: `pet-${t.id}`, tipo: 'peticao', id: t.id, processo_id: t.processo_id, data: (t.enviado_em || t.criado_em || '').slice(0, 10),
-      ordem: t.prazo?.vencimento || (t.criado_em || '').slice(0, 10),
-      titulo: t.titulo, sub: [t.numero_cnj, t.tribunal?.toUpperCase(), t.mensagem].filter(Boolean).join(' · '),
-      situacao: t.situacao === 'recusada' ? { rotulo: 'Recusada', tom: 'urgente' } : t.situacao === 'incerta' ? { rotulo: 'Conferir no PJe', tom: 'alerta' } : { rotulo: 'A protocolar', tom: t.aprovacao ? 'azul' : undefined },
-    })),
-  ].sort((x, y) => x.ordem.localeCompare(y.ordem));
-  // cumpridos: o mais recente primeiro (a API já devolve assim), para achar o que acabou de ser marcado
-  const feitos: Item[] = cumpridos.map((z): Item => ({
-    ...prazoItem(z), chave: `feito-${z.id}`, cumprido: true, ordem: String(z.cumprido_em || ''),
-    sub: [z.cumprido_em ? `cumprido em ${dataBr(String(z.cumprido_em).slice(0, 10))}` : '', prazoItem(z).sub].filter(Boolean).join(' · '),
-    situacao: { rotulo: 'Cumprido', tom: 'ok' },
-  }));
+function Prazos({ sessao, onAtualizarResumo }: { sessao: SessaoRito; onAtualizarResumo?: () => void }) {
+  const [escolhas, setEscolhas] = useState(() => lerEscolhas(sessao.usuario.id));
+  const [busca, setBusca] = useState('');
+  const [antigos, setAntigos] = useState(false);
+  const [cartao, setCartao] = useState<number | null>(null);
+  const [prazoNoCalendario, setPrazoNoCalendario] = useState<number | null>(null);
+  const [numeros, setNumeros] = useState<NumerosDoDia | 'falhou' | null>(null);
+  const { dados, falha, carregar, mudou } = useAfazeres(onAtualizarResumo);
+  const { cumprir, reabrir, concluindo, erro, janelas } = useAcoes(mudou);
+  const escolher = (e: Partial<Escolhas>) => setEscolhas((a) => ({ ...a, ...e }));
 
+  useEffect(() => {
+    try { localStorage.setItem(chaveDe(sessao.usuario.id), JSON.stringify(escolhas)); } catch { /* sem armazenamento: vale só agora */ }
+  }, [escolhas, sessao.usuario.id]);
+  useEffect(() => { afazeresApi.numeros().then(setNumeros).catch(() => setNumeros('falhou')); }, [dados]);
+
+  function abrir(i: Afazer) {
+    if (i.card_id) setCartao(i.card_id);
+    else if (i.tipo === 'tarefa') ir('tarefas');
+    else if (i.processo) abrirProcesso(i.processo.id);
+    else { setPrazoNoCalendario(i.prazo_id); escolher({ vista: 'calendario' }); }
+  }
+
+  const { vista, tipo, ordem, quem } = escolhas;
+  const hoje = dados?.hoje || '';
+  const todos = dados?.itens || [];
   const termo = busca.trim().toLowerCase();
-  const base = filtro === 'cumprido' ? feitos : itens.filter((f) => filtro === 'tudo' || f.tipo === filtro);
-  const visiveis = base.filter((f) => !termo || `${f.titulo} ${f.sub}`.toLowerCase().includes(termo));
-  const comFalha = (filtro === 'tudo' ? (['prazo', 'intimacao', 'peticao'] as Fonte[]) : [filtro]).filter((f) => falhas[f]);
-  const atrasados = prazos.filter((z) => z.vencimento < hoje).length;
-  const qtd = (fontes: Fonte[], n: number) => (carregando || fontes.some((f) => falhas[f]) ? undefined : n);
+  const achou = (i: Afazer) => !termo || `${i.titulo} ${detalheDe(i)} ${i.responsavel?.nome || ''}`.toLowerCase().includes(termo);
+  const passa = (i: Afazer) => doTipo[tipo](i) && daPessoa(quem)(i) && achou(i);
+  const filtrados = ordenar(todos.filter(passa), ordem, hoje);
+  const naLista = filtrados.filter((i) => !i.feito || antigos || diaLocal(i.feito_em) === hoje);
+  const feitosAntigos = filtrados.filter((i) => i.feito && diaLocal(i.feito_em) !== hoje).length;
+  const n = contar(todos, hoje);
 
-  const colunas: Coluna<Item>[] = [
-    { id: 'quando', titulo: 'Quando', largura: 130, celula: (f) => <Pilula tom={f.situacao.tom} completo={f.situacao.completo}>{f.situacao.rotulo}</Pilula> },
-    { id: 'item', titulo: 'O que fazer', celula: (f) => {
-      const I = f.tipo === 'prazo' ? CalendarClock : f.tipo === 'intimacao' ? Gavel : Send;
-      return (
-        <div className="k-celula-nome">
-          <I className="w-4 h-4 shrink-0 k-suave" strokeWidth={1.7} />
-          <div className="min-w-0 max-w-[560px]"><b>{f.titulo}</b><small>{f.sub || '—'}</small></div>
-        </div>
-      );
-    } },
-    { id: 'data', titulo: filtro === 'cumprido' ? 'Vencimento' : 'Data', celula: (f) => <span className="tabular-nums k-suave">{dataBr(f.data)}</span> },
-    { id: 'acao', titulo: '', classe: 'k-acao', celula: (f) => (
-      <div className="flex gap-1.5 justify-end">
-        {f.tipo === 'prazo' && advogado && !f.cumprido && <button type="button" className="sl-btn-escuro sl-btn-mini" onClick={() => void cumprir(f.id, f.titulo)}><Check className="w-3.5 h-3.5" /> Cumprir</button>}
-        {f.cumprido && advogado && <button type="button" className="sl-btn-escuro sl-btn-mini" onClick={() => void reabrir(f.id, f.titulo)}><RotateCcw className="w-3.5 h-3.5" /> Reabrir</button>}
-        {f.tipo === 'intimacao' && <button type="button" className="sl-btn-escuro sl-btn-mini" onClick={() => void marcarLida(f.id)}><Check className="w-3.5 h-3.5" /> Lida</button>}
-        {f.processo_id
-          ? <button type="button" className="sl-btn-claro sl-btn-mini border border-[var(--sl-linha)]" onClick={() => abrirProcesso(f.processo_id!)}>Processo <ArrowRight className="w-3.5 h-3.5" /></button>
-          : <button type="button" className="sl-btn-claro sl-btn-mini border border-[var(--sl-linha)]" onClick={() => (f.tipo === 'prazo' ? setVista('calendario') : ir(f.tipo === 'intimacao' ? 'intimacoes' : 'pecas'))}>Ver <ArrowRight className="w-3.5 h-3.5" /></button>}
-      </div>
-    ) },
-  ];
+  // o filtro (ou a busca) não pode deixar um prazo atrasado ou de hoje fora de vista sem avisar
+  const urgente = (i: Afazer) => !i.feito && ehFatal(i) && ['atrasado', 'hoje'].includes(colunaDe(i, hoje));
+  const escondidos = todos.filter(urgente).length - filtrados.filter(urgente).length;
+
+  // faixa de pessoas: conta o que está aberto no tipo escolhido
+  const abertos = todos.filter((i) => !i.feito && doTipo[tipo](i));
+  const pessoas = new Map<number, { nome: string; total: number; urgentes: number }>();
+  for (const i of abertos) {
+    const id = i.responsavel?.id ?? 0;
+    const p = pessoas.get(id) || { nome: i.responsavel?.nome || 'Sem responsável', total: 0, urgentes: 0 };
+    p.total += 1;
+    if (['atrasado', 'hoje'].includes(colunaDe(i, hoje))) p.urgentes += 1;
+    pessoas.set(id, p);
+  }
+  // a pessoa escolhida continua na faixa mesmo sem nada aberto, para dar para desmarcar
+  if (quem !== null && dados && !pessoas.has(quem)) {
+    pessoas.set(quem, { nome: todos.find((i) => i.responsavel?.id === quem)?.responsavel?.nome || (quem === 0 ? 'Sem responsável' : 'Pessoa escolhida'), total: 0, urgentes: 0 });
+  }
+  const ordemDasPessoas = [...pessoas].sort(([a, x], [b, y]) => Number(a === 0) - Number(b === 0) || x.nome.localeCompare(y.nome, 'pt-BR'));
+  const urgentesNoTotal = abertos.filter((i) => ['atrasado', 'hoje'].includes(colunaDe(i, hoje))).length;
+
+  const num = numeros && numeros !== 'falhou' ? numeros : null;
+  const semCartao = num?.novidades.publicacoes_sem_cartao || 0;
+  const aProtocolar = num?.a_protocolar || 0;
 
   return (
     <Pagina>
       <Topo
         titulo="Prazos"
-        lado={atrasados > 0 ? <Pilula tom="urgente">{atrasados === 1 ? '1 prazo atrasado' : `${atrasados} prazos atrasados`}</Pilula> : undefined}
+        lado={dados && (n.prazosAtrasados > 0 || n.prazosHoje > 0) ? (
+          <>
+            {n.prazosAtrasados > 0 && <Pilula tom="urgente">{n.prazosAtrasados === 1 ? '1 prazo atrasado' : `${n.prazosAtrasados} prazos atrasados`}</Pilula>}
+            {n.prazosHoje > 0 && <Pilula tom="urgente">{n.prazosHoje === 1 ? '1 prazo para hoje' : `${n.prazosHoje} prazos para hoje`}</Pilula>}
+          </>
+        ) : undefined}
         acoes={
           <nav className="k-abas" aria-label="Como ver">
-            <button type="button" data-ativo={vista === 'lista'} onClick={() => setVista('lista')}>Lista</button>
-            <button type="button" data-ativo={vista === 'calendario'} onClick={() => setVista('calendario')}>Calendário</button>
+            {([['lista', 'Lista'], ['quadro', 'Quadro'], ['calendario', 'Calendário']] as const).map(([id, rotulo]) => (
+              <button key={id} type="button" data-ativo={vista === id} aria-pressed={vista === id} onClick={() => { setPrazoNoCalendario(null); escolher({ vista: id }); }}>{rotulo}</button>
+            ))}
           </nav>
         }
       />
-      {erro && <div className="k-aviso" data-tom="urgente"><AlertTriangle className="w-4 h-4 mt-0.5" />{erro}</div>}
 
-      {vista === 'calendario' ? (
-        <PaginaPrazos sessao={sessao} buscaGlobal="" onAtualizarResumo={() => { void depoisDeMudar(); }} embutida />
-      ) : (
+      {erro && <div className="k-aviso" data-tom="urgente" role="alert"><AlertTriangle className="w-4 h-4 shrink-0" />{erro}</div>}
+      {falha && <FalhaAoCarregar oQue="os prazos e as tarefas" motivo={falha.motivo} onTentar={() => void carregar()} />}
+      {numeros === 'falhou' && <div className="k-aviso" data-tom="alerta">Não consegui conferir se há publicações novas ou petições a protocolar.</div>}
+      {(semCartao > 0 || aProtocolar > 0) && (
+        <div className="k-faixa-aviso">
+          {semCartao > 0 && (
+            <button type="button" onClick={() => ir('intimacoes')}>
+              <b>{semCartao}</b> {semCartao === 1 ? 'publicação nova sem cartão' : 'publicações novas sem cartão'} <span>Abrir Publicações</span>
+            </button>
+          )}
+          {aProtocolar > 0 && (
+            <button type="button" onClick={() => ir('peticoes')}>
+              <b>{aProtocolar}</b> {aProtocolar === 1 ? 'petição a protocolar' : 'petições a protocolar'} <span>Abrir Petições</span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {!dados ? (falha ? null : <Blocos linhas={6} />) : (
         <>
-          <Grupo pasta icone={ListChecks} titulo="O que fazer" meio={<Busca valor={busca} onChange={setBusca} placeholder="Processo, cliente ou assunto" />} extra={
-            <Chips valor={filtro} onChange={setFiltro} opcoes={[
-              { id: 'tudo', rotulo: 'Tudo', qtd: qtd(['prazo', 'intimacao', 'peticao'], itens.length) },
-              { id: 'prazo', rotulo: 'Prazos', qtd: qtd(['prazo'], prazos.length) },
-              { id: 'intimacao', rotulo: 'Intimações', qtd: qtd(['intimacao'], intimacoes.length) },
-              { id: 'peticao', rotulo: 'Petições', qtd: qtd(['peticao'], peticoes.length) },
-              { id: 'cumprido', rotulo: 'Cumpridos (30 dias)', qtd: qtd(['cumprido'], feitos.length) },
+          <div className="k-filtros-prazos">
+            <Busca valor={busca} onChange={setBusca} placeholder="Processo, cliente ou assunto" />
+            <Chips valor={tipo} onChange={(v) => escolher({ tipo: v })} opcoes={[
+              { id: 'tudo', rotulo: 'Tudo' }, { id: 'prazos', rotulo: 'Prazos' }, { id: 'tarefas', rotulo: 'Tarefas' }, { id: 'cartoes', rotulo: 'Cartões' },
             ]} />
-          }>
-            {carregando ? <div className="k-tabela-caixa"><div className="k-vazio">Carregando…</div></div> : (
-              <>
-                {comFalha.map((f) => <FalhaAoCarregar key={f} oQue={NOMES[f]} motivo={falhas[f]?.motivo} onTentar={tentarDeNovo} />)}
-                {(comFalha.length === 0 || visiveis.length > 0) && (
-                  <Tabela colunas={colunas} linhas={visiveis} chave={(f) => f.chave} porPagina={15} reiniciarCom={filtro + termo} rotulo="itens"
-                    vazio={termo ? <Vazio titulo="Nada encontrado">Nenhum item com “{busca.trim()}”.</Vazio>
-                      : filtro === 'cumprido' ? <Vazio icone={Check} titulo="Nenhum prazo cumprido nos últimos 30 dias" />
-                        : <Vazio icone={Check} titulo="Nada pendente">Sem prazo aberto, intimação nova ou petição esperando.</Vazio>} />
-                )}
-              </>
-            )}
-          </Grupo>
+            <label className="k-ordenar">
+              <span>Ordenar</span>
+              <select value={ordem} onChange={(e) => escolher({ ordem: e.target.value as Ordem })}>
+                {ORDENS.map((o) => <option key={o.id} value={o.id}>{o.rotulo}</option>)}
+              </select>
+            </label>
+          </div>
+
+          <div className="k-pessoas-faixa" role="group" aria-label="De quem">
+            <button type="button" data-ativo={quem === null} aria-pressed={quem === null} onClick={() => escolher({ quem: null })}>
+              Todos <span>{abertos.length}</span>{urgentesNoTotal > 0 && <em aria-label={`${urgentesNoTotal} atrasados ou para hoje`}>{urgentesNoTotal}</em>}
+            </button>
+            {ordemDasPessoas.map(([id, p]) => (
+              <button key={id} type="button" data-ativo={quem === id} aria-pressed={quem === id} onClick={() => escolher({ quem: quem === id ? null : id })}>
+                {id !== 0 && <Avatar nome={p.nome} tamanho={24} />}{p.nome} <span>{p.total}</span>{p.urgentes > 0 && <em aria-label={`${p.urgentes} atrasados ou para hoje`}>{p.urgentes}</em>}
+              </button>
+            ))}
+          </div>
+
+          {escondidos > 0 && (
+            <div className="k-aviso" data-tom="urgente" role="status">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>{escondidos === 1 ? 'Há 1 prazo atrasado ou para hoje fora deste filtro.' : `Há ${escondidos} prazos atrasados ou para hoje fora deste filtro.`}</span>
+              <button type="button" className="k-falha-botao" onClick={() => { setBusca(''); escolher({ tipo: 'tudo', quem: null }); }}>Ver tudo</button>
+            </div>
+          )}
+
+          {vista === 'calendario' ? (
+            <PaginaPrazos sessao={sessao} itens={filtrados} filtro={passa} hoje={hoje} inicial={prazoNoCalendario} concluindo={concluindo}
+              onCumprir={(i) => void cumprir(i)} onReabrir={reabrir} onAbrir={abrir} onMudou={mudou} onVerLista={() => escolher({ vista: 'lista' })} />
+          ) : vista === 'quadro' ? (
+            <QuadroAfazeres itens={filtrados} hoje={hoje} concluindo={concluindo} onCumprir={(i) => void cumprir(i)} onAbrir={abrir} />
+          ) : (
+            <>
+              <div className="k-tabela-caixa">
+                {naLista.length > 0
+                  ? <ListaAfazeres itens={naLista} hoje={hoje} concluindo={concluindo} onCumprir={(i) => void cumprir(i)} onAbrir={abrir}
+                      onReabrir={(i) => void reabrir(i)} podeReabrir={podeReabrir(sessao)} />
+                  : todos.length > 0
+                    ? <Vazio titulo="Nada com este filtro">Troque o tipo, a pessoa ou a busca.</Vazio>
+                    : <Vazio icone={Check} titulo="Nada pendente">Sem prazo aberto nem tarefa.</Vazio>}
+              </div>
+              {(feitosAntigos > 0 || antigos) && (
+                <button type="button" className="k-mais" onClick={() => setAntigos((v) => !v)}>
+                  {antigos ? 'Esconder os feitos antes de hoje' : `Mostrar os feitos nos últimos 30 dias (${feitosAntigos})`}
+                </button>
+              )}
+            </>
+          )}
         </>
       )}
-      {desfazer && <AvisoDesfazer key={`${desfazer.acao}-${desfazer.id}`} prazo={desfazer} onDesfeito={() => { void depoisDeMudar(); }} onFechar={() => setDesfazer(null)} />}
+
+      {janelas}
+      {cartao && <CartaoAberto cardId={cartao} sessao={sessao} onFechar={() => setCartao(null)} onMudou={() => void mudou()} />}
     </Pagina>
   );
 }

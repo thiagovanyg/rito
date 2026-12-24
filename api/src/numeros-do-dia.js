@@ -80,8 +80,12 @@ export async function numerosDoDia(u, { equipe = null } = {}) {
     atendimento: zap,
     peticoes: comPecas ? await peticoes({ hoje, fuso }) : null,
     semanas: comPrazos || comPecas ? await semanas({ hoje, fuso, equipe, comPrazos, comPecas }) : null,
+    // petições já montadas que ainda não foram ao tribunal (ou cujo envio precisa ser conferido)
+    a_protocolar: comPecas ? await um("SELECT count(*)::int AS n FROM peticoes WHERE situacao IN ('rascunho', 'recusada', 'incerta', 'enviando')") : null,
     novidades: {
       publicacoes: juridico && ve('intimacoes') ? await um('SELECT count(*)::int AS n FROM intimacoes WHERE lida_em IS NULL AND principal_id IS NULL') : null,
+      publicacoes_sem_cartao: juridico && ve('intimacoes')
+        ? await um('SELECT count(*)::int AS n FROM intimacoes WHERE lida_em IS NULL AND principal_id IS NULL AND card_id IS NULL') : null,
       andamentos: juridico && ve('processos') ? await um(`SELECT count(*)::int AS n FROM movimentacoes m JOIN processos p ON p.id = m.processo_id
         WHERE m.vista_em IS NULL AND p.arquivado_em IS NULL`) : null,
       contatos: ve('clientes') ? await um("SELECT count(*)::int AS n FROM leads WHERE situacao = 'novo'") : null,
