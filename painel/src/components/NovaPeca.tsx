@@ -71,7 +71,10 @@ export function NovaPeca({ pedido, onFechar, onCriada, onSubirModelo }: {
       {erro && <AvisoErro texto={erro} />}
       {primeiroPasso ? (
         <>
-          <Busca valor={busca} onChange={setBusca} placeholder="Número do processo ou nome do cliente" />
+          {/* digitar e apertar Enter escolhe o primeiro achado, sem precisar do mouse */}
+          <div onKeyDown={(e) => { if (e.key === 'Enter' && e.target instanceof HTMLInputElement && t && achados.length) { e.preventDefault(); escolherProcesso(achados[0].id); } }}>
+            <Busca valor={busca} onChange={setBusca} placeholder="Número do processo ou nome do cliente" autoFocus />
+          </div>
           <div className="k-escolhas mt-3">
             <button type="button" className="k-escolha" disabled={criando} onClick={() => escolherProcesso(0)}>
               <b>Sem processo</b><small>Uma peça solta, sem preenchimento automático do processo.</small>
