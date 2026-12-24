@@ -19,6 +19,20 @@ export const DIAS_EM_DIA = 30;
 export const DEFINICAO_EM_DIA = `Cumpridos até o vencimento, entre os que venceram nos últimos ${DIAS_EM_DIA} dias. `
   + 'Perdido conta contra, e vencido ainda aberto conta sempre.';
 
+/**
+ * SQL dos prazos confirmados em cartões que o prazo cadastrado não conta: vencimento, se chegou ao fim do caminho (fim)
+ * e em que dia (entrou). `fuso` e `equipe` são os parâmetros ($n) da consulta.
+ */
+export const sqlPrazosDeCartao = (fuso, equipe) => `SELECT k.vencimento, k.fim, k.entrou FROM (
+    SELECT x.id, x.publicacoes, x.processo_id, x.prazo_fatal::date AS vencimento, ${sqlFimDoCaminho('fa')} AS fim,
+      (x.entrou_na_fase_em AT TIME ZONE ${fuso})::date AS entrou
+    FROM (${selecionarCards({ papel: 'dono' })} WHERE NOT c.arquivado) x JOIN fluxo_fases fa ON fa.id = x.fase_id
+    WHERE x.prazo_fatal IS NOT NULL AND NOT x.prazo_a_conferir
+      AND NOT coalesce(x.fluxo_config->'fases_perda', '[]'::jsonb) @> to_jsonb(x.fase_id)
+  ) k
+  WHERE NOT EXISTS (SELECT 1 FROM prazos z WHERE (z.intimacao_id = ANY(k.publicacoes) AND z.situacao = 'aberto') OR z.cumprido_pelo_cartao = k.id)
+    AND (${equipe}::int IS NULL OR k.processo_id IS NULL OR EXISTS (SELECT 1 FROM processos pe WHERE pe.id = k.processo_id AND pe.setor_id = ${equipe}::int))`;
+
 // equipe: a escolhida no painel (equipeDoPedido); vazia = tudo o que a pessoa enxerga (a RLS recorta)
 export async function prazosEmDia({ equipe = null } = {}) {
   const { fuso } = await lerAjustes();
@@ -28,15 +42,7 @@ export async function prazosEmDia({ equipe = null } = {}) {
       WHERE $4::int IS NULL OR EXISTS (SELECT 1 FROM processos pe WHERE pe.id = p.processo_id AND pe.setor_id = $4::int)
       UNION ALL
       SELECT CASE WHEN k.fim THEN 'cumprido' ELSE 'aberto' END, k.vencimento, CASE WHEN k.fim THEN k.entrou ELSE k.vencimento END
-      FROM (
-        SELECT x.id, x.publicacoes, x.processo_id, x.prazo_fatal::date AS vencimento, ${sqlFimDoCaminho('fa')} AS fim,
-          (x.entrou_na_fase_em AT TIME ZONE $2)::date AS entrou
-        FROM (${selecionarCards({ papel: 'dono' })} WHERE NOT c.arquivado) x JOIN fluxo_fases fa ON fa.id = x.fase_id
-        WHERE x.prazo_fatal IS NOT NULL AND NOT x.prazo_a_conferir
-          AND NOT coalesce(x.fluxo_config->'fases_perda', '[]'::jsonb) @> to_jsonb(x.fase_id)
-      ) k
-      WHERE NOT EXISTS (SELECT 1 FROM prazos z WHERE (z.intimacao_id = ANY(k.publicacoes) AND z.situacao = 'aberto') OR z.cumprido_pelo_cartao = k.id)
-        AND ($4::int IS NULL OR k.processo_id IS NULL OR EXISTS (SELECT 1 FROM processos pe WHERE pe.id = k.processo_id AND pe.setor_id = $4::int))
+      FROM (${sqlPrazosDeCartao('$2', '$4')}) k
     )
     SELECT
       count(*) FILTER (WHERE situacao = 'cumprido' AND vencimento BETWEEN $1::date - $3::int AND $1::date AND cumprido_dia <= vencimento)::int AS no_prazo,

@@ -1,5 +1,6 @@
 // Prazos e tarefas juntos (E14c, passo 4): a lista da tela Prazos, da Home e dos números do menu.
-//   GET /api/afazeres  → { hoje, itens }
+//   GET /api/afazeres          → { hoje, itens }
+//   GET /api/afazeres/numeros  → os números da Home (src/numeros-do-dia.js)
 //
 // Vêm TODOS os abertos, sem limite (nenhum atrasado nem de hoje fica de fora), e os concluídos dos últimos 30 dias.
 // "prazo" é só o fatal: os prazos cadastrados e os cartões com prazo fatal. Um cartão e o prazo criado da mesma
@@ -12,6 +13,7 @@ import { podeConferirPrazo, selecionarCards, sqlFimDoCaminho } from './prazo-car
 import { equipeDoPedido } from './rotas-equipes.js';
 import { soTarefasVisiveis } from './rotas-escritorio.js';
 import { lerAjustes } from './ajustes.js';
+import { numerosDoDia } from './numeros-do-dia.js';
 import { hoje as hojeLocal } from './datas.js';
 
 export const DIAS_FEITOS = 30;
@@ -127,6 +129,7 @@ export async function listarAfazeres(u, { equipe = null } = {}) {
 }
 
 export async function rotasAfazeres(req, caminho, corpo, u) {
+  if (req.method === 'GET' && caminho === '/api/afazeres/numeros') return [200, await numerosDoDia(u, { equipe: equipeDoPedido(req) })];
   if (caminho !== '/api/afazeres' || req.method !== 'GET') return null;
   return [200, await listarAfazeres(u, { equipe: equipeDoPedido(req) })];
 }

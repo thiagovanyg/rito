@@ -274,6 +274,25 @@ test('listas longas: nenhum atrasado ou de hoje fica de fora, e a contagem é de
   assert.deepEqual(await conta(), { prazos: antes.prazos + 700, tarefas: antes.tarefas + 700 });
 });
 
+test('números da Home: petições de hoje, contatos e mensagens, gráfico e novidades, por cargo e por escritório', async () => {
+  const numeros = async (quem) => ok(quem, 'GET', '/api/afazeres/numeros');
+  const antes = await numeros(ADV);
+  const [conversa] = await sql(`INSERT INTO wa_conversas (jid) VALUES ('5500900000001@s.whatsapp.net') RETURNING id`);
+  await sql(`INSERT INTO wa_mensagens (conversa_id, direcao, autor, texto, erro) VALUES ($1, 'saida', 'ia', 'a', NULL), ($1, 'saida', 'equipe', 'b', NULL),
+    ($1, 'saida', 'equipe', 'c', 'falhou'), ($1, 'entrada', 'contato', 'd', NULL), ($1, 'saida', 'sistema', 'e', NULL)`, [conversa.id]);
+  await sql(`INSERT INTO pecas (titulo, tipo, situacao, conteudo) VALUES ('fictícia 1', 'contestacao', 'revisao', '[]'), ('fictícia 2', 'procuracao', 'revisao', '[]')`);
+  const n = await numeros(ADV);
+  assert.deepEqual(n.atendimento, { contatos: 1, contatos_ontem: 0, mensagens: 2, mensagens_ia: 1 });
+  assert.deepEqual(n.peticoes, { feitas: antes.peticoes.feitas + 1, aguardando: antes.peticoes.aguardando + 1 }, 'procuração não é petição');
+  assert.equal(n.semanas.length, 8);
+  assert.ok(n.semanas.at(-1).total >= 1, 'o prazo cumprido hoje entra na semana');
+  assert.equal(typeof n.novidades.publicacoes, 'number');
+  const s = await numeros(SEC);
+  assert.deepEqual([s.peticoes, s.semanas, s.novidades.publicacoes, s.novidades.andamentos], [null, null, null, null]);
+  const o = await numeros(OUTRO);
+  assert.deepEqual([o.atendimento.mensagens, o.peticoes.feitas, o.novidades.publicacoes, o.semanas.at(-1).total], [0, 0, 0, 0]);
+});
+
 test('outro escritório não vê nada daqui nem mexe nos cartões', async () => {
   assert.deepEqual(await afazeres(OUTRO), []);
   assert.equal((await OUTRO('POST', `/api/cards/${ctx.pub.card}/cumprir`)).status, 404);
