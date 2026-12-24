@@ -335,6 +335,91 @@ test('corrigir a data da publicação faz o cartão pedir conferência de novo, 
   assert.equal(c.prazo_efetivo, prazo.vencimento, 'o prazo aberto continua contando até alguém conferir');
 });
 
+test('um prazo só: "Prazo fatal" do formulário e o prazo do cartão andam juntos, e a fase não cobra de novo', async () => {
+  const [campo] = await sql(`SELECT id, rotulo FROM fluxo_campos WHERE chave = 'prazo_peticao'`);
+  const [antes] = await sql('SELECT itens FROM fluxo_formularios WHERE fluxo_id = $1 AND fase_id = $2', [ctx.quadro, ctx.ordem]);
+  await ok(DONO, 'PUT', `/api/fluxos/${ctx.quadro}/formularios`, { fase_id: ctx.ordem, itens: [{ campo_id: campo.id, obrigatorio: true }] });
+  const { fases } = await ok(DONO, 'GET', `/api/fluxos/${ctx.quadro}`);
+  const destino = fases.find((f) => f.ativo && !f.conclusao && f.id !== ctx.ordem).id;
+  const sair = (id, quem = ADV, corpo = {}) => quem('POST', `/api/cards/${id}/mover`, { fase_id: destino, simular: true, ...corpo });
+  try {
+    // publicação: cobra enquanto ninguém confere, mesmo que uma automação tenha posto a data
+    const pub = await publicacao(20);
+    await ok(EST, 'POST', `/api/cards/${pub.card}/mover`, { fase_id: ctx.ordem });
+    const { gravar } = await import('../src/rotas-fluxos.js');
+    await db.comConta(ctx.conta, () => gravar(pub.card, { prazo: dia(8) }, [], { automacao: true }));
+    let c = await ver(pub.card);
+    assert.equal(c.valores.prazo_peticao, undefined, 'automação não preenche o que é de uma pessoa');
+    assert.equal((await sair(pub.card)).status, 400);
+    await ok(ADV, 'POST', `/api/cards/${pub.card}/conferir-prazo`, { prazo: dia(9) });
+    c = await ver(pub.card);
+    assert.deepEqual([c.prazo, c.valores.prazo_peticao, c.prazo_fatal], [dia(9), dia(9), dia(9)]);
+    assert.equal((await sair(pub.card)).status, 200);
+    // "Não há prazo" também resolve
+    await ok(ADV, 'POST', `/api/cards/${pub.card}/conferir-prazo`, { sem_prazo: true });
+    c = await ver(pub.card);
+    assert.deepEqual([c.prazo, c.valores.prazo_peticao, c.prazo_fatal, c.prazo_a_conferir], [null, undefined, null, false]);
+    assert.equal((await sair(pub.card)).status, 200);
+    // digitar no formulário muda o prazo do cartão; apagar o prazo apaga o campo
+    const comum = await manual('prazo único', null);
+    assert.equal((await sair(comum)).status, 400);
+    await ok(EST, 'PATCH', `/api/cards/${comum}`, { valores: { prazo_peticao: dia(6) } });
+    assert.equal((await ver(comum)).prazo, dia(6));
+    await ok(EST, 'PATCH', `/api/cards/${comum}`, { prazo: dia(7) });
+    assert.equal((await ver(comum)).valores.prazo_peticao, dia(7));
+    await ok(EST, 'PATCH', `/api/cards/${comum}`, { prazo: null });
+    assert.equal((await ver(comum)).valores.prazo_peticao, undefined);
+  } finally { await ok(DONO, 'PUT', `/api/fluxos/${ctx.quadro}/formularios`, { fase_id: ctx.ordem, itens: antes?.itens || [] }); }
+});
+
+test('vencimento antes do fatal: recua de fim de semana e feriado, mas não atravessa o recesso', async () => {
+  const { vencimentoAntesDe } = await import('../src/prazo-cartao.js');
+  const v = (base, n) => db.comConta(ctx.conta, () => vencimentoAntesDe(base, n));
+  const ano = Number(HOJE.slice(0, 4)) + 2; // longe o bastante para não cair em "hoje"
+  const semana = (d) => new Date(`${d}T12:00:00Z`).getUTCDay();
+  for (const d of [`${ano}-01-20`, `${ano}-01-14`, `${ano}-03-10`]) {
+    const r = await v(d);
+    const recuo = (Date.parse(d) - Date.parse(r)) / 86400000;
+    assert.ok(recuo >= 3 && recuo <= 5, `${d} → ${r}`);
+    assert.ok(![0, 6].includes(semana(r)), r);
+  }
+  assert.ok(await v(`${ano}-01-02`, 1) < `${ano}-01-01`, 'pula o feriado de 1º de janeiro');
+  assert.equal(await v(dia(1)), HOJE, 'nunca antes de hoje');
+});
+
+test('tarefa no cartão: a que vence primeiro, vencimento sugerido 3 dias antes e aviso quando o fatal muda', async () => {
+  const pub = await publicacao(21);
+  const abrir = () => ok(ADV, 'GET', `/api/cards/${pub.card}`);
+  assert.equal((await abrir()).vencimento_sugerido, null, 'sem prazo conferido não há o que sugerir');
+  await ok(ADV, 'POST', `/api/cards/${pub.card}/conferir-prazo`, { prazo: dia(20) });
+  let d = await abrir();
+  assert.ok(d.vencimento_sugerido <= dia(17) && d.vencimento_sugerido >= dia(10), d.vencimento_sugerido);
+  assert.equal(d.card.tarefa, null);
+  const criar = async (titulo, n) => (await ok(ADV, 'POST', `/api/cards/${pub.card}/tarefas`, { titulo, vencimento: n === null ? null : dia(n) })).tarefa;
+  await criar('sem data', null);
+  const revisar = await criar('revisar', 19);
+  const juntar = await criar('juntar documento', 17);
+  d = await abrir();
+  assert.deepEqual([d.card.tarefa.titulo, d.card.tarefa.vencimento, d.card.tarefa.abertas], ['juntar documento', dia(17), 3]);
+  assert.ok(d.card.tarefa.responsavel_nome);
+  assert.equal(d.card.prazo_efetivo, dia(20), 'a tarefa não muda a cor nem a ordem');
+  assert.ok(d.tarefas.every((t) => t.conferir_vencimento === false));
+
+  await ok(ADV, 'POST', `/api/cards/${pub.card}/conferir-prazo`, { prazo: dia(18) });
+  d = await abrir();
+  const marcadas = () => d.tarefas.filter((t) => t.conferir_vencimento).map((t) => t.titulo).sort();
+  assert.deepEqual(marcadas(), ['juntar documento', 'revisar']);
+  await ok(ADV, 'PATCH', `/api/tarefas/${revisar.id}`, { vencimento: dia(16) });
+  await ok(ADV, 'PATCH', `/api/tarefas/${juntar.id}`, { vencimento: dia(17) }); // conferiu e manteve
+  d = await abrir();
+  assert.deepEqual(marcadas(), []);
+  assert.ok(d.eventos.some((e) => e.tipo === 'tarefa' && e.dados.vencimento && e.de === dia(19) && e.para === dia(16)));
+  // concluir as tarefas não cumpre o prazo fatal
+  for (const t of d.tarefas) await ok(ADV, 'POST', `/api/tarefas/${t.id}/concluir`, {});
+  d = await abrir();
+  assert.deepEqual([d.card.tarefa, d.card.prazo_fatal], [null, dia(18)]);
+});
+
 test('filtro por período usa a data que o cartão mostra, na lista, na quantidade e na contagem', async () => {
   const pub = await publicacao(13);
   await sql(`UPDATE cards SET valores = valores || jsonb_build_object('data_prazo_ia', $2::text) WHERE id = $1`, [pub.card, dia(0)]);

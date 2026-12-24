@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { aplicarMudancas, corDaFase, destinos, parteDoCartao, prazoNoCartao, proximaFase, type Coluna } from './quadros-cartao.ts';
+import { aplicarMudancas, corDaFase, destinos, parteDoCartao, prazoNoCartao, proximaFase, tarefaNoCartao, type Coluna } from './quadros-cartao.ts';
 import { criarFila } from './adiados.ts';
 import type { Card } from './api-fluxos.ts';
 
@@ -112,4 +112,17 @@ test('mexer de novo no cartão grava antes o que esperava; falha ao gravar apare
   assert.match(fila.estado().falhas[0].texto, /Não foi gravado: Movido para “B”: c1\. Sem conexão\./);
   fila.fecharFalha(fila.estado().falhas[0].id);
   assert.equal(fila.estado().falhas.length, 0);
+});
+
+test('linha da tarefa: quem, quando e quantas; vermelha só se atrasou ou se passa do fatal', () => {
+  const t = (vencimento: string | null, abertas = 1) => ({ id: 1, titulo: 'x', vencimento, responsavel_nome: 'Ana Souza', abertas });
+  const ver = (tarefa: ReturnType<typeof t> | null, prazo_fatal: string | null = '2027-01-20', prazo_a_conferir = false) =>
+    tarefaNoCartao({ tarefa, prazo_fatal, prazo_a_conferir }, '2027-01-10');
+  assert.equal(ver(null), null);
+  assert.deepEqual(ver(t('2027-01-18')), { texto: 'Tarefa vence 18/01 · Ana', alerta: false });
+  assert.deepEqual(ver(t('2027-01-10', 3)), { texto: 'Tarefa vence hoje · Ana · + 2', alerta: false });
+  assert.deepEqual(ver(t('2027-01-08')), { texto: 'Tarefa venceu 08/01 · Ana', alerta: true });
+  assert.deepEqual(ver(t('2027-01-22')), { texto: 'Tarefa vence 22/01, depois do fatal · Ana', alerta: true });
+  assert.equal(ver(t('2027-01-22'), '2027-01-20', true)?.alerta, false, 'data que ninguém conferiu não serve de comparação');
+  assert.deepEqual(ver(t(null)), { texto: 'Tarefa sem vencimento · Ana', alerta: false });
 });

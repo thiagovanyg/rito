@@ -348,8 +348,17 @@ export async function rotasEscritorio(req, caminho, corpo, u, params) {
       if (!q || !podeVerFluxo(u, q.config)) falha(404, 'Tarefa não encontrada.');
     }
     if (!r[2] && m === 'PATCH') {
-      const [sql, vals] = montarUpdate('tarefas', id, await corpoTarefa(corpo, true));
-      return [200, { tarefa: await linha(sql, vals) }];
+      const mudar = await corpoTarefa(corpo, true);
+      const [sql, vals] = montarUpdate('tarefas', id, mudar);
+      let tarefa = await linha(sql, vals);
+      if (mudar.vencimento !== undefined) {
+        tarefa = await linha('UPDATE tarefas SET vencimento_em = clock_timestamp() WHERE id = $1 RETURNING *', [id]);
+        if (t.card_id && (t.vencimento ?? null) !== (mudar.vencimento ?? null)) {
+          await query(`INSERT INTO card_eventos (card_id, tipo, de, para, dados, usuario_id) SELECT id, 'tarefa', $2, $3, $4, $5 FROM cards WHERE id = $1`,
+            [t.card_id, t.vencimento, mudar.vencimento, JSON.stringify({ tarefa_id: id, titulo: tarefa.titulo, vencimento: true }), u.id]);
+        }
+      }
+      return [200, { tarefa }];
     }
     if (r[2] && m === 'POST') {
       const nova = { concluir: 'concluida', cancelar: 'cancelada', reabrir: 'aberta' }[r[2]];

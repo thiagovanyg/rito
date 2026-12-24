@@ -273,6 +273,14 @@ test('tarefa das fases: vence antes da data do fatal e sempre tem responsável',
   const [t] = await sql(`SELECT vencimento::text AS v, responsavel_id FROM tarefas WHERE card_id = $1`, [card.id]);
   assert.equal(t?.v, '2027-03-16');
   assert.ok(t.responsavel_id);
+  // "só se não houver tarefa aberta": quem criou a tarefa ao confirmar o prazo não ganha outra igual
+  const so = (await A('PATCH', `/api/automacoes/${(a.corpo.automacao || a.corpo).id}`, { acoes: [{ tipo: 'criar_tarefa', titulo: 'Peticionar', data_do_campo: c.chave, dias_antes: 3, so_sem_tarefa: true }] }));
+  assert.ok(so.status < 300, JSON.stringify(so.corpo));
+  const outra = (await A('POST', `/api/fluxos/${ctx.quadro}/fases`, { nome: 'Outra fase' })).corpo;
+  const ir = async (id) => { const r = await A('POST', `/api/cards/${card.id}/mover`, { fase_id: id }); assert.ok(r.status < 300, JSON.stringify(r.corpo)); await motor.processar(ctx.conta); };
+  await ir((outra.fase || outra).id);
+  await ir(faseId);
+  assert.equal((await sql('SELECT id FROM tarefas WHERE card_id = $1', [card.id])).length, 1);
 });
 
 test('revisão: nada some ao juntar ao contrário, com cópias do DJEN ou com bloco "dados" dentro do item', async () => {

@@ -3,12 +3,13 @@ import { useCallback, useEffect, useState, type CSSProperties, type FormEvent } 
 import { Archive, MessageCircle, Paperclip, RotateCcw, Send } from 'lucide-react';
 import { cargoPode, type SessaoRito } from '../../lib/api';
 import { fluxosApi, type DetalheCard, type DetalheFluxo, type EventoCard, type FluxoComFases, type Valores } from '../../lib/api-fluxos';
-import { mostrarValor, mudancas, prazoQueVale } from '../../lib/fluxos';
+import { mostrarValor, mudancas } from '../../lib/fluxos';
 import { arquivarComDesfazer, moverComDesfazer, SEM_CONFERENCIA } from '../../lib/mover-cartao';
-import { corDaFase, prazoNoCartao } from '../../lib/quadros-cartao';
-import { ConferirPrazo } from './ConferirPrazo';
+import { CAMPOS_DO_TOPO, corDaFase } from '../../lib/quadros-cartao';
+import { FormTarefa } from './FormTarefa';
+import { PrazoDoCartao } from './PrazoDoCartao';
 import { diffDiasIso } from '../../lib/format';
-import { semaforoPorDias, TOM_DA_COR } from '../../lib/semaforo';
+import { semaforoPorDias } from '../../lib/semaforo';
 import { Abas, AvisoErro, Botao, Campo, dataBr, Modal, Pilula, Vazio } from '../../ui/kit';
 import { arquivoEmBase64, CamposFormulario, paraRascunho, Vinculo, type Opcao } from './CamposFormulario';
 import { CardJuridico } from './CardJuridico';
@@ -22,7 +23,7 @@ type Aba = 'dados' | 'juridico' | 'conversa' | 'contrato' | 'documentos' | 'tare
 const quando = (iso: string) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 
 const NOMES_COLUNA: Record<string, string> = {
-  titulo: 'o título', responsavel_id: 'o responsável', tags: 'as etiquetas', prazo: 'o prazo',
+  titulo: 'o título', responsavel_id: 'o responsável', tags: 'as etiquetas', prazo: 'o prazo fatal',
   cliente_id: 'o cliente', caso_id: 'o caso', processo_id: 'o processo',
 };
 
@@ -34,9 +35,11 @@ function descrever(e: EventoCard): string {
     case 'fluxo': return `Enviado do quadro “${e.de}” para “${e.para}”`;
     case 'campo': if (e.dados?.conferido === false) return 'Data da publicação corrigida: o prazo precisa ser conferido de novo';
       if (e.dados?.conferido && !e.dados.rotulo) return e.para ? `Conferiu o prazo: ${dataBr(e.para)}` : 'Marcou que não há prazo';
+      if (e.dados?.campo === 'prazo') return `Alterou ${rotulo}: ${e.de ? dataBr(e.de) : 'vazio'} → ${e.para ? dataBr(e.para) : 'vazio'}`;
       return e.dados?.rotulo ? `${rotulo}: ${e.de || 'vazio'} → ${e.para || 'vazio'}` : `Alterou ${rotulo}`;
     case 'comentario': return 'Comentou';
-    case 'tarefa': return `Tarefa “${e.dados?.titulo ?? ''}”: ${e.para}`;
+    case 'tarefa': if (e.dados?.vencimento) return `Tarefa “${e.dados.titulo ?? ''}”: vencimento ${e.de ? dataBr(e.de) : 'vazio'} → ${e.para ? dataBr(e.para) : 'vazio'}`;
+      return `Tarefa “${e.dados?.titulo ?? ''}”: ${e.para}`;
     case 'arquivo': return `Anexou “${e.para}”`;
     case 'peca': case 'protocolo': return e.para || '';
     case 'arquivado': return 'Arquivou o cartão';
@@ -52,14 +55,13 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
   const [detalhe, setDetalhe] = useState<DetalheFluxo | null>(null);
   const [rascunho, setRascunho] = useState<Valores>({});
   const [original, setOriginal] = useState<Valores>({});
-  const [base, setBase] = useState({ titulo: '', responsavel_id: 0, prazo: '', tags: '', cliente_id: 0, processo_id: 0, caso_id: 0 });
+  const [base, setBase] = useState({ titulo: '', responsavel_id: 0, tags: '', cliente_id: 0, processo_id: 0, caso_id: 0 });
   const [aba, setAba] = useState<Aba>('dados');
   const [janela, setJanela] = useState<'mover' | 'enviar' | null>(null);
   const [destino, setDestino] = useState<number | undefined>(undefined);
   const [erro, setErro] = useState('');
   const [aviso, setAviso] = useState('');
   const [comentario, setComentario] = useState('');
-  const [tarefa, setTarefa] = useState({ titulo: '', vencimento: '', responsavel_id: sessao.usuario.id });
 
   /** manterRascunho: depois de comentar ou anexar, o que está sendo digitado não se perde */
   const carregar = useCallback(async (manterRascunho = false) => {
@@ -73,7 +75,7 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
       setRascunho(r);
       setOriginal(r);
       const c = d.card;
-      setBase({ titulo: c.titulo, responsavel_id: c.responsavel_id || 0, prazo: c.prazo?.slice(0, 10) || '', tags: c.tags.join(', '),
+      setBase({ titulo: c.titulo, responsavel_id: c.responsavel_id || 0, tags: c.tags.join(', '),
         cliente_id: c.cliente_id || 0, processo_id: c.processo_id || 0, caso_id: c.caso_id || 0 });
     } catch (e) { setErro(mensagem(e)); }
   }, [cardId]);
@@ -82,7 +84,7 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
   async function fazer(f: () => Promise<unknown>, manterRascunho = true, ok = '') {
     setErro('');
     setAviso('');
-    try { await f(); await carregar(manterRascunho); onMudou(); setAviso(ok); } catch (e) { setErro(mensagem(e)); }
+    try { await f(); await carregar(manterRascunho); onMudou(); setAviso(ok); return true; } catch (e) { setErro(mensagem(e)); return false; }
   }
 
   if (!dados || !detalhe) {
@@ -99,20 +101,20 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
   // Esc ou clique fora não podem jogar fora o que foi digitado e não salvo
   const c0 = card;
   const sujo = Object.keys(mudancas(original, rascunho)).length > 0 || base.titulo !== c0.titulo
-    || (base.responsavel_id || 0) !== (c0.responsavel_id || 0) || base.prazo !== (c0.prazo?.slice(0, 10) || '') || base.tags !== c0.tags.join(', ')
+    || (base.responsavel_id || 0) !== (c0.responsavel_id || 0) || base.tags !== c0.tags.join(', ')
     || (base.cliente_id || 0) !== (c0.cliente_id || 0) || (base.processo_id || 0) !== (c0.processo_id || 0) || (base.caso_id || 0) !== (c0.caso_id || 0);
   const podeSair = () => !sujo || window.confirm('Há mudanças não salvas neste cartão. Descartar?');
-  const daFase = itensDeSaida(detalhe, card.fase_id);
+  // o prazo fatal e o palpite da IA ficam no topo do cartão, não no formulário
+  const doTopo = new Set(detalhe.campos.filter((c) => CAMPOS_DO_TOPO.includes(c.chave)).map((c) => c.id));
+  const daFase = itensDeSaida(detalhe, card.fase_id).filter((i) => !doTopo.has(i.campo_id));
   const naFase = new Set(daFase.map((i) => i.campo_id));
   // campos já preenchidos (ou do formulário inicial) que não estão no formulário da fase
   const inicial = new Set(formularioDe(detalhe, null).map((i) => i.campo_id));
-  const outros = detalhe.campos.filter((c) => !naFase.has(c.id) && (inicial.has(c.id) || original[c.chave] !== undefined))
+  const outros = detalhe.campos.filter((c) => !naFase.has(c.id) && !doTopo.has(c.id) && (inicial.has(c.id) || original[c.chave] !== undefined))
     .map((c, n) => ({ campo_id: c.id, obrigatorio: false, visivel_se: null, posicao: n }));
-  const prazo = prazoQueVale(card);
   const fase = detalhe.fases.find((f) => f.id === card.fase_id);
 
   const { restringir_movimento, fases_perda } = detalhe.fluxo.config;
-  const sit = prazoNoCartao(prazo ? diffDiasIso(prazo) : null, card, { conclusao: fase?.conclusao, perda: fases_perda?.includes(card.fase_id) });
   const permitida = (para: number) => !card.arquivado && para !== card.fase_id
     && (!restringir_movimento || detalhe.transicoes.some((t) => t.de === card.fase_id && t.para === para));
   /** clique na linha do tempo: move direto; se faltar algo (obrigatório ou motivo), abre o formulário */
@@ -135,7 +137,6 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
     const colunas = {
       ...(base.titulo !== c.titulo ? { titulo: base.titulo } : {}),
       ...((base.responsavel_id || null) !== c.responsavel_id && base.responsavel_id ? { responsavel_id: base.responsavel_id } : {}),
-      ...((base.prazo || null) !== (c.prazo?.slice(0, 10) || null) ? { prazo: base.prazo || null } : {}),
       ...(tags.join() !== c.tags.join() ? { tags } : {}),
       ...((base.cliente_id || null) !== c.cliente_id ? { cliente_id: base.cliente_id || null } : {}),
       ...((base.processo_id || null) !== c.processo_id ? { processo_id: base.processo_id || null } : {}),
@@ -162,7 +163,6 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
         })}
       </ol>
       <div className="fx-linha" style={{ marginBottom: 14 }}>
-        {sit && <Pilula tom={TOM_DA_COR[sit.cor]} completo={prazo ? `${sit.completo} · ${dataBr(prazo)}` : sit.completo}>{prazo ? `${sit.texto} · ${dataBr(prazo)}` : sit.texto}</Pilula>}
         {card.arquivado && <Pilula tom="suave">Arquivado</Pilula>}
         <span className="fx-fim" />
         {card.conversa_id && (
@@ -182,10 +182,8 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
         }}>{card.arquivado ? 'Desarquivar' : 'Arquivar'}</Botao>
       </div>
       {erro && <AvisoErro texto={erro} />}
-      {card.prazo_a_conferir && !card.arquivado && (
-        <ConferirPrazo key={`${card.id}-${card.prazo_sugerido}`} card={card} podeConferir={sessao.permissoes.advogado}
-          onConferir={(dados) => fazer(() => fluxosApi.conferirPrazo(card.id, dados), false, 'Prazo conferido.')} />
-      )}
+      <PrazoDoCartao key={card.id} dados={dados} desfecho={{ conclusao: fase?.conclusao, perda: fases_perda?.includes(card.fase_id) }}
+        podeConferir={sessao.permissoes.advogado} pessoas={pessoas} eu={sessao.usuario} fazer={fazer} onVerTarefas={() => setAba('tarefas')} />
       {fase?.descricao && <p className="k-campo-dica fx-texto" style={{ marginBottom: 12 }}>{fase.descricao}</p>}
 
       <Abas<Aba> valor={aba} onChange={setAba} opcoes={[
@@ -221,7 +219,6 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
                   {pessoas.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
                 </select>
               </Campo>
-              <Campo rotulo="Prazo do cartão"><input className="k-input" type="date" value={base.prazo} onChange={(e) => setBase({ ...base, prazo: e.target.value })} /></Campo>
               <Campo rotulo="Etiquetas (separe por vírgula)" className="fx-campo-largo"><input className="k-input" value={base.tags} onChange={(e) => setBase({ ...base, tags: e.target.value })} /></Campo>
               <div className="k-campo"><span>Cliente</span><Vinculo tipo="cliente" valor={base.cliente_id || null} nomeAtual={card.cliente_nome} onChange={(v) => setBase((b) => ({ ...b, cliente_id: v || 0 }))} /></div>
               {juridico && <div className="k-campo"><span>Processo</span><Vinculo tipo="processo" valor={base.processo_id || null} onChange={(v) => setBase((b) => ({ ...b, processo_id: v || 0 }))} /></div>}
@@ -254,23 +251,10 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
             );
           })}
           {!card.arquivado && (
-            <form className="fx-duas fx-secao" onSubmit={(e) => {
-              e.preventDefault();
-              fazer(async () => {
-                await fluxosApi.criarTarefa(card.id, { titulo: tarefa.titulo, vencimento: tarefa.vencimento || null, responsavel_id: tarefa.responsavel_id });
-                setTarefa({ titulo: '', vencimento: '', responsavel_id: sessao.usuario.id });
-              });
-            }}>
-              <Campo rotulo="Nova tarefa" className="fx-campo-largo"><input className="k-input" value={tarefa.titulo} required maxLength={200} onChange={(e) => setTarefa({ ...tarefa, titulo: e.target.value })} /></Campo>
-              <Campo rotulo="Vencimento"><input className="k-input" type="date" value={tarefa.vencimento} onChange={(e) => setTarefa({ ...tarefa, vencimento: e.target.value })} /></Campo>
-              <Campo rotulo="Responsável">
-                <select value={tarefa.responsavel_id} onChange={(e) => setTarefa({ ...tarefa, responsavel_id: Number(e.target.value) })}>
-                  {!pessoas.some((p) => p.id === sessao.usuario.id) && <option value={sessao.usuario.id}>{sessao.usuario.nome}</option>}
-                  {pessoas.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
-                </select>
-              </Campo>
-              <div className="k-modal-rodape fx-campo-largo"><Botao escuro type="submit">Criar tarefa</Botao></div>
-            </form>
+            <div className="fx-secao">
+              <FormTarefa pessoas={pessoas} eu={sessao.usuario} fatal={card.prazo_a_conferir ? null : card.prazo_fatal?.slice(0, 10) || null}
+                onCriar={(t) => fazer(() => fluxosApi.criarTarefa(card.id, t), true, 'Tarefa criada.')} />
+            </div>
           )}
         </div>
       )}

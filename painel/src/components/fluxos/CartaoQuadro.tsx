@@ -7,8 +7,8 @@ import { Avatar } from '../../ui/kit';
 
 export interface LinhaDoCartao { rotulo?: string; texto: string }
 
-export function CartaoQuadro({ card, prazo, criado, linhas, onSegurar, onAbrir, onAvancar }: {
-  card: Card; prazo: PrazoNoCartao | null; /** "dd/mm", quando a ordem é por criação */ criado: string | null; linhas: LinhaDoCartao[];
+export function CartaoQuadro({ card, prazo, tarefa, criado, linhas, onSegurar, onAbrir, onAvancar }: {
+  card: Card; prazo: PrazoNoCartao | null; tarefa: { texto: string; alerta: boolean } | null; /** "dd/mm", quando a ordem é por criação */ criado: string | null; linhas: LinhaDoCartao[];
   onSegurar: (e: PointerEvent<HTMLDivElement>) => void; onAbrir: () => void; onAvancar?: () => void;
 }) {
   const falta = !!card.formulario_pendente && !card.prazo_a_conferir;
@@ -37,6 +37,7 @@ export function CartaoQuadro({ card, prazo, criado, linhas, onSegurar, onAbrir, 
       <b>{card.titulo}</b>
       <div className="fx-card-pe">
         <div>
+          {tarefa && <p className="fx-tarefa" data-alerta={tarefa.alerta} title={`${tarefa.texto}: ${card.tarefa?.titulo ?? ''}`}>{tarefa.texto}</p>}
           {linhas.map((l, n) => <p key={n} title={l.texto}>{l.rotulo && <>{l.rotulo}: </>}{l.texto}</p>)}
           {(card.tags.length > 0 || card.conversa_id) && (
             <p className="fx-marcas">

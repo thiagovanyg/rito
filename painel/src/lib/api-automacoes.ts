@@ -37,6 +37,7 @@ export interface Acao {
   responsavel_id?: number | null;
   prazo_dias_uteis?: number | string | null;
   data_do_campo?: string;
+  so_sem_tarefa?: boolean;
   dias_antes?: number | string;
   texto?: string;
   tipo_compromisso?: string;

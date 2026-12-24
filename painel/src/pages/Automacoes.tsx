@@ -22,7 +22,7 @@ const FIXOS: Array<[string, string]> = [['titulo', 'Título'], ['fase_id', 'Fase
 const PROTEGIDOS = ['arquivo', 'responsavel', 'vinculo_cliente', 'vinculo_processo', 'vinculo_caso'];
 const NOMES_VARIAVEIS: Record<string, string> = {
   hoje: 'data de hoje (use {{hoje+3}} para daqui a 3 dias)', 'card.titulo': 'título do cartão', 'card.fase': 'fase atual', 'card.responsavel': 'responsável',
-  'card.prazo': 'prazo do cartão', 'card.id': 'número do cartão', 'cliente.nome': 'nome do cliente', 'contato.nome': 'nome no WhatsApp',
+  'card.prazo': 'prazo fatal do cartão', 'card.id': 'número do cartão', 'cliente.nome': 'nome do cliente', 'contato.nome': 'nome no WhatsApp',
   'contato.telefone': 'telefone do contato', 'mensagem.texto': 'mensagem recebida', 'intimacao.processo': 'número do processo',
   'intimacao.tribunal': 'tribunal', 'intimacao.tipo': 'tipo da intimação', 'intimacao.data': 'data da publicação',
 };
@@ -424,18 +424,19 @@ function Editor({ detalhe, opcoes, automacao, onFechar, onSalva }: {
                   <div className="fx-duas">
                     <Campo rotulo="Responsável">{selPessoa(a.responsavel_id, (v) => acao(i, { responsavel_id: v }), 'o responsável do cartão')}</Campo>
                     {a.tipo === 'criar_tarefa'
-                      ? <Campo rotulo="Prazo em dias úteis (vazio = sem prazo)"><input className="k-input" type="number" min={0} max={365} value={a.prazo_dias_uteis ?? ''} onChange={(e) => acao(i, { prazo_dias_uteis: e.target.value === '' ? null : e.target.value })} /></Campo>
+                      ? <Campo rotulo="Vencimento em dias úteis (vazio = sem vencimento)"><input className="k-input" type="number" min={0} max={365} value={a.prazo_dias_uteis ?? ''} onChange={(e) => acao(i, { prazo_dias_uteis: e.target.value === '' ? null : e.target.value })} /></Campo>
                       : <Campo rotulo="Daqui a quantos dias úteis"><input className="k-input" type="number" min={0} max={365} required value={a.em_dias_uteis ?? 0} onChange={(e) => acao(i, { em_dias_uteis: e.target.value })} /></Campo>}
                     {a.tipo === 'criar_tarefa' && (
                       <>
                         <Campo rotulo="Ou vencer antes da data de">
                           <select className="k-input" value={a.data_do_campo || ''} onChange={(e) => acao(i, { data_do_campo: e.target.value || undefined, dias_antes: a.dias_antes ?? 3 })}>
                             <option value="">(não usar)</option>
-                            <option value="prazo">Prazo do cartão</option>
-                            {opcoes.campos.filter((c) => c.tipo === 'data').map((c) => <option key={c.chave} value={c.chave}>{c.rotulo}</option>)}
+                            <option value="prazo">Prazo fatal do cartão</option>
+                            {opcoes.campos.filter((c) => c.tipo === 'data' && (c.chave !== 'prazo_peticao' || a.data_do_campo === c.chave)).map((c) => <option key={c.chave} value={c.chave}>{c.rotulo}</option>)}
                           </select>
                         </Campo>
                         {a.data_do_campo && <Campo rotulo="Quantos dias antes"><input className="k-input" type="number" min={0} max={365} value={a.dias_antes ?? 3} onChange={(e) => acao(i, { dias_antes: e.target.value })} /></Campo>}
+                        <label className="fx-linha"><input type="checkbox" checked={!!a.so_sem_tarefa} onChange={(e) => acao(i, { so_sem_tarefa: e.target.checked || undefined })} />Só se o cartão não tiver tarefa aberta</label>
                       </>
                     )}
                     {a.tipo === 'criar_compromisso' && (

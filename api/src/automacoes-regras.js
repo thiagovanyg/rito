@@ -10,8 +10,8 @@ export const GATILHOS = {
   entrou_fase: 'O cartão entra em uma fase',
   saiu_fase: 'O cartão sai de uma fase',
   campo_atualizado: 'Um campo é alterado',
-  prazo_vence: 'O prazo do cartão está para vencer',
-  prazo_venceu: 'O prazo do cartão venceu',
+  prazo_vence: 'O prazo fatal do cartão está para vencer',
+  prazo_venceu: 'O prazo fatal do cartão venceu',
   agendado: 'Em um horário marcado',
   whatsapp_recebida: 'Chega mensagem no WhatsApp',
   intimacao_nova: 'Chega intimação nova',
@@ -276,7 +276,8 @@ function lerAcao(a, ctx) {
       prazo_dias_uteis: a.prazo_dias_uteis === null || a.prazo_dias_uteis === undefined || a.prazo_dias_uteis === '' ? null : quantidade(a.prazo_dias_uteis, 'Prazo da tarefa (dias úteis)', 0, 365),
       // vencer antes de uma data do cartão (ex.: 3 dias antes do fatal); sem a data, vence no dia
       ...(a.data_do_campo ? { data_do_campo: a.data_do_campo === 'prazo' ? 'prazo' : campoDe(ctx, a.data_do_campo), dias_antes: quantidade(a.dias_antes ?? 0, 'Quantos dias antes', 0, 365) } : {}),
-      ...(booleano(a.sempre_com_responsavel, false) ? { sempre_com_responsavel: true } : {}) };
+      ...(booleano(a.sempre_com_responsavel, false) ? { sempre_com_responsavel: true } : {}),
+      ...(booleano(a.so_sem_tarefa, false) ? { so_sem_tarefa: true } : {}) };
     case 'comentar': return { tipo, texto: modelo(ctx, a.texto, 'Comentário', { max: 5000, obrigatorio: true }) };
     case 'criar_compromisso': {
       if (!HORA.test(a.hora || '')) falha(400, 'Informe o horário do compromisso (por exemplo, 14:00).');

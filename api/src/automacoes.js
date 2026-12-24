@@ -11,7 +11,7 @@
 import crypto from 'node:crypto';
 import { FUSO, banco, comConta, ctx, foraDoContexto, linha, linhas, query, transacao } from './db.js';
 import { data, falha } from './http.js';
-import { calcularVencimento, hoje, dataValida, somarDias, diaUtil } from './datas.js';
+import { calcularVencimento, hoje, dataValida } from './datas.js';
 import { lerAjustes } from './ajustes.js';
 import { decifrar, CONTEXTO } from './segredos.js';
 import { assinar, postar, validarUrl } from './webhooks.js';
@@ -20,6 +20,7 @@ import { catalogo, fasesDe, gravar, inserirCard } from './rotas-fluxos.js';
 import { automaticasNaHora, chaveTelefone, limiteAutomaticasHora, responder } from './atendimento.js';
 import { limiteHoraPadrao } from './wa-numeros.js';
 import { cadastrarClienteDoCartao, lerConfigAtivacao, pedirDocumentosDoCartao, textoDaLista } from './ativacao.js';
+import { vencimentoAntesDe } from './prazo-cartao.js';
 import { condicoesAtendidas, preencher, UNIDADES, valorDoModelo } from './automacoes-regras.js';
 
 export const NIVEL_MAX = 5;
@@ -295,7 +296,7 @@ async function gravarCampo(amb, campo, valor, automacaoId, mudancas) {
 async function colunaDoCard(amb, coluna, valor, automacaoId, mudancas) {
   const card = await lerCard(amb.card.id, { travar: true });
   if (JSON.stringify(card[coluna] ?? null) === JSON.stringify(valor ?? null)) return false;
-  await gravar(card.id, { [coluna]: valor });
+  await gravar(card.id, { [coluna]: valor }, [], { automacao: true });
   await registrar(mudancas, card, 'campo', automacaoId, { de: valorEmTexto(card[coluna]), para: valorEmTexto(valor), dados: { campo: coluna } });
   return true;
 }
@@ -346,7 +347,7 @@ const PASSOS = {
     }
     if (a.campo === 'prazo') {
       await colunaDoCard(amb, 'prazo', bruto ? data(String(bruto), { campo: 'o prazo' }) : null, au.id, mudancas);
-      return { texto: bruto ? 'Definiu o prazo do cartão.' : 'Limpou o prazo do cartão.', mudancas };
+      return { texto: bruto ? 'Definiu o prazo fatal do cartão.' : 'Limpou o prazo fatal do cartão.', mudancas };
     }
     const campo = amb.cat.porChave.get(a.campo);
     if (!campo) falha(409, 'O campo desta ação não existe mais.');
@@ -442,6 +443,9 @@ const PASSOS = {
 
   async criar_tarefa(a, amb, au) {
     const card = amb.card;
+    if (a.so_sem_tarefa && card && await linha(`SELECT 1 FROM tarefas WHERE card_id = $1 AND situacao = 'aberta' LIMIT 1`, [card.id])) {
+      return { texto: 'O cartão já tem tarefa aberta: não criou outra.' };
+    }
     let vencimento = a.prazo_dias_uteis === null ? null : await diaUtilDaqui(a.prazo_dias_uteis);
     let semData = false;
     if (a.data_do_campo) {
@@ -450,11 +454,7 @@ const PASSOS = {
       semData = !dataValida(String(base || ''));
       if (semData) vencimento = hoje();
       else {
-        // dias corridos para trás; caindo em dia sem expediente, antecipa (nunca depois do combinado)
-        const feriados = new Set((await lerAjustes()).feriados);
-        vencimento = somarDias(base, -a.dias_antes);
-        while (!diaUtil(vencimento, feriados)) vencimento = somarDias(vencimento, -1);
-        if (vencimento < hoje()) vencimento = hoje();
+        vencimento = await vencimentoAntesDe(base, a.dias_antes);
       }
     }
     let responsavel = a.responsavel_id || card?.responsavel_id || null;

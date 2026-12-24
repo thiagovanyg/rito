@@ -4,7 +4,7 @@ import { ErroApi } from '../../lib/api';
 import { fluxosApi, type Card, type DetalheFluxo, type FluxoComFases, type ItemFormulario, type Valores } from '../../lib/api-fluxos';
 import { mudancas } from '../../lib/fluxos';
 import { moverComDesfazer } from '../../lib/mover-cartao';
-import { destinos as destinosDe } from '../../lib/quadros-cartao';
+import { CAMPO_FATAL, CAMPOS_DO_TOPO, destinos as destinosDe, prazoResolvido } from '../../lib/quadros-cartao';
 import { AvisoErro, Botao, Campo, Modal } from '../../ui/kit';
 import { CamposFormulario, paraRascunho, type Opcao } from './CamposFormulario';
 
@@ -21,6 +21,15 @@ export function itensDeSaida(d: DetalheFluxo, faseId: number): ItemFormulario[] 
     itens.push(...formularioDe(d, null).filter((i) => arquivos.has(i.campo_id) && !itens.some((x) => x.campo_id === i.campo_id)));
   }
   return itens;
+}
+
+/** Nas janelas de mover e enviar: o palpite da IA nunca aparece; o prazo fatal, só se ainda falta definir ou conferir. */
+function semOTopo(itens: ItemFormulario[], d: DetalheFluxo, card: Card): ItemFormulario[] {
+  const chaves = new Map(d.campos.map((c) => [c.id, c.chave]));
+  return itens.filter((i) => {
+    const chave = chaves.get(i.campo_id) ?? '';
+    return !CAMPOS_DO_TOPO.includes(chave) || (chave === CAMPO_FATAL && !prazoResolvido(card));
+  });
 }
 
 export function NovoCard({ detalhe, pessoas, onFechar, onCriado }: {
@@ -94,7 +103,7 @@ export function MoverCard({ detalhe, card, faseInicial, pessoas, onFechar, onMov
                 : <input className="k-input" value={motivo} onChange={(e) => setMotivo(e.target.value)} maxLength={100} />}
             </Campo>
           )}
-          <CamposFormulario itens={itensDeSaida(detalhe, card.fase_id)} campos={detalhe.campos} valores={valores} onChange={setValores}
+          <CamposFormulario itens={semOTopo(itensDeSaida(detalhe, card.fase_id), detalhe, card)} campos={detalhe.campos} valores={valores} onChange={setValores}
             pessoas={pessoas} cardId={card.id} nomeCliente={card.cliente_nome} />
           {erro && <AvisoErro texto={erro} />}
           <div className="k-modal-rodape">
@@ -142,7 +151,7 @@ export function EnviarCard({ detalhe, card, fluxos, pessoas, onFechar, onEnviado
           </select>
         </Campo>
         <p className="k-campo-dica">O cartão leva junto os valores, o histórico e os comentários. Quem vê o quadro de destino passa a lê-los.</p>
-        {destino && <CamposFormulario itens={itens} campos={destino.campos} valores={valores} onChange={setValores}
+        {destino && <CamposFormulario itens={semOTopo(itens, destino, card)} campos={destino.campos} valores={valores} onChange={setValores}
           pessoas={pessoas} cardId={card.id} nomeCliente={card.cliente_nome} />}
         {erro && <AvisoErro texto={erro} />}
         <div className="k-modal-rodape">

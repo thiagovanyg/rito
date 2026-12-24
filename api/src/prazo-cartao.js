@@ -12,16 +12,25 @@
 // alguém cria o prazo da publicação, vale o prazo criado: sai a data da IA que ninguém confirmou no cartão e a data de
 // prazo já cumprido.
 //
+// `prazo_fatal` é o mesmo sem o limite de dias da fase: é o prazo que o cartão mostra. O campo de formulário
+// `prazo_peticao` é esse mesmo prazo e anda junto com a coluna (espelharPrazoFatal). O prazo de quem faz o trabalho não é
+// uma segunda data do cartão: é o vencimento da tarefa (`tarefa` = a aberta que vence primeiro).
+//
 // Publicação sem conferência não chega a fase de conclusão ou de perda nem é arquivada (exigirPrazoConferido).
 import { ehAdvogado, ehJuridico } from './auth.js';
 import { linha } from './db.js';
 import { falha } from './http.js';
+import { lerAjustes } from './ajustes.js';
+import { feriadosNacionais, hoje, somarDias } from './datas.js';
 
 /** Quem confere prazo: advogado, responsável ou assistente jurídico, clicando com o próprio login (nunca por token). */
 export const podeConferirPrazo = (u) => ehAdvogado(u) && !u.via_token;
 
 /** Campos de formulário em que a pessoa digita o prazo do cartão. */
-export const CAMPOS_DE_PRAZO = ['prazo_peticao', 'prazo_fatal_defesa'];
+export const CAMPO_FATAL = 'prazo_peticao';
+export const CAMPOS_DE_PRAZO = [CAMPO_FATAL, 'prazo_fatal_defesa'];
+/** Quantos dias antes do fatal se sugere o vencimento da tarefa. */
+export const DIAS_ANTES_DO_FATAL = 3;
 
 export const DIAS_URGENTE = 3;
 export const ORDENS = ['prazo', 'sem_prazo', 'novos', 'antigos'];
@@ -38,29 +47,22 @@ export function selecionarCards(u) {
   return `SELECT c.*, f.nome AS fluxo_nome, f.config AS fluxo_config, fa.nome AS fase_nome,
     (c.entrou_na_fase_em::date + fa.prazo_dias)::text AS vence_na_fase_em,
     r.nome AS responsavel_nome, cl.nome AS cliente_nome,
-    pc.publicacao, pc.fase_fechada, pc.prazo_efetivo, pc.prazo_sugerido, pc.prazo_refazer,
-    (pc.publicacao AND NOT pc.conferido AND NOT pc.fase_fechada) AS prazo_a_conferir
+    pc.publicacao, pc.fase_fechada, pc.prazo_efetivo, pc.prazo_fatal, pc.prazo_reservado, pc.conferido AS prazo_conferido, pc.prazo_sugerido, pc.prazo_refazer,
+    (pc.publicacao AND NOT pc.conferido AND NOT pc.fase_fechada) AS prazo_a_conferir,
+    (SELECT json_build_object('id', t.id, 'titulo', t.titulo, 'vencimento', t.vencimento, 'responsavel_nome', ut.nome,
+        'abertas', (count(*) OVER ())::int)
+      FROM tarefas t LEFT JOIN usuarios ut ON ut.id = t.responsavel_id
+      WHERE t.card_id = c.id AND t.situacao = 'aberta' ORDER BY t.vencimento NULLS LAST, t.id LIMIT 1) AS tarefa
   FROM cards c
   JOIN fluxos f ON f.id = c.fluxo_id
   JOIN fluxo_fases fa ON fa.id = c.fase_id
   LEFT JOIN usuarios r ON r.id = c.responsavel_id
   LEFT JOIN clientes cl ON cl.id = c.cliente_id
   CROSS JOIN LATERAL (
-    SELECT p.publicacao, x.fase_fechada, ok.conferido,
-      least(
-        CASE WHEN ok.conferido AND reg.existe AND (c.prazo = ANY(reg.encerrados) OR (
-            c.prazo IN (${comoData("c.valores->>'data_prazo_ia'")}, ia.vencimento)
-            AND coalesce(conf.dados->>'conferido' = 'true' AND conf.dados->>'data' = c.prazo::text, FALSE) IS FALSE))
-          THEN NULL ELSE c.prazo END,
-        c.entrou_na_fase_em::date + fa.prazo_dias,
-        CASE WHEN p.publicacao AND ${juridico} THEN reg.aberto END,
-        CASE WHEN p.publicacao AND ok.conferido AND c.prazo IS NULL
-          AND (conf.dados->>'data')::date <> ALL(coalesce(reg.encerrados, '{}')) THEN (conf.dados->>'data')::date END,
-        CASE WHEN p.publicacao AND NOT ok.conferido THEN least(
-          ${comoData("c.valores->>'data_prazo_ia'")},
-          ${CAMPOS_DE_PRAZO.map((k) => comoData(`c.valores->>'${k}'`)).join(', ')},
-          CASE WHEN ${juridico} THEN ia.vencimento END) END
-      )::text AS prazo_efetivo,
+    SELECT p.publicacao, x.fase_fechada, ok.conferido, fatal.data::text AS prazo_fatal,
+      least(fatal.data, c.entrou_na_fase_em::date + fa.prazo_dias)::text AS prazo_efetivo,
+      -- há prazo registrado, mas quem pede não vê prazos: a tela não pode dizer que não existe
+      (p.publicacao AND NOT ${juridico} AND reg.aberto IS NOT NULL) AS prazo_reservado,
       -- a data da publicação foi corrigida e ninguém conferiu depois: a data que está no cartão contou da errada, e não é
       -- sugerida (um clique a confirmaria)
       (NOT ok.conferido AND coalesce(conf.dados->>'conferido' = 'false', FALSE)) AS prazo_refazer,
@@ -89,7 +91,53 @@ export function selecionarCards(u) {
         c.prazo::text IS NOT DISTINCT FROM conf.dados->>'data'
         OR (c.prazo IS NULL AND conf.dados->>'data' IN (${CAMPOS_DE_PRAZO.map((k) => `c.valores->>'${k}'`).join(', ')}))
       )), FALSE) AS conferido) ok
+    CROSS JOIN LATERAL (SELECT least(
+        CASE WHEN ok.conferido AND reg.existe AND (c.prazo = ANY(reg.encerrados) OR (
+            c.prazo IN (${comoData("c.valores->>'data_prazo_ia'")}, ia.vencimento)
+            AND coalesce(conf.dados->>'conferido' = 'true' AND conf.dados->>'data' = c.prazo::text, FALSE) IS FALSE))
+          THEN NULL ELSE c.prazo END,
+        CASE WHEN p.publicacao AND ${juridico} THEN reg.aberto END,
+        CASE WHEN p.publicacao AND ok.conferido AND c.prazo IS NULL
+          AND (conf.dados->>'data')::date <> ALL(coalesce(reg.encerrados, '{}')) THEN (conf.dados->>'data')::date END,
+        CASE WHEN p.publicacao AND NOT ok.conferido THEN least(
+          ${comoData("c.valores->>'data_prazo_ia'")},
+          ${CAMPOS_DE_PRAZO.map((k) => comoData(`c.valores->>'${k}'`)).join(', ')},
+          CASE WHEN ${juridico} THEN ia.vencimento END) END
+      ) AS data) fatal
   ) pc`;
+}
+
+/** O prazo fatal deste cartão já está resolvido (data definida ou, em publicação, conferido)? Então a fase não o cobra de novo. */
+export const prazoResolvido = (card) => (card.publicacao ? !card.prazo_a_conferir : !!card.prazo);
+
+/**
+ * O campo "Prazo fatal" do formulário e o prazo do cartão são a mesma data: mudou um, muda o outro. Automação que define o
+ * prazo não preenche o campo vazio: quem o preenche é uma pessoa. Muda e devolve `colunas`.
+ */
+export async function espelharPrazoFatal(antes, colunas, { automacao = false } = {}) {
+  const campo = (colunas.valores ?? antes.valores)?.[CAMPO_FATAL] ?? null;
+  const mudouCampo = colunas.valores !== undefined && campo !== (antes.valores?.[CAMPO_FATAL] ?? null);
+  const mudouPrazo = colunas.prazo !== undefined && (colunas.prazo ?? null) !== (antes.prazo ?? null);
+  if (colunas.prazo !== undefined && (mudouPrazo || !mudouCampo)) {
+    const novo = colunas.prazo ?? null;
+    if (novo === campo || (campo === null && automacao)) return colunas;
+    if (campo === null && !(await linha('SELECT 1 FROM fluxo_campos WHERE chave = $1 AND ativo', [CAMPO_FATAL]))) return colunas;
+    colunas.valores = { ...(colunas.valores ?? antes.valores) };
+    if (novo) colunas.valores[CAMPO_FATAL] = novo; else delete colunas.valores[CAMPO_FATAL];
+  } else if (mudouCampo) colunas.prazo = campo ? String(campo).slice(0, 10) : null;
+  return colunas;
+}
+
+/**
+ * Dias corridos antes de uma data; caindo em fim de semana ou feriado, antecipa; nunca antes de hoje. O recesso não conta:
+ * ele suspende prazo processual, não o trabalho do escritório (com ele, tarefa de um fatal em 20/01 recuaria até dezembro).
+ */
+export async function vencimentoAntesDe(base, dias = DIAS_ANTES_DO_FATAL) {
+  const feriados = new Set((await lerAjustes()).feriados);
+  const folga = (d) => [0, 6].includes(new Date(`${d}T12:00:00Z`).getUTCDay()) || feriadosNacionais(Number(d.slice(0, 4))).has(d) || feriados.has(d);
+  let d = somarDias(base, -dias);
+  while (folga(d)) d = somarDias(d, -1);
+  return d < hoje() ? hoje() : d;
 }
 
 /** Fase de conclusão ou de perda. */

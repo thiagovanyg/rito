@@ -12,7 +12,7 @@ import { TOM_DA_COR } from '../lib/semaforo';
 import { adiados } from '../lib/adiados';
 import { moverComDesfazer, SEM_CONFERENCIA } from '../lib/mover-cartao';
 import {
-  aplicarMudancas, corDaFase, destinos, escondidasSalvas, ORDENS, ordemSalva, parteDoCartao, prazoNoCartao, proximaFase,
+  aplicarMudancas, corDaFase, destinos, escondidasSalvas, ORDENS, ordemSalva, parteDoCartao, prazoNoCartao, proximaFase, tarefaNoCartao,
   salvarEscondidas, salvarOrdem, type Coluna as ColunaCards, type Mudanca, type Ordem,
 } from '../lib/quadros-cartao';
 import { AvisoErro, baixarCsv, Botao, Busca, Campo, dataBr, Modal, Pilula, Tabela, Topo, Vazio, type Coluna } from '../ui/kit';
@@ -388,7 +388,7 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
         <MenuSuspenso rotulo="Prazo" icone={CalendarClock} valor={periodo('prazo')}>
           {() => (
             <>
-              {datas('prazo_de', 'Prazo do cartão a partir de')}
+              {datas('prazo_de', 'Prazo a partir de')}
               {datas('prazo_ate', 'Até')}
             </>
           )}
@@ -521,6 +521,7 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
                     const pode = destinos(fases, c.fase_id, fluxo.config.restringir_movimento, detalhe.transicoes);
                     return (
                       <CartaoQuadro key={c.id} card={c} linhas={linhasDo(c)}
+                        tarefa={tarefaNoCartao(c, hojeIso())}
                         prazo={prazoNoCartao(prazo ? diffDiasIso(prazo) : null, c, desfecho(c.fase_id))}
                         criado={porCriacao ? new Date(c.criado_em).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : null}
                         onSegurar={(e) => segurar(e, c)} onAbrir={() => { if (!arrastou.current) void abrir(c.id); }}

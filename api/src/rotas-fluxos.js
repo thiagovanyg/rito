@@ -11,7 +11,10 @@ import { exigirTrava, exigirQuemPodeFinalizar } from './travas.js';
 import { conversaNoAlcance } from './cargos.js';
 import { permissoesDe } from './rotas-cobranca.js';
 import { hoje } from './datas.js';
-import { CAMPOS_DE_PRAZO, exigirPrazoConferido, ORDENS, ordenarCards, podeConferirPrazo, selecionarCards } from './prazo-cartao.js';
+import {
+  CAMPO_FATAL, CAMPOS_DE_PRAZO, espelharPrazoFatal, exigirPrazoConferido, ORDENS, ordenarCards, podeConferirPrazo, prazoResolvido,
+  selecionarCards, vencimentoAntesDe,
+} from './prazo-cartao.js';
 import {
   OPERADORES, SETORES, TIPOS_CAMPO, TIPOS_COM_LISTA, VINCULOS, aoMudarCard, calcularSemValores, chaveDe, chaveValida, escondeValores, faltando,
   lerCsv, normalizarOpcoes, podeVerFluxo, validarValor, valorEmTexto, vazio,
@@ -154,9 +157,12 @@ function exigirPreenchidos(nomes, quando) {
   if (nomes.length) falha(400, `Preencha antes de ${quando}: ${nomes.join(', ')}.`, { faltando: nomes });
 }
 
+// prazo fatal já definido ou conferido no topo do cartão não é cobrado de novo pelo formulário da fase
+const cobrar = (card) => (campo) => campo.chave !== CAMPO_FATAL || !prazoResolvido(card);
+
 /** Obrigatórios para sair da fase atual (na primeira fase, também os anexos do formulário inicial). */
 async function exigirSaida(card, fases, cat, valores, quando) {
-  const faltam = faltando(await itensDoFormulario(card.fluxo_id, card.fase_id), cat.porId, valores);
+  const faltam = faltando(await itensDoFormulario(card.fluxo_id, card.fase_id), cat.porId, valores, cobrar(card));
   if (fases.find((f) => f.ativo)?.id === card.fase_id) {
     faltam.push(...faltando(await itensDoFormulario(card.fluxo_id, null), cat.porId, valores, (c) => c.tipo === 'arquivo'));
   }
@@ -236,10 +242,12 @@ async function colunasDoCard(corpo, u) {
   return out;
 }
 
-export async function gravar(cardId, colunas, extra = [], { conferindo = false } = {}) {
+export async function gravar(cardId, colunas, extra = [], { conferindo = false, automacao = false } = {}) {
   // travas de fase (src/travas.js) e de prazo sem conferência (src/prazo-cartao.js): no ponto único por onde todo cartão
   // muda de fase, seja pessoa ou automação. "conferindo" = quem move está digitando o prazo e pode conferi-lo.
-  if (colunas.fase_id !== undefined && (await linha('SELECT fase_id FROM cards WHERE id = $1', [cardId]))?.fase_id !== colunas.fase_id) {
+  const antes = await linha('SELECT fase_id, prazo, valores FROM cards WHERE id = $1', [cardId]);
+  if (antes) colunas = await espelharPrazoFatal(antes, { ...colunas }, { automacao });
+  if (colunas.fase_id !== undefined && antes?.fase_id !== colunas.fase_id) {
     await exigirTrava(cardId, colunas.fase_id);
     if (!conferindo) await exigirPrazoConferido(cardId, colunas.fase_id);
   }
@@ -252,6 +260,7 @@ export async function gravar(cardId, colunas, extra = [], { conferindo = false }
 
 export async function inserirCard(c) {
   await exigirTrava(null, c.fase_id); // cartão novo ainda não tem peça: não nasce numa fase travada
+  c = await espelharPrazoFatal({ prazo: null, valores: {} }, { ...c });
   const chaves = Object.keys(c);
   return linha(`INSERT INTO cards (${chaves.join(', ')}) VALUES (${chaves.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING id`,
     chaves.map((k) => (k === 'valores' ? JSON.stringify(c[k]) : c[k])));
@@ -265,7 +274,7 @@ async function marcadorDePendencia(fluxoId, cat) {
   const formularios = new Map((await linhas('SELECT fase_id, itens FROM fluxo_formularios WHERE fluxo_id = $1', [fluxoId]))
     .map((f) => [f.fase_id, f.itens]));
   const primeira = (await fasesDe(fluxoId)).find((f) => f.ativo)?.id;
-  return (card) => faltando(formularios.get(card.fase_id), cat.porId, card.valores).length > 0
+  return (card) => faltando(formularios.get(card.fase_id), cat.porId, card.valores, cobrar(card)).length > 0
     || (card.fase_id === primeira && faltando(formularios.get(null), cat.porId, card.valores, (c) => c.tipo === 'arquivo').length > 0);
 }
 
@@ -385,11 +394,18 @@ async function verCard(id, u) {
       (SELECT au.nome FROM card_eventos e JOIN automacoes au ON au.id = e.automacao_id WHERE m.usuario_id IS NULL
         AND e.card_id = m.card_id AND e.tipo = 'comentario' AND e.dados->>'comentario_id' = m.id::text LIMIT 1) AS automacao_nome
     FROM card_comentarios m LEFT JOIN usuarios us ON us.id = m.usuario_id WHERE m.card_id = $1 ORDER BY m.id`, [id]);
-  const tarefas = await linhas(`SELECT t.id, t.titulo, t.descricao, t.vencimento, t.situacao, t.responsavel_id, us.nome AS responsavel_nome
-    FROM tarefas t LEFT JOIN usuarios us ON us.id = t.responsavel_id WHERE t.card_id = $1 ORDER BY t.vencimento NULLS LAST, t.id`, [id]);
+  const tarefas = await linhas(`SELECT t.id, t.titulo, t.descricao, t.vencimento, t.situacao, t.responsavel_id, us.nome AS responsavel_nome,
+      -- o prazo fatal mudou (ou a data da publicação foi corrigida) depois de o vencimento da tarefa ter sido definido
+      (t.situacao = 'aberta' AND t.vencimento IS NOT NULL AND EXISTS (SELECT 1 FROM card_eventos e WHERE e.card_id = t.card_id AND e.tipo = 'campo'
+        AND e.criado_em > t.vencimento_em AND (e.dados->>'conferido' = 'false'
+          OR ((e.dados->>'campo' = 'prazo' OR e.dados->>'chave' = $2) AND e.de IS NOT NULL AND e.de IS DISTINCT FROM e.para)))) AS conferir_vencimento
+    FROM tarefas t LEFT JOIN usuarios us ON us.id = t.responsavel_id WHERE t.card_id = $1 ORDER BY t.vencimento NULLS LAST, t.id`, [id, CAMPO_FATAL]);
   const anexos = await linhas(`SELECT id, titulo, nome_arquivo, mime, tamanho_bytes, assinado, criado_em FROM documentos_arquivos
     WHERE card_id = $1${ehJuridico(u) ? '' : ' AND processo_id IS NULL'} ORDER BY id`, [id]);
-  return [200, { card: formatarCard(card, cat, u), eventos, comentarios, tarefas, anexos }];
+  // o que propor ao criar a tarefa deste prazo
+  const fatal = card.prazo_a_conferir ? null : card.prazo_fatal;
+  return [200, { card: formatarCard(card, cat, u), eventos, comentarios, tarefas, anexos,
+    vencimento_sugerido: fatal && !card.fase_fechada ? await vencimentoAntesDe(fatal) : null }];
 }
 
 async function editarCard(id, corpo, u, req) {
@@ -407,7 +423,7 @@ async function editarCard(id, corpo, u, req) {
     for (const [coluna, v] of Object.entries(colunas)) {
       if (JSON.stringify(card[coluna] ?? null) === JSON.stringify(v ?? null)) continue;
       const marca = coluna === 'prazo' ? await conferencia(card, v, u, req, card.prazo) : {};
-      await evento(mudancas, id, 'campo', u, { de: valorEmTexto(card[coluna]), para: valorEmTexto(v), dados: { campo: coluna, ...marca }, fluxoId: card.fluxo_id });
+      await evento(mudancas, id, 'campo', u, { de: valorEmTexto(card[coluna]), para: valorEmTexto(v), dados: { campo: coluna, ...(coluna === 'prazo' ? { chave: CAMPO_FATAL } : {}), ...marca }, fluxoId: card.fluxo_id });
     }
   });
   await avisar(mudancas);
@@ -470,7 +486,7 @@ async function enviarCard(id, corpo, u, req) {
     const novos = await prepararValores(corpo.valores, cat, u, id, card.valores);
     const valores = juntar(card.valores, novos);
     await exigirSaida(card, await fasesDe(card.fluxo_id), cat, valores, 'enviar para outro quadro');
-    exigirPreenchidos(faltando(await itensDoFormulario(destino.id, null), cat.porId, valores), `entrar em "${destino.nome}"`);
+    exigirPreenchidos(faltando(await itensDoFormulario(destino.id, null), cat.porId, valores, cobrar(card)), `entrar em "${destino.nome}"`);
     await gravar(id, { ...colunasDosVinculos(novos, cat), valores, fluxo_id: destino.id, fase_id: fase.id, motivo_perda: null },
       ['entrou_na_fase_em = now()'], { conferindo: digitouPrazo(card, novos, u) });
     await registrarValores(mudancas, card, novos, cat, u, destino.id, req);
@@ -495,7 +511,7 @@ async function conferirPrazo(id, corpo, u, req) {
     await gravar(id, { prazo: novo });
     const eventos = [];
     await evento(eventos, id, 'campo', u, { de: valorEmTexto(card.prazo), para: valorEmTexto(novo),
-      dados: { campo: 'prazo', conferido: true, data: novo }, fluxoId: card.fluxo_id });
+      dados: { campo: 'prazo', chave: CAMPO_FATAL, conferido: true, data: novo }, fluxoId: card.fluxo_id });
     // automações só são avisadas se a data do cartão mudou de fato
     if ((card.prazo ?? null) !== novo) mudancas.push(...eventos);
     await registrarAuditoria({ usuario: u, acao: semPrazo ? 'card.sem_prazo' : 'card.prazo_conferido', entidade: 'card',

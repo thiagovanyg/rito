@@ -105,6 +105,13 @@ export interface Card {
   /** a data que vale para a cor, a ordem e a contagem */
   prazo_efetivo?: string | null;
   prazo_a_conferir?: boolean;
+  /** o prazo do cartão, sem o limite de dias da fase */
+  prazo_fatal?: string | null;
+  prazo_conferido?: boolean;
+  /** há prazo registrado, mas quem está vendo não tem acesso a prazos */
+  prazo_reservado?: boolean;
+  /** a tarefa aberta que vence primeiro, e quantas abertas há */
+  tarefa?: { id: number; titulo: string; vencimento: string | null; responsavel_nome: string | null; abertas: number } | null;
   /** o que propor no campo de "Confirmar prazo" */
   prazo_sugerido?: string | null;
   /** a data da publicação foi corrigida: o prazo que está no cartão contou da data errada */
@@ -139,6 +146,8 @@ export interface TarefaCard {
   situacao: 'aberta' | 'concluida' | 'cancelada';
   responsavel_id: number | null;
   responsavel_nome: string | null;
+  /** o prazo fatal mudou depois de este vencimento ter sido definido */
+  conferir_vencimento?: boolean;
 }
 export interface AnexoCard { id: number; titulo: string; nome_arquivo: string; mime: string; tamanho_bytes: number; criado_em: string }
 export interface DetalheCard {
@@ -146,6 +155,8 @@ export interface DetalheCard {
   eventos: EventoCard[];
   comentarios: Array<{ id: number; texto: string; usuario_nome: string | null; automacao_nome?: string | null; criado_em: string }>;
   tarefas: TarefaCard[];
+  /** o que propor ao criar a tarefa do prazo (dias antes do fatal) */
+  vencimento_sugerido?: string | null;
   anexos: AnexoCard[];
 }
 
@@ -217,6 +228,7 @@ export const fluxosApi = {
   arquivar: (id: number, arquivar: boolean, opcoes: { aoSair?: boolean } = {}) => escrever<unknown>(`/api/cards/${id}/${arquivar ? 'arquivar' : 'desarquivar'}`, {}, opcoes.aoSair),
   comentar: (id: number, texto: string) => post<unknown>(`/api/cards/${id}/comentarios`, { texto }),
   criarTarefa: (id: number, dados: { titulo: string; vencimento?: string | null; responsavel_id?: number }) => post<unknown>(`/api/cards/${id}/tarefas`, dados),
+  vencimentoDaTarefa: (id: number, vencimento: string) => patch<unknown>(`/api/tarefas/${id}`, { vencimento }),
   mudarTarefa: (id: number, acao: 'concluir' | 'reabrir') => post<unknown>(`/api/tarefas/${id}/${acao}`),
   anexar: (cardId: number, dados: { titulo: string; nome_arquivo: string; conteudo_base64: string }) =>
     post<{ documento: { id: number } }>('/api/documentos', { ...dados, card_id: cardId }),

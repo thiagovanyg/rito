@@ -36,6 +36,25 @@ export function prazoNoCartao(dias: number | null, card: { prazo_a_conferir?: bo
   return { texto: s.rotulo, completo: s.completo, cor: s.cor, conferir: false };
 }
 
+/** A linha menor do cartão: a tarefa aberta que vence primeiro. Vermelha só se atrasou ou se passa do prazo fatal. */
+export function tarefaNoCartao(card: Pick<Card, 'tarefa' | 'prazo_fatal' | 'prazo_a_conferir'>, hoje: string): { texto: string; alerta: boolean } | null {
+  const t = card.tarefa;
+  if (!t) return null;
+  const quem = [t.responsavel_nome?.split(' ')[0], t.abertas > 1 ? `+ ${t.abertas - 1}` : ''].filter(Boolean).map((x) => ` · ${x}`).join('');
+  if (!t.vencimento) return { texto: `Tarefa sem vencimento${quem}`, alerta: false };
+  const v = t.vencimento.slice(0, 10);
+  const dm = v.slice(5).split('-').reverse().join('/');
+  const atrasada = v < hoje;
+  const passa = !card.prazo_a_conferir && !!card.prazo_fatal && v > card.prazo_fatal.slice(0, 10);
+  return { texto: `Tarefa ${atrasada ? `venceu ${dm}` : v === hoje ? 'vence hoje' : `vence ${dm}`}${passa ? ', depois do fatal' : ''}${quem}`, alerta: atrasada || passa };
+}
+
+/** Campos de formulário que o topo do cartão já mostra: o prazo fatal e o palpite da IA. */
+export const CAMPO_FATAL = 'prazo_peticao';
+export const CAMPOS_DO_TOPO = [CAMPO_FATAL, 'data_prazo_ia'];
+/** O prazo já está definido (ou, em publicação, conferido)? Então a fase não o pede de novo. */
+export const prazoResolvido = (c: Pick<Card, 'publicacao' | 'prazo' | 'prazo_a_conferir'>) => (c.publicacao ? !c.prazo_a_conferir : !!c.prazo);
+
 /** Cor quase preta some no tema escuro. */
 const quasePreta = (cor: string) => {
   const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(cor);
