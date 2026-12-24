@@ -111,9 +111,11 @@ export function PrazoDoCartao({ dados, desfecho, podeConferir, pessoas, eu, faze
                   : porPessoa ? `conferido por ${porPessoa}` : card.publicacao ? 'ninguém conferiu' : ''}
           </span>
         )}
-        {!conferir && !editar && !card.arquivado && !emPrazos && !card.prazo_reservado && (
+        {/* prazo já definido só muda pela mão de advogado ou assistente jurídico; onde não há data, qualquer um anota */}
+        {!conferir && !editar && !card.arquivado && !emPrazos && !card.prazo_reservado && (podeConferir || !fatal) && (
           <button type="button" className="fx-elo" onClick={() => setEditar(true)}>{fatal ? 'Alterar' : 'Definir prazo'}</button>
         )}
+        {!conferir && !!fatal && !card.arquivado && !emPrazos && !podeConferir && <span>Só advogado ou assistente jurídico altera.</span>}
       </div>
       {conferir && !card.arquivado && (
         <>

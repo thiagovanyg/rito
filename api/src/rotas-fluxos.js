@@ -14,7 +14,7 @@ import { hoje } from './datas.js';
 import {
   CAMPO_FATAL, CAMPOS_DE_PRAZO, espelharPrazoFatal, exigirPrazoConferido, ORDENS, ordenarCards, podeConferirPrazo, prazoResolvido,
   selecionarCards, vencimentoAntesDe,
-  exigirQuemEncerra, fimDoCaminho, sqlFimDoCaminho,
+  exigirQuemEncerra, exigirQuemMudaPrazo, fimDoCaminho, sqlFimDoCaminho,
 } from './prazo-cartao.js';
 import { cumprirPrazoDoCartao, levarDataAoPrazo, marcarPublicacoesLidas, reabrirPrazosDoCartao } from './prazo-ligado.js';
 import {
@@ -424,6 +424,7 @@ async function editarCard(id, corpo, u, req) {
     const colunas = { ...colunasDosVinculos(novos, cat), ...(await colunasDoCard(corpo, u)) };
     if (corpo.titulo !== undefined) colunas.titulo = texto(corpo.titulo, { campo: 'o título', max: 200, obrigatorio: true });
     if (!Object.keys(colunas).length && !Object.keys(novos).length) falha(400, 'Nada para alterar.');
+    exigirQuemMudaPrazo(card, colunas, novos, u);
     await gravar(id, { ...colunas, valores: juntar(card.valores, novos) });
     await levarDataAoPrazo(id, card.prazo, u);
     await registrarValores(mudancas, card, novos, cat, u, card.fluxo_id, req);
@@ -457,6 +458,7 @@ async function moverCard(id, corpo, u, req) {
     }
     exigirQuemPodeFinalizar(destino, u);
     const novos = await prepararValores(corpo.valores, cat, u, id, card.valores);
+    exigirQuemMudaPrazo(card, {}, novos, u);
     const valores = juntar(card.valores, novos);
     await exigirSaida(card, fases, cat, valores, 'mudar de fase');
     let motivo = null;
@@ -495,6 +497,7 @@ async function enviarCard(id, corpo, u, req) {
     exigirQuemPodeFinalizar(fase, u);
     await exigirQuemEncerra(id, u, fase.id);
     const novos = await prepararValores(corpo.valores, cat, u, id, card.valores);
+    exigirQuemMudaPrazo(card, {}, novos, u);
     const valores = juntar(card.valores, novos);
     await exigirSaida(card, await fasesDe(card.fluxo_id), cat, valores, 'enviar para outro quadro');
     exigirPreenchidos(faltando(await itensDoFormulario(destino.id, null), cat.porId, valores, cobrar(card)), `entrar em "${destino.nome}"`);

@@ -161,11 +161,10 @@ test('o prazo criado da mesma publicação e o cartão são uma linha só, e a d
   assert.equal((await oItem(pub.card)).data, dia(8));
   const h = await ok(ADV, 'GET', `/api/prazos/${prazo.id}/historico`);
   assert.ok(h.historico.some((x) => x.motivo === 'Data ajustada no cartão'));
-  // estagiário mexendo na data do cartão não muda o prazo cadastrado, que continua aparecendo
-  await ok(EST, 'PATCH', `/api/cards/${pub.card}`, { prazo: dia(40) });
+  // estagiário não muda a data já definida
+  assert.equal((await EST('PATCH', `/api/cards/${pub.card}`, { prazo: dia(40) })).status, 403);
   assert.equal((await prazoDe(prazo.id)).vencimento, dia(8));
   assert.equal((await oItem(pub.card)).data, dia(8), 'a data do prazo cadastrado não some');
-  await ok(ADV, 'POST', `/api/cards/${pub.card}/conferir-prazo`, { prazo: dia(8) });
 });
 
 test('estagiário e secretaria não concluem, não dão como perdido nem arquivam cartão com prazo', async () => {

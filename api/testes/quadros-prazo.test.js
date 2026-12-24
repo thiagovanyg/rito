@@ -204,9 +204,9 @@ test('conferir prazo: só advogado ou assistente jurídico, com auditoria; mudan
   assert.equal(reg.usuario_nome, 'Pessoa assistente');
   assert.equal(reg.depois.prazo, dia(10));
 
-  // quem não confere muda a data: volta a pedir conferência
-  await ok(EST, 'PATCH', `/api/cards/${id}`, { prazo: dia(30) });
-  assert.equal((await ver(id)).prazo_a_conferir, true);
+  // conferido, quem não confere não muda nem apaga a data
+  for (const prazo of [dia(30), null]) assert.equal((await EST('PATCH', `/api/cards/${id}`, { prazo })).status, 403);
+  assert.deepEqual([(await ver(id)).prazo, (await ver(id)).prazo_a_conferir], [dia(10), false]);
   // advogado digitando a data no cartão também confere
   await ok(ADV, 'PATCH', `/api/cards/${id}`, { prazo: dia(12) });
   assert.equal((await ver(id)).prazo_a_conferir, false);
@@ -368,11 +368,45 @@ test('um prazo só: "Prazo fatal" do formulário e o prazo do cartão andam junt
     assert.equal((await sair(comum)).status, 400);
     await ok(EST, 'PATCH', `/api/cards/${comum}`, { valores: { prazo_peticao: dia(6) } });
     assert.equal((await ver(comum)).prazo, dia(6));
-    await ok(EST, 'PATCH', `/api/cards/${comum}`, { prazo: dia(7) });
+    await ok(ASS, 'PATCH', `/api/cards/${comum}`, { prazo: dia(7) });
     assert.equal((await ver(comum)).valores.prazo_peticao, dia(7));
-    await ok(EST, 'PATCH', `/api/cards/${comum}`, { prazo: null });
+    await ok(ADV, 'PATCH', `/api/cards/${comum}`, { prazo: null });
     assert.equal((await ver(comum)).valores.prazo_peticao, undefined);
   } finally { await ok(DONO, 'PUT', `/api/fluxos/${ctx.quadro}/formularios`, { fase_id: ctx.ordem, itens: antes?.itens || [] }); }
+});
+
+test('prazo fatal já definido: estagiário não muda nem apaga por caminho nenhum; onde não há data, anota', async () => {
+  const id = await manual('prazo definido', 3, ctx.entrada);
+  const recusa = async (caminho, corpo, metodo = 'POST') => {
+    const r = await EST(metodo, `/api/cards/${id}${caminho}`, corpo);
+    assert.equal(r.status, 403, `${caminho} ${JSON.stringify(corpo)}: ${JSON.stringify(r.corpo)}`);
+    assert.match(r.corpo.erro, /advogado ou assistente jurídico/);
+  };
+  for (const v of [dia(20), null]) {
+    await recusa('', { prazo: v }, 'PATCH');
+    await recusa('', { valores: { prazo_peticao: v } }, 'PATCH');
+    await recusa('/mover', { fase_id: ctx.ordem, valores: { prazo_peticao: v } });
+    await recusa('/mover', { fase_id: ctx.ordem, simular: true, valores: { prazo_peticao: v } });
+  }
+  assert.deepEqual([(await ver(id)).prazo, (await ver(id)).valores.prazo_peticao], [dia(3), dia(3)]);
+  await recusa('/arquivar', {});
+  // o resto do cartão continua livre, e mandar a mesma data de novo não é mudar
+  await ok(EST, 'PATCH', `/api/cards/${id}`, { titulo: 'prazo definido, outro título', prazo: dia(3), valores: { prazo_peticao: dia(3) } });
+  await ok(EST, 'POST', `/api/cards/${id}/mover`, { fase_id: ctx.ordem });
+  // sem data: anota uma vez; depois de anotada em cartão comum, já é o prazo definido
+  const vazio = await manual('sem data ainda', null);
+  await ok(EST, 'PATCH', `/api/cards/${vazio}`, { prazo: dia(5) });
+  assert.equal((await EST('PATCH', `/api/cards/${vazio}`, { prazo: null })).status, 403);
+  await ok(ASS, 'PATCH', `/api/cards/${vazio}`, { prazo: null });
+  // publicação que ninguém conferiu: a data é anotação, dá para corrigir, e continua pedindo conferência
+  const pub = await publicacao(77);
+  await ok(EST, 'PATCH', `/api/cards/${pub.card}`, { prazo: dia(9) });
+  await ok(EST, 'PATCH', `/api/cards/${pub.card}`, { prazo: dia(8) });
+  assert.equal((await ver(pub.card)).prazo_a_conferir, true);
+  // conferida como "Não há prazo": anotar uma data volta a pedir conferência
+  await ok(ADV, 'POST', `/api/cards/${pub.card}/conferir-prazo`, { sem_prazo: true });
+  await ok(EST, 'PATCH', `/api/cards/${pub.card}`, { prazo: dia(4) });
+  assert.equal((await ver(pub.card)).prazo_a_conferir, true);
 });
 
 test('vencimento antes do fatal: recua de fim de semana e feriado, mas não atravessa o recesso', async () => {

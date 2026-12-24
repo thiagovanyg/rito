@@ -21,6 +21,9 @@
 // "Fim do caminho" = fase de conclusão que nenhuma automação passa adiante. Só ali o prazo fatal conta como cumprido:
 // "Concluído" no Peticionamento envia o cartão para o Protocolo, e a peça ainda não foi protocolada. Cartão com prazo
 // aberto só vai para conclusão ou perda, ou é arquivado, por advogado ou assistente jurídico (exigirQuemEncerra).
+//
+// Prazo fatal já definido só muda ou é apagado por advogado ou assistente jurídico (exigirQuemMudaPrazo): senão bastava
+// apagar a data para o cartão sair da frente. Os demais anotam a data onde não há nenhuma.
 import { ehAdvogado, ehJuridico } from './auth.js';
 import { linha } from './db.js';
 import { falha } from './http.js';
@@ -178,6 +181,23 @@ export async function exigirQuemEncerra(cardId, u, faseId = null) {
   if (!card?.prazo_fatal || card.prazo_a_conferir || card.arquivado) return;
   if (card.fase_fechada && (card.fluxo_config?.fases_perda?.includes(card.fase_id) || await fimDoCaminho(card.fase_id))) return;
   falha(403, `Este cartão tem prazo fatal. Só advogado ou assistente jurídico pode ${faseId === null ? 'arquivá-lo' : 'concluí-lo ou dá-lo como perdido'}.`);
+}
+
+/**
+ * Mudar ou apagar um prazo fatal já definido: só advogado ou assistente jurídico. `colunas` e `novos` = o que a pessoa
+ * mandou para o cartão e para o formulário. Mandar de novo a mesma data não é mudar. Em publicação que ninguém conferiu
+ * a data é só anotação: qualquer um anota, e o cartão continua pedindo conferência.
+ */
+export function exigirQuemMudaPrazo(card, colunas, novos, u) {
+  if (ehAdvogado(u) || card.prazo_a_conferir) return;
+  const dia = (v) => (v ? String(v).slice(0, 10) : null);
+  const [campo, defesa] = CAMPOS_DE_PRAZO.map((k) => dia(card.valores[k]));
+  const definido = card.prazo_reservado || dia(card.prazo_fatal) || (!card.publicacao && campo);
+  const mudou = (v, ...atuais) => v !== undefined && !atuais.includes(dia(v));
+  if ((definido && (mudou(colunas.prazo, dia(card.prazo)) || mudou(novos[CAMPO_FATAL], campo, dia(card.prazo))))
+    || (defesa && mudou(novos[CAMPOS_DE_PRAZO[1]], defesa))) {
+    falha(403, 'O prazo fatal deste cartão já está definido. Só advogado ou assistente jurídico pode mudar ou apagar.');
+  }
 }
 
 /**
