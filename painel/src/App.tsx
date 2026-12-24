@@ -4,9 +4,11 @@ import {
   Gavel, HeartHandshake, LayoutDashboard, ListTodo, Megaphone, MessageCircle, MessagesSquare, Moon, Plug, Plus, Radar, Receipt,
   Scale, Search, Send, Settings, ShieldCheck, Sun, Timer, UserCog, UserPlus, UserRound, Users, UsersRound, Wallet, Workflow,
 } from 'lucide-react';
-import { authApi, chatApi, prazosApi, radarApi, type Notificacao, type SessaoRito } from './lib/api';
+import { authApi, chatApi, radarApi, type Notificacao, type SessaoRito } from './lib/api';
 import { atendimentoWhatsappApi } from './lib/api-atendimento';
 import { formatarDataDiaMes, hojeIso } from './lib/format';
+import { afazeresApi } from './lib/api-afazeres';
+import { ehFatal } from './lib/afazeres';
 import {
   SEM_PENDENCIAS, TELAS, abaDaTela, caixinhas, contarPrazos, itemDaTela, itensDoMenu, montarMenu, pode, telaDoEndereco, telaPermitida,
   type ChaveSecao, type ItemMenu, type Pendencias, type SecaoDestino,
@@ -17,7 +19,7 @@ import { AvisoCartoes } from './components/fluxos/AvisoCartoes';
 import { adiados } from './lib/adiados';
 import { TelaAuth } from './components/TelaAuth';
 import { Notificacoes } from './components/Notificacoes';
-import { RadarInicio } from './components/RadarInicio';
+import { Inicio } from './components/Inicio';
 import { AbasDaArea } from './components/AbasDaArea';
 import { PaginaJurimetria } from './pages/Jurimetria';
 import { PaginaPaineis } from './pages/Paineis';
@@ -300,8 +302,9 @@ export function App() {
     const quem = s ?? sessaoAtual.current;
     if (!quem) return;
     if (pode(quem, 'prazos')) {
-      prazosApi.listar('aberto', undefined, { porEquipe: true })
-        .then((r) => setPendencias((p) => ({ ...p, prazos: contarPrazos(r.prazos, hojeIso()) })))
+      // a mesma lista da tela Prazos e da Home: prazos cadastrados e prazos fatais de cartão, sem contar duas vezes
+      afazeresApi.listar()
+        .then((r) => setPendencias((p) => ({ ...p, prazos: contarPrazos(r.itens.filter((i) => ehFatal(i) && !i.feito && i.data).map((i) => ({ vencimento: i.data! })), r.hoje) })))
         .catch(() => setPendencias((p) => ({ ...p, prazos: null })));
     }
     if (pode(quem, 'intimacoes') && pode(quem, 'radar')) {
@@ -565,7 +568,7 @@ export function App() {
           ) : (
             <>
               {tela === 'radar' && (
-                <RadarInicio
+                <Inicio
                   sessao={sessao}
                   buscaGlobal={busca}
                   onIrPara={irPara}

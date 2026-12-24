@@ -861,12 +861,6 @@ export const arquivosApi = {
   urlDownload: (id: number) => `/api/documentos/${id}/download`,
 };
 
-export const intimacoesApi = {
-  // certidão oficial (PDF) da comunicação no DJEN: o servidor baixa do CNJ na 1ª vez, arquiva e envia o arquivo.
-  // download autenticado (cookie de sessão), como no cofre de documentos.
-  urlCertidao: (id: number) => `/api/intimacoes/${id}/certidao`,
-};
-
 export const auditoriaApi = {
   listar: (entidade = '') =>
     api<{ registros: RegistroAuditoria[] }>(

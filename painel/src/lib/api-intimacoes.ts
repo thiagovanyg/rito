@@ -112,6 +112,8 @@ function montarQuery(params: Record<string, string | number | boolean | undefine
 export interface AntesDoPeriodo { total: number; novas: number; ultima: string | null; nova_mais_antiga: string | null }
 
 export const intimacoesApi = {
+  /** certidão oficial (PDF) no DJEN: o servidor baixa do CNJ na 1ª vez, arquiva e envia (download autenticado) */
+  urlCertidao: (id: number) => `/api/intimacoes/${id}/certidao`,
   linhaDoTempo: (f: FiltrosIntimacoes = {}) =>
     api<{ hoje: string; antes: AntesDoPeriodo; depois: { total: number; novas: number }; intimacoes: IntimacaoResumo[] }>(`/api/intimacoes${montarQuery({ ...f, tudo: true })}`),
   listar: (f: FiltrosIntimacoes = {}) =>

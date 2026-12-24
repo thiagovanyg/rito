@@ -16,6 +16,7 @@ import {
   Trash2,
   UserSearch,
   X,
+  FileText,
 } from 'lucide-react';
 import {
   clientesApi,
@@ -711,6 +712,51 @@ function AbaIntimacoes({
   );
 }
 
+/**
+ * Certidão oficial (PDF) da comunicação no DJEN. Baixa por fetch: nem toda publicação tem certidão, e a recusa da API
+ * aparece aqui com o motivo, em vez de abrir uma aba às cegas.
+ */
+function BotaoCertidao({ id }: { id: number }) {
+  const [baixando, setBaixando] = useState(false);
+  const [erro, setErro] = useState('');
+
+  async function baixar() {
+    setBaixando(true);
+    setErro('');
+    try {
+      const r = await fetch(intimacoesApi.urlCertidao(id), { credentials: 'include' });
+      if (!r.ok || !(r.headers.get('Content-Type') || '').includes('pdf')) {
+        const dados = await r.json().catch(() => null) as { erro?: string } | null;
+        throw new Error(dados?.erro ? `Certidão: ${dados.erro}` : `Não foi possível baixar a certidão (HTTP ${r.status}).`);
+      }
+      const nome = /filename="?([^";]+)"?/.exec(r.headers.get('Content-Disposition') || '')?.[1] || `certidao-${id}.pdf`;
+      const url = URL.createObjectURL(await r.blob());
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = nome;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (e) {
+      // TypeError = a rede ou o servidor não respondeu; os demais trazem o motivo
+      setErro(e instanceof Error && !(e instanceof TypeError) ? e.message : 'Não foi possível baixar a certidão agora.');
+    } finally {
+      setBaixando(false);
+    }
+  }
+
+  return (
+    <>
+      <button type="button" onClick={() => void baixar()} disabled={baixando} className={botaoSecundario} title="Certidão oficial (PDF) desta comunicação no DJEN">
+        <FileText className="w-3.5 h-3.5" />
+        {baixando ? 'Baixando…' : 'Certidão'}
+      </button>
+      {erro && <p role="alert" className="k-modal-erro basis-full">{erro}</p>}
+    </>
+  );
+}
+
 function DetalheView({
   d,
   nomeOab,
@@ -800,6 +846,7 @@ function DetalheView({
           <div className="text-xs text-neutral-600 mt-0.5">Captada por: <strong>{rotuloFontes(i.fontes, nomesFontes)}</strong></div>
         </div>
         <div className="flex flex-wrap gap-2">
+          {(i.fontes || ['djen']).includes('djen') && <BotaoCertidao key={i.id} id={i.id} />}
           {!i.lida_em && (
             <button type="button" onClick={aoMarcarLida} disabled={ocupado} className={botaoSecundario}>
               <BadgeCheck className="w-3.5 h-3.5" />

@@ -1155,3 +1155,65 @@ p.k-pessoa-tarefas { cursor: default; color: var(--sl-suave); }
   .k-cal-dias[data-visao='semana'] { grid-template-columns: minmax(0, 1fr); }
   .k-cal-dias[data-visao='semana'] .k-cal-dia { min-height: 0; }
 }
+
+/* ---------- Home (E14c, passo 4) ---------- */
+.k-inicio-topo p { margin-top: 4px; font-size: 15.5px; color: var(--sl-suave); }
+.k-numeros { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; }
+.k-numeros .k-kpi { text-align: left; min-width: 0; }
+.k-inicio { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+@media (max-width: 1180px) { .k-inicio { grid-template-columns: minmax(0, 1fr); } }
+.k-inicio-lista { min-width: 0; }
+.k-inicio-cab { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 16px; border-bottom: 1px solid var(--sl-linha); }
+.k-inicio-cab h2 { font-size: 15.5px; font-weight: 600; margin-right: auto; }
+.k-inicio-lista > .k-aviso { margin: 10px 16px; }
+.k-inicio-corpo { margin: 12px 16px; }
+.k-inicio-lado { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.k-inicio-bloco { padding: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; font-size: 14px; }
+.k-inicio-bloco > h2 { font-size: 15.5px; font-weight: 600; }
+.k-inicio-bloco > h2 button { cursor: pointer; text-decoration: underline; text-underline-offset: 4px; }
+.k-inicio-bloco details summary { cursor: pointer; font-size: 13px; color: var(--sl-suave); }
+.k-emdia { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.k-emdia b { font-size: 34px; line-height: 1; font-weight: 600; font-variant-numeric: tabular-nums; }
+.k-emdia span { font-size: 13px; color: var(--sl-suave); text-align: right; }
+.k-emdia-barra { position: relative; height: 10px; border-radius: 999px; background: var(--rito-recuo-forte); }
+.k-emdia-barra i { display: block; height: 100%; border-radius: inherit; background: var(--sem-verde); }
+.k-emdia-barra[data-abaixo='true'] i { background: var(--sem-amarelo-vivo); }
+.k-emdia-barra em { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--sl-tinta); }
+.k-agenda-hoje { display: flex; flex-direction: column; gap: 6px; }
+.k-agenda-hoje li { display: flex; align-items: baseline; gap: 10px; padding: 8px 10px; border-radius: var(--rito-canto); background: var(--rito-recuo); }
+.k-agenda-hoje li[data-proximo='true'] { background: var(--sl-interno); border: 1px solid var(--sl-tinta); }
+.k-agenda-hoje li[data-passou='true'] { color: var(--sl-suave); }
+.k-agenda-hoje time { font-variant-numeric: tabular-nums; font-weight: 600; flex: none; }
+.k-agenda-hoje button { min-width: 0; text-align: left; cursor: pointer; }
+.k-agenda-hoje b { display: block; font-weight: 500; overflow-wrap: anywhere; }
+.k-agenda-hoje small { display: block; font-size: 13px; color: var(--sl-suave); }
+
+/* gráfico das semanas (regra 12) */
+.k-graf-legenda { display: flex; gap: 6px 16px; flex-wrap: wrap; font-size: 13px; color: var(--sl-suave); }
+.k-graf-legenda span { display: inline-flex; align-items: center; gap: 6px; }
+.k-graf-legenda i { width: 14px; height: 2px; background: var(--sl-tinta); }
+.k-graf-legenda i[data-serie='antes'] { background: var(--sl-suave); }
+.k-graf-maximo { margin-left: auto; font-variant-numeric: tabular-nums; }
+.k-graf { position: relative; height: 170px; }
+.k-graf svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.k-graf-grade { stroke: var(--sl-linha); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.k-graf-area { fill: var(--sl-tinta); opacity: .07; }
+.k-graf-linha { fill: none; stroke: var(--sl-tinta); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; animation: k-desenhar .9s ease-out; }
+.k-graf-linha[data-serie='antes'] { stroke: var(--sl-suave); }
+@keyframes k-desenhar { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@media (prefers-reduced-motion: reduce) { .k-graf-linha { animation: none; } }
+.k-graf-cursor { stroke: var(--sl-tinta); stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+.k-graf-ponto { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--sl-tinta); box-shadow: 0 0 0 2px var(--sl-interno); pointer-events: none; }
+.k-graf-alvos { position: absolute; inset: 0; display: flex; }
+.k-graf-alvos button { flex: 1; cursor: pointer; border-radius: var(--rito-canto-etiqueta); }
+.k-graf-caixa { position: absolute; top: 0; z-index: 2; display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; font-size: 13px; white-space: nowrap; pointer-events: none; border-radius: var(--rito-canto); background: var(--sl-interno); border: 1px solid var(--sl-linha); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18); transform: translateX(10px); }
+.k-graf-caixa[data-lado='esquerda'] { transform: translateX(calc(-100% - 10px)); }
+.k-graf-caixa [data-tom='ok'] { color: var(--sem-verde); font-weight: 600; }
+.k-graf-caixa [data-tom='urgente'] { color: var(--sem-vermelho); font-weight: 600; }
+.k-graf-caixa [data-tom='suave'] { color: var(--sl-suave); }
+.k-graf-eixo { display: flex; font-size: 13px; color: var(--sl-suave); font-variant-numeric: tabular-nums; }
+.k-graf-eixo span { flex: 1; text-align: center; min-width: 0; }
+@media (max-width: 640px) { .k-graf-eixo span:nth-child(even) { visibility: hidden; } }
+.k-graf-tabela summary { cursor: pointer; font-size: 13px; color: var(--sl-suave); }
+.k-graf-tabela table { width: 100%; margin-top: 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.k-graf-tabela th, .k-graf-tabela td { text-align: left; padding: 4px 8px 4px 0; border-top: 1px solid var(--sl-linha); }

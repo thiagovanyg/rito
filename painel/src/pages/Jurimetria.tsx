@@ -150,7 +150,7 @@ export function PaginaJurimetria() {
           valor={prazos.pct_no_prazo === null ? '—' : `${prazos.pct_no_prazo.toLocaleString('pt-BR')}%`}
           detalhe={prazos.pct_no_prazo === null ? `sem prazo para medir ainda. ${prazos.em_dia.definicao}`
             : `${prazos.em_dia.abaixo_da_meta ? 'abaixo da meta' : 'meta'} de ${prazos.em_dia.meta}% · ${numero(prazos.em_dia.no_prazo)} de ${numero(prazos.em_dia.total)}. ${prazos.em_dia.definicao}`}
-          tom={prazos.pct_no_prazo === null ? 'neutro' : prazos.em_dia.abaixo_da_meta ? 'critico' : 'bom'}
+          tom={prazos.pct_no_prazo === null ? 'neutro' : prazos.em_dia.abaixo_da_meta ? 'alerta' : 'bom'}
         />
         <Cartao
           icone={<PauseCircle className="w-4 h-4" />}

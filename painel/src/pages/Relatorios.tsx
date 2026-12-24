@@ -61,7 +61,7 @@ export function PaginaRelatorios(_: { sessao: SessaoRito }) {
 
       <div className={HORAS_VISIVEIS ? 'k-grade k-g4' : 'k-grade k-g3'}>
           {r?.prazos ? (
-            <Kpi escuro icone={CalendarClock} rotulo="Prazos em dia (30 dias)" valor={r.prazos.taxa_no_prazo == null ? '—' : `${r.prazos.taxa_no_prazo.toLocaleString('pt-BR')}%`}
+            <Kpi escuro icone={CalendarClock} rotulo="Prazos em dia (30 dias)" tom={r.prazos.em_dia.abaixo_da_meta ? 'alerta' : undefined} valor={r.prazos.taxa_no_prazo == null ? '—' : `${r.prazos.taxa_no_prazo.toLocaleString('pt-BR')}%`}
               nota={r.prazos.taxa_no_prazo == null ? 'sem prazo para medir ainda' : `${r.prazos.em_dia.abaixo_da_meta ? 'abaixo da meta' : 'meta'} de ${r.prazos.em_dia.meta}% · ${r.prazos.em_dia.no_prazo} de ${r.prazos.em_dia.total}`} />
           ) : <Kpi escuro icone={Users} rotulo="Clientes ativos" valor={r?.clientes.ativos ?? '—'} nota={`${r?.clientes.todos ?? 0} no total`} />}
           <Kpi icone={AlertTriangle} rotulo="Prazos atrasados agora" valor={r?.prazos ? r.prazos.atrasados : '—'} tom={r?.prazos?.atrasados ? 'urgente' : undefined}
