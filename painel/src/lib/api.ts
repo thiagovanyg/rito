@@ -41,9 +41,7 @@ export interface PermissoesCargo {
   especiais: string[];
   alcance: 'meus' | 'equipe' | 'escritorio';
 }
-/** a sessão pode usar o módulo? (sem cargo = vale o papel, como sempre foi) */
-export const cargoPode = (s: SessaoRito, modulo: ModuloCargo, acao: AcaoCargo = 'ver') =>
-  !s.cargo || s.usuario.papel === 'dono' || !!s.cargo.permissoes.modulos[modulo]?.includes(acao);
+export { cargoPode } from './permissoes';
 export const cargoEspecial = (s: SessaoRito, id: string) => !s.cargo || s.usuario.papel === 'dono' || s.cargo.permissoes.especiais.includes(id);
 
 export interface Cargo {
