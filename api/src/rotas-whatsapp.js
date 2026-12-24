@@ -23,7 +23,9 @@ export async function rotasWhatsapp(req, caminho, corpo, u, params) {
   if (caminho === '/api/whatsapp' && m === 'GET') {
     const cfg = await linha('SELECT ia_ligada FROM wa_conexoes');
     const ia = await lerIa();
-    return [200, { conexao: await wa.status(u.conta_id), assistente: { ligado: cfg?.ia_ligada !== false, ia: ia.provedor === 'nenhum' ? 'sem IA (texto-modelo)' : `${PROVEDORES[ia.provedor].nome} · ${ia.modelo}` } }];
+    // os números cadastrados (os mesmos de Integrações) contam para o aviso do topo
+    const numeros = await linha('SELECT count(*)::int AS total, count(*) FILTER (WHERE conectado)::int AS conectados FROM wa_numeros WHERE ativo');
+    return [200, { conexao: await wa.status(u.conta_id), numeros, assistente: { ligado: cfg?.ia_ligada !== false, ia: ia.provedor === 'nenhum' ? 'sem IA (texto-modelo)' : `${PROVEDORES[ia.provedor].nome} · ${ia.modelo}` } }];
   }
 
   // ---------- IA do assistente: Ollama, Claude API, ChatGPT API, Gemini API ou nenhuma ----------

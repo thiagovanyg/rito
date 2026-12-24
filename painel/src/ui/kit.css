@@ -1268,3 +1268,11 @@ button.k-nome-link:hover { text-decoration: underline; text-underline-offset: 3p
 .k-escolha em { margin-left: 8px; font-style: normal; font-weight: 400; font-size: 12px; color: var(--sl-suave); }
 .k-escolha small { font-size: 13px; color: var(--sl-suave); }
 .k-escolhido { display: flex; flex-wrap: wrap; gap: 10px; align-items: baseline; font-size: 14px; }
+
+/* ---------- buscar e escolher num campo só ---------- */
+.k-vinculo { display: grid; gap: 4px; }
+.k-vinculo-lista { display: grid; max-height: 220px; overflow: auto; border: 1px solid var(--sl-linha); border-radius: 12px; padding: 4px; }
+.k-vinculo-lista > * { text-align: left; font-size: 14px; padding: 8px 10px; border-radius: 8px; }
+.k-vinculo-lista button { cursor: pointer; }
+.k-vinculo-lista button:hover, .k-vinculo-lista button:focus-visible { background: var(--sl-interno); }
+.k-vinculo-lista button[aria-pressed='true'] { font-weight: 600; }

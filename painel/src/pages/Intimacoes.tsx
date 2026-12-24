@@ -52,6 +52,7 @@ import { AutorizacoesCertificado } from '../components/AutorizacoesCertificado';
 import { ConsultarAgora, RelatorioDasConsultas } from './Monitoramento';
 import { trocarNoEndereco, useAba, useItem } from '../lib/endereco';
 import { confirmar } from '../ui/perguntas';
+import { explicaRecesso, juntarDiasVazios } from '../lib/publicacoes-dias';
 // ---------------------------------------------------------------- estilos (mesmos das outras páginas)
 const campoCls =
   'w-full rounded-2xl border border-black/10 bg-[#faf9f7] px-3 py-2 text-sm focus:outline-none focus:border-black/30';
@@ -548,10 +549,12 @@ function AbaIntimacoes({
             </div>
           ) : (
             <div className={modo === 'cartoes' ? 'space-y-3 max-h-[75vh] overflow-y-auto pr-1' : 'space-y-3'}>
-              {porDia(filtrada, ate, desde).map(([dia, itens]) => (
+              {juntarDiasVazios(porDia(filtrada, ate, desde), semItens).map(({ ate: dia, de, dias: quantos, itens, vazio }) => (
                 <div key={dia}>
                   <h3 className="text-[13px] font-medium px-3 py-1">
-                    {nomeDoDia(dia, hoje)} <span className="k-suave font-normal">· {formatarDataCurta(dia)} · {itens.length === 0 ? semItens(dia) : `${itens.length} ${itens.length === 1 ? 'publicação' : 'publicações'}`}</span>
+                    {quantos > 1
+                      ? <span className="k-suave font-normal">{formatarDataCurta(de)} a {formatarDataCurta(dia)} · {quantos} dias · {vazio}</span>
+                      : <>{nomeDoDia(dia, hoje)} <span className="k-suave font-normal">· {formatarDataCurta(dia)} · {vazio || `${itens.length} ${itens.length === 1 ? 'publicação' : 'publicações'}`}</span></>}
                   </h3>
                   {itens.length > 0 && modo === 'tabela' && (
                     <Tabela
@@ -880,6 +883,7 @@ function DetalheView({
         <div>
           <dt className="text-neutral-400">Publicação</dt>
           <dd className="font-medium text-[#1c2026]">{formatarDataCurta(i.data_publicacao)}</dd>
+          {explicaRecesso(i.data_disponibilizacao, i.data_publicacao) && <p className="mt-1 k-suave">{explicaRecesso(i.data_disponibilizacao, i.data_publicacao)}</p>}
         </div>
         <div>
           <dt className="text-neutral-400">Situação</dt>

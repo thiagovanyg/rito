@@ -774,6 +774,7 @@ function AbaTokens() {
       )}
 
       <Cartao
+        aberto
         titulo="Tokens de API pessoais"
         descricao="Para outro sistema acessar o Rito em seu nome (servidor a servidor, Authorization: Bearer ritopat_...). O token age com o seu papel e os seus processos. Leitura só consulta; escrita também altera. Até 10 ativos."
         acao={
@@ -1018,6 +1019,7 @@ function AbaWebhooks() {
       )}
 
       <Cartao
+        aberto
         titulo="Webhooks"
         descricao="O Rito avisa outro sistema (https) quando algo acontece. Cada aviso vai assinado no cabeçalho X-Rito-Assinatura com o segredo do webhook e leva só identificadores, nunca o texto das publicações. Até 10 por escritório."
         acao={
@@ -1252,6 +1254,7 @@ function AbaIntegracoes() {
       {nova && <SegredoUmaVez titulo={`Chave "${nova.nome}" gerada`} valor={nova.valor} aviso={nova.aviso} aoFechar={() => setNova(null)} />}
 
       <Cartao
+        aberto
         titulo="Chaves de integração do painel"
         descricao="Ligam o painel do escritório (WhatsApp conectado no WAHA) ao Rito. Cole a chave no painel; ele chama o Rito com Authorization: Bearer, servidor a servidor. A chave só acessa as rotas de integração do WhatsApp deste escritório. Até 5 ativas."
         acao={

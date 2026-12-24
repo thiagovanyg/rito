@@ -135,17 +135,23 @@ function useStatusWhatsapp(ativo: boolean) {
 function SituacaoConexao({ status, onClick }: { status: StatusWhatsapp | null; onClick?: () => void }) {
   const conexao = status?.conexao;
   if (!conexao) return null;
+  // com números cadastrados, vale a situação deles: é a mesma que aparece em Integrações
+  const n = status.numeros;
+  const porNumeros = !!n?.total && (n.conectados > 0 || !conexao.conectado);
+  const tudoCerto = porNumeros ? n!.conectados === n!.total : conexao.conectado;
   return (
     <button
       type="button"
       onClick={onClick}
       title={onClick ? 'Abrir a conexão em Integrações' : undefined}
       className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium ${onClick ? 'cursor-pointer' : 'cursor-default'} ${
-        conexao.conectado ? 'bg-[#dff2ea] text-[#174f3d]' : 'bg-[#fdf0d5] text-[#8a5a00]'
+        tudoCerto ? 'bg-[#dff2ea] text-[#174f3d]' : 'bg-[#fdf0d5] text-[#8a5a00]'
       }`}
     >
-      <span className={`w-1.5 h-1.5 rounded-full ${conexao.conectado ? 'bg-emerald-600' : 'bg-amber-500'}`} />
-      {conexao.conectado
+      <span className={`w-1.5 h-1.5 rounded-full ${tudoCerto ? 'bg-emerald-600' : 'bg-amber-500'}`} />
+      {porNumeros
+        ? `${n!.conectados} de ${n!.total} ${n!.total === 1 ? 'número conectado' : 'números conectados'}`
+        : conexao.conectado
         ? `Conectado · ${fone(conexao.numero)}${conexao.provedor === 'simulador' ? ' · simulador' : ''}`
         : conexao.situacao === 'aguardando_qr'
           ? 'Aguardando a leitura do QR'

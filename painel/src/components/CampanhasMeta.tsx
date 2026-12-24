@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { ErroApi } from '../lib/api';
 import { metaApi } from '../lib/api-meta';
+import { dataBr } from '../ui/kit';
 
 const moeda = (v: number | null) => (v == null ? '—' : v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
 const num = (v: number | null) => (v == null ? '—' : v.toLocaleString('pt-BR'));
@@ -67,7 +68,7 @@ export function CampanhasMeta() {
               </table>
             </div>
           )}
-          <p className="text-[10px] text-neutral-400">Período {dados.periodo.desde} a {dados.periodo.ate}. Os números da Meta são atualizados a cada 10 minutos.</p>
+          <p className="text-[10px] text-neutral-400">Período {dataBr(dados.periodo.desde)} a {dataBr(dados.periodo.ate)}. Os números da Meta são atualizados a cada 10 minutos.</p>
         </>
       )}
     </section>

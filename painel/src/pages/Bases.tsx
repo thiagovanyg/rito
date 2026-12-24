@@ -80,10 +80,12 @@ export function BuscaPorOab() {
   return (
     <Grupo titulo="Buscar processos pela OAB">
       <div className="k-aviso mb-3" data-tom="alerta">
+        <span>
         Esta busca só encontra processos que <strong>tiveram publicação com esta OAB no período pesquisado</strong>. Processo parado, ou que
         ainda não teve intimação, não aparece. Para ir mais longe no tempo, use “Buscar o ano anterior”: dá para repetir ano a ano, até onde o
         DJEN tiver dados. O que ficar de fora entra pela importação do Infinitum (outra aba). A consulta usa só o DJEN, fonte pública do CNJ, e
         respeita o limite de consultas dele: por isso pode levar alguns minutos.
+        </span>
       </div>
       <div className="flex flex-wrap items-end gap-3 mb-3">
         <label className="text-xs">Número da OAB<input className="k-input block" value={numero} onChange={(e) => setNumero(e.target.value)} inputMode="numeric" placeholder="12345" /></label>

@@ -21,6 +21,8 @@ export interface ConexaoWhatsapp {
 
 export interface StatusWhatsapp {
   conexao: ConexaoWhatsapp;
+  /** números cadastrados e ligados do escritório */
+  numeros?: { total: number; conectados: number };
   assistente: { ligado: boolean; ia: string };
 }
 

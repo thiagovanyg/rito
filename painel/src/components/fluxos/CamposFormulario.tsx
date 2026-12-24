@@ -4,7 +4,6 @@ import { Paperclip, X } from 'lucide-react';
 import { api, clientesApi, ErroApi, processosApi } from '../../lib/api';
 import { fluxosApi, type CampoFluxo, type ItemFormulario, type Valor, type Valores } from '../../lib/api-fluxos';
 import { moedaDigitada, visivel } from '../../lib/fluxos';
-import { Botao } from '../../ui/kit';
 
 export interface Opcao { id: number; nome: string }
 
@@ -38,6 +37,7 @@ export function Vinculo({ tipo, valor, onChange, nomeAtual }: {
   const [lista, setLista] = useState<Opcao[]>([]);
   const [erro, setErro] = useState('');
   const [criado, setCriado] = useState<Opcao | null>(null);
+  const [aberto, setAberto] = useState(false);
 
   useEffect(() => {
     let vivo = true;
@@ -72,15 +72,25 @@ export function Vinculo({ tipo, valor, onChange, nomeAtual }: {
 
   const opcoes = [...(criado ? [criado] : []), ...lista.filter((o) => o.id !== criado?.id)];
   if (valor && !opcoes.some((o) => o.id === valor)) opcoes.unshift({ id: valor, nome: nomeAtual || `Cadastro nº ${valor}` });
+  const escolhido = valor ? opcoes.find((o) => o.id === valor) : undefined;
+  const escolher = (id: number | null) => { onChange(id); setAberto(false); setBusca(''); };
   return (
-    <div className="k-form" style={{ gap: 6 }}>
-      <input className="k-input" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder={`Buscar ${tipo}…`} aria-label={`Buscar ${tipo}`} />
-      <select className="k-input" value={valor ?? ''} onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)} aria-label={`Escolher ${tipo}`}>
-        <option value="">— nenhum —</option>
-        {opcoes.map((o) => <option key={o.id} value={o.id}>{o.nome}</option>)}
-      </select>
-      {tipo === 'cliente' && busca.trim().length > 2 && (
-        <Botao onClick={criarCliente}>Criar cliente “{busca.trim()}”</Botao>
+    <div className="k-vinculo" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setAberto(false); }}>
+      <input type="search" className="k-input" value={aberto ? busca : escolhido?.nome || ''} placeholder={escolhido?.nome || `Buscar ${tipo}…`}
+        aria-label={`Buscar ${tipo}`} aria-expanded={aberto}
+        onFocus={() => setAberto(true)} onClick={() => setAberto(true)} onChange={(e) => { setBusca(e.target.value); setAberto(true); }}
+        onKeyDown={(e) => {
+          if (!aberto) return;
+          if (e.key === 'Escape') { e.preventDefault(); setAberto(false); }
+          if (e.key === 'Enter') { e.preventDefault(); const primeiro = lista[0]; if (primeiro) escolher(primeiro.id); }
+        }} />
+      {aberto && (
+        <div className="k-vinculo-lista" onMouseDown={(e) => e.preventDefault()}>
+          {!!valor && <button type="button" onClick={() => escolher(null)}>Deixar sem {tipo}</button>}
+          {lista.map((o) => <button key={o.id} type="button" aria-pressed={o.id === valor} onClick={() => escolher(o.id)}>{o.nome}</button>)}
+          {!lista.length && !erro && <span className="k-suave">Nada encontrado.</span>}
+          {tipo === 'cliente' && busca.trim().length > 2 && <button type="button" onClick={() => { void criarCliente(); setAberto(false); }}>Criar cliente “{busca.trim()}”</button>}
+        </div>
       )}
       {erro && <span className="k-texto-urgente">{erro}</span>}
     </div>

@@ -802,6 +802,8 @@ test('WhatsApp: login por QR (status → QR → escaneou → conectado → sair)
   assert.equal(r.corpo.qr_png, null);
   assert.equal((await A('POST', '/api/whatsapp/qr/iniciar')).corpo.status, 'ja_conectado');
   assert.equal((await B('GET', '/api/whatsapp')).corpo.conexao.situacao, 'desconectado', 'cada escritório tem a sua conexão');
+  // o aviso do topo conta os números cadastrados do próprio escritório
+  assert.deepEqual((await B('GET', '/api/whatsapp')).corpo.numeros, { total: 0, conectados: 0 });
 });
 
 test('WhatsApp: número desconhecido vira lead e recebe só a mensagem fixa (sem IA)', async () => {
