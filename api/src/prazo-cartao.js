@@ -17,6 +17,10 @@
 // uma segunda data do cartão: é o vencimento da tarefa (`tarefa` = a aberta que vence primeiro).
 //
 // Publicação sem conferência não chega a fase de conclusão ou de perda nem é arquivada (exigirPrazoConferido).
+//
+// "Fim do caminho" = fase de conclusão que nenhuma automação passa adiante. Só ali o prazo fatal conta como cumprido:
+// "Concluído" no Peticionamento envia o cartão para o Protocolo, e a peça ainda não foi protocolada. Cartão com prazo
+// aberto só vai para conclusão ou perda, ou é arquivado, por advogado ou assistente jurídico (exigirQuemEncerra).
 import { ehAdvogado, ehJuridico } from './auth.js';
 import { linha } from './db.js';
 import { falha } from './http.js';
@@ -47,7 +51,7 @@ export function selecionarCards(u) {
   return `SELECT c.*, f.nome AS fluxo_nome, f.config AS fluxo_config, fa.nome AS fase_nome,
     (c.entrou_na_fase_em::date + fa.prazo_dias)::text AS vence_na_fase_em,
     r.nome AS responsavel_nome, cl.nome AS cliente_nome,
-    pc.publicacao, pc.fase_fechada, pc.prazo_efetivo, pc.prazo_fatal, pc.prazo_reservado, pc.conferido AS prazo_conferido, pc.prazo_sugerido, pc.prazo_refazer,
+    pc.publicacao, pc.publicacoes, pc.fase_fechada, pc.prazo_efetivo, pc.prazo_fatal, pc.prazo_reservado, pc.conferido AS prazo_conferido, pc.prazo_sugerido, pc.prazo_refazer,
     (pc.publicacao AND NOT pc.conferido AND NOT pc.fase_fechada) AS prazo_a_conferir,
     (SELECT json_build_object('id', t.id, 'titulo', t.titulo, 'vencimento', t.vencimento, 'responsavel_nome', ut.nome,
         'abertas', (count(*) OVER ())::int)
@@ -59,7 +63,7 @@ export function selecionarCards(u) {
   LEFT JOIN usuarios r ON r.id = c.responsavel_id
   LEFT JOIN clientes cl ON cl.id = c.cliente_id
   CROSS JOIN LATERAL (
-    SELECT p.publicacao, x.fase_fechada, ok.conferido, fatal.data::text AS prazo_fatal,
+    SELECT p.publicacao, pub.ids AS publicacoes, x.fase_fechada, ok.conferido, fatal.data::text AS prazo_fatal,
       least(fatal.data, c.entrou_na_fase_em::date + fa.prazo_dias)::text AS prazo_efetivo,
       -- há prazo registrado, mas quem pede não vê prazos: a tela não pode dizer que não existe
       (p.publicacao AND NOT ${juridico} AND reg.aberto IS NOT NULL) AS prazo_reservado,
@@ -154,6 +158,25 @@ export async function exigirPrazoConferido(cardId, faseId = null) {
   if (card?.prazo_a_conferir) {
     falha(409, `Ninguém conferiu o prazo desta publicação ainda. Antes de ${faseId === null ? 'arquivar' : 'concluir'}, um advogado ou assistente jurídico precisa abrir o cartão e clicar em "Confirmar prazo" ou "Não há prazo".`);
   }
+}
+
+/** SQL: a fase `fa` é o fim do caminho? Automação pausada também conta: melhor mostrar o prazo a mais do que a menos. */
+export const sqlFimDoCaminho = (fa = 'fa') => `(${fa}.conclusao AND NOT EXISTS (SELECT 1 FROM automacoes au
+  WHERE au.gatilho->>'tipo' = 'entrou_fase' AND au.gatilho->>'fase_id' = ${fa}.id::text AND au.acoes @> '[{"tipo":"enviar"}]'::jsonb))`;
+
+export const fimDoCaminho = async (faseId) => (await linha(`SELECT ${sqlFimDoCaminho('fa')} AS fim FROM fluxo_fases fa WHERE fa.id = $1`, [faseId]))?.fim === true;
+
+/**
+ * Quem tira um prazo aberto da frente: só advogado ou assistente jurídico, com o próprio login. `faseId` = fase de
+ * destino; sem ela, o cartão está sendo arquivado. Cartão sem prazo, perdido ou já no fim do caminho não muda.
+ */
+export async function exigirQuemEncerra(cardId, u, faseId = null) {
+  if (podeConferirPrazo(u)) return;
+  if (faseId !== null && !(await faseFechada(faseId))) return;
+  const card = await linha(`${selecionarCards({ papel: 'dono' })} WHERE c.id = $1`, [cardId]);
+  if (!card?.prazo_fatal || card.arquivado) return;
+  if (card.fase_fechada && (card.fluxo_config?.fases_perda?.includes(card.fase_id) || await fimDoCaminho(card.fase_id))) return;
+  falha(403, `Este cartão tem prazo fatal. Só advogado ou assistente jurídico pode ${faseId === null ? 'arquivá-lo' : 'concluí-lo ou dá-lo como perdido'}.`);
 }
 
 /**

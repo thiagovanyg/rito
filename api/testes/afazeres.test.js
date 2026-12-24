@@ -1,0 +1,281 @@
+// A lista única de prazos e tarefas (E14c, passo 4): um cartão, o prazo da mesma publicação e o prazo confirmado no
+// cartão são um item só; só o fim do caminho cumpre; nada atrasado fica de fora.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { PGlite } from '@electric-sql/pglite';
+import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
+
+const AQUI = path.dirname(fileURLToPath(import.meta.url));
+let pglite, socket, servidor, base, fecharBanco, pasta, db;
+
+function sessao() {
+  let cookie = null;
+  return async (metodo, caminho, corpo) => {
+    if (corpo === undefined && metodo === 'POST') corpo = {}; // a API exige JSON
+    const res = await fetch(`${base}${caminho}`, {
+      method: metodo,
+      headers: { ...(corpo !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(cookie ? { Cookie: cookie } : {}) },
+      body: corpo !== undefined ? JSON.stringify(corpo) : undefined,
+    });
+    const sc = res.headers.get('set-cookie');
+    if (sc) cookie = sc.split(';')[0];
+    return { status: res.status, corpo: await res.json().catch(() => null) };
+  };
+}
+const DONO = sessao(), ADV = sessao(), ASS = sessao(), EST = sessao(), SEC = sessao(), OUTRO = sessao();
+const ctx = {};
+
+before(async () => {
+  pglite = new PGlite();
+  await pglite.exec('CREATE ROLE rito_app NOLOGIN');
+  socket = new PGLiteSocketServer({ db: pglite, port: 0, host: '127.0.0.1' });
+  await socket.start();
+  const porta = socket.server?.address?.().port ?? Number(socket.getServerConn().split(':').pop());
+  pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'rito-afazeres-'));
+  Object.assign(process.env, {
+    CADASTRO_ABERTO: '1', DATABASE_URL: `postgres://postgres@127.0.0.1:${porta}/postgres?sslmode=disable`, DB_PAPEL: 'rito_app',
+    PG_MAX_CONEXOES: '1', MONITOR: '0', IA_PROVEDOR: 'nenhum', DOCS_PASTA: pasta, LIMITE_ESCRITA_MIN: '0',
+    RITO_CHAVE_SEGREDOS: crypto.randomBytes(32).toString('base64'),
+  });
+  delete process.env.DATAJUD_API_KEY;
+  db = await import('../src/db.js');
+  fecharBanco = db.fecharBanco;
+  db.abrirBanco();
+  const { migrar } = await import('../src/migrar.js');
+  await migrar(path.join(AQUI, '..', 'migracoes'));
+  const { criarServidor } = await import('../server.js');
+  servidor = criarServidor();
+  await new Promise((ok) => servidor.listen(0, '127.0.0.1', ok));
+  base = `http://127.0.0.1:${servidor.address().port}`;
+});
+
+after(async () => {
+  await new Promise((ok) => servidor?.close(ok));
+  await fecharBanco?.();
+  await socket?.stop();
+  await pglite?.close();
+  if (pasta) fs.rmSync(pasta, { recursive: true, force: true });
+});
+
+function cnj(n) {
+  const seq = String(n).padStart(7, '0');
+  const dv = 98n - (BigInt(`${seq}2026826010000`) % 97n);
+  return `${seq}${String(dv).padStart(2, '0')}20268260100`;
+}
+const HOJE = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+const dia = (n) => new Date(Date.parse(`${HOJE}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+const sql = (texto, vals) => db.comConta(ctx.conta, () => db.linhas(texto, vals));
+
+async function ok(quem, metodo, caminho, corpo) {
+  const r = await quem(metodo, caminho, corpo);
+  assert.ok(r.status < 300, `${metodo} ${caminho}: ${r.status} ${JSON.stringify(r.corpo)}`);
+  return r.corpo;
+}
+
+/** Envia uma publicação fictícia pela porta de entrada e devolve o id do cartão criado. */
+async function publicacao(n) {
+  const res = await fetch(ctx.endereco.replace(/^https?:\/\/[^/]+/, base), { method: 'POST',
+    body: JSON.stringify({ processo: cnj(n), data: dia(-1), texto: `Intimação fictícia ${n}: manifeste-se a parte autora sobre o documento ${n} juntado aos autos.` }) });
+  assert.equal(res.status, 200);
+  const [i] = await sql('SELECT id, card_id FROM intimacoes WHERE numero_limpo = $1', [cnj(n)]);
+  assert.ok(i?.card_id, 'a publicação precisa virar cartão');
+  return { card: i.card_id, intimacao: i.id };
+}
+
+// simula o que a IA e a automação "prazo do cartão = prazo sugerido" fariam
+const sugerir = (card, data) => sql(`UPDATE cards SET prazo = $2::date, valores = valores || jsonb_build_object('data_prazo_ia', $2::text) WHERE id = $1`, [card, data]);
+
+const afazeres = async (quem = ADV) => (await ok(quem, 'GET', '/api/afazeres')).itens;
+const doCartao = async (card, quem = ADV) => (await afazeres(quem)).filter((i) => i.card_id === card && i.tipo === 'cartao');
+const oItem = async (card, quem = ADV) => { const r = await doCartao(card, quem); assert.equal(r.length, 1, `esperava um item do cartão ${card}: ${JSON.stringify(r)}`); return r[0]; };
+const prazoDe = async (id) => (await sql('SELECT situacao, vencimento::text AS vencimento, cumprido_pelo_cartao FROM prazos WHERE id = $1', [id]))[0];
+const faseDe = async (card) => (await sql('SELECT fase_id, prazo::text AS prazo, arquivado FROM cards WHERE id = $1', [card]))[0];
+const linhasDoPrazo = async (id) => (await afazeres()).filter((i) => i.prazo_id === id);
+const emDia = async () => (await ok(ADV, 'GET', '/api/prazos/em-dia')).em_dia;
+const manual = async (titulo, prazo, fase, quadro = ctx.quadro) => (await ok(ADV, 'POST', `/api/fluxos/${quadro}/cards`,
+  { titulo, fase_id: fase, ...(prazo === null ? {} : { prazo: dia(prazo) }) })).card.id;
+
+test('preparo: escritório, equipe, Monitoramento, Peticionamento que passa adiante e Protocolo', async () => {
+  const a = await ok(DONO, 'POST', '/api/auth/cadastro', { escritorio: 'Alfa Fictício', nome: 'Ana', email: 'ana@exemplo.test', senha: 'SenhaBoa123' });
+  ctx.conta = a.conta.id;
+  await ok(OUTRO, 'POST', '/api/auth/cadastro', { escritorio: 'Beta Fictício', nome: 'Bia', email: 'bia@exemplo.test', senha: 'SenhaBoa123' });
+  for (const [quem, papel] of [[ADV, 'advogado'], [ASS, 'assistente'], [EST, 'estagiario'], [SEC, 'secretaria']]) {
+    const m = await ok(DONO, 'POST', '/api/equipe', { nome: `Pessoa ${papel}`, email: `${papel}@exemplo.test`, papel, acesso_processos: 'todos' });
+    await ok(quem, 'POST', '/api/auth/entrar', { email: `${papel}@exemplo.test`, senha: m.senha_provisoria });
+  }
+  for (const [rotulo, tipo] of [['Data prazo IA', 'data'], ['Prazo petição', 'data']]) await ok(DONO, 'POST', '/api/fluxo-campos', { rotulo, tipo });
+  const quadro = async (nome, setor) => (await ok(DONO, 'POST', '/api/fluxos', { nome, setor })).fluxo.id;
+  const fase = async (q, nome, extra = {}) => (await ok(DONO, 'POST', `/api/fluxos/${q}/fases`, { nome, ...extra })).fase.id;
+  ctx.quadro = await quadro('Monitoramento fictício', 'controladoria');
+  ctx.entrada = await fase(ctx.quadro, 'Entrada');
+  ctx.ordem = await fase(ctx.quadro, 'Ordem');
+  ctx.final = await fase(ctx.quadro, 'Resolvidas', { conclusao: true });
+  ctx.perda = await fase(ctx.quadro, 'Perdidas');
+  await ok(DONO, 'PATCH', `/api/fluxos/${ctx.quadro}`, { config: { fases_perda: [ctx.perda] } });
+  ctx.pet = await quadro('Peticionamento fictício', 'juridico');
+  ctx.petEntrada = await fase(ctx.pet, 'Entrada');
+  ctx.petConcluido = await fase(ctx.pet, 'Concluído', { conclusao: true });
+  ctx.proto = await quadro('Protocolo fictício', 'juridico');
+  ctx.fila = await fase(ctx.proto, 'Fila de protocolo');
+  ctx.protocolado = await fase(ctx.proto, 'Protocolado', { conclusao: true });
+  await ok(DONO, 'POST', '/api/automacoes', { fluxo_id: ctx.pet, nome: 'Concluído: passar para o Protocolo', ativa: true,
+    gatilho: { tipo: 'entrou_fase', fase_id: ctx.petConcluido }, acoes: [{ tipo: 'enviar', fluxo_id: ctx.proto, fase_id: ctx.fila }] });
+  await ok(DONO, 'PUT', '/api/controladoria', { fluxo_id: ctx.quadro });
+  ctx.endereco = (await ok(DONO, 'POST', '/api/publicacoes/fontes', { nome: 'Captador Teste' })).endereco;
+});
+
+test('publicação: "Definir prazo" até conferir; confirmado, aparece uma vez com a data e a publicação fica lida', async () => {
+  const pub = ctx.pub = await publicacao(1);
+  let i = await oItem(pub.card);
+  assert.deepEqual([i.a_conferir, i.cumprir, i.feito], [true, null, false]);
+  assert.equal((await sql('SELECT lida_em FROM intimacoes WHERE id = $1', [pub.intimacao]))[0].lida_em, null);
+  await ok(ADV, 'POST', `/api/cards/${pub.card}/conferir-prazo`, { prazo: dia(6) });
+  i = await oItem(pub.card);
+  assert.deepEqual([i.a_conferir, i.data, i.cumprir, i.prazo_id], [false, dia(6), 'cartao', null]);
+  assert.ok((await sql('SELECT lida_em FROM intimacoes WHERE id = $1', [pub.intimacao]))[0].lida_em, 'fica lida');
+  assert.equal((await oItem(pub.card, ASS)).cumprir, 'cartao');
+  assert.equal((await oItem(pub.card, EST)).cumprir, null);
+  assert.equal((await doCartao(pub.card, SEC)).length, 0, 'secretaria não vê prazos');
+});
+
+test('o prazo criado da mesma publicação e o cartão são uma linha só, e a data muda nos dois lugares', async () => {
+  const pub = ctx.pub;
+  const { prazo } = await ok(ADV, 'POST', `/api/intimacoes/${pub.intimacao}/prazo`, { dias: 30 });
+  ctx.prazo = prazo.id;
+  let i = await oItem(pub.card);
+  assert.deepEqual([i.data, i.prazo_id], [dia(6), prazo.id], 'uma data só: a mais próxima');
+  assert.equal((await afazeres()).filter((x) => x.chave === `prazo:${prazo.id}`).length, 0, 'não conta duas vezes');
+  // ajustar na tela de prazos leva a data ao cartão
+  await ok(ADV, 'POST', `/api/prazos/${prazo.id}/adiar`, { vencimento: dia(12), motivo: 'teste' });
+  assert.equal((await faseDe(pub.card)).prazo, dia(12));
+  i = await oItem(pub.card);
+  assert.deepEqual([i.data, i.a_conferir], [dia(12), false]);
+  // ajustar no cartão leva a data ao prazo, com histórico
+  await ok(ADV, 'POST', `/api/cards/${pub.card}/conferir-prazo`, { prazo: dia(8) });
+  assert.equal((await prazoDe(prazo.id)).vencimento, dia(8));
+  assert.equal((await oItem(pub.card)).data, dia(8));
+  const h = await ok(ADV, 'GET', `/api/prazos/${prazo.id}/historico`);
+  assert.ok(h.historico.some((x) => x.motivo === 'Data ajustada no cartão'));
+  // estagiário mexendo na data do cartão não muda o prazo cadastrado, que continua aparecendo
+  await ok(EST, 'PATCH', `/api/cards/${pub.card}`, { prazo: dia(40) });
+  assert.equal((await prazoDe(prazo.id)).vencimento, dia(8));
+  assert.equal((await oItem(pub.card)).data, dia(8), 'a data do prazo cadastrado não some');
+  await ok(ADV, 'POST', `/api/cards/${pub.card}/conferir-prazo`, { prazo: dia(8) });
+});
+
+test('estagiário e secretaria não concluem, não dão como perdido nem arquivam cartão com prazo', async () => {
+  const card = ctx.pub.card;
+  for (const quem of [EST, SEC]) {
+    for (const corpo of [{ fase_id: ctx.final }, { fase_id: ctx.final, simular: true }, { fase_id: ctx.perda }]) {
+      const r = await quem('POST', `/api/cards/${card}/mover`, corpo);
+      assert.equal(r.status, quem === SEC ? 404 : 403, JSON.stringify(r.corpo)); // a secretaria nem vê o quadro
+    }
+    assert.equal((await quem('POST', `/api/cards/${card}/arquivar`)).status, quem === SEC ? 404 : 403);
+    assert.equal((await quem('POST', `/api/cards/${card}/cumprir`)).status, 403);
+  }
+  assert.notEqual((await faseDe(card)).fase_id, ctx.final);
+  await ok(EST, 'POST', `/api/cards/${card}/mover`, { fase_id: ctx.ordem }); // fase comum: pode
+  const semPrazo = await manual('sem prazo', null, ctx.entrada);
+  await ok(EST, 'POST', `/api/cards/${semPrazo}/mover`, { fase_id: ctx.final }); // sem prazo: nada muda
+});
+
+test('cumprir leva o cartão ao fim e cumpre o prazo junto, contado uma vez; desfazer volta os dois', async () => {
+  const card = ctx.pub.card;
+  await ok(ASS, 'POST', `/api/cards/${card}/cumprir`);
+  assert.equal((await faseDe(card)).fase_id, ctx.final);
+  assert.deepEqual(await prazoDe(ctx.prazo), { situacao: 'cumprido', vencimento: dia(8), cumprido_pelo_cartao: card });
+  let i = await oItem(card);
+  assert.deepEqual([i.feito, i.cumprir], [true, null]);
+  assert.equal((await linhasDoPrazo(ctx.prazo)).length, 0, 'o prazo cumprido não vira segunda linha');
+  assert.equal((await EST('POST', `/api/cards/${card}/desfazer-cumprir`)).status, 403);
+  await ok(ASS, 'POST', `/api/cards/${card}/desfazer-cumprir`);
+  assert.equal((await faseDe(card)).fase_id, ctx.ordem);
+  assert.equal((await prazoDe(ctx.prazo)).situacao, 'aberto');
+  i = await oItem(card);
+  assert.deepEqual([i.feito, i.prazo_id, i.cumprir], [false, ctx.prazo, 'cartao']);
+  // arrastar no quadro até o fim vale o mesmo que cumprir; voltar reabre
+  await ok(ADV, 'POST', `/api/cards/${card}/mover`, { fase_id: ctx.final });
+  assert.equal((await prazoDe(ctx.prazo)).situacao, 'cumprido');
+  await ok(ADV, 'POST', `/api/cards/${card}/mover`, { fase_id: ctx.ordem });
+  assert.equal((await prazoDe(ctx.prazo)).situacao, 'aberto');
+});
+
+test('cumprido na tela de prazos, deixa de aparecer no cartão; reaberto, volta a ser uma linha', async () => {
+  const card = ctx.pub.card;
+  await ok(ADV, 'POST', `/api/cards/${card}/conferir-prazo`, { prazo: dia(8) });
+  await ok(ADV, 'POST', `/api/prazos/${ctx.prazo}/cumprir`);
+  assert.equal((await doCartao(card)).length, 0);
+  assert.deepEqual((await linhasDoPrazo(ctx.prazo)).map((i) => [i.tipo, i.feito]), [['prazo', true]]);
+  assert.equal((await ok(ADV, 'GET', `/api/cards/${card}`)).card.prazo_fatal, null);
+  await ok(ADV, 'POST', `/api/prazos/${ctx.prazo}/reabrir`);
+  const i = await oItem(card);
+  assert.deepEqual([i.data, i.prazo_id], [dia(8), ctx.prazo]);
+});
+
+test('corrigir a data da publicação volta a pedir o prazo, ainda numa linha só', async () => {
+  const pub = await publicacao(2);
+  await ok(ADV, 'POST', `/api/cards/${pub.card}/conferir-prazo`, { prazo: dia(9) });
+  await sql('UPDATE intimacoes SET data_a_conferir = true WHERE id = $1', [pub.intimacao]);
+  await ok(ADV, 'POST', `/api/intimacoes/${pub.intimacao}/data-conferida`, { data: dia(-3) });
+  const i = await oItem(pub.card);
+  assert.deepEqual([i.a_conferir, i.data, i.cumprir], [true, dia(9), null]);
+});
+
+test('Peticionamento: "Concluído" passa o cartão adiante e o prazo continua aberto; só o Protocolo cumpre', async () => {
+  const card = await manual('contestação fictícia', 2, ctx.petEntrada, ctx.pet);
+  assert.equal((await oItem(card)).cumprir, null, 'no Peticionamento não há Cumprir');
+  const r = await ADV('POST', `/api/cards/${card}/cumprir`);
+  assert.equal(r.status, 409);
+  assert.equal((await EST('POST', `/api/cards/${card}/mover`, { fase_id: ctx.petConcluido })).status, 403);
+  await ok(ADV, 'POST', `/api/cards/${card}/mover`, { fase_id: ctx.petConcluido });
+  let i = await oItem(card);
+  assert.deepEqual([i.feito, i.data], [false, dia(2)], 'concluído no Peticionamento não é prazo cumprido');
+  // a automação leva ao Protocolo em segundo plano
+  for (let n = 0; n < 100 && (await sql('SELECT fluxo_id FROM cards WHERE id = $1', [card]))[0].fluxo_id !== ctx.proto; n++) await new Promise((ok) => setTimeout(ok, 50));
+  assert.equal((await sql('SELECT fluxo_id FROM cards WHERE id = $1', [card]))[0].fluxo_id, ctx.proto, 'foi ao Protocolo');
+  i = await oItem(card);
+  assert.deepEqual([i.feito, i.cumprir], [false, 'cartao']);
+  await ok(ADV, 'POST', `/api/cards/${card}/cumprir`);
+  assert.equal((await faseDe(card)).fase_id, ctx.protocolado);
+  assert.equal((await oItem(card)).feito, true);
+});
+
+test('"Prazos em dia" conta o prazo do cartão, uma vez só', async () => {
+  const antes = await emDia();
+  const atrasado = await manual('cartão atrasado', -2, ctx.ordem);
+  const depois = await emDia();
+  assert.equal(depois.vencidos_abertos, antes.vencidos_abertos + 1);
+  // com o prazo cadastrado da mesma publicação, um só
+  const pub = await publicacao(3);
+  await ok(ADV, 'POST', `/api/cards/${pub.card}/conferir-prazo`, { prazo: dia(-1) });
+  const { prazo } = await ok(ADV, 'POST', `/api/intimacoes/${pub.intimacao}/prazo`, { dias: 1, inicio: dia(-20) });
+  assert.equal((await emDia()).vencidos_abertos, depois.vencidos_abertos + 1);
+  await ok(ADV, 'POST', `/api/cards/${pub.card}/cumprir`);
+  const fim = await emDia();
+  assert.equal(fim.vencidos_abertos, depois.vencidos_abertos);
+  assert.equal(fim.com_atraso, depois.com_atraso + 1);
+  assert.equal((await prazoDe(prazo.id)).situacao, 'cumprido');
+  await ok(ADV, 'POST', `/api/cards/${atrasado}/arquivar`);
+});
+
+test('listas longas: nenhum atrasado ou de hoje fica de fora, e a contagem é de todos', async () => {
+  const conta = async () => {
+    const itens = await afazeres(DONO);
+    return { prazos: itens.filter((i) => i.tipo === 'prazo' && !i.feito && i.data <= HOJE).length, tarefas: itens.filter((i) => i.tipo === 'tarefa' && !i.feito && i.data <= HOJE).length };
+  };
+  const antes = await conta();
+  await sql(`INSERT INTO prazos (descricao, vencimento) SELECT 'prazo ' || g, $1::date - (g % 400) FROM generate_series(1, 700) g`, [HOJE]);
+  await sql(`INSERT INTO tarefas (titulo, vencimento) SELECT 'tarefa ' || g, $1::date - (g % 400) FROM generate_series(1, 700) g`, [HOJE]);
+  assert.deepEqual(await conta(), { prazos: antes.prazos + 700, tarefas: antes.tarefas + 700 });
+});
+
+test('outro escritório não vê nada daqui nem mexe nos cartões', async () => {
+  assert.deepEqual(await afazeres(OUTRO), []);
+  assert.equal((await OUTRO('POST', `/api/cards/${ctx.pub.card}/cumprir`)).status, 404);
+  assert.equal((await OUTRO('POST', `/api/cards/${ctx.pub.card}/desfazer-cumprir`)).status, 404);
+});

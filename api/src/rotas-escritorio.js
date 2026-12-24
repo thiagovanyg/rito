@@ -8,6 +8,7 @@ import { calcularVencimento, motivoNaoUtil, somarDias, hoje } from './datas.js';
 import { calendarioDoTribunal, anosDoPrazo, avisosDoCalendario } from './calendarios.js';
 import { lerAjustes } from './ajustes.js';
 import { equipeDoPedido } from './rotas-equipes.js';
+import { levarDataAoCartao } from './prazo-ligado.js';
 import { exigirFaturar } from './rotas-cobranca.js';
 import { valoresVisiveis } from './rotas-bases.js';
 import { prazosEmDia } from './prazos-em-dia.js';
@@ -71,7 +72,7 @@ const conflitoCpf = (e) => {
 
 // Listas de tarefas: sem a autorização "ver tarefas da equipe", só as próprias e as sem responsável. Tarefa criada a
 // partir de um cartão também só aparece para quem vê o quadro dele (ou é a responsável pela tarefa).
-async function soTarefasVisiveis(u, vals, t = 't') {
+export async function soTarefasVisiveis(u, vals, t = 't') {
   const quadros = (await linhas('SELECT id, config FROM fluxos')).filter((f) => podeVerFluxo(u, f.config)).map((f) => f.id);
   vals.push(quadros, u.id);
   const daPessoa = veTarefasDaEquipe(u) ? '' : ` AND (${t}.responsavel_id = $${vals.length} OR ${t}.responsavel_id IS NULL)`;
@@ -267,6 +268,8 @@ export async function rotasEscritorio(req, caminho, corpo, u, params) {
     }
     if (m !== 'POST') return null;
     if (acao === 'cumprir') {
+      // prazo que anda com um cartão (src/prazo-ligado.js): cumprido aqui, deixa de aparecer no cartão
+      await levarDataAoCartao(z, z.vencimento, u);
       await query(`UPDATE prazos SET situacao = 'cumprido', cumprido_em = now(), cumprido_por = $2 WHERE id = $1`, [id, u.id]);
       return [200, { id, situacao: 'cumprido', saiu_do_radar: true }];
     }
@@ -276,7 +279,7 @@ export async function rotasEscritorio(req, caminho, corpo, u, params) {
     }
     if (acao === 'reabrir') {
       // guarda o que havia antes, para o "Desfazer"; reabrir o que já está aberto (clique repetido) não mexe em nada
-      const reaberto = await linha(`UPDATE prazos SET situacao = 'aberto', cumprido_em = NULL, cumprido_por = NULL,
+      const reaberto = await linha(`UPDATE prazos SET situacao = 'aberto', cumprido_em = NULL, cumprido_por = NULL, cumprido_pelo_cartao = NULL,
           antes_de_reabrir = jsonb_build_object('situacao', situacao, 'cumprido_em', cumprido_em, 'cumprido_por', cumprido_por)
         WHERE id = $1 AND situacao <> 'aberto' RETURNING *`, [id]);
       return [200, { prazo: reaberto || z }];
@@ -298,6 +301,7 @@ export async function rotasEscritorio(req, caminho, corpo, u, params) {
       const prazo = await transacao(async () => {
         await query(`INSERT INTO prazos_historico (prazo_id, vencimento_antes, vencimento_depois, motivo, usuario_id) VALUES ($1, $2, $3, $4, $5)`,
           [id, z.vencimento, novo, motivo, u.id]);
+        await levarDataAoCartao(z, novo, u);
         return linha('UPDATE prazos SET vencimento = $2, antes_de_reabrir = NULL WHERE id = $1 RETURNING *', [id, novo]);
       });
       return [200, { prazo }];

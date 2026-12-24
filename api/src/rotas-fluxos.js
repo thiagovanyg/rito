@@ -14,7 +14,9 @@ import { hoje } from './datas.js';
 import {
   CAMPO_FATAL, CAMPOS_DE_PRAZO, espelharPrazoFatal, exigirPrazoConferido, ORDENS, ordenarCards, podeConferirPrazo, prazoResolvido,
   selecionarCards, vencimentoAntesDe,
+  exigirQuemEncerra, fimDoCaminho, sqlFimDoCaminho,
 } from './prazo-cartao.js';
+import { cumprirPrazoDoCartao, levarDataAoPrazo, marcarPublicacoesLidas, reabrirPrazosDoCartao } from './prazo-ligado.js';
 import {
   OPERADORES, SETORES, TIPOS_CAMPO, TIPOS_COM_LISTA, VINCULOS, aoMudarCard, calcularSemValores, chaveDe, chaveValida, escondeValores, faltando,
   lerCsv, normalizarOpcoes, podeVerFluxo, validarValor, valorEmTexto, vazio,
@@ -138,6 +140,7 @@ const digitouPrazo = (card, novos, u) => podeConferirPrazo(u)
 /** Marca no evento (e na auditoria) que a pessoa conferiu o prazo de um cartão de publicação ao digitar a data. */
 async function conferencia(card, data, u, req, antes = null) {
   if (!card.publicacao || !data || !podeConferirPrazo(u)) return {};
+  await marcarPublicacoesLidas(card, u);
   await registrarAuditoria({ usuario: u, acao: 'card.prazo_conferido', entidade: 'card', entidadeId: card.id,
     antes: { prazo: antes }, depois: { prazo: data }, req, obrigatoria: true });
   return { conferido: true, data };
@@ -256,6 +259,9 @@ export async function gravar(cardId, colunas, extra = [], { conferindo = false, 
   const sets = chaves.map((k, i) => `${k} = $${i + 2}`);
   const vals = chaves.map((k) => (k === 'valores' ? JSON.stringify(colunas[k]) : colunas[k]));
   await query(`UPDATE cards SET ${[...sets, ...extra, 'atualizado_em = now()'].join(', ')} WHERE id = $1`, [cardId, ...vals]);
+  if (colunas.fase_id !== undefined && antes && antes.fase_id !== colunas.fase_id && !(await fimDoCaminho(colunas.fase_id))) {
+    await reabrirPrazosDoCartao(cardId);
+  }
 }
 
 export async function inserirCard(c) {
@@ -419,6 +425,7 @@ async function editarCard(id, corpo, u, req) {
     if (corpo.titulo !== undefined) colunas.titulo = texto(corpo.titulo, { campo: 'o título', max: 200, obrigatorio: true });
     if (!Object.keys(colunas).length && !Object.keys(novos).length) falha(400, 'Nada para alterar.');
     await gravar(id, { ...colunas, valores: juntar(card.valores, novos) });
+    await levarDataAoPrazo(id, card.prazo, u);
     await registrarValores(mudancas, card, novos, cat, u, card.fluxo_id, req);
     for (const [coluna, v] of Object.entries(colunas)) {
       if (JSON.stringify(card[coluna] ?? null) === JSON.stringify(v ?? null)) continue;
@@ -458,12 +465,15 @@ async function moverCard(id, corpo, u, req) {
       if (config.motivos_de_perda?.length && !config.motivos_de_perda.includes(motivo)) falha(400, 'Escolha um dos motivos de perda do quadro.');
     }
     const conferindo = digitouPrazo(card, novos, u);
+    await exigirQuemEncerra(id, u, destino.id);
     if (simular) {
       await exigirTrava(id, destino.id);
       if (!conferindo) await exigirPrazoConferido(id, destino.id);
       return;
     }
     await gravar(id, { ...colunasDosVinculos(novos, cat), valores, fase_id: destino.id, motivo_perda: motivo }, ['entrou_na_fase_em = now()'], { conferindo });
+    await levarDataAoPrazo(id, card.prazo, u);
+    await cumprirPrazoDoCartao(id, destino.id, u);
     await registrarValores(mudancas, card, novos, cat, u, card.fluxo_id, req);
     await evento(mudancas, id, 'moveu', u, { de: card.fase_nome, para: destino.nome,
       dados: { de_fase_id: card.fase_id, para_fase_id: destino.id, ...(motivo ? { motivo_perda: motivo } : {}) }, fluxoId: card.fluxo_id });
@@ -483,18 +493,53 @@ async function enviarCard(id, corpo, u, req) {
     if (destino.id === card.fluxo_id) falha(400, 'O cartão já está neste quadro. Para trocar de fase, mova o cartão.');
     const fase = faseDeEntrada(await fasesDe(destino.id), corpo.fase_id, u);
     exigirQuemPodeFinalizar(fase, u);
+    await exigirQuemEncerra(id, u, fase.id);
     const novos = await prepararValores(corpo.valores, cat, u, id, card.valores);
     const valores = juntar(card.valores, novos);
     await exigirSaida(card, await fasesDe(card.fluxo_id), cat, valores, 'enviar para outro quadro');
     exigirPreenchidos(faltando(await itensDoFormulario(destino.id, null), cat.porId, valores, cobrar(card)), `entrar em "${destino.nome}"`);
     await gravar(id, { ...colunasDosVinculos(novos, cat), valores, fluxo_id: destino.id, fase_id: fase.id, motivo_perda: null },
       ['entrou_na_fase_em = now()'], { conferindo: digitouPrazo(card, novos, u) });
+    await levarDataAoPrazo(id, card.prazo, u);
+    await cumprirPrazoDoCartao(id, fase.id, u);
     await registrarValores(mudancas, card, novos, cat, u, destino.id, req);
     await evento(mudancas, id, 'fluxo', u, { de: card.fluxo_nome, para: destino.nome,
       dados: { de_fluxo_id: card.fluxo_id, de_fase_id: card.fase_id, para_fluxo_id: destino.id, para_fase_id: fase.id }, fluxoId: destino.id });
   });
   await avisar(mudancas);
   return [200, { card: formatarCard(await buscarCard(id, u), cat, u) }];
+}
+
+/** "Cumprir": leva o cartão à fase do fim do caminho do quadro dele, com as mesmas exigências de mover. */
+async function cumprirCard(id, corpo, u, req) {
+  if (!podeConferirPrazo(u)) falha(403, 'Só advogado ou assistente jurídico cumpre prazo, entrando com o próprio login.');
+  const card = await buscarCard(id, u);
+  const fim = await linha(`SELECT fa.id, fa.nome FROM fluxo_fases fa WHERE fa.fluxo_id = $1 AND fa.ativo AND ${sqlFimDoCaminho('fa')}
+    ORDER BY fa.posicao, fa.id LIMIT 1`, [card.fluxo_id]);
+  if (!fim) falha(409, 'Neste quadro o prazo não é cumprido: abra o cartão e siga o fluxo até o fim.');
+  const [status, resposta] = await moverCard(id, { ...corpo, fase_id: fim.id }, u, req);
+  return [status, { ...resposta, fase: fim }];
+}
+
+/** "Desfazer" do cumprir: volta o cartão para a fase de onde saiu, mesmo que o quadro restrinja a volta. */
+async function desfazerCumprir(id, u, req) {
+  if (!podeConferirPrazo(u)) falha(403, 'Só advogado ou assistente jurídico desfaz o cumprimento de um prazo.');
+  const mudancas = [];
+  await transacao(async () => {
+    const card = await buscarCard(id, u, { travar: true });
+    exigirAtivo(card);
+    const ultimo = await linha(`SELECT de, dados FROM card_eventos WHERE card_id = $1 AND tipo = 'moveu' ORDER BY id DESC LIMIT 1`, [id]);
+    const antes = Number(ultimo?.dados?.de_fase_id);
+    const fase = (await fasesDe(card.fluxo_id)).find((f) => f.id === antes && f.ativo);
+    if (!fase || Number(ultimo.dados.para_fase_id) !== card.fase_id || !(await fimDoCaminho(card.fase_id))) {
+      falha(409, 'Não dá mais para desfazer: o cartão mudou depois.');
+    }
+    await gravar(id, { fase_id: fase.id, motivo_perda: null }, ['entrou_na_fase_em = now()']);
+    await evento(mudancas, id, 'moveu', u, { de: card.fase_nome, para: fase.nome,
+      dados: { de_fase_id: card.fase_id, para_fase_id: fase.id, desfeito: true }, fluxoId: card.fluxo_id });
+    await registrarAuditoria({ usuario: u, acao: 'card.cumprimento_desfeito', entidade: 'card', entidadeId: id, req, obrigatoria: true });
+  });
+  return [200, { ok: true }];
 }
 
 /** "Confirmar prazo" e "Não há prazo": só em cartão de publicação, só advogado ou assistente jurídico. */
@@ -509,6 +554,10 @@ async function conferirPrazo(id, corpo, u, req) {
     const novo = semPrazo ? null : data(corpo.prazo, { campo: 'o prazo' });
     if (!semPrazo && !novo) falha(400, 'Informe a data do prazo, ou marque que não há prazo.');
     await gravar(id, { prazo: novo });
+    if (novo) {
+      await levarDataAoPrazo(id, card.prazo, u);
+      await marcarPublicacoesLidas(card, u);
+    }
     const eventos = [];
     await evento(eventos, id, 'campo', u, { de: valorEmTexto(card.prazo), para: valorEmTexto(novo),
       dados: { campo: 'prazo', chave: CAMPO_FATAL, conferido: true, data: novo }, fluxoId: card.fluxo_id });
@@ -526,6 +575,8 @@ async function acaoNoCard(id, acao, corpo, u, req) {
   if (acao === 'mover') return moverCard(id, corpo, u, req);
   if (acao === 'enviar') return enviarCard(id, corpo, u, req);
   if (acao === 'conferir-prazo') return conferirPrazo(id, corpo, u, req);
+  if (acao === 'cumprir') return cumprirCard(id, corpo, u, req);
+  if (acao === 'desfazer-cumprir') return desfazerCumprir(id, u, req);
   let resposta;
   await transacao(async () => {
     const card = await buscarCard(id, u, { travar: true });
@@ -533,6 +584,7 @@ async function acaoNoCard(id, acao, corpo, u, req) {
     if (acao === 'arquivar' || acao === 'desarquivar') {
       const arquivar = acao === 'arquivar';
       if (card.arquivado !== arquivar) {
+        if (arquivar) await exigirQuemEncerra(id, u);
         await gravar(id, { arquivado: arquivar });
         await evento(mudancas, id, arquivar ? 'arquivado' : 'desarquivado', u, { fluxoId });
       }
@@ -944,7 +996,7 @@ export async function rotasFluxos(req, caminho, corpo, u, params) {
 
   if (caminho.startsWith('/api/fluxo-campos')) return rotasCampos(m, caminho, corpo, u, req, params);
 
-  if ((r = caminho.match(/^\/api\/cards\/(\d+)(?:\/(mover|enviar|arquivar|desarquivar|comentarios|tarefas|conferir-prazo))?$/))) {
+  if ((r = caminho.match(/^\/api\/cards\/(\d+)(?:\/(mover|enviar|arquivar|desarquivar|comentarios|tarefas|conferir-prazo|cumprir|desfazer-cumprir))?$/))) {
     const id = Number(r[1]);
     if (!r[2] && m === 'GET') return verCard(id, u);
     if (!r[2] && m === 'PATCH') return editarCard(id, corpo, u, req);

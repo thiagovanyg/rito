@@ -132,6 +132,7 @@ const REGRAS = [
   [/^\/api\/whatsapp\/(ia|equipe)(\/|$)/, 'configuracoes'],
   [/^\/api\/whatsapp(\/|$)/, 'whatsapp'],
   [/^\/api\/(compromissos|tarefas)(\/|$)/, 'agenda'],
+  [/^\/api\/afazeres(\/|$)/, null, ['GET']], // prazos, tarefas e cartões juntos: a rota confere módulo por módulo
   [/^\/api\/(fluxos|fluxo-campos|cards|automacoes)(\/|$)/, 'fluxos'],
   [/^\/api\/bases\/campos$/, null, ['GET']], // definição dos campos de cliente e de processo (a tela decide o que mostrar)
   [/^\/api\/bases\/importar-infinitum(\/|$)/, 'configuracoes'],
@@ -152,7 +153,7 @@ const REGRAS = [
 ];
 // POST que só lê (perguntar aos autos, consultar a lei) e POST que é edição (puxar/soltar conversa, concluir)
 const POST_DE_LEITURA = [/^\/api\/bases\/(importar-infinitum\/previa|oab\/buscar)$/, /^\/api\/whatsapp\/assistente\/simular$/, /^\/api\/processos\/\d+\/(perguntar|autos\/perguntar|sincronizar|mni)$/, /^\/api\/legislacao\//, /^\/api\/consultas$/];
-const POST_DE_EDICAO = [/^\/api\/whatsapp\/inbox\/\d+\/(puxar|soltar)$/, /^\/api\/cards\/\d+\/(mover|enviar|arquivar|desarquivar|conferir-prazo)$/, /\/concluir$/, /\/reabrir$/, /\/desfazer-reabertura$/, /\/(ler|lida|vista|vistas|cumprir|adiar)$/,
+const POST_DE_EDICAO = [/^\/api\/whatsapp\/inbox\/\d+\/(puxar|soltar)$/, /^\/api\/cards\/\d+\/(mover|enviar|arquivar|desarquivar|conferir-prazo|desfazer-cumprir)$/, /\/concluir$/, /\/reabrir$/, /\/desfazer-reabertura$/, /\/(ler|lida|vista|vistas|cumprir|adiar)$/,
   /^\/api\/(intimacoes\/\d+\/(juntar|separar|nao-repetida|data-conferida)|publicacoes\/(recebidas\/\d+\/(reprocessar|resolver)|consultar-agora))$/];
 const DELETE_DA_PROPRIA_AUTORIA = [/^\/api\/chat\/mensagens\/\d+$/];
 // rotas que exigem uma ação especial além do módulo
