@@ -37,4 +37,6 @@ Tudo que o Rito incorpora de outros projetos e APIs. Adicione uma linha ao pluga
 | React, Vite, Tailwind CSS e Lucide | https://react.dev · https://vite.dev · https://tailwindcss.com · https://lucide.dev | MIT | esqueleto leve do painel (`painel/`) |
 | Jurídico Open | https://github.com/criptogus/juridico-open | MIT | índice de legislação com fonte verificável e formato da busca por artigo (`api/src/legislacao.js`, `npm run legislacao`) |
 | Leis (acervo de legislação brasileira) | https://github.com/ctresb/leis | MIT (sem garantia de vigência; conversão e OCR podem ter erro) | textos da Constituição, leis federais e jurisprudência indexados pelo Jurídico Open |
-| Plus Jakarta Sans (fonte) | https://github.com/tokotype/PlusJakartaSans | SIL OFL 1.1 | texto do painel (`painel/public/fontes/plus-jakarta-sans*.woff2`) |
+| Plus Jakarta Sans (fonte) | https://github.com/tokotype/PlusJakartaSans | SIL OFL 1.1 | reserva; o texto do painel passou a ser Inter Tight (`painel/public/fontes/plus-jakarta-sans*.woff2`) |
+| Josefin Sans (fonte) | https://github.com/googlefonts/josefinsans | SIL OFL 1.1 | título de cada tela do painel (`painel/public/fontes/josefin-sans.woff2`) |
+| Fundo de fumaça (imagem própria) | — | gerada por programa nosso (ruído matemático), sem imagem de terceiros | fundo das telas do painel (`painel/public/fundo/`) |
