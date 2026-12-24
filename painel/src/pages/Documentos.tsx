@@ -27,7 +27,7 @@ import {
 } from '../lib/api';
 import { formatarDataCurta } from '../lib/format';
 
-import { Avatar, Botao, Busca, Chips, Grupo, Pilula, Tabela, Vazio, type Coluna } from '../ui/kit';
+import { Avatar, Botao, Busca, Chips, FalhaAoCarregar, Grupo, Pilula, Tabela, Vazio, type Coluna } from '../ui/kit';
 import { VerDocumento } from '../components/VerDocumento';
 import { FilaDrive } from './Integracoes';
 import { fecharItem, useItem } from '../lib/endereco';
@@ -59,6 +59,7 @@ export function PaginaDocumentos({ veDrive = false, noDrive = false }: { veDrive
   const [copiado, setCopiado] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+  const [falhou, setFalhou] = useState(false);
 
   // Modal upload / adendo
   const [modalUpload, setModalUpload] = useState(false);
@@ -87,18 +88,22 @@ export function PaginaDocumentos({ veDrive = false, noDrive = false }: { veDrive
   async function carregar() {
     setErro(null);
     try {
+      let faltouLista = false;
       const [arqs, d, c, p] = await Promise.all([
         arquivosApi.listar(),
         documentosApi.listarPendentes(filtro),
-        clientesApi.listar().catch(() => ({ clientes: [] })),
-        processosApi.listar().catch(() => ({ processos: [] })),
+        clientesApi.listar().catch(() => { faltouLista = true; return { clientes: [] }; }),
+        processosApi.listar().catch(() => { faltouLista = true; return { processos: [] }; }),
       ]);
+      if (faltouLista) setErro('Não consegui carregar a lista de clientes ou de processos. Recarregue a página antes de subir ou pedir um documento.');
+      setFalhou(false);
       setArquivos(arqs.documentos);
       setDocs(d.documentos);
       setClientes(c.clientes);
       setProcessos(p.processos);
     } catch (err) {
-      setErro(err instanceof ErroApi ? err.message : 'Erro ao carregar documentos.');
+      setFalhou(true);
+      setErro(err instanceof ErroApi ? err.message : 'Não consegui carregar os documentos.');
     }
   }
 
@@ -277,8 +282,8 @@ export function PaginaDocumentos({ veDrive = false, noDrive = false }: { veDrive
         meio={aba === 'drive' ? undefined : <Busca valor={busca} onChange={setBusca} placeholder={aba === 'cofre' ? 'Título, cliente, processo ou arquivo' : 'Pedido ou cliente'} />}
         extra={<>
           <div className="k-abas">
-            <button type="button" data-ativo={aba === 'cofre'} onClick={() => setAba('cofre')}>Arquivos <span className="k-abas-n">{agrupados.length}</span></button>
-            <button type="button" data-ativo={aba === 'pendentes'} onClick={() => setAba('pendentes')}>Pedidos ao cliente <span className="k-abas-n">{docs.length}</span></button>
+            <button type="button" data-ativo={aba === 'cofre'} onClick={() => setAba('cofre')}>Arquivos <span className="k-abas-n">{falhou && !arquivos.length ? '—' : agrupados.length}</span></button>
+            <button type="button" data-ativo={aba === 'pendentes'} onClick={() => setAba('pendentes')}>Pedidos ao cliente <span className="k-abas-n">{falhou && !docs.length ? '—' : docs.length}</span></button>
             {veDrive && <button type="button" data-ativo={aba === 'drive'} onClick={() => setAba('drive')}>Para o Drive</button>}
           </div>
           {aba === 'cofre' && <Botao escuro icone={Upload} onClick={() => abrirUpload(null)}>Subir documento</Botao>}
@@ -289,7 +294,9 @@ export function PaginaDocumentos({ veDrive = false, noDrive = false }: { veDrive
             <Chips valor={filtro} onChange={setFiltro} opcoes={[{ id: 'pendente', rotulo: 'Esperando' }, { id: 'recebido', rotulo: 'Recebidos' }, { id: 'todos', rotulo: 'Todos' }]} />
           </div>
         )}
-        {aba === 'drive' ? <FilaDrive /> : aba === 'cofre' ? (
+        {aba === 'drive' ? <FilaDrive /> : falhou && !arquivos.length && !docs.length ? (
+          <FalhaAoCarregar oQue="os documentos" onTentar={() => void carregar()} />
+        ) : aba === 'cofre' ? (
           <Tabela colunas={colArq} linhas={linhasArq} chave={(l) => l.orig.id} rotulo="documentos" reiniciarCom={termo}
             vazio={<Vazio icone={FilePlus2} titulo={termo ? 'Nada encontrado' : 'Nenhum arquivo ainda'}>{termo ? 'Tente outro termo.' : 'Suba contratos, procurações ou comprovantes (PDF, imagem, DOCX ou TXT, até 5 MB).'}</Vazio>} />
         ) : (

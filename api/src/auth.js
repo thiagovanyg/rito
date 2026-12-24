@@ -442,7 +442,7 @@ export function exigirInscrito(u) {
   if (u.via_token) falha(403, 'Aprove com login, não com token.');
 }
 export function exigirDono(u) {
-  if (u.papel !== 'dono') falha(403, 'Só o responsável pelo escritório administra a equipe.');
+  if (u.papel !== 'dono') falha(403, 'Só quem é responsável pelo escritório pode fazer isso. Peça a essa pessoa.');
 }
 async function membro(id, u) {
   const m = await linha('SELECT id, nome, papel, ativo, acesso_processos, ver_tarefas_equipe FROM usuarios WHERE id = $1 AND conta_id = $2', [id, u.conta_id]);

@@ -463,7 +463,7 @@ export async function tratar(req, res) {
     if (e.code === '22003' || e.code === '22P02') return enviar(res, e.code === '22003' ? 404 : 400, { erro: e.code === '22003' ? 'Não encontrado.' : 'Valor inválido.' });
     if (e.message?.startsWith('Data de início inválida') || e.message?.startsWith('Quantidade de dias')) return enviar(res, 400, { erro: e.message });
     console.error(`${req.method} ${semToken(caminho)}:`, e);
-    if (!res.headersSent) enviar(res, e.status || 500, { erro: e.status === 503 ? e.message : 'Erro interno. Tente de novo.' });
+    if (!res.headersSent) enviar(res, e.status || 500, { erro: e.status === 503 ? e.message : 'Algo deu errado no Rito e o pedido não foi concluído. Tente de novo; se continuar, avise quem cuida do sistema.' });
   }
 }
 
@@ -472,7 +472,7 @@ export function criarServidor() {
     // nenhuma falha de uma requisição derruba o processo
     tratar(req, res).catch((e) => {
       console.error(`${req.method} ${semToken(String(req.url)).slice(0, 200)}:`, e);
-      try { if (!res.headersSent) enviar(res, 500, { erro: 'Erro interno. Tente de novo.' }); else res.destroy(); } catch { res.destroy(); }
+      try { if (!res.headersSent) enviar(res, 500, { erro: 'Algo deu errado no Rito e o pedido não foi concluído. Tente de novo; se continuar, avise quem cuida do sistema.' }); else res.destroy(); } catch { res.destroy(); }
     });
   });
   // tempos explícitos: cabeçalho lento (slowloris) cai em 20 s; a requisição inteira (upload de até ~23 MB) em 2 min;

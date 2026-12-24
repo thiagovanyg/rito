@@ -194,12 +194,16 @@ function useListas() {
   const [clientes, setClientes] = useState<Cliente[]>([]);
   const [processos, setProcessos] = useState<ProcessoResumo[]>([]);
   const [equipe, setEquipe] = useState<MembroEquipe[]>([]);
-  useEffect(() => {
-    clientesApi.listar().then((r) => setClientes(r.clientes)).catch(() => setClientes([]));
-    processosApi.listar().then((r) => setProcessos(r.processos)).catch(() => setProcessos([]));
-    equipeApi.listar().then((r) => setEquipe(r.equipe.filter((m) => m.ativo))).catch(() => setEquipe([]));
-  }, []);
-  return { clientes, processos, equipe };
+  const [falha, setFalha] = useState(false);
+  const recarregar = () => {
+    setFalha(false);
+    clientesApi.listar().then((r) => setClientes(r.clientes)).catch(() => setFalha(true));
+    processosApi.listar().then((r) => setProcessos(r.processos)).catch(() => setFalha(true));
+    equipeApi.listar().then((r) => setEquipe(r.equipe.filter((m) => m.ativo))).catch(() => setFalha(true));
+  };
+  useEffect(() => { recarregar(); }, []);
+  const aviso = falha && <FalhaAoCarregar oQue="a lista de clientes, processos ou equipe" onTentar={recarregar} />;
+  return { clientes, processos, equipe, aviso };
 }
 
 export function PaginaAgenda({ sessao, buscaGlobal }: Props) {
@@ -207,6 +211,7 @@ export function PaginaAgenda({ sessao, buscaGlobal }: Props) {
   return (
     <Pagina>
       <Topo titulo="Agenda" />
+      {listas.aviso}
       <AbaCompromissos sessao={sessao} buscaGlobal={buscaGlobal} {...listas} />
     </Pagina>
   );
@@ -218,6 +223,7 @@ export function PaginaTarefas({ sessao, buscaGlobal }: Props) {
   return (
     <Pagina>
       <Topo titulo="Tarefas" />
+      {listas.aviso}
       <AbaTarefas sessao={sessao} buscaGlobal={buscaGlobal} {...listas} />
     </Pagina>
   );
@@ -291,6 +297,7 @@ function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: P
   const setSelecionadoId = (id: number | null) => trocarNoEndereco('compromisso', id ? String(id) : null);
   const [detalhe, setDetalhe] = useState<DetalheCompromisso | null>(null);
   const [carregandoDetalhe, setCarregandoDetalhe] = useState(false);
+  const [falhouAgenda, setFalhouAgenda] = useState(false);
   const [ocupado, setOcupado] = useState(false);
 
   const [modal, setModal] = useState<null | { modo: 'novo' } | { modo: 'editar'; original: Compromisso }>(null);
@@ -321,8 +328,10 @@ function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: P
         cliente: filtroCliente ? Number(filtroCliente) : undefined,
       });
       setLista(r.compromissos);
-    } catch (err) {
-      setErro(erroTexto(err, 'Erro ao carregar a agenda.'));
+      setFalhouAgenda(false);
+    } catch {
+      setLista([]); // o que estava na tela era de outro período
+      setFalhouAgenda(true);
     } finally {
       setCarregando(false);
     }
@@ -556,6 +565,7 @@ function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: P
     <div className="space-y-4">
       {aviso && <AlertaSucesso texto={aviso} onFechar={() => setAviso(null)} />}
       {erro && <AlertaErro texto={erro} onFechar={() => setErro(null)} />}
+      {falhouAgenda && <FalhaAoCarregar oQue="a agenda. Os compromissos não estão aparecendo" onTentar={() => void carregar()} />}
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
         <section className="xl:col-span-9 k-grupo k-pasta min-w-0">
@@ -581,10 +591,12 @@ function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: P
 
           <div className="k-agenda-opcoes">
             <div className="k-agenda-resumo">
+              {falhouAgenda ? <span className="k-texto-urgente">Sem os compromissos deste período</span> : <>
               <span><b>{metricas.total}</b> {visao === 'semana' ? 'na semana' : 'no período'}</span>
               <span><b>{metricas.audiencias}</b> audiências e perícias</span>
               {metricas.confirmados > 0 && <span className="k-texto-azul"><b>{metricas.confirmados}</b> confirmados</span>}
               {metricas.remarcar > 0 && <span className="k-texto-alerta"><b>{metricas.remarcar}</b> pediram remarcação</span>}
+              </>}
             </div>
             <div className="flex flex-wrap items-center gap-3">
               <label className="inline-flex items-center gap-2 cursor-pointer">
@@ -634,7 +646,7 @@ function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: P
 
           {visao === 'lista' && (
             <div className="space-y-2">
-              {!carregando && filtrados.length === 0 && (
+              {!carregando && !falhouAgenda && filtrados.length === 0 && (
                 <div className="py-10 text-center text-sm text-neutral-500">Nenhum compromisso neste período.</div>
               )}
               {filtrados.map((c) => (
@@ -964,7 +976,7 @@ function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: P
                         navigator.clipboard?.readText().then((t) => {
                           const link = (t || '').trim().match(/https?:\/\/\S+/)?.[0];
                           if (link) setForm((f) => ({ ...f, local: link }));
-                        }).catch(() => {});
+                        }).catch(() => setErroModal('O navegador não deixou colar. Clique no campo do link e use Ctrl+V.'));
                       }}
                       className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.1] px-3 py-1.5 font-medium hover:bg-black/[0.03]"
                     >

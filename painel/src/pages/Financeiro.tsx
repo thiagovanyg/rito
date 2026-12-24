@@ -15,7 +15,7 @@ import { relatoriosApi, type ResumoFinanceiro } from '../lib/api-relatorios';
 import { hojeIso } from '../lib/format';
 import {
   Avatar, baixarCsv, Busca, Campo, Chips, dataBr, GraficoHastes, Grupo, horasMin, Kpi, Legenda, Modal, Pagina, Pilula, reais,
-  Ranking, rotuloMes, Tabela, Topo, Vazio, type Coluna,
+  Ranking, rotuloMes, Tabela, Topo, Vazio, FalhaAoCarregar, type Coluna,
 } from '../ui/kit';
 
 export type FiltroFin = 'tudo' | 'pendente' | 'receber' | 'recebido' | 'contratos' | 'despesa' | 'horas' | 'fatura' | 'recebimentos';
@@ -89,20 +89,27 @@ export function PaginaFinanceiro({ sessao, onAbrirCliente, filtroInicial = 'tudo
   const [menuNovo, setMenuNovo] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+  const [falta, setFalta] = useState<string[]>([]); // o que não carregou
 
   useEffect(() => { setFiltro(filtroInicial); }, [filtroInicial]);
   useEffect(() => { if (acaoInicial) setModal(acaoInicial); }, [acaoInicial]);
 
   const carregar = useCallback(async () => {
     const de = inicio(Number(periodo));
+    // o que o cargo não vê (403) fica vazio; qualquer outra falha aparece na tela, sem total nenhum
+    const faltou: string[] = [];
+    const tenta = <T, V>(nome: string, pedido: Promise<T>, vazio: V): Promise<T | V> => pedido.catch((e: unknown) => {
+      if (!(e instanceof ErroApi && e.status === 403)) faltou.push(nome);
+      return vazio;
+    });
     const [r, c, d, h, f] = await Promise.all([
-      fatura ? relatoriosApi.financeiro(de).catch(() => null) : Promise.resolve(null),
-      fatura ? honorariosApi.listar().then((x) => x.honorarios).catch(() => []) : Promise.resolve([]),
-      despesasApi.listar({ de, situacao: 'todos' }).then((x) => x.despesas).catch(() => []),
-      HORAS_VISIVEIS ? horasApi.listar({ de, situacao: 'todos' }).then((x) => x.apontamentos).catch(() => []) : Promise.resolve([]),
-      fatura ? faturasApi.listar({ situacao: 'todas' }).then((x) => x.faturas).catch(() => []) : Promise.resolve([]),
+      fatura ? tenta('o resumo', relatoriosApi.financeiro(de), null) : Promise.resolve(null),
+      fatura ? tenta('os contratos', honorariosApi.listar().then((x) => x.honorarios), []) : Promise.resolve([]),
+      tenta('as despesas', despesasApi.listar({ de, situacao: 'todos' }).then((x) => x.despesas), []),
+      HORAS_VISIVEIS ? tenta('as horas', horasApi.listar({ de, situacao: 'todos' }).then((x) => x.apontamentos), []) : Promise.resolve([]),
+      fatura ? tenta('as faturas', faturasApi.listar({ situacao: 'todas' }).then((x) => x.faturas), []) : Promise.resolve([]),
     ]);
-    setResumo(r); setContratos(c); setDespesas(d); setHoras(h); setFaturas(f); setCarregado(true);
+    setResumo(r); setContratos(c); setDespesas(d); setHoras(h); setFaturas(f); setFalta(faltou); setCarregado(true);
   }, [periodo, fatura]);
   useEffect(() => { void carregar(); }, [carregar]);
 
@@ -258,6 +265,16 @@ export function PaginaFinanceiro({ sessao, onAbrirCliente, filtroInicial = 'tudo
     ...(HORAS_VISIVEIS ? [{ acao: 'horas' as const, rotulo: 'Horas trabalhadas', sub: 'tempo num caso' }] : []),
     { acao: 'fatura', rotulo: 'Fatura de um caso', sub: HORAS_VISIVEIS ? 'horas + despesas do período' : 'o que há para cobrar no período', so: true },
   ];
+
+  if (falta.length) {
+    return (
+      <Pagina>
+        <Topo titulo={sub ? sub.titulo : 'Financeiro'} />
+        {aviso && <div className="k-aviso" data-tom="ok"><Check className="w-4 h-4 mt-0.5" />{aviso}</div>}
+        <FalhaAoCarregar oQue={`${falta.join(', ')}. Para não mostrar total errado, nada é exibido até carregar`} onTentar={() => void carregar()} />
+      </Pagina>
+    );
+  }
 
   return (
     <Pagina>
@@ -486,23 +503,23 @@ const exigir = (cond: unknown, msg: string) => { if (!cond) throw new Error(msg)
 const ErroForm = ({ erro }: { erro: string | null }) => (erro ? <div className="k-modal-erro">{erro}</div> : null);
 
 function useCasos() {
-  const [casos, setCasos] = useState<CasoParaLancar[]>([]);
-  useEffect(() => { horasApi.casos().then((r) => setCasos(r.casos)).catch(() => {}); }, []);
+  const [casos, setCasos] = useState<CasoParaLancar[] | null>([]); // nulo: não carregou
+  useEffect(() => { horasApi.casos().then((r) => setCasos(r.casos)).catch(() => setCasos(null)); }, []);
   return casos;
 }
-function SeletorCaso({ casos, valor, onChange }: { casos: CasoParaLancar[]; valor: string; onChange: (v: string) => void }) {
+function SeletorCaso({ casos, valor, onChange }: { casos: CasoParaLancar[] | null; valor: string; onChange: (v: string) => void }) {
   return (
     <Campo rotulo="Caso">
       <select className="k-input" value={valor} onChange={(e) => onChange(e.target.value)}>
-        <option value="">Escolha o caso…</option>
-        {casos.map((c) => <option key={c.id} value={c.id}>{c.cliente_nome} — {c.titulo}{c.codigo ? ` (${c.codigo})` : ''}</option>)}
+        <option value="">{casos ? 'Escolha o caso…' : 'Não consegui carregar os casos. Feche e abra de novo.'}</option>
+        {(casos || []).map((c) => <option key={c.id} value={c.id}>{c.cliente_nome} — {c.titulo}{c.codigo ? ` (${c.codigo})` : ''}</option>)}
       </select>
     </Campo>
   );
 }
 
 function FormContrato({ onFechar, onFeito }: { onFechar: () => void; onFeito: Feito }) {
-  const [clientes, setClientes] = useState<Cliente[]>([]);
+  const [clientes, setClientes] = useState<Cliente[] | null>([]); // nulo: não carregou
   const [cliente, setCliente] = useState('');
   const [descricao, setDescricao] = useState('');
   const [modalidade, setModalidade] = useState<'fixo' | 'parcelado' | 'exito'>('fixo');
@@ -511,7 +528,7 @@ function FormContrato({ onFechar, onFeito }: { onFechar: () => void; onFeito: Fe
   const [percentual, setPercentual] = useState('');
   const [vencimento, setVencimento] = useState('');
   const f = useForm(onFeito);
-  useEffect(() => { clientesApi.listar('', 'ativos', 500).then((r) => setClientes(r.clientes)).catch(() => {}); }, []);
+  useEffect(() => { clientesApi.listar('', 'ativos', 500).then((r) => setClientes(r.clientes)).catch(() => setClientes(null)); }, []);
   return (
     <Modal titulo="Novo contrato de honorários" sub="O que foi combinado com o cliente." onFechar={onFechar} largura={600}>
       <form className="k-form" onSubmit={f.enviar(async () => {
@@ -529,7 +546,8 @@ function FormContrato({ onFechar, onFeito }: { onFechar: () => void; onFeito: Fe
         <Campo rotulo="Cliente">
           <select className="k-input" value={cliente} onChange={(e) => setCliente(e.target.value)}>
             <option value="">Escolha o cliente…</option>
-            {clientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+            {!clientes && <option value="" disabled>Não consegui carregar os clientes. Feche e abra de novo.</option>}
+            {(clientes || []).map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
           </select>
         </Campo>
         <Campo rotulo="Descrição"><input className="k-input" value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Ex.: Ação revisional — honorários iniciais" /></Campo>
@@ -589,7 +607,7 @@ function FormRecebimento({ contratos, contratoId, onFechar, onFeito }: { contrat
 
 function FormDespesa({ casoId, processoId, onFechar, onFeito }: { casoId?: number; processoId?: number | null; onFechar: () => void; onFeito: Feito }) {
   const casos = useCasos();
-  const [tipos, setTipos] = useState<TipoDespesa[]>([]);
+  const [tipos, setTipos] = useState<TipoDespesa[] | null>([]); // nulo: não carregou
   const [caso, setCaso] = useState(casoId ? String(casoId) : '');
   const [tipo, setTipo] = useState('');
   const [descricao, setDescricao] = useState('');
@@ -598,7 +616,7 @@ function FormDespesa({ casoId, processoId, onFechar, onFeito }: { casoId?: numbe
   const [reembolsavel, setReembolsavel] = useState(true);
   const [pagoPor, setPagoPor] = useState<'escritorio' | 'profissional'>('escritorio');
   const f = useForm(onFeito);
-  useEffect(() => { tiposDespesaApi.listar().then((r) => setTipos(r.tipos.filter((x) => x.ativo))).catch(() => {}); }, []);
+  useEffect(() => { tiposDespesaApi.listar().then((r) => setTipos(r.tipos.filter((x) => x.ativo))).catch(() => setTipos(null)); }, []);
   return (
     <Modal titulo="Lançar despesa" sub="Custas, cartório, deslocamento… Vai para aprovação." onFechar={onFechar} largura={600}>
       <form className="k-form" onSubmit={f.enviar(async () => {
@@ -613,7 +631,8 @@ function FormDespesa({ casoId, processoId, onFechar, onFeito }: { casoId?: numbe
           <Campo rotulo="Tipo">
             <select className="k-input" value={tipo} onChange={(e) => setTipo(e.target.value)}>
               <option value="">Sem tipo</option>
-              {tipos.map((x) => <option key={x.id} value={x.id}>{x.nome}</option>)}
+              {!tipos && <option value="" disabled>Não consegui carregar os tipos. Feche e abra de novo.</option>}
+              {(tipos || []).map((x) => <option key={x.id} value={x.id}>{x.nome}</option>)}
             </select>
           </Campo>
           <Campo rotulo="Data"><input className="k-input" type="date" value={data} onChange={(e) => setData(e.target.value)} /></Campo>

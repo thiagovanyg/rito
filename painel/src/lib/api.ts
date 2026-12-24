@@ -541,7 +541,7 @@ export async function api<T>(
     });
   } catch {
     throw new ErroApi(
-      'Não foi possível conectar na API do Rito. Verifique se `api/` está rodando em http://127.0.0.1:3000.',
+      'Não consegui falar com o Rito. Confira a internet e tente de novo em um minuto; se continuar, avise quem cuida do sistema.',
       0,
     );
   }
@@ -551,7 +551,7 @@ export async function api<T>(
     const mensagem =
       dados && typeof dados === 'object' && 'erro' in dados && typeof dados.erro === 'string'
         ? dados.erro
-        : `Erro inesperado (HTTP ${resposta.status}).`;
+        : `O Rito não conseguiu concluir o pedido (código ${resposta.status}). Tente de novo; se continuar, avise quem cuida do sistema.`;
     throw new ErroApi(mensagem, resposta.status, dados);
   }
 

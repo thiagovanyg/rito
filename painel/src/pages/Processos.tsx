@@ -5,7 +5,7 @@ import { ProcessoAberto } from './ProcessoAberto';
 import { clientesApi, ErroApi, processosApi, type Cliente, type ProcessoResumo, type SessaoRito } from '../lib/api';
 import { casosApi, type Caso } from '../lib/api-faturamento';
 
-import { Avatar, Busca, Chips, dataBr, Grupo, Pagina, Pilula, Tabela, Topo, Vazio, type Coluna } from '../ui/kit';
+import { Avatar, Busca, Chips, dataBr, FalhaAoCarregar, Grupo, Pagina, Pilula, Tabela, Topo, Vazio, type Coluna } from '../ui/kit';
 import { abrirItem, fecharItem, useItem, useLugarDaLista } from '../lib/endereco';
 
 interface Props {
@@ -37,7 +37,8 @@ export function PaginaProcessos({ sessao, buscaGlobal, onAtualizarResumo, onAbri
   const [salvando, setSalvando] = useState(false);
   // caso (pasta de cobrança, #58): escolhido no cadastro entre os casos abertos do cliente; depois, pelo processo aberto
   const [casoNovo, setCasoNovo] = useState('');
-  const [casosDoCliente, setCasosDoCliente] = useState<Caso[]>([]);
+  const [casosDoCliente, setCasosDoCliente] = useState<Caso[] | null>([]); // nulo: não carregou
+  const [falhou, setFalhou] = useState(false);
 
   useEffect(() => {
     setCasoNovo('');
@@ -46,7 +47,7 @@ export function PaginaProcessos({ sessao, buscaGlobal, onAtualizarResumo, onAbri
     let vivo = true;
     casosApi.listar({ cliente: Number(clienteId), situacao: 'ativo' })
       .then((r) => { if (vivo) setCasosDoCliente(r.casos); })
-      .catch(() => {});
+      .catch(() => { if (vivo) setCasosDoCliente(null); });
     return () => { vivo = false; };
   }, [clienteId]);
 
@@ -67,16 +68,20 @@ export function PaginaProcessos({ sessao, buscaGlobal, onAtualizarResumo, onAbri
     setCarregando(true);
     setErro(null);
     try {
+      let faltouClientes = false;
       const [pr, cl] = await Promise.all([
         processosApi.listar(buscaGlobal, { porEquipe: true }),
-        clientesApi.listar().catch(() => ({ clientes: [] })),
+        clientesApi.listar().catch(() => { faltouClientes = true; return { clientes: [] }; }),
       ]);
+      if (faltouClientes) setErro('Não consegui carregar a lista de clientes. Recarregue a página antes de cadastrar um processo.');
+      setFalhou(false);
       setProcessos(pr.processos);
       setClientes(cl.clientes);
       setVersaoMonitor((v) => v + 1);
       onAtualizarResumo?.();
     } catch (err) {
-      setErro(err instanceof ErroApi ? err.message : 'Erro ao carregar processos.');
+      setFalhou(true);
+      setErro(err instanceof ErroApi ? err.message : 'Não consegui carregar os processos.');
     } finally {
       setCarregando(false);
     }
@@ -189,13 +194,13 @@ export function PaginaProcessos({ sessao, buscaGlobal, onAtualizarResumo, onAbri
       {erro && <div className="k-aviso" data-tom="urgente"><AlertTriangle className="w-4 h-4 mt-0.5" />{erro}</div>}
 
       <Grupo pasta icone={Briefcase} titulo="Processos" meio={<Busca valor={buscaLocal} onChange={setBuscaLocal} placeholder="Número, classe, tribunal ou cliente" autoFocus />} extra={
-        <Chips valor={aba} onChange={setAba} opcoes={[
+        falhou && !processos.length ? undefined : <Chips valor={aba} onChange={setAba} opcoes={[
           { id: 'todos', rotulo: 'Todos', qtd: processos.length },
           { id: 'novidades', rotulo: 'Com novidades', qtd: processos.filter((p) => Number(p.movimentacoes_novas || 0) > 0).length },
           { id: 'meus', rotulo: 'Meus', qtd: processos.filter((p) => p.responsavel?.id === sessao.usuario.id).length },
         ]} />
       }>
-        {carregando && !processos.length ? <div className="k-tabela-caixa"><div className="k-vazio">Carregando processos…</div></div> : (
+        {carregando && !processos.length ? <div className="k-tabela-caixa"><div className="k-vazio">Carregando processos…</div></div> : falhou && !processos.length ? <FalhaAoCarregar oQue="os processos" onTentar={() => void carregar()} /> : (
           <Tabela colunas={colProc} linhas={lista} chave={(p) => p.id} onLinha={(p) => abrir(p.id)} reiniciarCom={`${aba}|${buscaLocal}`} rotulo="processos" porPagina={15}
             vazio={<Vazio icone={Briefcase} titulo="Nenhum processo aqui">Cadastre pelo número CNJ: o Rito descobre o tribunal e acompanha o DataJud.</Vazio>} />
         )}
@@ -274,7 +279,9 @@ export function PaginaProcessos({ sessao, buscaGlobal, onAtualizarResumo, onAbri
               {clienteId && (
                 <div>
                   <label className="block text-xs font-medium text-neutral-600 mb-1">Caso (pasta de cobrança)</label>
-                  {casosDoCliente.length ? (
+                  {!casosDoCliente ? (
+                    <p className="text-[11px] k-texto-urgente">Não consegui carregar os casos deste cliente. Escolha o cliente de novo ou ligue o processo depois.</p>
+                  ) : casosDoCliente.length ? (
                     <select
                       value={casoNovo}
                       onChange={(e) => setCasoNovo(e.target.value)}

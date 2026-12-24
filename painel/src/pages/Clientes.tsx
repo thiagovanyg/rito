@@ -319,7 +319,8 @@ function PaginaDoCliente({ id, sessao, onVoltar, onEditar, onAbrirCaso, recarreg
     return (
       <Pagina>
         <button type="button" className="sl-btn-claro w-fit" onClick={onVoltar}><ArrowLeft className="w-4 h-4" /> Clientes</button>
-        <div className="k-grupo"><div className="k-vazio">{erro || 'Carregando…'}</div></div>
+        {erro ? <FalhaAoCarregar oQue={`o cliente. ${erro}`} onTentar={() => { setErro(null); void carregar(); }} />
+          : <div className="k-grupo"><div className="k-vazio">Carregando…</div></div>}
       </Pagina>
     );
   }
