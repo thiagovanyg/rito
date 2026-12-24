@@ -255,14 +255,23 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
     if (!escolhidos.length || !window.confirm(`${rotulo}: ${escolhidos.length} cartão(ões). Confirmar?`)) return;
     for (const c of escolhidos) await adiados.gravarDoCartao(c.id);
     setMarcados(new Set());
+    // o que a API recusaria (falta preencher, passagem não permitida) é avisado agora, não daqui a 5 segundos
+    let podem = escolhidos;
+    if (para) {
+      const r = await Promise.allSettled(escolhidos.map((c) => fluxosApi.mover(c.id, { fase_id: para, simular: true })));
+      const falhas = r.flatMap((x, n) => (x.status === 'rejected' ? [`${escolhidos[n].titulo}: ${mensagem(x.reason)}`] : []));
+      podem = escolhidos.filter((_, n) => r[n].status === 'fulfilled');
+      if (falhas.length) window.alert(`Não deu para mover ${falhas.length}:\n${falhas.slice(0, 10).join('\n')}`);
+      if (!podem.length) return;
+    }
     adiados.adiar({
-      texto: `${texto}: ${escolhidos.length} cartão(ões)`,
-      mudancas: escolhidos.map((card) => (para ? { card, para } : { card, arquivar: true })),
+      texto: `${texto}: ${podem.length} cartão(ões)`,
+      mudancas: podem.map((card) => (para ? { card, para } : { card, arquivar: true })),
       // todos de uma vez: se a página for fechada, nenhum pedido fica para depois
       gravar: async () => {
-        const r = await Promise.allSettled(escolhidos.map((c) => (para
+        const r = await Promise.allSettled(podem.map((c) => (para
           ? fluxosApi.mover(c.id, { fase_id: para }, { aoSair: true }) : fluxosApi.arquivar(c.id, true, { aoSair: true }))));
-        const falhas = r.flatMap((x, n) => (x.status === 'rejected' ? [`${escolhidos[n].titulo}: ${mensagem(x.reason)}`] : []));
+        const falhas = r.flatMap((x, n) => (x.status === 'rejected' ? [`${podem[n].titulo}: ${mensagem(x.reason)}`] : []));
         if (falhas.length) throw new Error(`Não deu certo em ${falhas.length}: ${falhas.slice(0, 5).join('; ')}`);
       },
     });

@@ -45,7 +45,7 @@ export function CartaoQuadro({ card, prazo, criado, linhas, onSegurar, onAbrir, 
             </p>
           )}
         </div>
-        {card.responsavel_nome && <span title={`Responsável: ${card.responsavel_nome}`}><Avatar nome={card.responsavel_nome} tamanho={26} /></span>}
+        {card.responsavel_nome && <span title={`Responsável: ${card.responsavel_nome}`}><Avatar nome={card.responsavel_nome} tamanho={28} /></span>}
       </div>
     </div>
   );

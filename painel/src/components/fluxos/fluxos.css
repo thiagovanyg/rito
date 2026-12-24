@@ -113,7 +113,7 @@
 .fx-nav > i { width: 1px; height: 20px; margin: 0 8px; background: var(--sl-linha); }
 .fx-nav .fx-menu-botao { height: 34px; border-radius: 10px; }
 .fx-nav .fx-menu-caixa { left: auto; right: 0; gap: 2px; }
-.fx-nav .fx-menu-caixa .fx-opcao { height: auto; color: var(--sl-tinta); }
+.fx-nav .fx-menu-caixa .fx-opcao { height: auto; min-height: 36px; padding: 7px 10px; color: var(--sl-tinta); font-size: 14px; }
 .fx-filtros { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 14px; }
 .fx-menu { position: relative; }
 .fx-menu-botao, .fx-limpar { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 999px; font-size: 13px; font-weight: 500; color: var(--sl-suave); cursor: pointer; }
@@ -176,5 +176,7 @@ main:has(.fx-colunas) { max-width: none; padding-left: 14px; padding-right: 14px
   .fx-avancar { width: 40px; height: 40px; top: 1px; right: 1px; }
   .fx-card[data-seta='true'] > .fx-card-topo, .fx-card[data-seta='true'] > .fx-avancar:first-child + b { padding-right: 38px; }
   .fx-avisos button { min-width: 40px; min-height: 40px; }
+  .fx-menu-caixa .fx-opcao, .fx-nav .fx-menu-caixa .fx-opcao { min-height: 40px; }
   .fx-nav .fx-menu-caixa, .fx-filtros .fx-menu-caixa { position: fixed; top: auto; left: 8px; right: 8px; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); width: auto; max-height: 60vh; z-index: 60; }
 }
+.fx-card-pe .sl-avatar { font-size: 13px !important; letter-spacing: -.02em; }
