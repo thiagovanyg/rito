@@ -2,11 +2,12 @@
 //   vermelho = vencido ou vence hoje; dado negativo; saída de dinheiro
 //   laranja  = vence amanhã
 //   amarelo  = vence em 2 ou 3 dias; publicação nova não lida; contato novo; peça em revisão
-//   azul     = vence em mais de 3 dias; em andamento; valor a receber não vencido; peça pronta para protocolar
+//   azul     = só o que NÃO é prazo: em andamento; valor a receber não vencido; peça pronta para protocolar
 //   verde    = SÓ o que está feito (cumprido, concluído, pago, peça protocolada)
-//   neutro   = cinza: arquivado, sem ação, sem data, gravidade baixa, peça em rascunho
+//   neutro   = cinza: vence em mais de 3 dias; sem data; arquivado, sem ação, gravidade baixa, peça em rascunho
 // Os dias são CORRIDOS e valem só para a cor: o cálculo do vencimento é outro e não passa por aqui.
-// A cor nunca é o único sinal: toda resposta traz também o texto ("Atrasado 3d", "Hoje", "Em 4 dias").
+// A cor nunca é o único sinal: toda resposta traz o texto curto da etiqueta ("Atrasado 3D", "Hoje", "4 dias")
+// e o completo ("Atrasado há 3 dias"), que aparece ao parar o mouse e é lido pelo leitor de tela.
 // Não depende de rede: recebe o número de dias (use diffDiasIso de lib/format.ts) ou o nome da gravidade.
 
 export type CorSemaforo = 'vermelho' | 'laranja' | 'amarelo' | 'azul' | 'verde' | 'neutro';
@@ -15,29 +16,31 @@ export type TomPilula = 'urgente' | 'laranja' | 'alerta' | 'azul' | 'ok' | undef
 export interface SituacaoSemaforo {
   cor: CorSemaforo;
   rotulo: string;
+  /** Frase inteira, para o balão do mouse e o leitor de tela. */
+  completo: string;
   /** Tom já no formato da `Pilula` e do `Kpi` do kit (neutro = sem tom). */
   tom: TomPilula;
 }
 
-export const LIMITE_AMARELO_DIAS = 3; // vence em 2 ou 3 dias; acima disso é azul
+export const LIMITE_AMARELO_DIAS = 3; // vence em 2 ou 3 dias; acima disso é cinza
 
 export const TOM_DA_COR: Record<CorSemaforo, TomPilula> = {
   vermelho: 'urgente', laranja: 'laranja', amarelo: 'alerta', azul: 'azul', verde: 'ok', neutro: undefined,
 };
 
-function montar(cor: CorSemaforo, rotulo: string): SituacaoSemaforo {
-  return { cor, rotulo, tom: TOM_DA_COR[cor] };
+function montar(cor: CorSemaforo, rotulo: string, completo: string = rotulo): SituacaoSemaforo {
+  return { cor, rotulo, completo, tom: TOM_DA_COR[cor] };
 }
 
 /** `dias` = dias até o vencimento (negativo = atrasado, 0 = hoje). `cumprido` ganha sempre o verde. */
 export function semaforoPorDias(dias: number | null | undefined, opcoes: { cumprido?: boolean; rotuloCumprido?: string } = {}): SituacaoSemaforo {
   if (opcoes.cumprido) return montar('verde', opcoes.rotuloCumprido || 'Cumprido');
-  if (dias === null || dias === undefined || Number.isNaN(dias)) return montar('neutro', 'Sem prazo');
-  if (dias < 0) return montar('vermelho', `Atrasado ${-dias}d`);
-  if (dias === 0) return montar('vermelho', 'Hoje');
-  if (dias === 1) return montar('laranja', 'Amanhã');
-  if (dias <= LIMITE_AMARELO_DIAS) return montar('amarelo', `Em ${dias} dias`);
-  return montar('azul', `Em ${dias} dias`);
+  if (dias === null || dias === undefined || Number.isNaN(dias)) return montar('neutro', 'Sem data', 'Sem data de vencimento');
+  if (dias < 0) return montar('vermelho', `Atrasado ${-dias}D`, `Atrasado há ${-dias} ${dias === -1 ? 'dia' : 'dias'}`);
+  if (dias === 0) return montar('vermelho', 'Hoje', 'Vence hoje');
+  if (dias === 1) return montar('laranja', 'Amanhã', 'Vence amanhã');
+  const cor = dias <= LIMITE_AMARELO_DIAS ? 'amarelo' : 'neutro';
+  return montar(cor, `${dias} dias`, `Vence em ${dias} dias`);
 }
 
 /** Cartão de quadro: em fase de conclusão está feito (verde) e em fase de perda está encerrado (cinza), mesmo com a data passada. */
@@ -49,9 +52,10 @@ export function semaforoDoCard(dias: number | null | undefined, fase: { conclusa
 /** Gravidade do Radar: crítica/alta = vermelho; média = amarelo; baixa = cinza. */
 export function semaforoPorGravidade(gravidade: string | null | undefined): SituacaoSemaforo {
   const g = (gravidade || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-  if (g === 'critica' || g === 'alta') return montar('vermelho', g === 'critica' ? 'Crítica' : 'Alta');
-  if (g === 'media') return montar('amarelo', 'Média');
-  if (g === 'baixa') return montar('neutro', 'Baixa');
+  if (g === 'critica') return montar('vermelho', 'Crítica', 'Gravidade crítica');
+  if (g === 'alta') return montar('vermelho', 'Alta', 'Gravidade alta');
+  if (g === 'media') return montar('amarelo', 'Média', 'Gravidade média');
+  if (g === 'baixa') return montar('neutro', 'Baixa', 'Gravidade baixa');
   return montar('neutro', '—');
 }
 

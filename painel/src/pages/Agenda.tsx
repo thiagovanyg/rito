@@ -84,7 +84,7 @@ const ROTULO_SITUACAO: Record<SituacaoCompromisso, string> = {
 const ESTILO_SITUACAO: Record<SituacaoCompromisso, string> = {
   agendado: 'bg-[var(--k-campo)] text-[var(--sl-tinta)]',
   confirmado: 'bg-[var(--sem-azul)] text-[var(--sem-sobre)]',
-  remarcar: 'bg-[var(--sem-amarelo-vivo)] text-[#3b2a00]',
+  remarcar: 'bg-[var(--sem-amarelo-vivo)] text-[var(--sem-sobre)]',
   cancelado: 'bg-neutral-500/15 text-neutral-600',
   realizado: 'bg-[var(--sem-verde)] text-[var(--sem-sobre)]',
 };
@@ -1226,7 +1226,7 @@ function AbaTarefas({ sessao, buscaGlobal, clientes, processos, equipe }: PropsA
           )}
           {filtradas.map((t) => {
             const sem = t.situacao === 'cancelada'
-              ? { rotulo: 'Cancelada', tom: 'suave' as const }
+              ? { rotulo: 'Cancelada', completo: 'Cancelada', tom: 'suave' as const }
               : semaforoPorDias(t.vencimento ? diffDiasIso(t.vencimento.slice(0, 10)) : null, { cumprido: t.situacao === 'concluida', rotuloCumprido: 'Concluída' });
             const mexe = podeMexer(t);
             const ocupado = ocupadoId === t.id;
@@ -1276,7 +1276,7 @@ function AbaTarefas({ sessao, buscaGlobal, clientes, processos, equipe }: PropsA
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <div className="text-right">
-                    <Pilula tom={sem.tom}>{t.situacao === 'aberta' && !t.vencimento ? 'Sem data' : sem.rotulo}</Pilula>
+                    <Pilula tom={sem.tom} completo={sem.completo}>{sem.rotulo}</Pilula>
                     {t.vencimento && (
                       <div className="text-[11px] text-neutral-400 mt-0.5 tabular-nums">{formatarDataCurta(t.vencimento)}</div>
                     )}

@@ -22,7 +22,7 @@ interface Item {
   data: string;
   titulo: string;
   sub: string;
-  situacao: { rotulo: string; tom?: TomPilula };
+  situacao: { rotulo: string; tom?: TomPilula; completo?: string };
   ordem: string;
   cumprido?: boolean;
 }
@@ -113,7 +113,7 @@ export function PaginaPraFazer({ sessao, onAtualizarResumo }: { sessao: SessaoRi
   const itens: Item[] = [
     ...prazos.map((z): Item => {
       const sem = semaforoPorDias(diffDiasIso(z.vencimento));
-      return { ...prazoItem(z), ordem: z.vencimento, situacao: { rotulo: sem.rotulo, tom: sem.tom } };
+      return { ...prazoItem(z), ordem: z.vencimento, situacao: { rotulo: sem.rotulo, tom: sem.tom, completo: sem.completo } };
     }),
     ...intimacoes.map((i): Item => ({
       chave: `int-${i.id}`, tipo: 'intimacao', id: i.id, processo_id: i.processo_id, data: (i.data_disponibilizacao || '').slice(0, 10),
@@ -143,7 +143,7 @@ export function PaginaPraFazer({ sessao, onAtualizarResumo }: { sessao: SessaoRi
   const qtd = (fontes: Fonte[], n: number) => (carregando || fontes.some((f) => falhas[f]) ? undefined : n);
 
   const colunas: Coluna<Item>[] = [
-    { id: 'quando', titulo: 'Quando', largura: 130, celula: (f) => <Pilula tom={f.situacao.tom}>{f.situacao.rotulo}</Pilula> },
+    { id: 'quando', titulo: 'Quando', largura: 130, celula: (f) => <Pilula tom={f.situacao.tom} completo={f.situacao.completo}>{f.situacao.rotulo}</Pilula> },
     { id: 'item', titulo: 'O que fazer', celula: (f) => {
       const I = f.tipo === 'prazo' ? CalendarClock : f.tipo === 'intimacao' ? Gavel : Send;
       return (

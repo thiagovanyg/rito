@@ -6,5 +6,5 @@ import { Pilula } from '../ui/kit';
 export function PilulaPrazo({ vencimento, situacao }: { vencimento: string; situacao: string }) {
   if (situacao === 'perdido') return <Pilula tom="urgente">Perdido</Pilula>;
   const s = semaforoPorDias(diffDiasIso(vencimento.slice(0, 10)), { cumprido: situacao === 'cumprido' });
-  return <Pilula tom={s.tom}>{s.rotulo}</Pilula>;
+  return <Pilula tom={s.tom} completo={s.completo}>{s.rotulo}</Pilula>;
 }

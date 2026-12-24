@@ -26,7 +26,7 @@ function PrazoPilula({ card, conclusao, perda }: { card: Card; conclusao?: boole
   const prazo = prazoDoCard(card);
   if (!prazo) return null;
   const s = semaforoDoCard(diffDiasIso(prazo), { conclusao, perda });
-  return <Pilula tom={s.tom}>{s.rotulo}</Pilula>;
+  return <Pilula tom={s.tom} completo={s.completo}>{s.rotulo}</Pilula>;
 }
 
 function somaEmTexto(soma: number | undefined, campo: CampoFluxo | undefined) {

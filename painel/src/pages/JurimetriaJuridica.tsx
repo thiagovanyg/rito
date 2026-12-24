@@ -14,7 +14,7 @@ export const nomeMes = (mes: string) => {
 /** com menos processos que isto, os percentuais e rankings ainda dizem pouco */
 const POUCOS_PROCESSOS = 30;
 const NO_GRAFICO = 10;
-const COR: Record<string, string> = { vermelho: 'var(--sem-vermelho)', laranja: 'var(--sem-laranja-vivo)', amarelo: 'var(--sem-amarelo-vivo)', azul: 'var(--sem-azul)' };
+const COR: Record<string, string> = { vermelho: 'var(--sem-vermelho)', laranja: 'var(--sem-laranja-vivo)', amarelo: 'var(--sem-amarelo-vivo)', azul: 'var(--sem-azul)', neutro: 'var(--sem-cinza)' };
 
 export type Item = { nome: string; n: number; cor?: string };
 

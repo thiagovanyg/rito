@@ -144,8 +144,17 @@ export function Abas<T extends string>({ opcoes, valor, onChange }: {
   );
 }
 
-export function Pilula({ tom, children, semPonto }: { tom?: 'ok' | 'urgente' | 'urgente-cheio' | 'laranja' | 'alerta' | 'azul' | 'suave'; children: ReactNode; semPonto?: boolean }) {
-  return <span className="k-pilula" data-tom={tom} data-sem-ponto={semPonto}>{children}</span>;
+export function Pilula({ tom, children, semPonto, completo }: {
+  tom?: 'ok' | 'urgente' | 'urgente-cheio' | 'laranja' | 'alerta' | 'azul' | 'suave'; children: ReactNode; semPonto?: boolean;
+  /** frase inteira quando o texto da etiqueta é curto: aparece ao parar o mouse e é o que o leitor de tela lê */
+  completo?: string;
+}) {
+  const curto = !!completo && completo !== children;
+  return (
+    <span className="k-pilula" data-tom={tom} data-sem-ponto={semPonto} title={curto ? completo : undefined}>
+      {curto ? <><span aria-hidden="true">{children}</span><span className="sr-only">{completo}</span></> : children}
+    </span>
+  );
 }
 
 export function Avatar({ nome, tamanho = 36 }: { nome?: string | null; tamanho?: number }) {

@@ -767,7 +767,7 @@ export function RadarInicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }
                       <div className="sl-linha-titulo sl-linha-titulo-duplo">{p.descricao}</div>
                       <div className="sl-linha-meta">{p.cliente_nome || 'Sem cliente'}</div>
                       {/* a etiqueta só informa; cumprir é sempre no botão escrito */}
-                      <span className="sl-pilula mt-1.5 inline-block" data-cor={rel.cor}>{rel.rotulo}</span>
+                      <span className="sl-pilula mt-1.5 inline-block" data-cor={rel.cor} title={rel.completo}><span aria-hidden="true">{rel.rotulo}</span><span className="sr-only">{rel.completo}</span></span>
                     </div>
                     <div className="shrink-0">
                       {sessao.permissoes.advogado && (

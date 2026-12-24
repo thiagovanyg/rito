@@ -73,7 +73,7 @@ const ESTILO_SEMAFORO: Record<CorSemaforo, { card: string; badge: string }> = {
   },
   amarelo: {
     card: 'bg-[color-mix(in_srgb,var(--sem-amarelo-vivo)_18%,var(--sl-interno))] border-[color-mix(in_srgb,var(--sem-amarelo-vivo)_55%,transparent)] text-[var(--sl-tinta)]',
-    badge: 'bg-[var(--sem-amarelo-vivo)] text-[#3b2a00]',
+    badge: 'bg-[var(--sem-amarelo-vivo)] text-[var(--sem-sobre)]',
   },
   azul: {
     card: 'bg-[color-mix(in_srgb,var(--sem-azul)_11%,var(--sl-interno))] border-[color-mix(in_srgb,var(--sem-azul)_40%,transparent)] text-[var(--sl-tinta)]',
@@ -90,12 +90,12 @@ const ESTILO_SEMAFORO: Record<CorSemaforo, { card: string; badge: string }> = {
 };
 
 const LEGENDA: Array<[CorSemaforo, string]> = [
-  ['vermelho', 'atrasado ou hoje'], ['laranja', 'amanhã'], ['amarelo', 'em 2 ou 3 dias'], ['azul', 'em mais de 3 dias'], ['verde', 'cumprido'],
+  ['vermelho', 'atrasado ou hoje'], ['laranja', 'amanhã'], ['amarelo', 'em 2 ou 3 dias'], ['neutro', 'em mais de 3 dias'], ['verde', 'cumprido'],
 ];
 
 /** Situação do prazo em uma frase curta, a mesma em qualquer visão do calendário. */
 function situacaoPrazo(p: Prazo) {
-  if (p.situacao === 'perdido') return { cor: 'vermelho' as const, rotulo: 'Perdido' };
+  if (p.situacao === 'perdido') return { cor: 'vermelho' as const, rotulo: 'Perdido', completo: 'Perdido' };
   return semaforoPorDias(diffDiasIso(p.vencimento), { cumprido: p.situacao === 'cumprido' });
 }
 
@@ -579,7 +579,7 @@ export function PaginaPrazos({ sessao, buscaGlobal, onAtualizarResumo, embutida 
                             key={p.id}
                             type="button"
                             onClick={() => setSelecionadoId(p.id)}
-                            title={`${situacaoPrazo(p).rotulo}: ${p.descricao}`}
+                            title={`${situacaoPrazo(p).completo}: ${p.descricao}`}
                             className={`w-full text-left rounded-lg border px-1.5 py-1 text-[10px] leading-tight transition cursor-pointer truncate ${st.card} ${
                               ativo ? 'ring-2 ring-[#1c2026]' : ''
                             }`}
@@ -636,7 +636,7 @@ export function PaginaPrazos({ sessao, buscaGlobal, onAtualizarResumo, embutida 
                           key={p.id}
                           type="button"
                           onClick={() => setSelecionadoId(p.id)}
-                          title={situacaoPrazo(p).rotulo}
+                          title={situacaoPrazo(p).completo}
                           className={`w-full text-left rounded-xl border p-2 text-xs transition cursor-pointer ${st.card} ${
                             selecionadoId === p.id ? 'ring-2 ring-[#1c2026]' : ''
                           }`}

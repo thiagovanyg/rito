@@ -405,7 +405,7 @@ function PaginaDoCliente({ id, sessao, onVoltar, onEditar, onAbrirCaso, recarreg
                       <div key={p.id} className="k-linha">
                         <span className="sl-data">{dataBr(p.vencimento).slice(0, 5)}</span>
                         <span className="k-linha-corpo"><b>{p.descricao}</b><small>{p.numero_cnj || 'sem processo'}{p.responsavel_nome ? ` · ${p.responsavel_nome}` : ''}</small></span>
-                        <Pilula tom={sem.tom}>{sem.rotulo}</Pilula>
+                        <Pilula tom={sem.tom} completo={sem.completo}>{sem.rotulo}</Pilula>
                       </div>
                     );
                   })}
@@ -518,7 +518,7 @@ function PaginaDoCliente({ id, sessao, onVoltar, onEditar, onAbrirCaso, recarreg
 function PilulaTarefa({ vencimento, situacao }: { vencimento?: string | null; situacao: string }) {
   if (situacao === 'cancelada') return <Pilula tom="suave">Cancelada</Pilula>;
   const s = semaforoPorDias(vencimento ? diffDiasIso(vencimento.slice(0, 10)) : null, { cumprido: situacao === 'concluida', rotuloCumprido: 'Concluída' });
-  return <Pilula tom={s.tom}>{situacao === 'aberta' && !vencimento ? 'Sem data' : s.rotulo}</Pilula>;
+  return <Pilula tom={s.tom} completo={s.completo}>{s.rotulo}</Pilula>;
 }
 
 function FormCliente({ cliente, onFechar, onSalvo }: { cliente: Cliente | null; onFechar: () => void; onSalvo: (c: Cliente, novo: boolean) => void | Promise<void> }) {

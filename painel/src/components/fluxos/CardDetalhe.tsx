@@ -156,7 +156,7 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
         })}
       </ol>
       <div className="fx-linha" style={{ marginBottom: 14 }}>
-        {prazo && <Pilula tom={sit.tom}>{sit.rotulo} · {dataBr(prazo)}</Pilula>}
+        {prazo && <Pilula tom={sit.tom} completo={`${sit.completo} · ${dataBr(prazo)}`}>{sit.rotulo} · {dataBr(prazo)}</Pilula>}
         {card.arquivado && <Pilula tom="suave">Arquivado</Pilula>}
         <span className="fx-fim" />
         {card.conversa_id && (
@@ -234,7 +234,7 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
                 <input type="checkbox" aria-label={`Concluir ${t.titulo}`} checked={t.situacao === 'concluida'} disabled={t.situacao === 'cancelada'}
                   onChange={() => fazer(() => fluxosApi.mudarTarefa(t.id, t.situacao === 'concluida' ? 'reabrir' : 'concluir'))} />
                 <div>{t.titulo}<small>{t.responsavel_nome || 'sem responsável'}{t.vencimento ? ` · ${dataBr(t.vencimento)}` : ''}</small></div>
-                <Pilula tom={s.tom}>{t.situacao === 'cancelada' ? 'Cancelada' : s.rotulo}</Pilula>
+                <Pilula tom={s.tom} completo={t.situacao === 'cancelada' ? undefined : s.completo}>{t.situacao === 'cancelada' ? 'Cancelada' : s.rotulo}</Pilula>
               </div>
             );
           })}
