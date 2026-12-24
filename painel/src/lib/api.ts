@@ -276,6 +276,7 @@ export interface ProcessoResumo {
   movimentacoes_novas?: number | string;
   intimacoes_novas?: number | string;
   prazos_abertos?: number | string;
+  prazos_atrasados?: number;
 }
 
 export interface Movimentacao {
