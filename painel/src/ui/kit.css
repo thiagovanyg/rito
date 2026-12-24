@@ -1224,3 +1224,35 @@ p.k-pessoa-tarefas { cursor: default; color: var(--sl-suave); }
 .k-graf-tabela summary { cursor: pointer; font-size: 13px; color: var(--sl-suave); }
 .k-graf-tabela table { width: 100%; margin-top: 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
 .k-graf-tabela th, .k-graf-tabela td { text-align: left; padding: 4px 8px 4px 0; border-top: 1px solid var(--sl-linha); }
+
+/* o próximo prazo fatal, no topo do processo e da ficha do cliente (E14b, passo 5) */
+.k-proximo-corpo { border-left: 4px solid var(--cor); padding-left: 12px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.k-proximo-quando { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.k-proximo-quando b { font-size: 26px; font-weight: 400; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.k-proximo-titulo { text-align: left; font-size: 15px; font-weight: 500; overflow-wrap: anywhere; cursor: pointer; }
+.k-proximo-titulo:hover { text-decoration: underline; text-underline-offset: 3px; }
+.k-proximo-pe { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 13px; }
+.k-proximo-nada { font-size: 14px; color: var(--sl-suave); }
+.k-nomes { display: flex; flex-direction: column; gap: 6px; }
+.k-nome-link { display: flex; align-items: center; gap: 10px; text-align: left; font-size: 17px; font-weight: 500; min-width: 0; overflow-wrap: anywhere; }
+button.k-nome-link { cursor: pointer; }
+button.k-nome-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.k-nome-link small { font-size: 13px; font-weight: 400; color: var(--sl-suave); }
+
+/* processo aberto: duas colunas, linha do tempo e histórico de prazos */
+.k-g-processo { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); align-items: start; }
+@media (max-width: 1100px) { .k-g-processo { grid-template-columns: minmax(0, 1fr); } }
+.k-pilha { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.k-tempo { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+.k-tempo-ato { background: var(--sl-interno); border: 1px solid var(--sl-linha); border-radius: var(--rito-canto); padding: 12px 14px; min-width: 0; transition: box-shadow .2s; }
+.k-tempo-ato[data-novo='true'] { border-color: color-mix(in srgb, var(--rito-tinta) 30%, transparent); }
+.k-tempo-ato[data-destaque='true'] { box-shadow: 0 0 0 2px var(--sl-tinta); }
+.k-tempo-topo { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; font-variant-numeric: tabular-nums; }
+.k-tempo-nome { margin-top: 6px; font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
+.k-tempo-mais { margin-top: 4px; font-size: 13px; color: var(--sl-suave); }
+.k-tempo-rodape { margin-top: 6px; font-size: 12px; color: var(--sl-suave); }
+.k-tempo-sugestao { margin-top: 8px; font-size: 13px; padding: 8px 10px; border-radius: var(--rito-canto); background: var(--sl-grupo); }
+.k-tempo-acoes { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.k-tempo-acoes:empty { display: none; }
+.k-link { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
+.k-encerrados summary { display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 13px; color: var(--sl-suave); }

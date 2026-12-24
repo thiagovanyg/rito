@@ -8,7 +8,7 @@ import { ErroApi } from '../lib/api';
 import { arquivoEmBase64 } from '../lib/api-pje';
 import { api } from '../lib/api';
 import { abrirPdf, peticoesApi, type ArquivoEnvio, type Peticao, type Preparo, type PrazoAberto, type SituacaoPeticao, type TipoDocumento } from '../lib/api-peticoes';
-import { FalhaAoCarregar, Pilula } from '../ui/kit';
+import { FalhaAoCarregar, Pilula, Grupo, Botao } from '../ui/kit';
 import { diffDiasIso } from '../lib/format';
 import { semaforoPorDias, type TomPilula } from '../lib/semaforo';
 
@@ -345,11 +345,8 @@ export function Peticionar({ processoId, advogado, aprova }: { processoId: numbe
   const trocar = (p: Peticao) => setLista((l) => { const x = l ?? []; return x.some((y) => y.id === p.id) ? x.map((y) => (y.id === p.id ? p : y)) : [p, ...x]; });
 
   return (
-    <section className="card-superficie space-y-3 rounded-[26px] p-5">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-base font-semibold text-[#1c2026]"><Send className="h-4 w-4 text-neutral-500" /> Peticionar</h2>
-        {!editor && <button type="button" onClick={() => { setEditor('nova'); setAviso(null); }} className={botaoSec}><Plus className="h-3.5 w-3.5" /> Nova petição</button>}
-      </div>
+    <Grupo icone={Send} titulo="Peticionar" className="k-pilha"
+      extra={!editor ? <Botao icone={Plus} onClick={() => { setEditor('nova'); setAviso(null); }}>Nova petição</Botao> : undefined}>
       <p className="text-[11px] text-neutral-500">Petição intermediária direto no PJe, assinada com certificado A1: o seu, ou o do responsável pelo escritório se ele autorizar.</p>
       {editor && (
         <EditorPeticao key={editor === 'nova' ? 'nova' : editor.id} processoId={processoId} peticao={editor === 'nova' ? undefined : editor}
@@ -371,6 +368,6 @@ export function Peticionar({ processoId, advogado, aprova }: { processoId: numbe
         <ConfirmarProtocolo peticaoId={confirmar} onFechar={() => { setConfirmar(null); void carregar(); }}
           onFeito={(p, msg) => { setConfirmar(null); setAviso(msg); trocar(p); }} />
       )}
-    </section>
+    </Grupo>
   );
 }

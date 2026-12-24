@@ -9,24 +9,26 @@ import { CronogramaDoProcesso } from '../components/CronogramaDoProcesso';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  ArrowLeft,
   BellRing,
   Bot,
+  CalendarClock,
   CalendarPlus,
   CheckCheck,
   CheckCircle2,
   Clock3,
   ExternalLink,
   FolderOpen,
+  History,
   Link2,
+  ListTree,
   Loader2,
   Pencil,
   RefreshCw,
-  Search,
   Sparkles,
+  Users,
   X,
 } from 'lucide-react';
-import { cargoPode, ErroApi, prazosApi, processosApi, type Cliente, type ProcessoResumo, type SessaoRito } from '../lib/api';
+import { cargoPode, ErroApi, processosApi, type Cliente, type ProcessoResumo, type SessaoRito } from '../lib/api';
 import { analiseApi, type AnaliseProcesso, type EventoProcesso } from '../lib/api-analise';
 import { casosApi, type Caso } from '../lib/api-faturamento';
 import { CerebroProcesso } from '../components/CerebroProcesso';
@@ -34,10 +36,11 @@ import { PerguntarAutos } from '../components/PerguntarAutos';
 import { Peticionar } from '../components/Peticionar';
 import { ModalEditarProcesso, SecaoCapa, SecaoClientes, SecaoEquipe, SecaoResumoCliente } from './ProcessoDetalhe';
 import { EquipeDoProcesso } from '../components/EquipeDoProcesso';
-import { Botao, Migalha, Pagina, Pilula, Topo } from '../ui/kit';
-import { diffDiasIso } from '../lib/format';
-import { PilulaPrazo } from '../components/PilulaPrazo';
-import { AvisoDesfazer, type PrazoMudado } from '../components/AvisoDesfazer';
+import { Abas, Botao, Busca, Chips, FalhaAoCarregar, Grupo, Migalha, Pagina, Pilula, Topo, Vazio } from '../ui/kit';
+import { ehFatal, ordenar, type Afazer } from '../lib/afazeres';
+import { CartaoAberto, useAcoes, useAfazeres } from '../components/afazeres/Comum';
+import { ListaAfazeres } from '../components/afazeres/Lista';
+import { ProximoPrazo } from '../components/afazeres/ProximoPrazo';
 import { TrabalhoDoProcesso } from '../components/TrabalhoDoProcesso';
 
 const mensagemDe = (e: unknown, padrao: string) => (e instanceof ErroApi || e instanceof Error ? e.message : padrao);
@@ -53,16 +56,12 @@ function relativo(ts: string | null) {
   return min > 0 ? `há ${txt}` : `em ${txt}`;
 }
 
-const ESCURO = 'bg-[#1c2026] text-white';
-const CLARO = 'bg-[#f3f1ec] text-neutral-700';
-const TOM_TIPO: Record<string, string> = {
-  sentenca: ESCURO, acordao: ESCURO, transito: ESCURO, decisao: CLARO, citacao: CLARO, intimacao: CLARO,
-  despacho: CLARO, audiencia: CLARO, decurso: 'bg-[#f3f1ec] text-neutral-500', baixa: 'bg-[#f3f1ec] text-neutral-500',
-};
+const TOM_TIPO: Record<string, 'azul' | 'suave'> = { sentenca: 'azul', acordao: 'azul', transito: 'azul' };
 type Filtro = 'tudo' | 'relevantes' | 'novos' | 'datajud' | 'djen';
-const FILTROS: Array<[Filtro, string]> = [['tudo', 'Tudo'], ['relevantes', 'Relevantes'], ['novos', 'Novos'], ['datajud', 'DataJud'], ['djen', 'DJEN']];
+const FILTROS: Array<{ id: Filtro; rotulo: string }> = [{ id: 'tudo', rotulo: 'Tudo' }, { id: 'relevantes', rotulo: 'Relevantes' }, { id: 'novos', rotulo: 'Novos' }, { id: 'datajud', rotulo: 'DataJud' }, { id: 'djen', rotulo: 'DJEN' }];
+type AbaDados = 'capa' | 'clientes' | 'equipe';
 const POR_PAGINA = 40;
-const botaoSec = 'inline-flex items-center gap-1.5 rounded-full border border-black/10 bg-white px-3 py-1.5 text-xs font-medium text-neutral-700 hover:border-black/25 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
+const abrirCliente = (id: number) => window.dispatchEvent(new CustomEvent('rito:abrir-cliente', { detail: id }));
 
 export function ProcessoAberto({ id, sessao, clientes, onVoltar, onArquivado, onAtualizarResumo, onAbrirCaso, onLancarHoras }: {
   id: number; sessao: SessaoRito; clientes: Cliente[];
@@ -80,10 +79,10 @@ export function ProcessoAberto({ id, sessao, clientes, onVoltar, onArquivado, on
   const [filtro, setFiltro] = useState<Filtro>('tudo');
   const [busca, setBusca] = useState('');
   const [limite, setLimite] = useState(POR_PAGINA);
-  const [aba, setAba] = useState<'capa' | 'clientes' | 'equipe'>('capa');
+  const [aba, setAba] = useState<AbaDados>('capa');
   const [modalEditar, setModalEditar] = useState(false);
   const [ocupado, setOcupado] = useState<string | null>(null);
-  const [desfazer, setDesfazer] = useState<PrazoMudado | null>(null);
+  const [cartao, setCartao] = useState<number | null>(null);
   const antes = useRef<{ andamentos: number; publicacoes: number } | null>(null);
   const juridico = sessao.permissoes.juridico;
   const advogado = sessao.permissoes.advogado;
@@ -107,12 +106,22 @@ export function ProcessoAberto({ id, sessao, clientes, onVoltar, onArquivado, on
   }, [id]);
   useEffect(() => { void carregar(); }, [carregar]);
 
+  // prazos fatais: a mesma lista da tela Prazos (prazo cadastrado e prazo que está só no cartão, sem contar duas vezes)
+  const atualizarResumo = useRef(onAtualizarResumo);
+  atualizarResumo.current = onAtualizarResumo;
+  const aoMudarPrazo = useCallback(() => { void carregar(); atualizarResumo.current?.(); }, [carregar]);
+  const prazos = useAfazeres(aoMudarPrazo, { processo: id });
+  const acoes = useAcoes(prazos.mudou);
+  const recarregarPrazos = prazos.carregar;
+  const tudoDeNovo = async () => { await Promise.all([carregar(), prazos.carregar()]); };
+
   // acompanhamento ao vivo: consultando o DataJud → a cada 3 s; parado → a cada 60 s (a rotina da API roda sozinha)
   const sincronizando = !!an?.situacao.sincronizando;
   useEffect(() => {
     if (!an) return;
     const t = window.setTimeout(async () => {
       const novo = await carregar();
+      void recarregarPrazos();
       if (novo && sincronizando && !novo.situacao.sincronizando) {
         const a0 = antes.current;
         antes.current = null;
@@ -125,7 +134,7 @@ export function ProcessoAberto({ id, sessao, clientes, onVoltar, onArquivado, on
       }
     }, sincronizando ? 3000 : 60000);
     return () => window.clearTimeout(t);
-  }, [an, sincronizando, carregar, onAtualizarResumo]);
+  }, [an, sincronizando, carregar, recarregarPrazos, onAtualizarResumo]);
 
   const atualizarDataJud = async () => {
     if (!an) return;
@@ -149,7 +158,7 @@ export function ProcessoAberto({ id, sessao, clientes, onVoltar, onArquivado, on
   // ações em cada ato
   const agir = async (chave: string, acao: () => Promise<unknown>, ok: string) => {
     setOcupado(chave); setErro(null);
-    try { await acao(); setAviso(ok); await carregar(); onAtualizarResumo?.(); }
+    try { await acao(); setAviso(ok); await tudoDeNovo(); onAtualizarResumo?.(); }
     catch (e) { setErro(mensagemDe(e, 'Não foi possível concluir.')); }
     finally { setOcupado(null); }
   };
@@ -201,21 +210,36 @@ export function ProcessoAberto({ id, sessao, clientes, onVoltar, onArquivado, on
     window.setTimeout(() => {
       const el = document.getElementById(`ev-${e.origem}-${e.id}`);
       el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-      el?.classList.add('ring-2', 'ring-[#1c2026]');
-      window.setTimeout(() => el?.classList.remove('ring-2', 'ring-[#1c2026]'), 1600);
+      el?.setAttribute('data-destaque', 'true');
+      window.setTimeout(() => el?.removeAttribute('data-destaque'), 1600);
     }, 50);
   };
 
   if (!an) {
     return (
-      <div className="space-y-4">
-        <button type="button" onClick={onVoltar} className={botaoSec}><ArrowLeft className="w-3.5 h-3.5" /> Processos</button>
-        {erro ? <Alerta tipo="erro">{erro}</Alerta> : <div className="card-superficie rounded-[26px] p-10 text-center text-sm text-neutral-500"><Loader2 className="mx-auto mb-2 h-5 w-5 animate-spin" /> Abrindo o processo…</div>}
-      </div>
+      <Pagina>
+        <Migalha rotulo="Processos" onClick={onVoltar} />
+        {erro ? <FalhaAoCarregar oQue="o processo" motivo={erro} onTentar={() => void carregar()} />
+          : <Vazio icone={Loader2} titulo="Abrindo o processo…" />}
+        {erro && <Botao onClick={() => void carregar()}>Tentar de novo</Botao>}
+      </Pagina>
     );
   }
-  // vencido ou vence hoje: o vermelho da régua (lib/semaforo.ts)
-  const prazosUrgentes = an.prazos.filter((z) => z.situacao === 'aberto' && diffDiasIso(String(z.vencimento)) <= 0).length;
+  // prazo fatal em aberto, na ordem do vencimento; vencido ou de hoje é o vermelho da régua
+  const fatais = prazos.dados ? ordenar(prazos.dados.itens.filter((i) => ehFatal(i) && !i.feito), 'proximo', prazos.dados.hoje) : [];
+  const prazosUrgentes = fatais.filter((i) => i.data && i.data <= prazos.dados!.hoje).length;
+  // já encerrados (cumpridos e perdidos): ficam no histórico do processo
+  const encerrados = an.prazos.filter((z) => z.situacao !== 'aberto');
+  const abrirItem = (i: Afazer) => {
+    if (i.card_id) setCartao(i.card_id);
+    else document.getElementById('prazos-do-processo')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+  const irParaDados = (qual: AbaDados) => {
+    setAba(qual);
+    window.setTimeout(() => document.getElementById('dados-do-processo')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+  };
+  const clientesLigados = processo?.clientes ?? [];
+  const podeVerCliente = cargoPode(sessao, 'clientes', 'ver');
 
   const { processo: p, situacao: s, contagem: c } = an;
   const faseEncerrada = ['transitado', 'baixado', 'arquivado'].includes(s.fase.codigo);
@@ -248,45 +272,55 @@ export function ProcessoAberto({ id, sessao, clientes, onVoltar, onArquivado, on
       />
 
       {casosLigar && !casoId && (
-        <div className="space-y-2 rounded-2xl border border-black/[0.06] bg-[#faf9f7] p-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-neutral-700">Ligar a qual caso?</span>
-            <button type="button" onClick={() => setCasosLigar(null)} aria-label="Fechar" className="rounded-full p-1 hover:bg-black/[0.05] cursor-pointer"><X className="h-3.5 w-3.5" /></button>
-          </div>
+        <Grupo cartao titulo="Ligar a qual caso?" extra={<Botao icone={X} onClick={() => setCasosLigar(null)} aria-label="Fechar" />}>
           {casosLigar.length ? (
-            <ul className="grid gap-1.5 sm:grid-cols-2">
+            <div className="k-lista">
               {casosLigar.map((k) => (
-                <li key={k.id}>
-                  <button type="button" onClick={() => void ligarCaso(k)} disabled={!!ocupado}
-                    className="w-full rounded-xl border border-black/[0.06] bg-white px-3 py-2 text-left text-xs transition hover:border-black/25 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
-                    {ocupado === `caso:${k.id}` && <Loader2 className="mr-1 inline h-3 w-3 animate-spin" />}
-                    <span className="text-neutral-500">{k.cliente_nome ? `${k.cliente_nome} · ` : ''}</span>{k.codigo ? `${k.codigo} · ` : ''}<span className="font-medium text-[#1c2026]">{k.titulo}</span>
-                  </button>
-                </li>
+                <button key={k.id} type="button" className="k-linha k-linha-clicavel w-full text-left" onClick={() => void ligarCaso(k)} disabled={!!ocupado}>
+                  {ocupado === `caso:${k.id}` && <Loader2 className="w-4 h-4 animate-spin" />}
+                  <span className="k-linha-corpo"><b>{k.codigo ? `${k.codigo} · ` : ''}{k.titulo}</b><small>{k.cliente_nome}</small></span>
+                </button>
               ))}
-            </ul>
+            </div>
           ) : (
-            <p className="text-[11px] text-neutral-500">
+            <p className="k-suave">
               {processo?.clientes.length ? 'Nenhum caso aberto para os clientes deste processo. Crie o caso em Clientes › ficha do cliente › Casos.' : 'Nenhum caso aberto no escritório. Crie o caso em Clientes › ficha do cliente › Casos.'}
             </p>
           )}
-        </div>
+        </Grupo>
       )}
 
-      {aviso && <Alerta tipo="ok" onFechar={() => setAviso(null)}>{aviso}</Alerta>}
-      {desfazer && <AvisoDesfazer key={`${desfazer.acao}-${desfazer.id}`} prazo={desfazer} onDesfeito={() => { setAviso(null); void carregar(); onAtualizarResumo?.(); }} onFechar={() => setDesfazer(null)} />}
-      {erro && <Alerta tipo="erro" onFechar={() => setErro(null)}>{erro}</Alerta>}
-      {an.alertas.map((a) => <Alerta key={a} tipo="atencao">{a}</Alerta>)}
+      {aviso && <Aviso tom="ok" onFechar={() => setAviso(null)}>{aviso}</Aviso>}
+      {erro && <Aviso tom="urgente" onFechar={() => setErro(null)}>{erro}</Aviso>}
+      {acoes.erro && <Aviso tom="urgente">{acoes.erro}</Aviso>}
+      {an.alertas.map((a) => <Aviso key={a} tom="alerta">{a}</Aviso>)}
+
+      <div className="k-grade k-g2">
+        <Grupo cartao icone={Users} titulo={clientesLigados.length > 1 ? 'Clientes' : 'Cliente'}>
+          {!processo ? <p className="k-suave">Carregando…</p> : clientesLigados.length ? (
+            <div className="k-nomes">
+              {clientesLigados.map((cl) => (podeVerCliente
+                ? <button key={cl.id} type="button" className="k-nome-link" onClick={() => abrirCliente(cl.id)}>{cl.nome}</button>
+                : <span key={cl.id} className="k-nome-link">{cl.nome}</span>))}
+            </div>
+          ) : (
+            <>
+              <p className="k-proximo-nada">Nenhum cliente ligado a este processo.</p>
+              {advogado && <div className="mt-3"><Botao icone={Link2} onClick={() => irParaDados('clientes')}>Ligar cliente</Botao></div>}
+            </>
+          )}
+        </Grupo>
+        {juridico && <ProximoPrazo dados={prazos.dados} falha={prazos.falha} onTentar={() => void prazos.carregar()} concluindo={acoes.concluindo}
+          onCumprir={(i) => void acoes.cumprir(i)} onAbrir={abrirItem} />}
+      </div>
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-1 text-[13px] k-suave">
         <span className="flex items-center gap-2 text-[var(--sl-tinta)]">
-          {sincronizando ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <span className={`h-2 w-2 rounded-full ${s.monitorado ? 'bg-[var(--sl-ok)]' : 'bg-neutral-300'}`} />}
+          {sincronizando ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <span className={`h-2 w-2 rounded-full ${s.monitorado ? 'bg-[var(--sl-tinta)]' : 'bg-[var(--sl-linha)]'}`} />}
           {sincronizando ? 'Consultando o DataJud…' : s.monitorado ? 'Monitorado' : 'Monitoramento desligado'}
         </span>
         <span>consultado {relativo(s.sincronizado_em)}</span>
-        <span>·</span>
         <span><b className={`font-medium ${c.novos ? 'text-[var(--sl-tinta)]' : ''}`}>{c.novos}</b> {c.novos === 1 ? 'novo' : 'novos'}</span>
-        <span><b className="font-medium text-[var(--sl-tinta)]">{c.prazos_abertos}</b> {c.prazos_abertos === 1 ? 'prazo aberto' : 'prazos abertos'}</span>
         <span><b className="font-medium text-[var(--sl-tinta)]">{c.relevantes}</b> {c.relevantes === 1 ? 'ato relevante' : 'atos relevantes'}</span>
         <span>{c.andamentos} andamentos · {c.publicacoes} {c.publicacoes === 1 ? 'publicação' : 'publicações'}</span>
         <span>última movimentação {dataBr(s.ultima_movimentacao)}</span>
@@ -294,154 +328,146 @@ export function ProcessoAberto({ id, sessao, clientes, onVoltar, onArquivado, on
 
       {juridico && <CronogramaDoProcesso processoId={id} advogado={advogado} />}
 
-      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-12">
+      <div className="k-grade k-g-processo">
         {/* linha do tempo */}
-        <div className="space-y-5 xl:col-span-7">
-        <section className="card-superficie space-y-4 rounded-[26px] p-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-base font-semibold text-[#1c2026]">Linha do tempo <span className="text-sm font-normal text-neutral-400">({eventos.length})</span></h2>
-            <div className="flex flex-wrap items-center gap-2">
-            {c.novos > 0 && juridico && <button type="button" onClick={() => void marcarTudoVisto()} disabled={ocupado === 'tudo'} className={botaoSec}><CheckCheck className="w-3.5 h-3.5" /> Marcar tudo como visto</button>}
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-neutral-400" />
-              <input value={busca} onChange={(e) => { setBusca(e.target.value); setLimite(POR_PAGINA); }} placeholder="Buscar no andamento…" className="w-56 rounded-full border border-black/10 bg-[#faf9f7] py-1.5 pl-8 pr-3 text-xs focus:border-black/30 focus:outline-none" />
-            </div>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-1">
-            {FILTROS.map(([f, r]) => (
-              <button key={f} type="button" onClick={() => { setFiltro(f); setLimite(POR_PAGINA); }}
-                className={`rounded-full px-3 py-1 text-[11px] font-medium transition cursor-pointer ${filtro === f ? 'bg-[#1c2026] text-white' : 'bg-[#f3f1ec] text-neutral-600 hover:text-[#1c2026]'}`}>{r}</button>
-            ))}
-          </div>
+        <div className="k-pilha">
+          <Grupo icone={ListTree} titulo={<>Linha do tempo <span className="k-suave">({eventos.length})</span></>}
+            meio={<Busca valor={busca} onChange={(v) => { setBusca(v); setLimite(POR_PAGINA); }} placeholder="Buscar no andamento…" />}
+            extra={c.novos > 0 && juridico ? <Botao icone={CheckCheck} onClick={() => void marcarTudoVisto()} disabled={ocupado === 'tudo'}>Marcar tudo como visto</Botao> : undefined}>
+            <Chips opcoes={FILTROS} valor={filtro} onChange={(f) => { setFiltro(f); setLimite(POR_PAGINA); }} />
 
-          {eventos.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-black/10 p-8 text-center text-xs text-neutral-500">
-              {an.linha_do_tempo.length === 0
-                ? sincronizando ? 'Consultando o DataJud… os andamentos aparecem aqui assim que chegarem.' : s.encontrado === false ? 'O DataJud ainda não tem este processo. As publicações do DJEN aparecem aqui quando chegarem.' : 'Nenhum andamento ainda. Clique em “Atualizar DataJud”.'
-                : 'Nada com esse filtro.'}
-            </div>
-          ) : (
-            <ol className="relative ml-2 space-y-3 border-l-2 border-[#eceae4] pl-5">
-              {eventos.slice(0, limite).map((e) => (
-                <li key={`${e.origem}-${e.id}`} id={`ev-${e.origem}-${e.id}`} className="relative rounded-2xl transition">
-                  <span className={`absolute -left-[27px] top-3 h-3 w-3 rounded-full border-2 border-white ${e.nova ? 'bg-[#1c2026] ring-4 ring-black/[0.06]' : e.relevante ? 'bg-neutral-500' : 'bg-neutral-300'}`} />
-                  <div className={`rounded-2xl border p-3.5 ${e.nova ? 'border-black/[0.12] bg-white shadow-[0_8px_20px_-16px_rgba(0,0,0,0.35)]' : 'border-black/[0.06] bg-white'}`}>
-                    <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                      <span className="font-semibold tabular-nums text-[#1c2026]">{dataBr(e.data)}{e.data_hora ? ` ${horaBr(e.data_hora)}` : ''}</span>
-                      <span className={`rounded-full px-2 py-0.5 font-medium ${e.origem === 'djen' ? 'bg-[var(--r-sup-3)] text-[var(--r-tinta)]' : 'bg-[#f3f1ec] text-neutral-600'}`}>{e.origem === 'djen' ? 'DJEN' : 'DataJud'}</span>
-                      {e.rotulo && e.relevante && <span className={`rounded-full px-2 py-0.5 font-semibold ${TOM_TIPO[e.tipo ?? ''] ?? 'bg-[#f3f1ec] text-neutral-600'}`}>{e.rotulo}</span>}
-                      {e.nova && <span className="rounded-full bg-[#1c2026] px-2 py-0.5 font-semibold text-white">novo</span>}
-                      {e.tem_prazo && <span className="rounded-full border border-black/10 px-2 py-0.5 font-medium text-neutral-600">com prazo</span>}
+            {eventos.length === 0 ? (
+              <p className="k-vazio">
+                {an.linha_do_tempo.length === 0
+                  ? sincronizando ? 'Consultando o DataJud… os andamentos aparecem aqui assim que chegarem.' : s.encontrado === false ? 'O DataJud ainda não tem este processo. As publicações do DJEN aparecem aqui quando chegarem.' : 'Nenhum andamento ainda. Clique em “Atualizar DataJud”.'
+                  : 'Nada com esse filtro.'}
+              </p>
+            ) : (
+              <ol className="k-tempo">
+                {eventos.slice(0, limite).map((e) => (
+                  <li key={`${e.origem}-${e.id}`} id={`ev-${e.origem}-${e.id}`} className="k-tempo-ato" data-novo={e.nova}>
+                    <div className="k-tempo-topo">
+                      <b>{dataBr(e.data)}{e.data_hora ? ` ${horaBr(e.data_hora)}` : ''}</b>
+                      <Pilula semPonto tom="suave">{e.origem === 'djen' ? 'DJEN' : 'DataJud'}</Pilula>
+                      {e.rotulo && e.relevante && <Pilula semPonto tom={TOM_TIPO[e.tipo ?? '']}>{e.rotulo}</Pilula>}
+                      {e.nova && <Pilula tom="azul">novo</Pilula>}
+                      {e.tem_prazo && <Pilula semPonto tom="suave">com prazo</Pilula>}
                     </div>
-                    <p className="mt-1.5 text-sm font-medium text-[#1c2026]">{e.nome}</p>
-                    {!!e.complementos?.length && <ul className="mt-1 space-y-0.5 text-xs text-neutral-600">{e.complementos.map((x, i) => <li key={i}>• {x}</li>)}</ul>}
-                    {e.resumo && <p className="mt-1.5 line-clamp-4 text-xs leading-relaxed text-neutral-600">{e.resumo}</p>}
+                    <p className="k-tempo-nome">{e.nome}</p>
+                    {!!e.complementos?.length && <ul className="k-tempo-mais">{e.complementos.map((x, n) => <li key={n}>• {x}</li>)}</ul>}
+                    {e.resumo && <p className="k-tempo-mais line-clamp-4">{e.resumo}</p>}
                     {(e.orgao || e.grau || e.publicacao) && (
-                      <p className="mt-1 text-[11px] text-neutral-400">{[e.orgao, e.grau, e.publicacao ? `publicada em ${dataBr(e.publicacao)}` : null].filter(Boolean).join(' · ')}</p>
+                      <p className="k-tempo-rodape">{[e.orgao, e.grau, e.publicacao ? `publicada em ${dataBr(e.publicacao)}` : null].filter(Boolean).join(' · ')}</p>
                     )}
                     {e.prazo_sugerido && !e.tem_prazo && (
-                      <p className="mt-1.5 rounded-xl bg-[#faf9f7] px-2.5 py-1.5 text-[11px] text-neutral-600">
-                        Prazo sugerido: <b>{e.prazo_sugerido.dias} dias{e.prazo_sugerido.dias_uteis ? ' úteis' : ''}</b> · {e.prazo_sugerido.descricao}. <span className="text-neutral-400">{e.prazo_sugerido.base}</span>
+                      <p className="k-tempo-sugestao">
+                        Prazo sugerido: <b>{e.prazo_sugerido.dias} dias{e.prazo_sugerido.dias_uteis ? ' úteis' : ''}</b> · {e.prazo_sugerido.descricao}. <span className="k-suave">{e.prazo_sugerido.base}</span>
                       </p>
                     )}
-                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                    <div className="k-tempo-acoes">
                       {advogado && e.relevante && !e.tem_prazo && (e.origem === 'djen' || e.prazo_sugerido) && (
-                        <button type="button" onClick={() => void criarPrazo(e)} disabled={ocupado === `prazo:${e.origem}:${e.id}`} className={botaoSec}><CalendarPlus className="w-3.5 h-3.5" /> Criar prazo sugerido</button>
+                        <Botao icone={CalendarPlus} onClick={() => void criarPrazo(e)} disabled={ocupado === `prazo:${e.origem}:${e.id}`}>Criar prazo sugerido</Botao>
                       )}
                       {e.nova && juridico && (
-                        <button type="button" onClick={() => void marcarVisto(e)} disabled={ocupado === `visto:${e.origem}:${e.id}`} className={botaoSec}><CheckCircle2 className="w-3.5 h-3.5" /> {e.origem === 'djen' ? 'Marcar lida' : 'Marcar visto'}</button>
+                        <Botao icone={CheckCircle2} onClick={() => void marcarVisto(e)} disabled={ocupado === `visto:${e.origem}:${e.id}`}>{e.origem === 'djen' ? 'Marcar lida' : 'Marcar visto'}</Botao>
                       )}
-                      {e.link && <a href={e.link} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs text-[#1c2026] hover:underline">Ver publicação <ExternalLink className="w-3 h-3" /></a>}
+                      {e.link && <a href={e.link} target="_blank" rel="noopener noreferrer" className="k-link">Ver publicação <ExternalLink className="w-3.5 h-3.5" /></a>}
                     </div>
-                  </div>
-                </li>
-              ))}
-            </ol>
-          )}
-          {eventos.length > limite && <button type="button" onClick={() => setLimite((l) => l + POR_PAGINA)} className={`${botaoSec} w-full justify-center`}>Mostrar mais {Math.min(POR_PAGINA, eventos.length - limite)} de {eventos.length - limite}</button>}
-        </section>
+                  </li>
+                ))}
+              </ol>
+            )}
+            {eventos.length > limite && <div className="mt-3"><Botao onClick={() => setLimite((l) => l + POR_PAGINA)}>Mostrar mais {Math.min(POR_PAGINA, eventos.length - limite)} de {eventos.length - limite}</Botao></div>}
+          </Grupo>
 
-          <section className="card-superficie space-y-4 rounded-[26px] p-5">
-          <div className="inline-flex flex-wrap rounded-full border border-black/[0.07] bg-[#faf9f7] p-1 text-xs font-medium">
-            {([['capa', 'Capa e partes', juridico], ['clientes', 'Clientes', true], ['equipe', 'Equipe', juridico]] as const).filter(([, , v]) => v).map(([v, r]) => (
-              <button key={v} type="button" onClick={() => setAba(v)} className={`rounded-full px-3 py-1.5 transition cursor-pointer ${aba === v ? 'bg-[#1c2026] text-white' : 'text-neutral-600 hover:text-[#1c2026]'}`}>{r}</button>
-            ))}
-          </div>
-          {aba === 'capa' && juridico && <SecaoCapa processoId={id} podeEditar={advogado} />}
-          {aba === 'clientes' && processo && (
-            <div className="space-y-5">
-              <SecaoClientes processo={processo} clientes={clientes} sessao={sessao} onAlterado={() => void carregar()} />
-              {advogado && <div className="border-t border-black/[0.06] pt-4"><SecaoResumoCliente processoId={id} /></div>}
-            </div>
-          )}
-          {aba === 'equipe' && juridico && (
-            <div className="space-y-5">
-              <EquipeDoProcesso processoId={id} equipeId={processo?.equipe_id} podeAlterar={advogado} onAlterado={() => void carregar()} />
-              <div className="border-t border-black/[0.06] pt-4"><SecaoEquipe processoId={id} sessao={sessao} /></div>
-            </div>
-          )}
-        </section>
+          <section id="dados-do-processo" className="k-grupo k-pilha">
+            <Abas opcoes={([['capa', 'Capa e partes', juridico], ['clientes', 'Clientes', true], ['equipe', 'Equipe', juridico]] as const).filter(([, , v]) => v).map(([v, r]) => ({ id: v, rotulo: r }))}
+              valor={aba} onChange={setAba} />
+            {aba === 'capa' && juridico && <SecaoCapa processoId={id} podeEditar={advogado} />}
+            {aba === 'clientes' && processo && (
+              <div className="k-pilha">
+                <SecaoClientes processo={processo} clientes={clientes} sessao={sessao} onAlterado={() => void tudoDeNovo()} />
+                {advogado && <><div className="k-linha-fina" /><SecaoResumoCliente processoId={id} /></>}
+              </div>
+            )}
+            {aba === 'equipe' && juridico && (
+              <div className="k-pilha">
+                <EquipeDoProcesso processoId={id} equipeId={processo?.equipe_id} podeAlterar={advogado} onAlterado={() => void carregar()} />
+                <div className="k-linha-fina" />
+                <SecaoEquipe processoId={id} sessao={sessao} />
+              </div>
+            )}
+          </section>
         </div>
 
-        {/* análise e dados */}
-        <aside className="space-y-5 xl:col-span-5">
-          <section className="card-superficie space-y-2 rounded-[26px] p-5">
-            <h2 className="flex items-center gap-2 text-base font-semibold text-[#1c2026]"><Clock3 className="h-4 w-4 text-neutral-500" /> Prazos do processo</h2>
-            {an.prazos.length === 0 ? <p className="text-xs text-neutral-500">Nenhum prazo ligado a este processo.</p> : an.prazos.map((z) => (
-              <div key={z.id} className="flex items-center justify-between gap-2 border-t border-black/[0.05] py-2 text-xs first:border-0">
-                <span className={z.situacao === 'aberto' ? 'text-[#1c2026]' : 'text-neutral-400 line-through'}>{z.descricao}</span>
-                <span className="flex shrink-0 items-center gap-2">
-                  <span className="tabular-nums text-neutral-600">{dataBr(String(z.vencimento).slice(0, 10))}</span>
-                  <PilulaPrazo vencimento={String(z.vencimento)} situacao={z.situacao} />
-                  {z.situacao === 'aberto' && advogado && (
-                    <button type="button" disabled={ocupado === `cumprir:${z.id}`} onClick={() => void agir(`cumprir:${z.id}`, async () => { await prazosApi.cumprir(z.id); setDesfazer({ id: z.id, descricao: z.descricao, acao: 'cumprido' }); }, 'Prazo cumprido.')}
-                      className="rounded-full bg-[#17191e] px-2.5 py-1 text-[11px] font-medium text-white cursor-pointer disabled:opacity-50">Cumprir</button>
-                  )}
-                </span>
+        {/* prazos, análise e dados */}
+        <aside className="k-pilha">
+          {juridico && (
+            <section id="prazos-do-processo" className="k-grupo k-pilha">
+              <div className="sl-cab k-cab">
+                <span className="sl-cab-icone"><CalendarClock className="w-[17px] h-[17px]" strokeWidth={1.7} /></span>
+                <h2 className="sl-cab-titulo">Prazos do processo {prazos.dados && <span className="k-suave">({fatais.length})</span>}</h2>
               </div>
-            ))}
-          </section>
+              {prazos.falha ? <FalhaAoCarregar oQue="os prazos deste processo" motivo={prazos.falha.motivo} onTentar={() => void prazos.carregar()} />
+                : !prazos.dados ? <p className="k-suave">Carregando…</p>
+                  : fatais.length ? <ListaAfazeres itens={fatais} hoje={prazos.dados.hoje} curta concluindo={acoes.concluindo}
+                    onCumprir={(i) => void acoes.cumprir(i)} onAbrir={abrirItem} />
+                    : <p className="k-proximo-nada">Nenhum prazo fatal em aberto.</p>}
+              {encerrados.length > 0 && (
+                <details className="k-encerrados">
+                  <summary><History className="w-3.5 h-3.5" /> Cumpridos e perdidos ({encerrados.length})</summary>
+                  <div className="k-lista">
+                    {encerrados.map((z) => (
+                      <div key={z.id} className="k-linha">
+                        <span className="k-linha-corpo"><b>{z.descricao}</b><small>{dataBr(String(z.vencimento).slice(0, 10))}</small></span>
+                        <Pilula tom={z.situacao === 'perdido' ? 'urgente' : 'ok'}>{z.situacao === 'perdido' ? 'Perdido' : 'Cumprido'}</Pilula>
+                      </div>
+                    ))}
+                  </div>
+                </details>
+              )}
+            </section>
+          )}
 
-          <section className="card-superficie space-y-3 rounded-[26px] p-5">
-            <h2 className="flex items-center gap-2 text-base font-semibold text-[#1c2026]"><BellRing className="h-4 w-4 text-neutral-500" /> Pede atenção <span className="text-sm font-normal text-neutral-400">({an.pede_atencao.length})</span></h2>
+          <Grupo icone={BellRing} titulo={<>Pede atenção <span className="k-suave">({an.pede_atencao.length})</span></>}>
             {an.pede_atencao.length === 0 ? (prazosUrgentes > 0 ? (
-              <p className="flex items-center gap-2 rounded-2xl bg-[color-mix(in_srgb,var(--sem-vermelho)_10%,transparent)] px-3 py-2 text-xs font-medium text-[var(--sem-vermelho)]"><Clock3 className="h-3.5 w-3.5 shrink-0" /> {prazosUrgentes === 1 ? '1 prazo vencido ou que vence hoje' : `${prazosUrgentes} prazos vencidos ou que vencem hoje`}: veja em “Prazos do processo”.</p>
+              <p className="k-aviso" data-tom="urgente">{prazosUrgentes === 1 ? '1 prazo vencido ou que vence hoje' : `${prazosUrgentes} prazos vencidos ou que vencem hoje`}: veja em “Prazos do processo”.</p>
             ) : (
-              <p className="rounded-2xl bg-[#f3f1ec] px-3 py-2 text-xs text-neutral-600">Nenhum andamento ou publicação dos últimos 60 dias pede atenção.</p>
-            )) : an.pede_atencao.map((e) => (
-              <button key={`${e.origem}-${e.id}`} type="button" onClick={() => irPara(e)} className="w-full rounded-2xl border border-black/[0.06] bg-[#faf9f7] p-3 text-left transition hover:border-black/25 cursor-pointer">
-                <div className="flex items-center gap-1.5 text-[11px]"><b className="tabular-nums text-[#1c2026]">{dataBr(e.data)}</b>{e.rotulo && <span className={`rounded-full px-2 py-0.5 font-semibold ${TOM_TIPO[e.tipo ?? ''] ?? 'bg-[#f3f1ec]'}`}>{e.rotulo}</span>}</div>
-                <p className="mt-1 text-xs font-medium text-[#1c2026]">{e.nome}</p>
-                <p className="text-[11px] text-[var(--sem-amarelo)]">{e.motivo}</p>
-              </button>
-            ))}
-          </section>
+              <p className="k-suave">Nenhum andamento ou publicação dos últimos 60 dias pede atenção.</p>
+            )) : (
+              <div className="k-lista">
+                {an.pede_atencao.map((e) => (
+                  <button key={`${e.origem}-${e.id}`} type="button" onClick={() => irPara(e)} className="k-linha k-linha-clicavel w-full text-left">
+                    <span className="k-linha-corpo">
+                      <b>{e.nome}</b>
+                      <small>{dataBr(e.data)}{e.rotulo ? ` · ${e.rotulo}` : ''}</small>
+                      <small className="k-texto-alerta">{e.motivo}</small>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </Grupo>
 
-          <TrabalhoDoProcesso processoId={id} numeroCnj={processo?.numero_cnj ?? null} juridico={juridico} onMudou={() => { void carregar(); onAtualizarResumo?.(); }} />
+          <TrabalhoDoProcesso processoId={id} numeroCnj={processo?.numero_cnj ?? null} juridico={juridico} onMudou={() => { void tudoDeNovo(); onAtualizarResumo?.(); }} />
 
-          <section className="card-superficie space-y-3 rounded-[26px] p-5">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="flex items-center gap-2 text-base font-semibold text-[#1c2026]">{an.resumo.fonte === 'ia' ? <Bot className="h-4 w-4 text-neutral-500" /> : <Sparkles className="h-4 w-4 text-neutral-500" />} Análise</h2>
-              <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${an.resumo.fonte === 'ia' ? 'bg-[var(--r-sup-3)] text-[var(--r-tinta)]' : 'bg-[#f3f1ec] text-neutral-600'}`}>
-                {an.resumo.fonte === 'ia' ? `IA${an.resumo.provedor ? ` · ${an.resumo.provedor}` : ''}` : 'Regras do Rito'}
-              </span>
-            </div>
-            <p className="whitespace-pre-line text-[13px] leading-relaxed text-neutral-700">{an.resumo.texto}</p>
-            {an.resumo.aviso && <p className="text-[11px] text-neutral-600">{an.resumo.aviso}</p>}
-            <p className="text-[11px] text-neutral-400">A análise aponta; quem decide prazo e estratégia é o advogado. Com IA, a resposta é descartada se trouxer data ou número que não esteja no processo.</p>
-          </section>
+          <Grupo icone={an.resumo.fonte === 'ia' ? Bot : Sparkles} titulo="Análise"
+            extra={<Pilula semPonto tom={an.resumo.fonte === 'ia' ? 'azul' : 'suave'}>{an.resumo.fonte === 'ia' ? `IA${an.resumo.provedor ? ` · ${an.resumo.provedor}` : ''}` : 'Regras do Rito'}</Pilula>}>
+            <p className="whitespace-pre-line text-[14px] leading-relaxed">{an.resumo.texto}</p>
+            {an.resumo.aviso && <p className="k-tempo-rodape">{an.resumo.aviso}</p>}
+            <p className="k-tempo-rodape">A análise aponta; quem decide prazo e estratégia é o advogado. Com IA, a resposta é descartada se trouxer data ou número que não esteja no processo.</p>
+          </Grupo>
 
           <CerebroProcesso processoId={id} />
 
           {(advogado || consultaAutorizada) && <PerguntarAutos processoId={id} />}
 
           {juridico && <Peticionar processoId={id} advogado={advogado} aprova={sessao.permissoes.aprova} />}
-
-
-
         </aside>
       </div>
+
+      {cartao && <CartaoAberto cardId={cartao} sessao={sessao} onFechar={() => setCartao(null)} onMudou={() => void prazos.mudou()} />}
+      {acoes.janelas}
 
       {modalEditar && processo && (
         <ModalEditarProcesso
@@ -455,12 +481,12 @@ export function ProcessoAberto({ id, sessao, clientes, onVoltar, onArquivado, on
   );
 }
 
-function Alerta({ tipo, children, onFechar }: { tipo: 'ok' | 'erro' | 'atencao'; children: React.ReactNode; onFechar?: () => void }) {
-  const tom = tipo === 'ok' ? 'bg-[#dff2ea] border-[#bde3d3] text-[#174f3d]' : tipo === 'erro' ? 'bg-red-50 border-red-200 text-red-800' : 'bg-[#fdf6e7] border-[#f1dfb5] text-[#7a4d0e]';
+function Aviso({ tom, children, onFechar }: { tom: 'ok' | 'urgente' | 'alerta'; children: React.ReactNode; onFechar?: () => void }) {
   return (
-    <div className={`flex items-start justify-between gap-3 rounded-2xl border px-4 py-2.5 text-xs font-medium ${tom}`}>
-      <span className="flex items-start gap-2">{tipo !== 'ok' && <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />}{children}</span>
-      {onFechar && <button type="button" onClick={onFechar} aria-label="Fechar" className="cursor-pointer"><X className="h-3.5 w-3.5" /></button>}
+    <div className="k-aviso k-falha" data-tom={tom} role={tom === 'ok' ? 'status' : 'alert'}>
+      {tom !== 'ok' && <AlertTriangle className="w-4 h-4 shrink-0" />}
+      <span className="flex-1 min-w-0">{children}</span>
+      {onFechar && <button type="button" onClick={onFechar} aria-label="Fechar" className="cursor-pointer"><X className="w-4 h-4" /></button>}
     </div>
   );
 }

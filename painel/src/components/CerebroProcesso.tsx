@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { BookOpen, Bot, ChevronDown, ExternalLink, Loader2, MessageCircle, Scale } from 'lucide-react';
 import { ErroApi } from '../lib/api';
 import { cerebroApi, type CerebroProcesso as Cerebro } from '../lib/api-cerebro';
+import { Grupo, Pilula } from '../ui/kit';
 
 const dataBr = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 const ehLink = (s: string | null) => !!s && /^https:\/\//.test(s);
@@ -31,17 +32,8 @@ export function CerebroProcesso({ processoId }: { processoId: number }) {
   }, [carregar]);
 
   return (
-    <section className="card-superficie space-y-3 rounded-[26px] p-5">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-base font-semibold text-[#1c2026]">
-          <Scale className="h-4 w-4 text-neutral-500" /> O que a lei diz
-        </h2>
-        {c && (
-          <span className="rounded-full bg-[#f3f1ec] px-2.5 py-0.5 text-[11px] font-medium text-neutral-600">
-            {c.ramo === 'trabalho' ? 'Trabalhista (CLT + CPC)' : c.ramo === 'juizado' ? 'Juizado Especial (Lei 9.099)' : 'Cível (CPC)'}
-          </span>
-        )}
-      </div>
+    <Grupo icone={Scale} titulo="O que a lei diz" className="k-pilha"
+      extra={c ? <Pilula semPonto tom="suave">{c.ramo === 'trabalho' ? 'Trabalhista (CLT + CPC)' : c.ramo === 'juizado' ? 'Juizado Especial (Lei 9.099)' : 'Cível (CPC)'}</Pilula> : undefined}>
       {erro && <p className="text-xs text-red-700">{erro}</p>}
       {!c && !erro && (
         <p className="flex items-center gap-2 text-xs text-neutral-500">
@@ -133,6 +125,6 @@ export function CerebroProcesso({ processoId }: { processoId: number }) {
           </p>
         </>
       )}
-    </section>
+    </Grupo>
   );
 }

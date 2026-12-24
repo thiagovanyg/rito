@@ -12,7 +12,13 @@ export interface NumerosDoDia {
   novidades: { publicacoes: number | null; publicacoes_sem_cartao: number | null; andamentos: number | null; contatos: number | null };
 }
 
+export interface FiltroAfazeres { processo?: number; cliente?: number }
+
 export const afazeresApi = {
-  listar: () => api<Afazeres>('/api/afazeres', { porEquipe: true }),
+  /** com filtro (processo ou cliente), vêm só os dele, sem o recorte por equipe */
+  listar: (filtro?: FiltroAfazeres) => {
+    const q = filtro?.processo ? `?processo=${filtro.processo}` : filtro?.cliente ? `?cliente=${filtro.cliente}` : '';
+    return api<Afazeres>(`/api/afazeres${q}`, { porEquipe: !q });
+  },
   numeros: () => api<NumerosDoDia>('/api/afazeres/numeros', { porEquipe: true }),
 };

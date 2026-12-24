@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { CalendarClock, Check, ListChecks, SquareKanban, X } from 'lucide-react';
 import { equipeApi, ErroApi, prazosApi, type SessaoRito } from '../../lib/api';
 import { tarefasApi } from '../../lib/api-agenda';
-import { afazeresApi } from '../../lib/api-afazeres';
+import { afazeresApi, type FiltroAfazeres } from '../../lib/api-afazeres';
 import { fluxosApi, type DetalheCard, type DetalheFluxo, type FluxoComFases } from '../../lib/api-fluxos';
 import { adiados } from '../../lib/adiados';
 import type { Afazer, Afazeres, TipoAfazer } from '../../lib/afazeres';
@@ -31,15 +31,16 @@ export function abrirProcesso(id: number) {
 const mensagem = (e: unknown, padrao: string) => (e instanceof ErroApi ? e.message : padrao);
 
 /** A lista inteira do servidor. `dados` null = ainda não respondeu; `falha` nunca vira lista vazia. */
-export function useAfazeres(aoMudar?: () => void) {
+export function useAfazeres(aoMudar?: () => void, filtro?: FiltroAfazeres) {
+  const { processo, cliente } = filtro ?? {};
   const [dados, setDados] = useState<Afazeres | null>(null);
   const [falha, setFalha] = useState<{ motivo: string | null } | null>(null);
   const avisar = useRef(aoMudar);
   avisar.current = aoMudar;
   const carregar = useCallback(async () => {
-    try { setDados(await afazeresApi.listar()); setFalha(null); }
+    try { setDados(await afazeresApi.listar({ processo, cliente })); setFalha(null); }
     catch (e) { setFalha({ motivo: e instanceof ErroApi && e.status === 403 ? e.message : null }); }
-  }, []);
+  }, [processo, cliente]);
   const mudou = useCallback(async () => { await carregar(); avisar.current?.(); }, [carregar]);
   useEffect(() => { void carregar(); }, [carregar]);
   // mover cartão espera o "Desfazer" antes de gravar: quando grava, a lista é relida

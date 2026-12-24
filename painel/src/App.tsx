@@ -144,7 +144,16 @@ export function App() {
     window.addEventListener('rito:abrir-processo', abrir);
     window.addEventListener('rito:ir', ir);
     window.addEventListener('rito:abrir-peca', abrirPeca);
+    const abrirCliente = (e: Event) => {
+      const id = Number((e as CustomEvent<number>).detail);
+      if (!id) return;
+      setCasoAberto(null);
+      setClienteAlvo((c) => ({ id, n: (c?.n || 0) + 1 }));
+      setSecao('clientes');
+    };
+    window.addEventListener('rito:abrir-cliente', abrirCliente);
     return () => {
+      window.removeEventListener('rito:abrir-cliente', abrirCliente);
       window.removeEventListener('rito:abrir-processo', abrir);
       window.removeEventListener('rito:ir', ir);
       window.removeEventListener('rito:abrir-peca', abrirPeca);

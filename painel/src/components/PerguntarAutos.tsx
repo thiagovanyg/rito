@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { BookMarked, BookOpenText, Check, FileText, Loader2, RefreshCw, Search } from 'lucide-react';
 import { api, ErroApi } from '../lib/api';
 import { acervoApi } from '../lib/api-acervo';
+import { Grupo, Botao } from '../ui/kit';
 
 // atos do juízo que podem ir para o acervo de jurisprudência (petições e documentos das partes não)
 const EH_DECISAO = /senten|ac[oó]rd|decis|ementa|liminar|tutela/i;
@@ -115,15 +116,8 @@ export function PerguntarAutos({ processoId }: { processoId: number }) {
   });
 
   return (
-    <section className="card-superficie space-y-3 rounded-[26px] p-5">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-base font-semibold text-[#1c2026]"><BookOpenText className="h-4 w-4 text-neutral-500" /> Perguntar aos autos</h2>
-        {docs && docs.length > 0 && (
-          <button type="button" onClick={() => setVerDocs((v) => !v)} className="text-[11px] text-neutral-500 hover:text-[#1c2026] cursor-pointer">
-            {marcados.size ? `${marcados.size} documento(s) escolhido(s)` : 'Escolher documentos'}
-          </button>
-        )}
-      </div>
+    <Grupo icone={BookOpenText} titulo="Perguntar aos autos" className="k-pilha"
+      extra={docs && docs.length > 0 ? <Botao onClick={() => setVerDocs((v) => !v)}>{marcados.size ? `${marcados.size} documento(s) escolhido(s)` : 'Escolher documentos'}</Botao> : undefined}>
 
       {docs === null && !erro ? (
         <p className="flex items-center gap-1.5 text-xs text-neutral-500"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Carregando a lista de documentos…</p>
@@ -210,6 +204,6 @@ export function PerguntarAutos({ processoId }: { processoId: number }) {
         Os documentos são baixados pelo MNI e lidos no servidor, sem OCR na nuvem, e não ficam guardados. À IA do escritório vão só os
         trechos que respondem à pergunta; resposta sem citação ou com número que não está nos autos é descartada. Confira sempre no trecho.
       </p>
-    </section>
+    </Grupo>
   );
 }

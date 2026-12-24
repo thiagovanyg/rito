@@ -98,6 +98,18 @@ export function etiquetaDe(i: Afazer, hoje: string): { rotulo: string; tom: TomP
     : { rotulo: 'Definir prazo', tom: 'alerta', cor: 'amarelo', completo: 'Ninguém conferiu o prazo desta publicação' };
 }
 
+/**
+ * O que o topo do processo e da ficha do cliente mostra: o prazo fatal em aberto mais próximo (nunca tarefa, nunca o já
+ * cumprido ou perdido), quantos outros há e quantas publicações ainda estão sem data. Sem data nenhuma, o destaque é a
+ * publicação a definir: nunca "nenhum prazo".
+ */
+export function proximoFatal(itens: Afazer[]): { item: Afazer | null; outros: number; semData: number } {
+  const abertos = itens.filter((i) => ehFatal(i) && !i.feito && !i.perdido)
+    .sort((a, b) => semFim(a.data).localeCompare(semFim(b.data)) || a.chave.localeCompare(b.chave, 'pt-BR', { numeric: true }));
+  const item = abertos[0] ?? null;
+  return { item, outros: Math.max(0, abertos.length - 1), semData: abertos.filter((i) => !i.data).length };
+}
+
 /** Os números do menu e da Home: só prazos fatais contam como urgência; tarefas têm a contagem delas. */
 export function contar(itens: Afazer[], hoje: string) {
   const abertos = itens.filter((i) => !i.feito && !i.perdido);
