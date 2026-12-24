@@ -272,7 +272,7 @@ export async function rotasAutos(req, caminho, corpo, u, _params, { fetchFn, bai
   let trechos = [];
   const faltando = escolhidos.filter((d) => !doCache(`${contaId}:${u.id}:${p.id}:${d.id_documento}`));
   // sem credencial que possa usar agora (ou autorização retirada), nem o que já está no cache é entregue
-  if (!cred) falha(409, `Sem credencial do PJe do ${String(p.tribunal).toUpperCase()} para ler os autos: o responsável cadastra em Monitoramento › Configurações e pode autorizar você.`);
+  if (!cred) falha(409, `Sem credencial do PJe do ${String(p.tribunal).toUpperCase()} para ler os autos: o responsável cadastra em Minha conta › Certificado e PJe e pode autorizar você.`);
   const ler = async () => {
     const prazo = Date.now() + PRAZO_PERGUNTA_MS;
     let bytes = 0;

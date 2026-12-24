@@ -57,7 +57,7 @@ export class ErroMeta extends Error {
 
 /** chamada à Graph API com o token no cabeçalho e o appsecret_proof; devolve o JSON ou lança ErroMeta */
 export async function graph(cfg, caminho, { metodo = 'GET', params = {}, corpo = null, token = cfg.token, fetchFn = fetch } = {}) {
-  if (!token) throw new ErroMeta('Falta o token da Meta (Configurações > Meta).', 409);
+  if (!token) throw new ErroMeta('Falta o token da Meta (Integrações › Instagram e anúncios).', 409);
   const u = new URL(`${GRAPH()}/${VERSAO()}/${String(caminho).replace(/^\/+/, '')}`);
   for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null) u.searchParams.set(k, typeof v === 'string' ? v : JSON.stringify(v));
   if (cfg.appSecret) u.searchParams.set('appsecret_proof', crypto.createHmac('sha256', cfg.appSecret).update(token).digest('hex'));
@@ -75,7 +75,7 @@ export async function graph(cfg, caminho, { metodo = 'GET', params = {}, corpo =
   const dados = await r.json().catch(() => null);
   if (!r.ok || dados?.error) {
     const e = dados?.error || {};
-    const msg = e.code === 190 ? 'O token da Meta venceu ou foi revogado: gere outro e salve em Configurações > Meta.'
+    const msg = e.code === 190 ? 'O token da Meta venceu ou foi revogado: gere outro e salve em Integrações › Instagram e anúncios.'
       : e.code === 10 || e.code === 200 ? `A Meta recusou por falta de permissão (${e.message || 'permissão'}). Confira as permissões do app.`
         : e.code === 551 || /outside of allowed window|24 hour/i.test(e.message || '') ? 'Fora da janela de 24 horas da Meta: só dá para responder no Instagram até 24 h depois da última mensagem da pessoa.'
           : `Meta: ${e.message || `erro ${r.status}`}`;
@@ -215,7 +215,7 @@ export function lerMensagensInstagram(corpo, igContaId) {
 /** resposta da equipe pelo Instagram (chamada por whatsapp.enviarTexto quando o jid é "ig:") */
 export async function enviarInstagram(contaId, jid, texto, { fetchFn } = {}) {
   const cfg = await lerMeta();
-  if (!cfg?.token || !cfg.pagina_id) throw new ErroMeta('O Instagram do escritório não está conectado (Configurações > Meta).', 409);
+  if (!cfg?.token || !cfg.pagina_id) throw new ErroMeta('O Instagram do escritório não está conectado (Integrações › Instagram e anúncios).', 409);
   const igsid = String(jid).slice(3);
   const tokenPg = await tokenDaPagina(cfg, fetchFn);
   const r = await graph(cfg, `${cfg.pagina_id}/messages`, {
@@ -471,7 +471,7 @@ export async function rotasMeta(req, caminho, corpo, u, params, { fetchFn } = {}
   if (caminho === '/api/meta/leads/buscar' && m === 'POST') {
     exigirDono(u);
     const cfg = await lerMeta();
-    if (!cfg?.token || !cfg.pagina_id) falha(409, 'Salve antes o token e o ID da página (Configurações > Meta).');
+    if (!cfg?.token || !cfg.pagina_id) falha(409, 'Salve antes o token e o ID da página (Integrações › Instagram e anúncios).');
     try { return [200, await buscarLeads(cfg, { fetchFn })]; } catch (e) { falha(e.status || 502, e.message); }
   }
 

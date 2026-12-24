@@ -248,8 +248,8 @@ export async function rotasPeticoes(req, caminho, corpo, u, params) {
     const impedimentos = [];
     const avisos = [];
     const cert = cred?.certificado || null;
-    if (!cred) impedimentos.push(`Sem certificado para o ${String(p.tribunal).toUpperCase()}: o responsável cadastra em Monitoramento › Configurações e pode autorizar você a protocolar com o dele.`);
-    else if (!cred.tem_a1) impedimentos.push('A credencial deste tribunal está sem o certificado A1: o responsável envia o .pfx em Monitoramento › Configurações.');
+    if (!cred) impedimentos.push(`Sem certificado para o ${String(p.tribunal).toUpperCase()}: o responsável cadastra em Minha conta › Certificado e PJe e pode autorizar você a protocolar com o dele.`);
+    else if (!cred.tem_a1) impedimentos.push('A credencial deste tribunal está sem o certificado A1: o responsável envia o .pfx em Minha conta › Certificado e PJe.');
     if (!p.aprovacao) impedimentos.push('Falta um advogado aprovar a versão final desta petição.');
     if (cert?.valido_ate) {
       const dias = Math.floor((new Date(cert.valido_ate).getTime() - Date.now()) / 86_400_000);
@@ -298,7 +298,7 @@ export async function rotasPeticoes(req, caminho, corpo, u, params) {
     const proc = await linha('SELECT id, tribunal, numero_limpo FROM processos WHERE id = $1', [p.processo_id]);
     // a própria credencial, ou a do responsável se a autorização valer neste instante
     const cred = await credencialDe(u, proc.tribunal, 'protocolar');
-    if (!cred.pfx) falha(409, 'Para protocolar falta o certificado A1: o responsável envia o .pfx em Monitoramento › Configurações.');
+    if (!cred.pfx) falha(409, 'Para protocolar falta o certificado A1: o responsável envia o .pfx em Minha conta › Certificado e PJe.');
 
     // trava: só um envio por vez (a segunda tentativa simultânea não acha a linha na situação de antes)
     const trava = await query(`UPDATE peticoes SET situacao = 'enviando', enviado_em = now(), protocolado_por = $2, certificado_de = $3, tentativas = tentativas + 1, atualizado_em = now()

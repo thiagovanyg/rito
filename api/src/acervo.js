@@ -186,7 +186,7 @@ export async function guardarDoProcesso(u, processoId, idDocumento, { baixar = c
   const ja = await linha(`SELECT ${COLUNAS_RESUMO} FROM acervo_decisoes WHERE processo_id = $1 AND id_documento = $2`, [p.id, d.id_documento]);
   if (ja) return { decisao: ja, nova: false };
   const cred = await credencialPje(u, p.tribunal);
-  if (!cred) falha(409, `Cadastre a sua credencial do PJe do ${String(p.tribunal).toUpperCase()} (Configurações > Tribunais) para guardar decisões dele.`);
+  if (!cred) falha(409, `Cadastre a sua credencial do PJe do ${String(p.tribunal).toUpperCase()} (Minha conta › Certificado e PJe) para guardar decisões dele.`);
   const fuso = await fusoDoTribunal(p.tribunal);
   let res;
   try {
@@ -319,7 +319,7 @@ export async function rotasAcervo(req, caminho, corpo, u, params, { fetchFn, bai
     if (u.via_token) falha(403, 'Importe com login, não com token de API.');
     const limite = Math.min(Math.max(Number(corpo?.limite) || 5, 1), MAX_IMPORTAR);
     const tribunais = (await linhas('SELECT tribunal FROM credenciais_mni WHERE usuario_id = $1', [u.id])).map((x) => x.tribunal);
-    if (!tribunais.length) falha(409, 'Cadastre a sua credencial do PJe (Configurações > Tribunais) para importar as decisões dos processos.');
+    if (!tribunais.length) falha(409, 'Cadastre a sua credencial do PJe (Minha conta › Certificado e PJe) para importar as decisões dos processos.');
     const ignorar = Array.isArray(corpo?.ignorar) ? corpo.ignorar.map(String).filter((x) => /^\d+:[A-Za-z0-9._-]{1,80}$/.test(x)).slice(-MAX_IGNORAR) : [];
     const pendentes = `FROM processo_documentos pd JOIN processos p ON p.id = pd.processo_id
       WHERE COALESCE(p.nivel_sigilo, 0) = 0 AND COALESCE(pd.nivel_sigilo, 0) = 0 AND p.tribunal = ANY($1)
@@ -442,7 +442,7 @@ export async function rotasAcervo(req, caminho, corpo, u, params, { fetchFn, bai
     if (!d) falha(404, 'Decisão não encontrada no acervo.');
     const { gerarTexto, lerIa, PROVEDORES } = await import('./ia.js');
     const cfg = await lerIa();
-    if (!cfg || cfg.provedor === 'nenhum') falha(409, 'A IA do escritório está desligada (Configurações > WhatsApp > IA do assistente).');
+    if (!cfg || cfg.provedor === 'nenhum') falha(409, 'A IA do escritório está desligada (Inteligência artificial › IA do assistente).');
     const t = d.texto.replace(/\f/g, '\n');
     const base = t.length > 9000 ? `${t.slice(0, 4500)}\n[...]\n${t.slice(-4500)}` : t;
     const gerado = await gerarTexto({ sistema: SISTEMA_EMENTA, usuario: base }, { fetchFn, cfg });

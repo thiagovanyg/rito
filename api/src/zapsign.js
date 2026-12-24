@@ -110,10 +110,10 @@ export function apresentarConfig(cfg, urlBase, { podeVerEndereco }) {
 async function chamar(contaId, cfg, metodo, caminho, corpo) {
   try { return await chamarSemRegistro(contaId, cfg, metodo, caminho, corpo); } catch (e) {
     const m = String(e.message || e);
-    const dica = /recusou a chave/.test(m) ? 'Em Configurações › CRM e contratos, cole de novo a chave da API e confira se o modo (teste ou produção) é o mesmo da conta no ZapSign.'
+    const dica = /recusou a chave/.test(m) ? 'Em Integrações › CRM e contratos, cole de novo a chave da API e confira se o modo (teste ou produção) é o mesmo da conta no ZapSign.'
       : /Não consegui falar/.test(m) ? 'Confira a internet do servidor e tente de novo em alguns minutos.'
-        : /Cadastre a chave/.test(m) ? 'Cadastre a chave da API em Configurações › CRM e contratos.'
-          : 'Confira o modelo do contrato e as variáveis em Configurações › CRM e contratos. Se repetir, peça ajuda com esta mensagem.';
+        : /Cadastre a chave/.test(m) ? 'Cadastre a chave da API em Integrações › CRM e contratos.'
+          : 'Confira o modelo do contrato e as variáveis em Integrações › CRM e contratos. Se repetir, peça ajuda com esta mensagem.';
     await registrarLog({ integracao: 'zapsign', nivel: 'erro', etapa: `Falar com o ZapSign (${metodo} ${String(caminho).replace(/[0-9a-f-]{12,}/gi, '…').slice(0, 40)})`, mensagem: m, dica, detalhe: { modo: cfg.modo, status: e.status || 0 } });
     throw e;
   }
@@ -121,7 +121,7 @@ async function chamar(contaId, cfg, metodo, caminho, corpo) {
 async function chamarSemRegistro(contaId, cfg, metodo, caminho, corpo) {
   const base = baseDe(cfg.modo);
   const chave = tokenDaApi(contaId, cfg);
-  if (!base || !chave) falha(409, 'Cadastre a chave da API do ZapSign em Configurações › Integrações › ZapSign.');
+  if (!base || !chave) falha(409, 'Cadastre a chave da API do ZapSign em Integrações › CRM e contratos.');
   let r;
   try {
     r = await fetch(`${base}${caminho}`, {
@@ -165,9 +165,9 @@ function telefoneParaApi(valor) {
  */
 export async function gerarContrato(cardId, { usuario = null, req = null, contaId = null } = {}) {
   const cfg = await lerConfigZapsign();
-  if (!cfg.modelo_id) falha(409, 'Cadastre o modelo do contrato em Configurações › Integrações › ZapSign.');
+  if (!cfg.modelo_id) falha(409, 'Cadastre o modelo do contrato em Integrações › CRM e contratos.');
   const simulado = cfg.modo === 'simulado';
-  if (!simulado && !cfg.token_cifrado) falha(409, 'Cadastre a chave da API do ZapSign em Configurações › Integrações › ZapSign.');
+  if (!simulado && !cfg.token_cifrado) falha(409, 'Cadastre a chave da API do ZapSign em Integrações › CRM e contratos.');
   const conta = contaId || usuario?.conta_id || (await linha('SELECT conta_atual() AS id')).id;
   const card = usuario ? await buscarCard(cardId, usuario) : await lerCard(cardId);
   if (!card) falha(404, 'Cartão não encontrado.');

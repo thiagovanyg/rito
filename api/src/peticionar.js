@@ -184,7 +184,7 @@ export function lerRespostaEntrega(xml, anexos = new Map(), { fuso = '-03:00' } 
 // Erro com `incerto` = o pedido saiu inteiro e a resposta não chegou: pode ter entrado. Recusa do tribunal (Fault,
 // sucesso=false, HTTP 4xx) e falha antes de enviar não são incertas.
 export async function protocolarPeticao({ endpoint, cpf, senha, pfx, pfxSenha, numero, arquivos, fuso = '-03:00', agora = new Date() }) {
-  if (!pfx) throw new ErroMni('Para protocolar, cadastre o certificado A1 em Monitoramento › Configurações (só o responsável pelo escritório): a petição é assinada com ele.', { recusado: true });
+  if (!pfx) throw new ErroMni('Para protocolar, cadastre o certificado A1 em Minha conta › Certificado e PJe (só o responsável pelo escritório): a petição é assinada com ele.', { recusado: true });
   const cert = await abrirPfx(pfx, pfxSenha);
   const data = dataHoraBrasilia(agora);
   const cadeia = await cadeiaPkiPath(cert.cadeia);

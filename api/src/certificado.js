@@ -47,7 +47,7 @@ export function abrirCredencial(c) {
 export async function exigirConsulta(u) {
   exigirJuridico(u);
   if (!PAPEIS[u.papel].advogado && !(await autorizado(u, 'consultar'))) {
-    falha(403, 'Consultar o PJe precisa da autorização do responsável pelo escritório (Monitoramento › Configurações).');
+    falha(403, 'Consultar o PJe precisa da autorização do responsável pelo escritório (Minha conta › Certificado e PJe).');
   }
 }
 

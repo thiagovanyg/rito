@@ -21,7 +21,7 @@ const apresentarCredencial = (c) => ({
 
 export async function credencialDe(u, tribunal, uso = 'consultar') {
   const c = await linhaDaCredencial(u, tribunal, uso);
-  if (!c) falha(409, `Sem credencial do PJe do ${String(tribunal).toUpperCase()} (MNI): o responsável cadastra em Monitoramento › Configurações e pode autorizar você a usar a dele.`);
+  if (!c) falha(409, `Sem credencial do PJe do ${String(tribunal).toUpperCase()} (MNI): o responsável cadastra em Minha conta › Certificado e PJe e pode autorizar você a usar a dele.`);
   return abrirCredencial(c);
 }
 

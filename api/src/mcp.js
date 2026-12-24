@@ -229,7 +229,7 @@ const INSTRUCOES = 'Rito: sistema do escritório de advocacia. Só leitura, com 
 export async function tratarMcp(req, corpo, u, executar) {
   if (req.method !== 'POST') return [405, { erro: 'Use POST.' }, { Allow: 'POST' }];
   if (req.headers.origin) return [403, { erro: 'Este endereço não aceita chamadas de navegador.' }];
-  if (!u.via_token || u.escopo !== 'mcp') return [403, { erro: 'Use um acesso criado em Configurações › Conectar ao Claude.' }];
+  if (!u.via_token || u.escopo !== 'mcp') return [403, { erro: 'Use um acesso criado em Integrações › Conectar ao Claude.' }];
   // o escritório precisa estar com o MCP ligado e a pessoa ainda liberada (o dono pode desligar ou tirar um cargo a qualquer hora)
   const liberado = await comConta(u.conta_id, async () => {
     const cfg = await configMcp();

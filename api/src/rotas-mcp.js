@@ -116,7 +116,7 @@ export async function rotasMcp(req, caminho, corpo, u) {
   // criar um acesso (o valor aparece só aqui)
   if (caminho === '/api/conectar-claude/acessos' && m === 'POST') {
     const cfg = await configMcp();
-    if (!cfg.ligado) falha(409, 'O acesso do Claude está desligado. O responsável pelo escritório precisa ligar em Configurações › Conectar ao Claude.');
+    if (!cfg.ligado) falha(409, 'O acesso do Claude está desligado. O responsável pelo escritório precisa ligar em Integrações › Conectar ao Claude.');
     const eu = await linha('SELECT papel, cargo_id FROM usuarios WHERE id = $1', [u.id]);
     if (!podeTerAcesso(cfg, eu)) falha(403, 'O responsável pelo escritório não liberou este acesso para o seu cargo.');
     const nome = texto(corpo?.nome, { campo: 'o nome', max: 80 }) || 'Claude';

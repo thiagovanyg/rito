@@ -141,8 +141,8 @@ export async function salvarProvedor(u, provedor, corpo, req) {
 export async function provedorPronto(provedor) {
   const cfg = await lerProvedor(provedor);
   const p = PROVEDORES_AGENTE[provedor];
-  if (p.precisaUrl && !cfg.url) falha(409, `${p.nome}: o responsável pelo escritório ainda não informou o endereço da API (Agentes de IA › Provedores).`);
-  if (!p.semChave && !cfg.chave) falha(409, `${p.nome}: ainda não há chave cadastrada. Peça ao responsável pelo escritório para cadastrar em Agentes de IA › Provedores.`);
+  if (p.precisaUrl && !cfg.url) falha(409, `${p.nome}: o responsável pelo escritório ainda não informou o endereço da API (Inteligência artificial › Agentes de IA › Provedores).`);
+  if (!p.semChave && !cfg.chave) falha(409, `${p.nome}: ainda não há chave cadastrada. Peça ao responsável pelo escritório para cadastrar em Inteligência artificial › Agentes de IA › Provedores.`);
   if (p.nuvem && !cfg.aceite_nuvem) falha(403, `O responsável pelo escritório ainda não autorizou enviar dados para ${p.nome}.`);
   return cfg;
 }
