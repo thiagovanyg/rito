@@ -73,7 +73,7 @@ const ESTILO_SEMAFORO: Record<CorSemaforo, { card: string; badge: string }> = {
   },
   amarelo: {
     card: 'bg-[color-mix(in_srgb,var(--sem-amarelo-vivo)_18%,var(--sl-interno))] border-[color-mix(in_srgb,var(--sem-amarelo-vivo)_55%,transparent)] text-[var(--sl-tinta)]',
-    badge: 'bg-[var(--sem-amarelo-vivo)] text-[var(--sem-sobre)]',
+    badge: 'bg-[var(--sem-amarelo-vivo)] text-[var(--sem-sobre-vivo)]',
   },
   azul: {
     card: 'bg-[color-mix(in_srgb,var(--sem-azul)_11%,var(--sl-interno))] border-[color-mix(in_srgb,var(--sem-azul)_40%,transparent)] text-[var(--sl-tinta)]',

@@ -84,7 +84,7 @@ const ROTULO_SITUACAO: Record<SituacaoCompromisso, string> = {
 const ESTILO_SITUACAO: Record<SituacaoCompromisso, string> = {
   agendado: 'bg-[var(--k-campo)] text-[var(--sl-tinta)]',
   confirmado: 'bg-[var(--sem-azul)] text-[var(--sem-sobre)]',
-  remarcar: 'bg-[var(--sem-amarelo-vivo)] text-[var(--sem-sobre)]',
+  remarcar: 'bg-[var(--sem-amarelo-vivo)] text-[var(--sem-sobre-vivo)]',
   cancelado: 'bg-neutral-500/15 text-neutral-600',
   realizado: 'bg-[var(--sem-verde)] text-[var(--sem-sobre)]',
 };

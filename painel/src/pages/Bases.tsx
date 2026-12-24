@@ -19,7 +19,7 @@ export function PaginaBases({ sessao }: { sessao: SessaoRito }) {
   if (dono) opcoes.push({ id: 'importar', rotulo: 'Importar do Infinitum' });
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-semibold">Bases de clientes e processos</h1>
+      <h1 className="text-2xl font-semibold">Bases de clientes e processos</h1>
       <Abas opcoes={opcoes} valor={aba} onChange={setAba} />
       {aba === 'oab' && <BuscaPorOab />}
       {aba === 'campos' && <CamposDasBases />}

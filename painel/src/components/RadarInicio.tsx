@@ -684,7 +684,7 @@ export function RadarInicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }
               <div className="sl-interno-base">
                 <div>
                   {carregando && !listaPrazos ? <span className="sl-esqueleto" aria-label="Carregando" /> : <div className="sl-num">{nPrazos(vencemHoje)}</div>}
-                  <div className="sl-interno-nota" data-tom={!listaPrazos || atrasados > 0 ? 'urgente' : 'neutro'}>
+                  <div className="sl-interno-nota" data-tom={(!listaPrazos && !carregando) || atrasados > 0 ? 'urgente' : 'neutro'}>
                     {!listaPrazos ? semResposta : atrasados > 0 ? `e ${atrasados} atrasado${atrasados === 1 ? '' : 's'}` : 'nenhum atrasado'}
                   </div>
                 </div>

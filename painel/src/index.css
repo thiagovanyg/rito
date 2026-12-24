@@ -152,17 +152,19 @@ html.tema-escuro .rito-palco {
    grupos cinza · cards brancos internos · 1 card café em foco
    ========================================================= */
 /* Semáforo (lib/semaforo.ts): fixo, não muda com a cor do escritório.
-   --sem-X é a cor de texto e ponto; --sem-X-vivo, a do fundo claro; --sem-sobre, o texto escrito em cima da cor cheia. */
+   --sem-X é a cor de texto; --sem-X-vivo, a de bolinha, barra e fundo (no claro, o tom de texto pareceria marrom);
+   --sem-sobre, o texto escrito em cima da cor cheia; --sem-sobre-vivo, o escrito em cima do tom vivo. */
 :root {
   --sem-vermelho: #b3261e;
   --sem-laranja: #97420a;
-  --sem-laranja-vivo: #97420a;
+  --sem-laranja-vivo: #f97316;
   --sem-amarelo: #755700;
-  --sem-amarelo-vivo: #755700;
+  --sem-amarelo-vivo: #f5c400;
   --sem-azul: #1a55ad;      /* só o que não é prazo */
   --sem-verde: #0b6b3d;
   --sem-cinza: #51555b;     /* prazo com mais de 3 dias, ou sem data */
   --sem-sobre: #ffffff;
+  --sem-sobre-vivo: #16181d;
   --sem-pf: 11%;            /* quanto da cor vai no fundo da etiqueta */
 }
 /* no tema escuro e nos cartões escuros do tema claro */
@@ -581,7 +583,7 @@ html.tema-escuro .sl-palco {
   font-size: 12.5px;
 }
 .sl-navegador span { min-width: 38px; text-align: center; }
-.sl-navegador em { font-style: normal; opacity: 0.5; }
+.sl-navegador em { font-style: normal; opacity: 0.72; }
 .sl-navegador button {
   width: 26px;
   height: 26px;
