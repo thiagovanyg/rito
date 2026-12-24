@@ -232,6 +232,8 @@ export interface Lead {
 
 export interface ProcessoResumo {
   id: number;
+  /** só vem na tela do processo, para quem vê o valor; null = ninguém preencheu */
+  valor_causa_centavos?: number | null;
   /** equipe do escritório (setor) em que o processo está; null = sem equipe */
   equipe_id?: number | null;
   /** o mais recente entre o DataJud e a publicação no DJEN (só na lista) */

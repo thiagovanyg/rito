@@ -40,6 +40,7 @@ import { formatarDataCurta, formatarDataDiaMes, iniciais, tomAvatar } from '../l
 import { CamposPersonalizados } from '../components/CamposPersonalizados';
 import { confirmar } from '../ui/perguntas';
 import { Modal as Janela } from '../ui/kit';
+import { lerReais, reaisParaCampo } from '../lib/api-faturamento';
 
 const msgErro = (err: unknown, padrao: string) => (err instanceof ErroApi ? err.message : padrao);
 
@@ -710,6 +711,9 @@ export function ModalEditarProcesso({
   const [monitorar, setMonitorar] = useState(!!processo.monitoramento?.ligado);
   const [responsavelId, setResponsavelId] = useState(processo.responsavel ? String(processo.responsavel.id) : '');
   const [anotacoes, setAnotacoes] = useState(processo.anotacoes ?? '');
+  const temValor = processo.valor_causa_centavos !== undefined;
+  const valorInicial = reaisParaCampo(processo.valor_causa_centavos);
+  const [valorCausa, setValorCausa] = useState(valorInicial);
   const [salvando, setSalvando] = useState(false);
   const [confirmarArquivo, setConfirmarArquivo] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -723,7 +727,12 @@ export function ModalEditarProcesso({
 
   async function salvar(e: FormEvent) {
     e.preventDefault();
-    const dados: { anotacoes?: string | null; responsavel_id?: number; monitorar?: boolean } = {};
+    const dados: { anotacoes?: string | null; responsavel_id?: number; monitorar?: boolean; valor_causa_centavos?: number | null } = {};
+    if (temValor && valorCausa.trim() !== valorInicial) {
+      const v = valorCausa.trim() ? lerReais(valorCausa) : null;
+      if (valorCausa.trim() && !v) { setErro('Escreva o valor da causa em reais, maior que zero. Ex.: 50.000,00. Para tirar, deixe em branco.'); return; }
+      dados.valor_causa_centavos = v;
+    }
     if (monitorar !== !!processo.monitoramento?.ligado) dados.monitorar = monitorar;
     if (responsavelId && Number(responsavelId) !== processo.responsavel?.id) dados.responsavel_id = Number(responsavelId);
     if (anotacoes !== (processo.anotacoes ?? '')) dados.anotacoes = anotacoes.trim() || null;
@@ -757,64 +766,52 @@ export function ModalEditarProcesso({
 
   return (
     <Modal titulo="Editar processo" onFechar={onFechar}>
-      <p className="font-mono text-sm font-semibold text-[#1c2026]">{processo.numero_cnj}</p>
+      <p className="font-mono text-[14px] font-semibold">{processo.numero_cnj}</p>
       <Erro texto={erro} />
-      <form onSubmit={salvar} className="space-y-3.5">
-        <label className={`flex items-start gap-2.5 rounded-2xl border border-black/10 bg-[#faf9f7] p-3 ${processo.tribunal ? 'cursor-pointer' : 'opacity-60'}`}>
-          <input
-            type="checkbox"
-            checked={monitorar}
-            disabled={!processo.tribunal && !monitorar}
-            onChange={(e) => setMonitorar(e.target.checked)}
-            className="mt-0.5 accent-[#1c2026]"
-          />
+      <form onSubmit={salvar} className="k-form">
+        <label className={`flex items-start gap-2.5 rounded-[var(--rito-canto)] border border-[var(--sl-linha)] p-3 ${processo.tribunal ? 'cursor-pointer' : 'opacity-60'}`}>
+          <input type="checkbox" checked={monitorar} disabled={!processo.tribunal && !monitorar} onChange={(e) => setMonitorar(e.target.checked)} className="mt-0.5 accent-[var(--sl-tinta)]" />
           <span>
-            <span className="block text-xs font-medium text-[#1c2026]">Monitorar no DataJud</span>
-            <span className="block text-[11px] text-neutral-500">
-              {processo.tribunal
-                ? 'A rotina consulta o processo 1 a 2 vezes por dia e avisa as novidades no Radar.'
-                : 'Este tribunal não está na API pública do DataJud.'}
+            <span className="block text-[14px] font-medium">Monitorar no DataJud</span>
+            <span className="block text-[13px] k-suave">
+              {processo.tribunal ? 'A rotina consulta o processo 1 a 2 vezes por dia e avisa as novidades no Radar.' : 'Este tribunal não está na API pública do DataJud.'}
             </span>
           </span>
         </label>
 
-        <div>
-          <label className="block text-xs font-medium text-neutral-600 mb-1">Responsável</label>
-          <select value={responsavelId} onChange={(e) => setResponsavelId(e.target.value)} className="w-full rounded-2xl border border-black/10 bg-[#faf9f7] px-3 py-2.5 text-sm">
+        <label className="k-campo">
+          <span>Responsável</span>
+          <select value={responsavelId} onChange={(e) => setResponsavelId(e.target.value)} className="k-input">
             {!processo.responsavel && <option value="">Sem responsável</option>}
             {processo.responsavel && !equipe.some((m) => m.id === processo.responsavel?.id) && (
               <option value={processo.responsavel.id}>{processo.responsavel.nome}</option>
             )}
-            {equipe.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.nome} ({m.papel_rotulo})
-              </option>
-            ))}
+            {equipe.map((m) => <option key={m.id} value={m.id}>{m.nome} ({m.papel_rotulo})</option>)}
           </select>
-        </div>
+        </label>
 
-        <div>
-          <label className="block text-xs font-medium text-neutral-600 mb-1">Anotações do escritório</label>
-          <textarea rows={4} maxLength={5000} value={anotacoes} onChange={(e) => setAnotacoes(e.target.value)} className={INPUT} />
-        </div>
+        {temValor && (
+          <div>
+            <label className="k-campo">
+              <span>Valor da causa (R$)</span>
+              <input className="k-input" inputMode="decimal" value={valorCausa} onChange={(e) => setValorCausa(e.target.value)} placeholder="Ex.: 50.000,00" />
+            </label>
+            <p className="text-[13px] k-suave mt-1">Se a consulta com o certificado trouxer o valor, ele substitui o digitado.</p>
+          </div>
+        )}
 
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
-          <button
-            type="button"
-            disabled={salvando}
-            onClick={() => setConfirmarArquivo(true)}
-            className="inline-flex items-center gap-1.5 rounded-full border border-red-200 px-3.5 py-2 text-xs font-medium text-red-700 hover:bg-red-50 cursor-pointer disabled:opacity-60"
-          >
-            <Archive className="w-3.5 h-3.5" />
-            Arquivar
+        <label className="k-campo">
+          <span>Anotações do escritório</span>
+          <textarea rows={4} maxLength={5000} value={anotacoes} onChange={(e) => setAnotacoes(e.target.value)} className="k-textarea" />
+        </label>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <button type="button" disabled={salvando} onClick={() => setConfirmarArquivo(true)} className="k-botao">
+            <Archive className="w-4 h-4" /> Arquivar
           </button>
           <div className="flex gap-2">
-            <button type="button" onClick={onFechar} className="rounded-full border border-black/10 px-4 py-2 text-xs font-medium text-neutral-600 cursor-pointer">
-              Cancelar
-            </button>
-            <button type="submit" disabled={salvando} className={BTN_PRIMARIO}>
-              {salvando ? 'Salvando...' : 'Salvar'}
-            </button>
+            <button type="button" onClick={onFechar} className="k-botao">Cancelar</button>
+            <button type="submit" disabled={salvando} className="k-botao k-botao-escuro">{salvando ? 'Salvando…' : 'Salvar'}</button>
           </div>
         </div>
       </form>

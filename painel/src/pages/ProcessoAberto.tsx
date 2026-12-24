@@ -36,7 +36,7 @@ import { PerguntarAutos } from '../components/PerguntarAutos';
 import { Peticionar } from '../components/Peticionar';
 import { ModalEditarProcesso, SecaoCapa, SecaoClientes, SecaoEquipe, SecaoResumoCliente } from './ProcessoDetalhe';
 import { EquipeDoProcesso } from '../components/EquipeDoProcesso';
-import { Abas, Botao, Busca, Chips, FalhaAoCarregar, Grupo, Migalha, Pagina, Pilula, Topo, Vazio } from '../ui/kit';
+import { Abas, Botao, Busca, Chips, FalhaAoCarregar, Grupo, Migalha, Pagina, Pilula, reais, Topo, Vazio } from '../ui/kit';
 import { ehFatal, ordenar } from '../lib/afazeres';
 import { abrirAfazer, useAcoes, useAfazeres } from '../components/afazeres/Comum';
 import { ListaAfazeres } from '../components/afazeres/Lista';
@@ -379,6 +379,16 @@ export function ProcessoAberto({ id, sessao, clientes, onVoltar, onArquivado, on
           <section id="dados-do-processo" className="k-grupo k-pilha">
             <Abas opcoes={([['capa', 'Capa e partes', juridico], ['clientes', 'Clientes', true], ['equipe', 'Equipe', juridico]] as const).filter(([, , v]) => v).map(([v, r]) => ({ id: v, rotulo: r }))}
               valor={aba} onChange={setAba} />
+            {/* o campo só existe na resposta para quem pode ver o valor */}
+            {aba === 'capa' && juridico && processo && processo.valor_causa_centavos !== undefined && (
+              <div className="k-linha">
+                <span className="k-linha-corpo">
+                  <small>Valor da causa</small>
+                  <b className="tabular-nums">{processo.valor_causa_centavos === null ? 'Não preenchido' : reais(processo.valor_causa_centavos)}</b>
+                </span>
+                {advogado && <Botao onClick={() => setModalEditar(true)}>{processo.valor_causa_centavos === null ? 'Preencher' : 'Alterar'}</Botao>}
+              </div>
+            )}
             {aba === 'capa' && juridico && <SecaoCapa processoId={id} podeEditar={advogado} />}
             {aba === 'clientes' && processo && (
               <div className="k-pilha">
