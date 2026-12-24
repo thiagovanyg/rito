@@ -457,7 +457,7 @@ function Campos({ detalhe, recarregar }: Parte) {
           <div>{c.rotulo} {!c.ativo && <Pilula tom="suave">desativado</Pilula>}<small>{NOMES_TIPOS[c.tipo]}{c.opcoes.lista ? ` · ${c.opcoes.lista.join(', ')}` : ''}</small></div>
           <Botao icone={Pencil} aria-label={`Editar ${c.rotulo}`} onClick={() => setEditando(c)} />
           <Botao icone={Trash2} aria-label={`Apagar ${c.rotulo}`} onClick={async () => {
-            if (await confirmar({ titulo: `Apagar o campo “${c.rotulo}”?`, texto: 'O campo sai deste quadro.', botao: 'Apagar campo' }) && await salvar(() => fluxosApi.apagarCampo(c.id), 'Campo apagado.')) await recarregar();
+            if (await confirmar({ titulo: `Apagar o campo “${c.rotulo}”?`, texto: 'Os campos valem para todos os quadros: ele some dos formulários e dos cartões de todos eles.', botao: 'Apagar campo' }) && await salvar(() => fluxosApi.apagarCampo(c.id), 'Campo apagado.')) await recarregar();
           }} />
         </div>
       ))}

@@ -22,7 +22,7 @@ import { Notificacoes } from './components/Notificacoes';
 import { Inicio } from './components/Inicio';
 import { CartaoAberto, EVENTO_PRAZOS_MUDARAM } from './components/afazeres/Comum';
 import { PrazoAberto } from './components/PrazoAberto';
-import { abrirItem, EVENTO_TELA, fecharItem, irParaTela, useItem } from './lib/endereco';
+import { abrirItem, EVENTO_TELA, fecharItem, irParaTela, numeroDoEndereco, useItem } from './lib/endereco';
 import { AbasDaArea } from './components/AbasDaArea';
 import { PaginaJurimetria } from './pages/Jurimetria';
 import { PaginaPaineis } from './pages/Paineis';
@@ -54,6 +54,7 @@ import { PaginaChatEquipe } from './pages/ChatEquipe';
 import { MarcaRito } from './components/MarcaRito';
 import { EVENTO_IDENTIDADE, aplicarIdentidade, identidadeApi, type Identidade } from './lib/identidade';
 import { marcarNotificacoes, notificacaoDaArea } from './lib/notificacoes-estado';
+import { EVENTO_NOVA_PECA, NovaPeca, pedirNovaPeca, type PedidoDePeca } from './components/NovaPeca';
 
 // ícone de cada tela na busca (⌘K); o menu tem os seus em components/MenuLateral
 const ICONE_TELA: Record<SecaoDestino, ComponentType<{ className?: string }>> = {
@@ -185,6 +186,12 @@ export function App() {
   const [paleta, setPaleta] = useState(false);
   const cartaoNoEndereco = useItem('cartao');
   const prazoNoEndereco = useItem('prazo');
+  const [novaPeca, setNovaPeca] = useState<PedidoDePeca | null>(null);
+  useEffect(() => {
+    const abrir = (e: Event) => setNovaPeca((e as CustomEvent<PedidoDePeca>).detail);
+    window.addEventListener(EVENTO_NOVA_PECA, abrir);
+    return () => window.removeEventListener(EVENTO_NOVA_PECA, abrir);
+  }, []);
 
   function irPara(s: SecaoDestino) {
     const daArea = notificacaoDaArea[s];
@@ -546,7 +553,7 @@ export function App() {
 
             <button
               type="button"
-              onClick={() => irPara(sessao.permissoes.juridico ? 'pecas' : 'clientes')}
+              onClick={() => (sessao.permissoes.juridico ? pedirNovaPeca({ processo: numeroDoEndereco('processo') ?? undefined }) : irPara('clientes'))}
               className="btn-primario-rito hidden sm:inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold tracking-[-0.01em] cursor-pointer shrink-0"
             >
               <Plus className="w-3.5 h-3.5 stroke-[2.4]" />
@@ -642,6 +649,11 @@ export function App() {
       )}
       {prazoNoEndereco !== null && (
         <PrazoAberto key={prazoNoEndereco} id={prazoNoEndereco} sessao={sessao} onFechar={() => fecharItem('prazo')} onMudou={mudouNoItem} />
+      )}
+      {novaPeca && (
+        <NovaPeca pedido={novaPeca} onFechar={() => setNovaPeca(null)}
+          onCriada={(id) => { setNovaPeca(null); abrirItem('peca', id, 'pecas'); }}
+          onSubirModelo={() => { setNovaPeca(null); window.dispatchEvent(new CustomEvent('rito:ir', { detail: 'modelos' })); }} />
       )}
       {paleta && (
         <BuscaGlobal

@@ -1258,3 +1258,13 @@ button.k-nome-link:hover { text-decoration: underline; text-underline-offset: 3p
 .k-tempo-acoes:empty { display: none; }
 .k-link { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
 .k-encerrados summary { display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 13px; color: var(--sl-suave); }
+
+/* ---------- escolher um entre vários (Nova peça) ---------- */
+.k-escolhas { display: grid; gap: 8px; max-height: min(46vh, 380px); overflow: auto; padding: 2px; }
+.k-escolha { display: grid; gap: 2px; text-align: left; padding: 11px 14px; border-radius: 14px; border: 1px solid var(--sl-linha); cursor: pointer; }
+.k-escolha:hover:not(:disabled), .k-escolha:focus-visible { border-color: var(--sl-tinta); background: var(--sl-interno); }
+.k-escolha:disabled { opacity: 0.55; cursor: default; }
+.k-escolha b { font-size: 14px; font-weight: 600; }
+.k-escolha em { margin-left: 8px; font-style: normal; font-weight: 400; font-size: 12px; color: var(--sl-suave); }
+.k-escolha small { font-size: 13px; color: var(--sl-suave); }
+.k-escolhido { display: flex; flex-wrap: wrap; gap: 10px; align-items: baseline; font-size: 14px; }

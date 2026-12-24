@@ -45,11 +45,9 @@ import {
   Send as IconeSend,
 } from 'lucide-react';
 import {
-  clientesApi,
   ErroApi,
   legislacaoApi,
   pecasApi,
-  processosApi,
   type ModeloPeca,
   type PecaResumo,
   type SessaoRito,
@@ -103,6 +101,7 @@ import { corDaPeca, TOM_DA_COR } from '../lib/semaforo';
 import { PaginaPeticoes } from './Peticoes';
 import { abrirItem, fecharItem, useItem } from '../lib/endereco';
 import { confirmar, avisar as avisarNaJanela, perguntar } from '../ui/perguntas';
+import { pedirNovaPeca } from '../components/NovaPeca';
 const SITUACOES: Record<SituacaoPeca, string> = {
   rascunho: 'Rascunho', revisao: 'Em revisão', pronta: 'Pronta', protocolada: 'Protocolada', arquivada: 'Arquivada',
 };
@@ -129,14 +128,10 @@ export function PaginaPecas({ sessao, buscaGlobal, inicial = 'pecas' }: { sessao
   const noEndereco = useItem('peca');
   const aberta = inicial === 'modelos' ? null : noEndereco;
   const [config, setConfig] = useState<{ config: ConfigPecas; padrao: ConfigPecas } | null>(null);
-  const [nova, setNova] = useState(false);
   // "Modelos" é uma aba própria de Documentos e peças
   const irPara = (tela: 'pecas' | 'modelos') => window.dispatchEvent(new CustomEvent('rito:ir', { detail: tela }));
-  // "Usar" um modelo: cria a peça e abre no editor
-  const usarModelo = async (modelo: string | number, nome: string) => {
-    try { const d = await pecasApi.criar({ modelo, titulo: nome }); window.dispatchEvent(new CustomEvent('rito:abrir-peca', { detail: d.peca.id })); }
-    catch (e) { setErro(mensagemDe(e, 'Não foi possível criar a peça com esse modelo.')); }
-  };
+  // "Usar" um modelo entra no mesmo caminho do "Nova peça": falta só escolher o processo
+  const usarModelo = async (modelo: string | number, nome: string) => { pedirNovaPeca({ modelo, nomeDoModelo: nome }); };
 
   const carregar = useCallback(() => {
     pecasApi
@@ -187,7 +182,7 @@ export function PaginaPecas({ sessao, buscaGlobal, inicial = 'pecas' }: { sessao
         titulo="Peças e petições"
         acoes={<>
           <Botao icone={LayoutTemplate} onClick={() => irPara('modelos')}>Modelos</Botao>
-          <Botao escuro icone={FilePlus2} onClick={() => setNova(true)}>Nova peça</Botao>
+          <Botao escuro icone={FilePlus2} onClick={() => pedirNovaPeca()}>Nova peça</Botao>
         </>}
       />
       {erro && <Alerta tipo="erro">{erro}</Alerta>}
@@ -223,7 +218,6 @@ export function PaginaPecas({ sessao, buscaGlobal, inicial = 'pecas' }: { sessao
         )}
       </Grupo>
 
-      {nova && <NovaPeca onFechar={() => setNova(false)} onCriada={(id) => { setNova(false); abrir(id); }} onSubirModelo={() => { setNova(false); irPara('modelos'); }} />}
     </div>
   );
 }
@@ -1231,73 +1225,5 @@ function Formato({ config, padrao, podeFormatar, onSalvar }: { config: ConfigPec
         <button type="button" className={botaoSecundario} onClick={() => void onSalvar({ ...padrao, cidade: c.cidade, cabecalho: c.cabecalho, rodape: c.rodape })}>Voltar ao padrão ABNT</button>
       </div>
     </form>
-  );
-}
-
-// ---------------------------------------------------------------- nova peça
-function NovaPeca({ onFechar, onCriada, onSubirModelo }: { onFechar: () => void; onCriada: (id: number) => void; onSubirModelo: () => void }) {
-  const [modelos, setModelos] = useState<ModeloPeca[]>([]);
-  const [processos, setProcessos] = useState<Array<{ id: number; numero_cnj: string }>>([]);
-  const [clientes, setClientes] = useState<Array<{ id: number; nome: string }>>([]);
-  const [modelo, setModelo] = useState<string | number>('padrao:inicial');
-  const [processo, setProcesso] = useState('');
-  const [cliente, setCliente] = useState('');
-  const [titulo, setTitulo] = useState('');
-  const [criando, setCriando] = useState(false);
-  const [erro, setErro] = useState<string | null>(null);
-  useEffect(() => {
-    pecasApi.modelos().then((r) => setModelos(r.modelos)).catch(() => {});
-    processosApi.listar().then((r) => setProcessos(r.processos.map((p) => ({ id: p.id, numero_cnj: p.numero_cnj })))).catch(() => {});
-    clientesApi.listar().then((r) => setClientes(r.clientes.map((c) => ({ id: c.id, nome: c.nome })))).catch(() => {});
-  }, []);
-  const criar = async () => {
-    setCriando(true); setErro(null);
-    try {
-      const d = await pecasApi.criar({ modelo: modelo || undefined, processo_id: Number(processo) || undefined, cliente_id: Number(cliente) || undefined, titulo: titulo.trim() || undefined });
-      onCriada(d.peca.id);
-    } catch (e) { setErro(mensagemDe(e, 'Não foi possível criar a peça.')); setCriando(false); }
-  };
-  const todos: ModeloPeca[] = [{ id: '', nome: 'Em branco', descricao: 'Folha vazia, já com a formatação do escritório.', padrao: true }, ...modelos];
-  return (
-    <div className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex items-center justify-center p-4">
-      <div className="w-full max-w-lg rounded-[26px] bg-white p-6 shadow-xl border border-black/10 space-y-4">
-        <div className="flex items-center justify-between">
-          <h3 className="text-lg font-semibold text-[#1c2026]">Nova peça</h3>
-          <button type="button" onClick={onFechar} aria-label="Fechar" className="p-1.5 rounded-full hover:bg-neutral-100 cursor-pointer"><X className="w-4 h-4" /></button>
-        </div>
-        <p className="text-xs text-neutral-500">Escolha um modelo. Com o processo, o Rito já preenche vara, número, cliente e a data. <button type="button" onClick={onSubirModelo} className="font-medium text-[#1c2026] hover:underline cursor-pointer">Subir um modelo do escritório (.docx)</button></p>
-        <div className="grid max-h-64 gap-2 overflow-y-auto pr-1">
-          {todos.map((m) => (
-            <button key={String(m.id)} type="button" onClick={() => setModelo(m.id)}
-              className={`rounded-2xl border p-3 text-left transition cursor-pointer ${modelo === m.id ? 'border-[#1c2026] bg-[#f3f1ec]' : 'border-black/[0.08] hover:border-black/20'}`}>
-              <span className="flex items-center gap-2 text-sm font-medium text-[#1c2026]">{m.nome}{!m.padrao && <span className="rounded-full bg-[var(--r-sup-3)] px-2 py-0.5 text-[10px] text-[var(--r-tinta)]">do escritório</span>}</span>
-              {m.descricao && <span className="block text-xs text-neutral-500">{m.descricao}</span>}
-            </button>
-          ))}
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <label className="block text-xs font-medium text-neutral-600">Processo
-            <select value={processo} onChange={(e) => setProcesso(e.target.value)} className={`${campoCls} mt-1`}>
-              <option value="">(sem processo)</option>
-              {processos.map((p) => <option key={p.id} value={p.id}>{p.numero_cnj}</option>)}
-            </select>
-          </label>
-          <label className="block text-xs font-medium text-neutral-600">Cliente
-            <select value={cliente} onChange={(e) => setCliente(e.target.value)} className={`${campoCls} mt-1`}>
-              <option value="">(o do processo, se houver)</option>
-              {clientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
-            </select>
-          </label>
-        </div>
-        <label className="block text-xs font-medium text-neutral-600">Título
-          <input value={titulo} onChange={(e) => setTitulo(e.target.value)} placeholder="usa o nome do modelo" maxLength={200} className={`${campoCls} mt-1`} />
-        </label>
-        {erro && <p className="text-xs text-red-700">{erro}</p>}
-        <div className="flex justify-end gap-2">
-          <button type="button" onClick={onFechar} className={botaoSecundario}>Cancelar</button>
-          <button type="button" disabled={criando} onClick={() => void criar()} className={botaoPrimario}>{criando ? 'Criando…' : 'Criar'}</button>
-        </div>
-      </div>
-    </div>
   );
 }
