@@ -40,7 +40,7 @@ function naVez(fn) {
 // opcoes.tentativas / opcoes.tempoLimite: para quem está esperando na tela (uma tentativa curta)
 export async function consultarProcesso(numeroLimpo, indice, { chave = process.env.DATAJUD_API_KEY, fetchFn = fetch, tentativas: tent, tempoLimite: limite } = {}) {
   if (!indice) throw new ErroDataJud('Este tribunal não está na API pública do DataJud.', { temporario: false });
-  if (!chave) throw new ErroDataJud('Falta DATAJUD_API_KEY no .env (chave pública da wiki do DataJud).', { temporario: false });
+  if (!chave) throw new ErroDataJud('A consulta ao DataJud ainda não foi ligada neste servidor (falta a chave de acesso). Avise quem cuida da instalação do Rito.', { temporario: false });
   if (!/^\d{20}$/.test(numeroLimpo)) throw new ErroDataJud('Número de processo inválido.', { temporario: false });
   if (!/^[a-z0-9-]+$/.test(indice)) throw new ErroDataJud('Índice do DataJud inválido.', { temporario: false });
   const { espera } = cfg();

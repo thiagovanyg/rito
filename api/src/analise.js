@@ -8,6 +8,7 @@
 import { linha, linhas } from './db.js';
 import { classificar, sugerirPrazo } from './movimentos.js';
 import { gerarTexto, lerIa, PROVEDORES } from './ia.js';
+import { AVISO_MARCADORES, novoMapa, ocultar, revelar } from './sigilo.js';
 import { sincronizando } from './monitor.js';
 import { hoje as hojeLocal } from './datas.js';
 import { FUSO_BRASILIA } from './fusos.js';
@@ -98,8 +99,7 @@ export async function analisarProcesso(processoId, { hoje = hojeLocal(), prazosD
   const f = fase(linhaDoTempo, p);
   // prazo fatal que está só num cartão (quem chama já tirou os que repetem um prazo cadastrado): sem ele o resumo diria
   // "nenhum prazo aberto" num processo que tem prazo
-  const prazosAbertos = [...prazos.filter((z) => z.situacao === 'aberto'), ...prazosDeCartao]
-    .sort((a, b) => String(a.vencimento || '9999').localeCompare(String(b.vencimento || '9999')));
+  const prazosAbertos = prazosEmAberto(prazos, prazosDeCartao);
   const alertas = [];
   if (p.ultimo_erro) alertas.push(`Última consulta ao DataJud falhou: ${p.ultimo_erro}`);
   if (p.encontrado === false) alertas.push('O DataJud ainda não tem este processo (processo novo ou em segredo de justiça). As publicações do DJEN continuam chegando.');
@@ -125,6 +125,32 @@ export async function analisarProcesso(processoId, { hoje = hojeLocal(), prazosD
   };
 }
 
+const prazosEmAberto = (prazos, deCartao) => [...prazos.filter((z) => z.situacao === 'aberto'), ...deCartao]
+  .sort((a, b) => String(a.vencimento || '9999').localeCompare(String(b.vencimento || '9999')));
+/** os prazos em aberto numa frase; `nomear` diz como chamar cada um (para a IA, sem o título do cartão) */
+export const frasePrazos = (abertos, nomear = (z) => z.descricao) => abertos
+  .map((z) => (z.vencimento ? `${nomear(z)} até ${dm(String(z.vencimento).slice(0, 10))}` : `${nomear(z)} (data ainda não definida)`)).join('; ');
+
+/**
+ * O que sai para a IA sobre um processo passa por aqui. O título do cartão costuma ser o nome do cliente: vai inteiro
+ * como marcador. No resto, somem os documentos, os contatos e o nome dos clientes ligados ao processo.
+ * Devolve { fatos, revelar(gerado) }: confira a resposta contra `fatos` (com os marcadores) e só então revele.
+ */
+export async function semDadosPessoais(processoId, texto, { abertos, deCartao }) {
+  const mapa = novoMapa();
+  const cartoes = new Set(deCartao);
+  const nomear = (z) => {
+    if (!cartoes.has(z)) return z.descricao;
+    const marcador = `[NOME_${(mapa.contagem.NOME = (mapa.contagem.NOME || 0) + 1)}]`;
+    mapa.porMarcador.set(marcador, z.descricao);
+    return `prazo fatal do cartão ${marcador}`;
+  };
+  if (abertos.length) texto = texto.replace(frasePrazos(abertos), () => frasePrazos(abertos, nomear));
+  const clientes = await linhas('SELECT c.nome FROM clientes c JOIN processo_clientes pc ON pc.cliente_id = c.id WHERE pc.processo_id = $1', [processoId]);
+  const fatos = ocultar(texto, mapa, { nomes: clientes.map((c) => c.nome) });
+  return { fatos, revelar: (gerado) => revelar(gerado, mapa) };
+}
+
 // resumo factual (o que a IA pode reescrever, sem acrescentar nada)
 export function resumoRegras({ p, fase: f, relevantes, pedeAtencao, prazosAbertos, ultima, parado }) {
   const linhas = [`Processo ${p.numero_cnj}${p.classe ? ` (${p.classe})` : ''}${p.orgao_julgador ? `, ${p.orgao_julgador}` : ''}.`, `Fase: ${f.rotulo}.`];
@@ -133,7 +159,7 @@ export function resumoRegras({ p, fase: f, relevantes, pedeAtencao, prazosAberto
   if (recentes.length) linhas.push(`Atos relevantes mais recentes: ${recentes.join('; ')}.`);
   if (pedeAtencao.length) linhas.push(`Pede atenção: ${pedeAtencao.slice(0, 4).map((e) => `${dm(e.data)} ${e.rotulo || e.nome} (${e.motivo.toLowerCase()})`).join('; ')}.`);
   else linhas.push('Nada pendente de providência identificado pelas regras.');
-  linhas.push(prazosAbertos.length ? `Prazos abertos: ${prazosAbertos.map((z) => (z.vencimento ? `${z.descricao} até ${dm(String(z.vencimento).slice(0, 10))}` : `${z.descricao} (data ainda não definida)`)).join('; ')}.` : 'Nenhum prazo aberto ligado ao processo.');
+  linhas.push(prazosAbertos.length ? `Prazos abertos: ${frasePrazos(prazosAbertos)}.` : 'Nenhum prazo aberto ligado ao processo.');
   return linhas.join('\n');
 }
 
@@ -153,13 +179,15 @@ export async function resumoComIa(analise, { fetchFn } = {}) {
   const cfg = await lerIa();
   const base = analise.resumo.texto;
   if (!cfg || cfg.provedor === 'nenhum') return { texto: base, fonte: 'regras', aviso: 'A IA do escritório está desligada (WhatsApp → IA do assistente). Este é o resumo das regras.' };
-  // fatos para a IA: o resumo e os andamentos recentes, sem nomes de pessoas (DataJud não traz partes nos andamentos)
-  const fatos = [base, '', 'Andamentos recentes (mais novo primeiro):',
+  // fatos para a IA: o resumo e os andamentos recentes
+  const texto = [base, '', 'Andamentos recentes (mais novo primeiro):',
     ...analise.linha_do_tempo.slice(0, 25).map((e) => `- ${dm(e.data)} [${e.origem === 'djen' ? 'DJEN' : 'DataJud'}] ${e.nome}${e.complementos?.length ? ` (${e.complementos.join('; ')})` : ''}${e.tem_prazo ? ' [já tem prazo]' : ''}`)].join('\n');
-  const gerado = await gerarTexto({ sistema: SISTEMA_ANALISE, usuario: fatos }, { fetchFn, cfg });
+  const { fatos, revelar: comDados } = await semDadosPessoais(analise.processo.id, texto,
+    { abertos: prazosEmAberto(analise.prazos, analise.prazos_de_cartao), deCartao: analise.prazos_de_cartao });
+  const gerado = await gerarTexto({ sistema: `${SISTEMA_ANALISE}\n${AVISO_MARCADORES}`, usuario: fatos }, { fetchFn, cfg });
   if (!gerado) return { texto: base, fonte: 'regras', aviso: `A IA (${PROVEDORES[cfg.provedor]?.nome ?? cfg.provedor}) não respondeu agora. Este é o resumo das regras.` };
   if (!iaConfiavel(fatos, gerado)) return { texto: base, fonte: 'regras', aviso: 'A resposta da IA trazia dado que não está no processo e foi descartada. Este é o resumo das regras.' };
-  return { texto: gerado.trim(), fonte: 'ia', provedor: PROVEDORES[cfg.provedor]?.nome ?? cfg.provedor };
+  return { texto: comDados(gerado.trim()), fonte: 'ia', provedor: PROVEDORES[cfg.provedor]?.nome ?? cfg.provedor };
 }
 
 // todo número da resposta precisa estar nos fatos (data, prazo, valor inventados derrubam a resposta); sem promessa

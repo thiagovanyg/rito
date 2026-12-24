@@ -11,13 +11,14 @@
 //             liberada e processo sem sigilo. Config da secretaria → atualizar_cliente: automatico | revisar | desligado.
 import crypto from 'node:crypto';
 import { comConta, linha, linhas, query } from './db.js';
-import { analisarProcesso } from './analise.js';
+import { analisarProcesso, frasePrazos } from './analise.js';
 import { classificar } from './movimentos.js';
 import { FUSO_BRASILIA } from './fusos.js';
 import { CONHECIMENTO, AVISAM_CLIENTE, ramoDoProcesso, LINKS_OFICIAIS } from './cerebro-conhecimento.js';
 import { ATALHOS } from './legislacao-consultas.js';
 import { consultarLegislacaoSeHouver } from './legislacao.js';
 import { lerIa, reescreverParaCliente } from './ia.js';
+import { AVISO_MARCADORES } from './sigilo.js';
 
 const CAMINHO_DA_SIGLA = Object.fromEntries(ATALHOS.map((a) => [a.sigla, a.caminho]));
 // dia dos fatos do tribunal: horário oficial, não o do escritório
@@ -92,7 +93,7 @@ export async function cerebroDoProcesso(processoId, { prazosDeCartao = [] } = {}
     `Fase: ${a.situacao.fase.rotulo}.${a.situacao.dias_sem_movimentacao !== null ? ` Última movimentação há ${a.situacao.dias_sem_movimentacao} dias.` : ''}`,
     a.processo.assuntos?.length ? `Assuntos: ${a.processo.assuntos.join('; ')}.` : '',
     relevantes.length ? `Atos relevantes:\n${relevantes.map((e) => `- ${dm(e.data)}: ${e.nome}${e.complementos?.length ? ` (${e.complementos.join('; ')})` : ''} → ${porTipo[e.tipo].significado}`).join('\n')}` : 'Sem atos relevantes registrados.',
-    abertos.length ? `Prazos abertos: ${abertos.map((z) => (z.vencimento ? `${z.descricao} até ${dm(String(z.vencimento).slice(0, 10))}` : `${z.descricao} (data ainda não definida)`)).join('; ')}.` : 'Sem prazo aberto cadastrado.',
+    abertos.length ? `Prazos abertos: ${frasePrazos(abertos)}.` : 'Sem prazo aberto cadastrado.',
     a.pede_atencao.length ? `Pede atenção: ${a.pede_atencao.slice(0, 5).map((e) => e.motivo).join('; ')}.` : '',
   ].filter(Boolean).join('\n');
 
@@ -103,9 +104,10 @@ export async function cerebroDoProcesso(processoId, { prazosDeCartao = [] } = {}
     atos: relevantes.map((e) => ({ data: e.data, nome: e.nome, tipo: e.tipo, rotulo: e.rotulo, origem: e.origem, ...porTipo[e.tipo] })),
     pede_atencao: a.pede_atencao,
     prazos_abertos: abertos,
+    prazos_de_cartao: a.prazos_de_cartao,
     precedentes: juris,
     contexto_ia: contexto,
-    indice_legislacao: indice ? 'usado' : 'não instalado ou sem resultado (rode npm run legislacao na API)',
+    indice_legislacao: indice ? 'usado' : 'não instalado neste servidor, ou sem resultado para este processo',
     aviso: 'Fundamentos e precedentes são pistas automáticas pelo tipo de ato e pelos assuntos: confira vigência e aplicação antes de usar.',
   };
 }
@@ -228,20 +230,21 @@ export const SISTEMA_CEREBRO = [
 
 export async function cerebroComIa(c, { fetchFn } = {}) {
   const { gerarTexto, PROVEDORES } = await import('./ia.js');
-  const { iaConfiavel } = await import('./analise.js');
+  const { iaConfiavel, semDadosPessoais } = await import('./analise.js');
   const cfg = await lerIa();
   if (!cfg || cfg.provedor === 'nenhum') return { texto: null, fonte: 'regras', aviso: 'A IA do escritório está desligada (Conexões → Assistente de IA).' };
-  const fatos = [
+  const texto = [
     c.contexto_ia,
     'Fundamentos por ato:',
     ...c.atos.map((a) => `- ${dm(a.data)} ${a.nome}: ${a.fundamentos.map((f) => f.referencia + (f.texto ? ` ("${f.texto.slice(0, 220)}")` : '')).join('; ')}`),
     'Precedentes achados pelos assuntos:',
     ...(c.precedentes.length ? c.precedentes.map((x) => `- ${x.titulo}${x.trecho ? `: ${x.trecho.slice(0, 240)}` : ''}`) : ['- nenhum']),
   ].join('\n');
-  const gerado = await gerarTexto({ sistema: SISTEMA_CEREBRO, usuario: fatos }, { fetchFn, cfg });
+  const { fatos, revelar } = await semDadosPessoais(c.processo.id, texto, { abertos: c.prazos_abertos, deCartao: c.prazos_de_cartao });
+  const gerado = await gerarTexto({ sistema: `${SISTEMA_CEREBRO}\n${AVISO_MARCADORES}`, usuario: fatos }, { fetchFn, cfg });
   if (!gerado) return { texto: null, fonte: 'regras', aviso: `A IA (${PROVEDORES[cfg.provedor]?.nome ?? cfg.provedor}) não respondeu agora.` };
   if (!iaConfiavel(fatos, gerado, { max: 3500 })) return { texto: null, fonte: 'regras', aviso: 'A resposta da IA trazia dado que não está nos fatos e foi descartada.' };
-  return { texto: gerado.trim(), fonte: 'ia', provedor: PROVEDORES[cfg.provedor]?.nome ?? cfg.provedor };
+  return { texto: revelar(gerado.trim()), fonte: 'ia', provedor: PROVEDORES[cfg.provedor]?.nome ?? cfg.provedor };
 }
 
 // ---------- rotas ----------
