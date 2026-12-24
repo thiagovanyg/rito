@@ -14,32 +14,107 @@
   font-display: swap;
 }
 
+/* =========================================================
+   Base visual (E14c): vidro sobre fumaça cinza; cor só no que pede ação.
+   Claro aqui, escuro em html.tema-escuro (o padrão). Componentes leem só daqui.
+   ========================================================= */
+@font-face {
+  font-family: 'Josefin Sans'; /* só no título da tela */
+  src: url('/fontes/josefin-sans.woff2') format('woff2');
+  font-weight: 300 700;
+  font-display: swap;
+}
+
 :root {
-  --rito-terracota: #b8323f;
-  --rito-terracota-escuro: #9e2b37;
-  --rito-grafite: #15181e;
-  --rito-papel: #f5f5f3;
-  --rito-palco: #ecece8;
-  --rito-superficie: #ffffff;
-  --rito-superficie-suave: #f6f6f3;
-  --rito-borda: rgba(21, 24, 30, 0.065);
-  --rito-texto-suave: #6c727f;
+  --rito-fundo: #e9e9e8;
+  --rito-tinta: #121315;
+  --rito-apoio: #51555b;
+  --rito-vidro: rgba(255, 255, 255, 0.74);          /* painel */
+  --rito-vidro-denso: rgba(255, 255, 255, 0.88);    /* painel com lista ou gráfico */
+  --rito-coluna: rgba(222, 223, 224, 0.62);
+  --rito-cartao: #ffffff;
+  --rito-solido: #ffffff;                           /* menu suspenso, janela e aparelho sem vidro */
+  --rito-recuo: rgba(20, 22, 25, 0.06);             /* campo, botão e cartão dentro do painel */
+  --rito-recuo-forte: rgba(20, 22, 25, 0.1);
+  --rito-linha: rgba(255, 255, 255, 0.95);          /* borda do painel */
+  --rito-linha-interna: rgba(20, 22, 25, 0.1);
+  --rito-contorno: rgba(20, 22, 25, 0.12);          /* borda de botão e campo */
+  --rito-brilho: #ffffff;
+  --rito-sombra: 0 14px 40px rgba(0, 0, 0, 0.08);
+  --rito-botao: #17181a;
+  --rito-botao-letra: #ffffff;
+  --rito-grafico: #17181a;
+  --rito-grafico-anterior: #888c93;
+  --rito-fumaca: url('/fundo/fumaca-clara.webp');
+
+  --rito-canto-painel: 14px;
+  --rito-canto-menu: 16px;
+  --rito-canto: 10px;
+  --rito-canto-etiqueta: 8px;
+  --rito-letra: 'Inter Tight', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --rito-letra-titulo: 'Josefin Sans', 'Inter Tight', sans-serif;
+
+  /* nomes antigos */
+  --rito-terracota: var(--rito-botao);
+  --rito-terracota-escuro: var(--rito-botao);
+  --rito-grafite: var(--rito-tinta);
+  --rito-papel: var(--rito-fundo);
+  --rito-palco: var(--rito-recuo);
+  --rito-superficie: var(--rito-solido);
+  --rito-superficie-suave: var(--rito-recuo);
+  --rito-borda: var(--rito-linha-interna);
+  --rito-texto-suave: var(--rito-apoio);
 }
 
 html.tema-escuro {
-  --rito-papel: #0b0d12;
-  --rito-palco: #11141c;
-  --rito-superficie: #171b24;
-  --rito-superficie-suave: #1e2330;
-  --rito-grafite: #f3f2ee;
-  --rito-borda: rgba(255, 255, 255, 0.075);
-  --rito-texto-suave: #98a0b0;
+  --rito-fundo: #0a0a0b;
+  --rito-tinta: #f6f5f2;
+  --rito-apoio: #b9bcc2;
+  --rito-vidro: rgba(34, 35, 38, 0.66);
+  --rito-vidro-denso: rgba(22, 23, 25, 0.84);
+  --rito-coluna: rgba(24, 25, 27, 0.62);
+  --rito-cartao: #28292c;
+  --rito-solido: #1c1d20;
+  --rito-recuo: rgba(255, 255, 255, 0.085);
+  --rito-recuo-forte: rgba(255, 255, 255, 0.13);
+  --rito-linha: rgba(255, 255, 255, 0.13);
+  --rito-linha-interna: rgba(255, 255, 255, 0.085);
+  --rito-contorno: rgba(255, 255, 255, 0.13);
+  --rito-brilho: rgba(255, 255, 255, 0.12);
+  --rito-sombra: 0 14px 40px rgba(0, 0, 0, 0.14);
+  --rito-botao: #f6f5f2;
+  --rito-botao-letra: #131415;
+  --rito-grafico: #f6f5f2;
+  --rito-grafico-anterior: #868a91;
+  --rito-fumaca: url('/fundo/fumaca-escura.webp');
   color-scheme: dark;
 }
 
+/* aparelho sem vidro, ou com "reduzir transparência": tudo sólido e sem fumaça */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root, html.tema-escuro { --rito-vidro: var(--rito-solido); --rito-vidro-denso: var(--rito-solido); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root, html.tema-escuro { --rito-vidro: var(--rito-solido); --rito-vidro-denso: var(--rito-solido); }
+  html body::before { display: none; }
+}
+
+/* fumaça atrás da tela toda, parada */
+body::before {
+  content: '';
+  position: fixed;
+  inset: -14px;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--rito-fumaca) 70% 40% / cover no-repeat;
+  opacity: 0.36;
+  filter: blur(4px);
+}
+@media print { body::before { display: none; } }
+
 @layer base {
   body {
-    font-family: 'Inter Tight', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-family: var(--rito-letra);
     background-color: var(--rito-papel);
     color: var(--rito-grafite);
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
@@ -79,25 +154,29 @@ html.tema-escuro .rito-palco {
 /* Semáforo (lib/semaforo.ts): fixo, não muda com a cor do escritório.
    --sem-X é a cor de texto e ponto; --sem-X-vivo, a do fundo claro; --sem-sobre, o texto escrito em cima da cor cheia. */
 :root {
-  --sem-vermelho: #d92d20;
-  --sem-laranja: #b84d00;
-  --sem-laranja-vivo: #f97316;
-  --sem-amarelo: #876500;
-  --sem-amarelo-vivo: #f5c400;
-  --sem-azul: #1d5fc4;
-  --sem-verde: #0f9d58;
+  --sem-vermelho: #b3261e;
+  --sem-laranja: #97420a;
+  --sem-laranja-vivo: #97420a;
+  --sem-amarelo: #755700;
+  --sem-amarelo-vivo: #755700;
+  --sem-azul: #1a55ad;      /* só o que não é prazo */
+  --sem-verde: #0b6b3d;
+  --sem-cinza: #51555b;     /* prazo com mais de 3 dias, ou sem data */
   --sem-sobre: #ffffff;
+  --sem-pf: 11%;            /* quanto da cor vai no fundo da etiqueta */
 }
 /* no tema escuro e nos cartões escuros do tema claro */
-html.tema-escuro, .sl-tribuna, .k-kpi-escuro, .k-grupo-escuro {
-  --sem-vermelho: #ff6b5e;
-  --sem-laranja: #ff9d45;
-  --sem-laranja-vivo: #ff9d45;
-  --sem-amarelo: #f5d442;
-  --sem-amarelo-vivo: #f5d442;
-  --sem-azul: #74b0ff;
-  --sem-verde: #3ddc84;
+html.tema-escuro, .sl-tribuna, .k-grupo-escuro {
+  --sem-vermelho: #ff8379;
+  --sem-laranja: #ffa65c;
+  --sem-laranja-vivo: #ffa65c;
+  --sem-amarelo: #f2d350;
+  --sem-amarelo-vivo: #f2d350;
+  --sem-azul: #86baff;
+  --sem-verde: #4fdd90;
+  --sem-cinza: #b9bcc2;
   --sem-sobre: #16181d;
+  --sem-pf: 15%;
 }
 
 [data-cor='vermelho'] { --cor: var(--sem-vermelho); }
@@ -105,7 +184,7 @@ html.tema-escuro, .sl-tribuna, .k-kpi-escuro, .k-grupo-escuro {
 [data-cor='amarelo'] { --cor: var(--sem-amarelo-vivo); }
 [data-cor='azul'] { --cor: var(--sem-azul); }
 [data-cor='verde'] { --cor: var(--sem-verde); }
-[data-cor='neutro'] { --cor: var(--sl-suave); }
+[data-cor='neutro'] { --cor: var(--sem-cinza); }
 /* amarelo e laranja vivos são claros demais para letra: no texto usa o tom escuro */
 .sl-pilula[data-cor='laranja'] { --cor: var(--sem-laranja); }
 .sl-pilula[data-cor='amarelo'] { --cor: var(--sem-amarelo); }
@@ -874,35 +953,15 @@ html.tema-escuro .rito-vidro {
    Botão Primário Assinatura (Nova peça)
    ========================================================= */
 .btn-primario-rito {
-  background: linear-gradient(180deg, #252a34 0%, #13161c 100%);
-  color: #ffffff;
-  border: 1px solid rgba(21, 24, 30, 0.92);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.18),
-    0 10px 22px -12px rgba(21, 24, 30, 0.65);
-  transition: transform 170ms ease, box-shadow 170ms ease, background 170ms ease;
+  background: var(--rito-botao);
+  color: var(--rito-botao-letra);
+  border: 1px solid transparent;
+  border-radius: var(--rito-canto);
+  transition: transform 170ms ease, filter 170ms ease;
 }
-
-.btn-primario-rito:hover {
-  transform: translateY(-1px);
-  background: linear-gradient(180deg, #2f3542 0%, #171b23 100%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.25),
-    0 14px 26px -12px rgba(21, 24, 30, 0.78);
-}
-
-.btn-primario-rito:active {
-  transform: translateY(0) scale(0.98);
-}
-
-html.tema-escuro .btn-primario-rito {
-  background: linear-gradient(180deg, #e7866b 0%, #cf684c 100%);
-  color: #ffffff;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.3),
-    0 10px 24px -10px rgba(224, 122, 95, 0.62);
-}
+.btn-primario-rito:hover { filter: brightness(1.12); }
+html.tema-escuro .btn-primario-rito:hover { filter: brightness(0.9); }
+.btn-primario-rito:active { transform: scale(0.98); }
 
 /* =========================================================
    Switcher Animado Modo Claro / Noturno (Sol + Lua)
@@ -1072,30 +1131,24 @@ html.tema-escuro .rito-sidebar {
     inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
-html.tema-escuro .rito-shell {
-  background-color: #0b0d12;
-  color: #f3f2ee;
-}
-
 html.tema-escuro .rito-topbar {
-  background-color: rgba(11, 13, 18, 0.84);
-  border-color: rgba(255, 255, 255, 0.065);
+  border-color: var(--rito-linha-interna);
 }
 
 html.tema-escuro .rito-chip-suave {
-  background-color: #1e2330;
+  background-color: var(--rito-recuo);
   border-color: rgba(255, 255, 255, 0.08);
   color: #e5e7eb;
 }
 
 html.tema-escuro .rito-input {
-  background-color: #171b24;
+  background-color: var(--rito-solido);
   border-color: rgba(255, 255, 255, 0.085);
   color: #f3f2ee;
 }
 
 html.tema-escuro .rito-btn-circulo {
-  background-color: #171b24;
+  background-color: var(--rito-solido);
   border-color: rgba(255, 255, 255, 0.085);
   color: #d1d5db;
 }
@@ -1123,13 +1176,13 @@ html.tema-escuro .rito-linha-hover:hover {
 }
 
 html.tema-escuro .rito-thead {
-  background-color: #1c212e;
+  background-color: var(--rito-recuo);
   color: #98a0b0;
 }
 
 /* Adapta páginas secundárias no modo noturno */
 html.tema-escuro main .bg-white {
-  background-color: #171b24;
+  background-color: var(--rito-solido);
 }
 
 html.tema-escuro main .bg-\[\#faf9f7\],
@@ -1137,12 +1190,12 @@ html.tema-escuro main .bg-\[\#f7f6f3\],
 html.tema-escuro main .bg-\[\#f6f5f2\],
 html.tema-escuro main .bg-\[\#f5f4f1\],
 html.tema-escuro main .bg-\[\#f3f1ec\] {
-  background-color: #1e2330;
+  background-color: var(--rito-recuo);
 }
 
 html.tema-escuro main .text-\[\#1c2026\],
 html.tema-escuro main .text-\[\#15181e\] {
-  color: #f3f2ee;
+  color: var(--rito-tinta);
 }
 
 html.tema-escuro main .border-black\/\[0\.05\],
@@ -1227,6 +1280,12 @@ html.tema-escuro .rito-sidebar {
 }
 html:not(.tema-escuro) .rito-topbar { background: transparent; }
 html.tema-escuro .rito-topbar { background: transparent; }
+html .rito-sidebar, html.tema-escuro .rito-sidebar {
+  background: var(--rito-vidro);
+  border: 1px solid var(--rito-linha);
+  border-radius: var(--rito-canto-menu);
+  box-shadow: inset 0 1px 0 var(--rito-brilho), var(--rito-sombra);
+}
 
 /* Topo em vidro: chave de tema e botão principal na mesma paleta */
 .tema-switch-track[data-escuro="false"] {
@@ -1252,13 +1311,6 @@ html.tema-escuro .rito-topbar { background: transparent; }
   box-shadow: none;
 }
 .tema-switch-track[data-escuro="true"] .tema-icone-lua { color: #ffffff; }
-html.tema-escuro .btn-primario-rito {
-  background: #eceaf2;
-  color: #1c2230;
-  border-color: transparent;
-  box-shadow: 0 10px 24px -14px rgba(0, 0, 0, 0.8);
-}
-
 /* =========================================================
    Radar · estrutura dos cards + vidro lilás + tipografia do ZapFlow
    ========================================================= */
@@ -1276,7 +1328,7 @@ html.tema-escuro .btn-primario-rito {
   font-display: swap;
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
-body { font-family: 'Plus Jakarta Sans', 'Inter Tight', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-feature-settings: normal; word-spacing: 0.02em; }
+body { font-family: var(--rito-letra); font-feature-settings: normal; font-size: 15.5px; color: var(--rito-tinta); }
 
 html:not(.tema-escuro) .sl-palco {
   --sl-grupo: rgba(255, 255, 255, 0.3);
@@ -1361,54 +1413,68 @@ html.tema-escuro .sl-palco .sl-pilula-acao:hover { color: #1b1a2b; }
    Neutro grafite, um único acento (granada) só para o urgente,
    gráficos finos, tipografia pequena e leve.
    ========================================================= */
-html:not(.tema-escuro) body,
-html:not(.tema-escuro) .rito-shell { background: #f1f1f3 !important; background-image: none !important; }
-html.tema-escuro body,
-html.tema-escuro .rito-shell { background: #0f1013 !important; background-image: none !important; }
+html body { background: var(--rito-fundo) !important; }
+html .rito-shell { background: transparent !important; color: var(--rito-tinta); }
 
-html:not(.tema-escuro) .sl-palco {
-  --sl-grupo: #e9e9ec;
-  --sl-interno: #fbfbfc;
-  --sl-tinta: #17191e;
-  --sl-suave: #85888f;
-  --sl-linha: rgba(23, 25, 30, 0.06);
-  --sl-icone: #f1f1f3;
-  --sl-cafe: #1b1d23;
-  --sl-cafe-2: #131418;
-  --sl-acento: #b8323f;
-  --sl-alerta: #5d6068;
-  --sl-ok: #2f8a62;
-  --sl-bege: #dedfe3;
-  --sl-lilas: #17191e;
-}
-html.tema-escuro .sl-palco {
-  --sl-grupo: #16171b;
-  --sl-interno: #1d1e23;
-  --sl-tinta: #ececee;
-  --sl-suave: #8b8e96;
-  --sl-linha: rgba(255, 255, 255, 0.06);
-  --sl-icone: #26272d;
+/* as cores das telas saem das variáveis da base visual */
+:root, .sl-palco, html:not(.tema-escuro) .sl-palco, html.tema-escuro .sl-palco {
+  --sl-grupo: var(--rito-recuo);
+  --sl-interno: var(--rito-solido);
+  --sl-tinta: var(--rito-tinta);
+  --sl-suave: var(--rito-apoio);
+  --sl-linha: var(--rito-linha-interna);
+  --sl-icone: var(--rito-recuo);
   --sl-cafe: #232429;
   --sl-cafe-2: #1a1b1f;
-  --sl-acento: #e0606b;
-  --sl-alerta: #a6a9b0;
-  --sl-ok: #5cb88e;
-  --sl-bege: #2c2d33;
-  --sl-lilas: #ececee;
+  --sl-acento: var(--sem-vermelho);
+  --sl-alerta: var(--sem-cinza);
+  --sl-ok: var(--sem-verde);
+  --sl-bege: var(--rito-recuo-forte);
+  --sl-lilas: var(--rito-grafico);
 }
 
-/* Sem vidro, sem brilho: cards chapados com borda finíssima */
+/* Painéis em vidro. O vidro fica numa camada atrás (::before): se fosse no próprio painel, as janelas
+   que abrem por cima (position: fixed) ficariam presas dentro dele. */
 .sl-card, .sl-interno, .sl-lista, .sl-semana, .sl-juri, .sl-tribunais button, .sl-cab-icone, .sl-cab-abrir, .sl-segmento {
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  border: 0 !important;
-  box-shadow: none !important;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: 0;
+  box-shadow: none;
 }
-.sl-card { border-radius: 26px; }
+.sl-card {
+  position: relative;
+  background: transparent;
+  border: 1px solid var(--rito-linha);
+  border-radius: var(--rito-canto-painel);
+  box-shadow: inset 0 1px 0 var(--rito-brilho), var(--rito-sombra);
+}
+.sl-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: var(--rito-vidro);
+  backdrop-filter: blur(24px) saturate(150%);
+  -webkit-backdrop-filter: blur(24px) saturate(150%);
+}
+.sl-card:has(.sl-lista, .sl-semana)::before { background: var(--rito-vidro-denso); }
+/* sem caixa dentro de caixa */
+.sl-interno { background: var(--rito-recuo); border-radius: var(--rito-canto); }
+.sl-lista, .sl-semana, .sl-juri { background: transparent; padding-left: 0; padding-right: 0; border-radius: 0; }
+.sl-segmento, .sl-segmento button, .sl-tribunais button, .sl-cab-icone, .sl-cab-abrir, .sl-icone-btn,
+.sl-btn-escuro, .sl-btn-claro { border-radius: var(--rito-canto); }
+.sl-tribunais button, .sl-cab-icone, .sl-cab-abrir { background: var(--rito-recuo); }
+.sl-segmento { background: var(--rito-vidro-denso); }
+/* legendas do card escuro do Radar, mais legíveis */
+.sl-tribuna .sl-tribuna-fila-rotulo, .sl-tribuna .sl-tribuna-fila em { color: rgba(238, 236, 250, 0.68); }
+.sl-mini-icone { border-radius: var(--rito-canto-etiqueta); }
 
 /* Abertura discreta: a saudação não é cartaz */
 .sl-abertura { padding: 8px 4px 6px; }
-.sl-saudacao { font-size: 30px; font-weight: 500; letter-spacing: -0.025em; word-spacing: 0; margin-top: 14px; }
+.sl-saudacao { font-family: var(--rito-letra-titulo); font-size: 35px; font-weight: 400; letter-spacing: -0.02em; word-spacing: 0; margin-top: 14px; }
+@media (max-width: 640px) { .sl-saudacao { font-size: 28px; } }
 .sl-frase { font-size: 14px; margin-top: 8px; }
 
 /* Tipografia leve e pequena */
@@ -1432,7 +1498,8 @@ html.tema-escuro .sl-palco {
 .sl-interno:hover .sl-g-cheio { fill: var(--sl-tinta); }
 .sl-segmentos-barra { height: 4px; gap: 4px; }
 .sl-segmentos [data-i="1"] { background: var(--sl-tinta); }
-.sl-pilula[data-cor] { background: transparent; color: var(--cor); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cor) 45%, transparent); font-weight: 600; }
+.sl-pilula, .sl-pilula[data-cor] { border: 0; border-radius: var(--rito-canto-etiqueta); font-size: 13px; }
+.sl-pilula[data-cor] { background: color-mix(in srgb, var(--cor) var(--sem-pf), transparent); color: var(--cor); font-weight: 600; }
 
 /* Semana: hastes finas com ponta, em vez de pílulas gordas */
 .sl-dia-barras { gap: 6px; }
@@ -1451,15 +1518,15 @@ html.tema-escuro .sl-palco [data-tipo="aud"] { background: var(--sl-tinta); }
 .sl-m-arco[data-cor] { stroke: var(--cor); }
 .sl-g-barra[data-cor] { fill: var(--cor); }
 .sl-palco .sl-dia-barras i[data-tipo="prazo"][data-cor] { background: var(--cor); }
-.sl-palco .sl-legenda i[data-tipo="prazo"] { background: conic-gradient(var(--sem-vermelho) 0 25%, var(--sem-laranja-vivo) 0 50%, var(--sem-amarelo-vivo) 0 75%, var(--sem-azul) 0); }
+.sl-palco .sl-legenda i[data-tipo="prazo"] { background: conic-gradient(var(--sem-vermelho) 0 25%, var(--sem-laranja-vivo) 0 50%, var(--sem-amarelo-vivo) 0 75%, var(--sem-cinza) 0); }
 
 /* =========================================================
    Telas do painel no mesmo acabamento do Radar
    Grafite + um acento granada só para o urgente; verde só para "ok".
    ========================================================= */
 :root {
-  --r-tinta: #17191e;
-  --r-primario: #17191e;
+  --r-tinta: var(--rito-tinta);
+  --r-primario: #17181a;
   --r-primario-hover: #2b2d34;
   --r-acento: #b8323f;
   --r-acento-escuro: #9e2b37;
@@ -1475,11 +1542,11 @@ html.tema-escuro .sl-palco [data-tipo="aud"] { background: var(--sl-tinta); }
   --r-borda-forte: rgba(23, 25, 30, 0.14);
 }
 html.tema-escuro {
-  --r-tinta: #ececee;
-  --r-primario: #34363d;
-  --r-primario-hover: #42444c;
-  --r-acento: #e0606b;
-  --r-acento-escuro: #f08a93;
+  --r-tinta: var(--rito-tinta);
+  --r-primario: #3a3b40;
+  --r-primario-hover: #4a4b51;
+  --r-acento: #ff8379;
+  --r-acento-escuro: #ff9a91;
   --r-acento-tinta: rgba(224, 96, 107, 0.14);
   --r-acento-borda: rgba(224, 96, 107, 0.32);
   --r-ok-texto: #6cc29a;
@@ -1496,7 +1563,7 @@ html.tema-escuro {
 @layer utilities {
   .accent-\[\#e07a5f\] { accent-color: var(--r-tinta); }
   .bg-\[\#145353\] { background-color: var(--r-primario); }
-  .bg-\[\#c24d6c\] { background-color: var(--r-acento); }
+  .bg-\[\#c24d6c\] { background-color: #b3261e; }
   .bg-\[\#dff2ea\] { background-color: var(--r-ok-tinta); }
   .bg-\[\#dff2ea\]\/60 { background-color: color-mix(in srgb, var(--r-ok-tinta) 60%, transparent); }
   .bg-\[\#e07a5f\] { background-color: var(--r-primario); }
@@ -1689,11 +1756,13 @@ html.tema-escuro main .from-emerald-500\/20 { background-image: linear-gradient(
    Redesign dez/2026: títulos das telas antigas no tamanho do kit (ui/kit.css)
    ========================================================= */
 main h1.text-2xl {
-  font-size: clamp(30px, 3.2vw, 40px);
-  font-weight: 450;
-  letter-spacing: -0.04em;
-  line-height: 1.05;
+  font-family: var(--rito-letra-titulo);
+  font-size: 32px;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
 }
+@media (max-width: 640px) { main h1.text-2xl { font-size: 28px; } }
 main h1.text-2xl + p { font-size: 14px; margin-top: 8px; }
 
 /* Radar: saudação à esquerda, data/escopo/atualizar à direita, na mesma linha */
@@ -1754,5 +1823,17 @@ html.tema-escuro main .bg-\[\#17191e\] .text-white { color: inherit; }
 html.tema-escuro main .hover\:bg-neutral-800:hover { background-color: #ffffff; }
 
 /* barra lateral aberta por cima do conteúdo: fundo quase opaco para o texto de trás não atrapalhar */
-html:not(.tema-escuro) .rito-sidebar[data-aberta='true'] { background: rgba(255, 255, 255, 0.97); }
-html.tema-escuro .rito-sidebar[data-aberta='true'] { background: rgba(18, 22, 31, 0.97); }
+html:not(.tema-escuro) .rito-sidebar[data-aberta='true'] { background: color-mix(in srgb, var(--rito-solido) 96%, transparent); }
+html.tema-escuro .rito-sidebar[data-aberta='true'] { background: color-mix(in srgb, var(--rito-solido) 96%, transparent); }
+
+/* ---------- base visual (E14c): topo, e cinzas fracos das telas antigas ---------- */
+html.tema-escuro .bg-\[var\(--r-acento\)\] { background-color: #cf2a1e; }
+.rito-topbar :is(.rito-input, .rito-btn-circulo, .rito-chip-suave, .btn-primario-rito, .seletor-equipe),
+.rito-topbar .k-botao { border-radius: var(--rito-canto); }
+html .rito-topbar :is(.rito-input, .rito-btn-circulo, .rito-chip-suave, .seletor-equipe:not([data-ativo='true'])) {
+  background-color: var(--rito-vidro-denso);
+  border-color: var(--rito-contorno);
+  color: var(--rito-apoio);
+}
+html .rito-topbar .rito-input .rito-chip-suave { border-radius: 6px; }
+html:not(.tema-escuro) main :is(.text-neutral-400, .text-neutral-500) { color: var(--rito-apoio); }

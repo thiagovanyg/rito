@@ -160,7 +160,7 @@ export function AbaIdentidade() {
             <input className={ENTRADA} maxLength={80} placeholder="Rito" value={rascunho.nome_exibido || ''}
               onChange={(e) => por('nome_exibido', e.target.value)} />
           </Campo>
-          <Campo rotulo="Cor principal (botões e menu)">
+          <Campo rotulo="Cor principal (tela de entrada)">
             <div className="flex items-center gap-2">
               <input type="color" aria-label="Escolher a cor" value={cor} onChange={(e) => por('cor_primaria', e.target.value)}
                 className="h-11 w-14 shrink-0 cursor-pointer rounded-xl border border-black/10 bg-white p-1" />
@@ -170,7 +170,7 @@ export function AbaIdentidade() {
           </Campo>
         </div>
         <p className="text-[11.5px] text-neutral-500">
-          Use um tom escuro: o texto dos botões é branco. A cor vale no tema claro; no tema escuro o painel mantém as cores do Rito.
+          Use um tom escuro: o texto do botão é branco. A cor aparece na tela de entrada; dentro do sistema, botões e menu seguem o visual do Rito.
         </p>
       </div>
 
@@ -200,8 +200,7 @@ export function AbaIdentidade() {
                 <span className="text-[17px] font-semibold">{rascunho.nome_exibido || 'Rito'}</span>
               </span>
             )}
-          <span className="rounded-full px-4 py-2 text-xs font-semibold text-white" style={{ background: cor }}>Botão principal</span>
-          <span className="rounded-full bg-white px-4 py-2 text-xs font-semibold" style={{ color: cor }}>Item do menu</span>
+          <span className="rounded-[10px] px-4 py-2 text-xs font-semibold text-white" style={{ background: cor }}>Botão da tela de entrada</span>
         </div>
       </div>
 

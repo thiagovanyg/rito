@@ -27,7 +27,7 @@ export const EVENTO_IDENTIDADE = 'rito:identidade';
 
 const TITULO_PADRAO = 'Rito · Painel do escritório';
 
-/** Sem identidade (ou sem cor) o painel fica exatamente como o padrão do Rito. As regras estão em identidade.css. */
+/** A cor gravada vale só na tela de entrada (regras em identidade.css). */
 export function aplicarIdentidade(i: Identidade | null) {
   const raiz = document.documentElement;
   if (i?.cor_primaria) {

@@ -1,58 +1,12 @@
-/* Cor principal do escritório (Configurações › Identidade visual). Só vale quando há cor gravada
-   (html[data-identidade]) e no tema claro: no escuro o painel mantém as cores do Rito, pela leitura.
-   O vermelho de "urgente" e o verde de "ok" não mudam. Fica num arquivo à parte para não dar conflito
-   ao trazer novidades do Rito original. */
-html[data-identidade]:not(.tema-escuro) {
-  --r-primario: var(--id-cor);
-  --r-primario-hover: var(--id-cor-escura);
-}
-
-/* botões e itens marcados */
-html[data-identidade]:not(.tema-escuro) :is(
-  .btn-primario-rito,
-  .sl-segmento button[data-ativo='true'],
-  .sl-pilula-acao:hover,
-  .sl-btn-escuro:not(.sl-tribuna *),
-  .sl-dia[data-hoje='true'] .sl-dia-nome,
-  .k-botao-escuro,
-  .k-botao[data-ativo='true'],
-  .k-chip[data-ativo='true'],
-  .k-pag[data-ativo='true'],
-  .k-agenda-dia[data-hoje='true'],
-  .k-agenda-agora span,
-  .k-grafico-col[data-atual='true'] .k-grafico-rotulo,
-  .k-numeros-filtro button[data-ativo='true'],
-  .k-msg[data-minha='true'] .k-msg-balao,
-  .k-doc-icone[data-tipo='pdf'],
-  .k-sala-icone,
-  .k-sala-n
-) {
+/* Cor principal do escritório (Configurações › Identidade visual). Desde a base visual (E14c) ela pinta só a
+   tela de entrada: dentro do sistema, botões, menu e gráficos seguem o visual do Rito (a marca fica na logo).
+   Fica num arquivo à parte para não dar conflito ao trazer novidades do Rito original. */
+html[data-identidade] .k-auth .k-botao-escuro,
+html[data-identidade] .k-auth .k-botao-escuro:hover:not(:disabled) {
   background: var(--id-cor);
   color: #ffffff;
 }
-html[data-identidade]:not(.tema-escuro) .k-chip[data-ativo='true'] span { color: rgba(255, 255, 255, 0.72); }
-html[data-identidade]:not(.tema-escuro) .btn-primario-rito { border-color: var(--id-cor); }
-html[data-identidade]:not(.tema-escuro) :is(.btn-primario-rito:hover, .k-botao-escuro:hover:not(:disabled)) {
-  background: var(--id-cor-escura);
-}
-
-/* traços e marcas de gráficos (as séries com cor própria ficam como estão) */
-html[data-identidade]:not(.tema-escuro) :is(
-  .k-haste:not([data-serie]):not([data-zero='true']),
-  .k-legenda i:not([data-serie]),
-  .k-rank-trilho i:not([data-tom]),
-  .k-notif-ponto,
-  .k-marca[data-ativo='true']
-) {
-  background: var(--id-cor);
-}
-html[data-identidade]:not(.tema-escuro) .k-marca[data-ativo='true'] { border-color: var(--id-cor); }
-html[data-identidade]:not(.tema-escuro) .k-pagina input:is([type='checkbox'], [type='radio']) { accent-color: var(--id-cor); }
-
-/* item aberto no menu lateral e na barra das configurações */
-html[data-identidade]:not(.tema-escuro) :is(.rito-sidebar [aria-current='page'], .k-config-barra button[data-ativo='true']) {
-  color: var(--id-cor);
-}
+html[data-identidade] .k-auth .k-botao-escuro:hover:not(:disabled) { background: var(--id-cor-escura); filter: none; }
 
 /* tela de login com a foto do escritório: sem o preto e branco da colunata, com um véu mais leve */
 .k-auth-foto[data-propria] { filter: none; object-position: center; }
