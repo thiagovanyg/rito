@@ -80,7 +80,7 @@ export function ProcessoAberto({ id, sessao, clientes, onVoltar, onArquivado, on
   const [filtro, setFiltro] = useState<Filtro>('tudo');
   const [busca, setBusca] = useState('');
   const [limite, setLimite] = useState(POR_PAGINA);
-  const [aba, setAba] = useAba<AbaDados>(['capa', 'clientes', 'equipe'], 'capa');
+  const [aba, setAba] = useAba<AbaDados>(['capa', 'clientes', 'equipe'], 'capa', 'parte');
   const [modalEditar, setModalEditar] = useState(false);
   const [ocupado, setOcupado] = useState<string | null>(null);
   const antes = useRef<{ andamentos: number; publicacoes: number } | null>(null);

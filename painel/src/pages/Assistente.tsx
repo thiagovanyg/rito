@@ -15,6 +15,7 @@ import { atendimentoWhatsappApi, type WaMensagem } from '../lib/api-atendimento'
 import { triagemApi, type AreaTriagem, type ConversaAssistente, type ConfigTriagem, type Entendido, type EstadoTriagem, type EtapaFunil, type LeadFunil, type PainelTriagem, type Temperatura } from '../lib/api-triagem';
 import { BotaoAssistente } from '../components/BotaoAssistente';
 import { confirmar } from '../ui/perguntas';
+import { useAba } from '../lib/endereco';
 
 const mensagem = (e: unknown, padrao: string) => (e instanceof ErroApi || e instanceof Error ? e.message : padrao);
 const quando = (iso: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '');
@@ -60,7 +61,7 @@ type Aba = 'conversas' | 'funil' | 'teste' | 'config';
 /** `atendimento`: conversas e funil (Atendimento). `configurar`: testar e configurar (Inteligência artificial). */
 export function PaginaAssistente({ sessao, parte = 'atendimento' }: { sessao: SessaoRito; parte?: 'atendimento' | 'configurar' }) {
   const [dados, setDados] = useState<PainelTriagem | null>(null);
-  const [aba, setAba] = useState<Aba>(parte === 'configurar' ? 'teste' : 'conversas');
+  const [aba, setAba] = useAba<Aba>(parte === 'configurar' ? ['teste', 'config'] : ['conversas', 'funil'], parte === 'configurar' ? 'teste' : 'conversas');
   const [erro, setErro] = useState<string | null>(null);
   const [rascunho, setRascunho] = useState<ConfigTriagem | null>(null);
 

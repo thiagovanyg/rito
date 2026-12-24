@@ -10,13 +10,14 @@ import { ErroApi, type SessaoRito } from '../lib/api';
 import { peticoesApi, type Peticao } from '../lib/api-peticoes';
 import { CartaoPeticao, ConfirmarProtocolo, EditorPeticao } from '../components/Peticionar';
 import { confirmar as querMesmo } from '../ui/perguntas';
+import { useAba } from '../lib/endereco';
 
 type Aba = 'pendentes' | 'protocoladas';
 const mensagem = (e: unknown, padrao: string) => (e instanceof ErroApi || e instanceof Error ? e.message : padrao);
 
 export function PaginaPeticoes({ sessao, embutida }: { sessao: SessaoRito; embutida?: boolean }) {
   const advogado = sessao.permissoes.advogado;
-  const [aba, setAba] = useState<Aba>('pendentes');
+  const [aba, setAba] = useAba<Aba>(['pendentes', 'protocoladas'], 'pendentes');
   const [lista, setLista] = useState<Peticao[] | null>(null);
   const [contagem, setContagem] = useState<{ a_protocolar: number; conferir: number } | null>(null);
   const [editando, setEditando] = useState<Peticao | null>(null);

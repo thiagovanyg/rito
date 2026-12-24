@@ -174,7 +174,7 @@ function ComAvisos({ children }: { children: (setAviso: Avisar, setErro: Avisar)
 
 /** Integrações › Tribunais e OABs (só o responsável) */
 export function ConfiguracoesTribunais({ sessao }: { sessao: SessaoRito }) {
-  const [aba, setAba] = useState<'oabs' | 'termos' | 'fontes'>('oabs');
+  const [aba, setAba] = useAba<'oabs' | 'termos' | 'fontes'>(['oabs', 'termos', 'fontes'], 'oabs', 'sub');
   return (
     <ComAvisos>{(setAviso, setErro) => (
       <>

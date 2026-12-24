@@ -8,6 +8,7 @@ import { agentesApi, type ProvedorIa } from '../lib/api-agentes';
 import { mensagem } from '../components/fluxos/Modais';
 import { Abas, Botao, Campo, Pilula, Vazio } from '../ui/kit';
 import { confirmar as querMesmo } from '../ui/perguntas';
+import { useAba } from '../lib/endereco';
 
 type Aba = 'geral' | 'google' | 'registro';
 type Aviso = { tom: 'ok' | 'erro'; texto: string } | null;
@@ -323,7 +324,7 @@ function Registro({ inicial }: { inicial?: string }) {
 // ---------------------------------------------------------------- aba "Google e situação" de Integrações
 export function IntegracoesGoogle() {
   const inicial = window.location.hash.includes('google=') ? 'google' : 'geral';
-  const [aba, setAba] = useState<Aba>(inicial);
+  const [aba, setAba] = useAba<Aba>(['geral', 'google', 'registro'], inicial, 'sub');
   const [status, setStatus] = useState<StatusIntegracoes | null>(null);
   const [filtroLog, setFiltroLog] = useState<string | undefined>(undefined);
   const [erro, setErro] = useState('');

@@ -30,7 +30,7 @@ import { formatarDataCurta } from '../lib/format';
 import { Avatar, Botao, Busca, Chips, FalhaAoCarregar, Grupo, Pilula, Tabela, Vazio, type Coluna, Modal } from '../ui/kit';
 import { VerDocumento } from '../components/VerDocumento';
 import { FilaDrive } from './Integracoes';
-import { fecharItem, useItem } from '../lib/endereco';
+import { fecharItem, useItem, useAba } from '../lib/endereco';
 function lerArquivoBase64(file: File): Promise<string> {
   return new Promise((ok, erro) => {
     const reader = new FileReader();
@@ -47,7 +47,7 @@ function formatarTamanho(bytes: number): string {
 }
 
 export function PaginaDocumentos({ veDrive = false, noDrive = false }: { veDrive?: boolean; noDrive?: boolean }) {
-  const [aba, setAba] = useState<'cofre' | 'pendentes' | 'drive'>(veDrive && noDrive ? 'drive' : 'cofre');
+  const [aba, setAba] = useAba<'cofre' | 'pendentes' | 'drive'>(veDrive ? ['cofre', 'pendentes', 'drive'] : ['cofre', 'pendentes'], veDrive && noDrive ? 'drive' : 'cofre');
   const [busca, setBusca] = useState('');
   const [vendo, setVendo] = useState<DocumentoArquivo | null>(null);
   const [arquivos, setArquivos] = useState<DocumentoArquivo[]>([]);

@@ -8,6 +8,7 @@ import {
 } from '../lib/api';
 import { Abas, Botao, Chips, GraficoHastes, Kpi, Legenda, Pagina, Ranking, Topo } from '../ui/kit';
 import { AbaJurimetria, Barras, CartoesAtencao, Lista, Quadro, nomeMes, numero, type Item } from './JurimetriaJuridica';
+import { useAba } from '../lib/endereco';
 
 type Aba = 'juridico' | 'comercial' | 'uso' | 'meu';
 
@@ -264,7 +265,7 @@ function AbaMeuPainel({ setErro }: { setErro: (m: string | null) => void }) {
 }
 
 export function PaginaPaineis() {
-  const [aba, setAba] = useState<Aba>('juridico');
+  const [aba, setAba] = useAba<Aba>(['juridico', 'comercial', 'uso', 'meu'], 'juridico');
   const [erro, setErro] = useState<string | null>(null);
   return (
     <Pagina>

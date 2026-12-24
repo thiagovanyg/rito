@@ -34,6 +34,7 @@ import {
   type TesteIa,
 } from '../lib/api-whatsapp';
 import { confirmar } from '../ui/perguntas';
+import { useAba } from '../lib/endereco';
 
 // ---------------------------------------------------------------- estilos e utilidades
 const campoCls =
@@ -183,8 +184,9 @@ export function PaginaWhatsApp({ sessao, onAtualizarResumo }: { sessao: SessaoRi
 /** número do escritório (provedor) e secretária ficam em Integrações; a IA do assistente, em Inteligência artificial */
 export function ConfigWhatsApp({ sessao, abaInicial = 'conexao', so }: { sessao: SessaoRito; abaInicial?: Aba; so?: Aba[] }) {
   const ehDono = sessao.usuario.papel === 'dono';
-  const [aba, setAba] = useState<Aba>(abaInicial);
-  useEffect(() => setAba(abaInicial), [abaInicial]);
+  const [aba, setAba] = useAba<Aba>(so ?? ['conexao', 'secretaria', 'ia'], abaInicial, 'sub');
+  const pedida = useRef(abaInicial);
+  useEffect(() => { if (pedida.current !== abaInicial) { pedida.current = abaInicial; setAba(abaInicial); } }, [abaInicial]);
   const { status, erro, setErro, carregar } = useStatusWhatsapp(aba !== 'conexao');
   const [aviso, setAviso] = useState<string | null>(null);
 

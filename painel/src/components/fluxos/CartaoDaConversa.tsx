@@ -10,6 +10,7 @@ import { CardDetalhe } from './CardDetalhe';
 import { adiados } from '../../lib/adiados';
 import { mensagem } from './Modais';
 import type { Opcao } from './CamposFormulario';
+import { trocarNoEndereco } from '../../lib/endereco';
 
 export function CartaoDaConversa({ conversaId, sessao, pessoas }: { conversaId: number; sessao: SessaoRito; pessoas: Opcao[] }) {
   const [cards, setCards] = useState<CardDaConversa[]>([]);
@@ -72,7 +73,7 @@ export function CartaoDaConversa({ conversaId, sessao, pessoas }: { conversaId: 
           </div>
         </Modal>
       )}
-      {aberto && <CardDetalhe cardId={aberto} fluxos={fluxos} pessoas={pessoas} sessao={sessao} onFechar={() => setAberto(null)} onMudou={() => void carregar()} />}
+      {aberto && <CardDetalhe cardId={aberto} fluxos={fluxos} pessoas={pessoas} sessao={sessao} onFechar={() => { setAberto(null); trocarNoEndereco('parte', null); }} onMudou={() => void carregar()} />}
     </>
   );
 }

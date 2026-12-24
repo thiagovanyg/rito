@@ -18,6 +18,7 @@ import { CardContrato } from './CardContrato';
 import { CardDocumentos } from './CardDocumentos';
 import { EnviarCard, formularioDe, itensDeSaida, mensagem, MoverCard } from './Modais';
 import { confirmar } from '../../ui/perguntas';
+import { useAba } from '../../lib/endereco';
 
 type Aba = 'dados' | 'juridico' | 'conversa' | 'contrato' | 'documentos' | 'tarefas' | 'comentarios' | 'historico' | 'arquivos';
 
@@ -57,7 +58,7 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
   const [rascunho, setRascunho] = useState<Valores>({});
   const [original, setOriginal] = useState<Valores>({});
   const [base, setBase] = useState({ titulo: '', responsavel_id: 0, tags: '', cliente_id: 0, processo_id: 0, caso_id: 0 });
-  const [aba, setAba] = useState<Aba>('dados');
+  const [aba, setAba] = useAba<Aba>(['dados', 'juridico', 'conversa', 'contrato', 'documentos', 'tarefas', 'comentarios', 'historico', 'arquivos'], 'dados', 'parte');
   const [janela, setJanela] = useState<'mover' | 'enviar' | null>(null);
   const [destino, setDestino] = useState<number | undefined>(undefined);
   const [erro, setErro] = useState('');

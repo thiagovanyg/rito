@@ -6,7 +6,7 @@ import { clientesApi, ErroApi, processosApi, type Cliente, type ProcessoResumo, 
 import { casosApi, type Caso } from '../lib/api-faturamento';
 
 import { Avatar, Busca, Chips, dataBr, FalhaAoCarregar, Grupo, Pagina, Pilula, Tabela, Topo, Vazio, type Coluna, Modal } from '../ui/kit';
-import { abrirItem, fecharItem, useItem, useLugarDaLista } from '../lib/endereco';
+import { abrirItem, fecharItem, useItem, useLugarDaLista, useAba } from '../lib/endereco';
 
 interface Props {
   sessao: SessaoRito;
@@ -18,7 +18,7 @@ interface Props {
 
 
 export function PaginaProcessos({ sessao, buscaGlobal, onAtualizarResumo, onAbrirCaso, onLancarHoras }: Props) {
-  const [aba, setAba] = useState<'todos' | 'novidades' | 'meus'>('todos');
+  const [aba, setAba] = useAba<'todos' | 'novidades' | 'meus'>(['todos', 'novidades', 'meus'], 'todos');
   const [processos, setProcessos] = useState<ProcessoResumo[]>([]);
   const [clientes, setClientes] = useState<Cliente[]>([]);
   // processo aberto na tela detalhada (fica no endereço: ?processo=ID)

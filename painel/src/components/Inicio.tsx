@@ -11,7 +11,7 @@ import { diaLocal, hojeIso, horaLocal as hora, instanteDe, primeiroNome, saudaca
 import type { SecaoDestino } from '../lib/menu';
 import { FalhaAoCarregar, Kpi, Pagina, Pilula, Vazio } from '../ui/kit';
 import { abrirAfazer, useAcoes, useAfazeres } from './afazeres/Comum';
-import { abrirItem } from '../lib/endereco';
+import { abrirItem, useAba } from '../lib/endereco';
 import { ListaAfazeres } from './afazeres/Lista';
 import { GraficoSemanas } from './afazeres/GraficoSemanas';
 import { Blocos } from './afazeres/Blocos';
@@ -46,7 +46,7 @@ const EXTENSO = ['Nenhum', 'Um', 'Dois', 'Três', 'Quatro', 'Cinco', 'Seis', 'Se
 export function Inicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }: Props) {
   const juridico = sessao.permissoes.juridico;
   const vePrazos = juridico && cargoPode(sessao, 'processos');
-  const [aba, setAba] = useState<'tudo' | 'prazos' | 'tarefas'>('tudo');
+  const [aba, setAba] = useAba<'tudo' | 'prazos' | 'tarefas'>(['tudo', 'prazos', 'tarefas'], 'tudo');
   const [soMeus, setSoMeus] = useState(false);
   const { dados, falha, carregar, mudou } = useAfazeres(onAtualizarResumo);
   const { cumprir, concluindo, erro, janelas } = useAcoes(mudou);

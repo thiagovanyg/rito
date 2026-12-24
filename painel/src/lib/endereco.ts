@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 /** parâmetros de item: saem do endereço quando a pessoa troca de tela pelo menu (?quadro é do menu e fica) */
-export const ITENS = ['processo', 'peca', 'cliente', 'cartao', 'prazo', 'publicacao', 'compromisso', 'tarefa', 'documento', 'aba'] as const;
+export const ITENS = ['processo', 'peca', 'cliente', 'cartao', 'prazo', 'publicacao', 'compromisso', 'tarefa', 'documento', 'aba', 'sub', 'parte'] as const;
 export type Item = typeof ITENS[number];
 
 export const EVENTO_ENDERECO = 'rito:endereco';
@@ -13,6 +13,9 @@ export const EVENTO_TELA = 'rito:tela';
 export function comItem(href: string, nome: Item, valor: number | string | null, tela?: string): string {
   const url = new URL(href);
   if (valor === null) url.searchParams.delete(nome); else url.searchParams.set(nome, String(valor));
+  // as abas de dentro não passam de uma aba (ou de um item) para outra
+  if (nome === 'aba') url.searchParams.delete('sub');
+  if (nome === 'processo' || nome === 'cartao' || nome === 'peca') url.searchParams.delete('parte');
   if (tela) url.hash = `#${tela}`;
   return url.href;
 }
@@ -85,8 +88,11 @@ export function useLugarDaLista(aberto: boolean, aoVoltar: () => void) {
 
 /** o número do item aberto, ou null */
 export const useItem = (nome: Item) => useEndereco(() => numeroDoEndereco(nome));
-/** a aba escolhida, ou o padrão */
-export function useAba<T extends string>(opcoes: readonly T[], padrao: T): [T, (v: T) => void] {
-  const valor = useEndereco(() => doEndereco('aba'));
-  return [opcoes.includes(valor as T) ? valor as T : padrao, (v: T) => trocarNoEndereco('aba', v === padrao ? null : v)];
+/**
+ * A aba escolhida, ou o padrão. `aba` é a da tela; `sub`, a de dentro de uma aba; `parte`, a do item aberto (processo,
+ * cartão, peça).
+ */
+export function useAba<T extends string>(opcoes: readonly T[], padrao: T, chave: 'aba' | 'sub' | 'parte' = 'aba'): [T, (v: T) => void] {
+  const valor = useEndereco(() => doEndereco(chave));
+  return [opcoes.includes(valor as T) ? valor as T : padrao, (v: T) => trocarNoEndereco(chave, v === padrao ? null : v)];
 }

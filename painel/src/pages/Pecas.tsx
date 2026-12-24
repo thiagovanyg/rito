@@ -99,7 +99,7 @@ import './pecas.css';
 import { Botao, Busca, FalhaAoCarregar, Grupo, Pilula, Tabela, Topo, Vazio } from '../ui/kit';
 import { corDaPeca, TOM_DA_COR } from '../lib/semaforo';
 import { PaginaPeticoes } from './Peticoes';
-import { abrirItem, fecharItem, useItem } from '../lib/endereco';
+import { abrirItem, fecharItem, useItem, useAba } from '../lib/endereco';
 import { confirmar, avisar as avisarNaJanela, perguntar } from '../ui/perguntas';
 import { pedirNovaPeca } from '../components/NovaPeca';
 const SITUACOES: Record<SituacaoPeca, string> = {
@@ -273,7 +273,10 @@ function Editor(props: {
   const [numeros, setNumeros] = useState({ palavras: 0, caracteres: 0 });
   const [config, setConfig] = useState(props.config);
   const [estilo, setEstilo] = useState('p');
-  const [aba, setAba] = useState<Aba>('campos');
+  const [aba, setAba] = useAba<Aba>(['campos', 'leis', 'versoes', 'formato', 'modelo'], 'campos', 'parte');
+  useEffect(() => {
+    if (aba === 'versoes') pecasApi.versoes(id).then((r) => setVersoes(r.versoes)).catch((e) => setErro(mensagemDe(e, 'Não foi possível ler as versões.')));
+  }, [aba, id]);
   const [lateral, setLateral] = useState(() => window.innerWidth >= 1100);
   const [zoom, setZoom] = useState(1);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -773,7 +776,7 @@ function Editor(props: {
           <aside className="flex w-[360px] shrink-0 flex-col border-l border-black/[0.06] bg-white">
             <div className="m-3 grid grid-cols-5 gap-0.5 rounded-full bg-[#f3f1ec] p-1">
               {ABAS.map(([v, r, n]) => (
-                <button key={v} type="button" onClick={() => { setAba(v); if (v === 'versoes') verVersoes(); }}
+                <button key={v} type="button" onClick={() => setAba(v)}
                   className={`relative rounded-full px-1 py-1.5 text-[11px] font-medium cursor-pointer transition ${aba === v ? 'bg-white text-[#1c2026] shadow-xs' : 'text-neutral-500 hover:text-[#1c2026]'}`}>
                   {r}
                   {n > 0 && <span className="absolute -top-1 -right-0.5 min-w-4 rounded-full bg-[#1c2026] px-1 text-[9px] font-semibold leading-4 text-white">{n}</span>}

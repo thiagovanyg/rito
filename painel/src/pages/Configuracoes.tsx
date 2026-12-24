@@ -54,6 +54,7 @@ import {
   type TokenApi,
   type Webhook,
 } from '../lib/api-config';
+import { useAba } from '../lib/endereco';
 
 // ---------------------------------------------------------------- utilidades e peças visuais
 
@@ -266,12 +267,11 @@ export function PaginaConfiguracoes({
     ],
   };
   const itens = porModo[modo].filter((i): i is ItemAba => !!i);
-  const [escolhida, setAba] = useState<Aba | null>(() => {
-    if (destinoWhatsapp) return 'whatsapp';
-    if (window.location.hash === '#pedagio') return 'pedagio'; // endereço antigo
-    if (modo === 'integracoes' && window.location.hash.includes('google=')) return 'google';
-    return null;
-  });
+  // o que o endereço pede de saída (atalho do WhatsApp, endereços antigos) vale até a pessoa escolher outra seção
+  const deSaida: Aba | '' = destinoWhatsapp ? 'whatsapp'
+    : window.location.hash === '#pedagio' ? 'pedagio'
+      : modo === 'integracoes' && window.location.hash.includes('google=') ? 'google' : '';
+  const [escolhida, setAba] = useAba<Aba | ''>(Object.keys(CURTO) as Aba[], deSaida);
   useEffect(() => {
     if (destinoWhatsapp) setAba('whatsapp');
   }, [destinoWhatsapp]);
