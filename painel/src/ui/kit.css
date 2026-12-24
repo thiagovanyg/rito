@@ -332,7 +332,7 @@ button.k-kpi:hover { transform: translateY(-2px); border-color: color-mix(in srg
 .k-modal-cab { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 18px; }
 .k-modal-cab h2 { font-size: 20px; font-weight: 600; letter-spacing: -0.02em; }
 .k-modal-cab p { font-size: 14px; color: var(--sl-suave); margin-top: 4px; }
-.k-modal-rodape { display: flex; justify-content: flex-end; gap: 8px; margin-top: 22px; }
+.k-modal-rodape { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 22px; }
 .k-modal-erro { margin-top: 14px; color: var(--sem-vermelho); font-size: 14px; }
 @keyframes k-surge { from { opacity: 0; } to { opacity: 1; } }
 
