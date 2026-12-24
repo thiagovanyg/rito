@@ -14,6 +14,7 @@ import { lerAjustes } from './ajustes.js';
 import { emSegundoPlano, consultarProcessoDjen, consultandoDjen } from './intimacoes.js';
 import { analisarProcesso, resumoComIa } from './analise.js';
 import { equipeDoPedido } from './rotas-equipes.js';
+import { contarPrazosAbertos, prazosSoNoCartao } from './rotas-afazeres.js';
 
 const POLOS = ['ativo', 'passivo', 'terceiro'];
 const LIMITE_MANUAL_MIN = 5;
@@ -82,6 +83,7 @@ function apresentar(p, u, clientes = []) {
     intimacoes_novas: p.intimacoes_novas ?? undefined,
     movimentacoes_novas: p.novas ?? undefined,
     prazos_abertos: p.prazos_abertos ?? undefined,
+    prazos_atrasados: p.prazos_atrasados ?? undefined,
   };
 }
 
@@ -90,6 +92,16 @@ const SELECT_PROCESSO = `SELECT p.*, r.nome AS responsavel_nome,
     (SELECT count(*) FROM prazos z WHERE z.processo_id = p.id AND z.situacao = 'aberto') AS prazos_abertos,
     (SELECT count(*) FROM intimacoes i WHERE i.processo_id = p.id AND i.lida_em IS NULL AND NOT i.cancelada) AS intimacoes_novas
   FROM processos p LEFT JOIN usuarios r ON r.id = p.responsavel_id`;
+
+/** A contagem de prazos de cada processo inclui o que está só num cartão. Fora do jurídico, fica como estava. */
+async function comPrazosDeCartao(u, processos) {
+  if (!ehJuridico(u)) return;
+  const { porProcesso } = await contarPrazosAbertos(u);
+  for (const p of processos) {
+    p.prazos_abertos = porProcesso.get(p.id)?.abertos ?? 0;
+    p.prazos_atrasados = porProcesso.get(p.id)?.atrasados ?? 0;
+  }
+}
 
 // whatsapp_consulta: o cliente pode pedir o andamento deste processo pelo WhatsApp (quando o escritório usa "alguns")
 async function vincularClientes(processoId, lista) {
@@ -177,6 +189,7 @@ export async function rotasProcessos(req, caminho, corpo, u, params) {
     const cli = await clientesDoProcesso(lista.map((p) => p.id));
     // último andamento (nome da movimentação, tipo da intimação) é conteúdo jurídico: a secretaria não recebe
     const ultimos = ehJuridico(u) ? await ultimosAndamentos(lista.map((p) => p.id)) : new Map();
+    await comPrazosDeCartao(u, lista);
     return [200, { processos: lista.map((p) => ({ ...apresentar(p, u, cli.get(p.id) || []), ultimo_andamento: ultimos.get(p.id) ?? null })) }];
   }
 
@@ -231,6 +244,7 @@ export async function rotasProcessos(req, caminho, corpo, u, params) {
     if (!p) falha(404, 'Processo não encontrado.');
     if (m === 'GET') {
       const cli = await clientesDoProcesso([id]);
+      await comPrazosDeCartao(u, [p]);
       const resposta = { processo: apresentar(p, u, cli.get(id) || []) };
       if (ehJuridico(u)) { resposta.processo.valores = await valoresVisiveis(u, 'processo', p.valores); resposta.processo.origem_id = p.origem_id ?? null; }
       // abriu o processo que compartilharam com ele: sai do Radar
@@ -339,7 +353,7 @@ export async function rotasProcessos(req, caminho, corpo, u, params) {
   // análise do processo (regras; com ?ia=1, o resumo reescrito pela IA do escritório, com trava contra invenção)
   if ((r = caminho.match(/^\/api\/processos\/(\d+)\/analise$/)) && m === 'GET') {
     exigirJuridico(u);
-    const a = await analisarProcesso(Number(r[1]));
+    const a = await analisarProcesso(Number(r[1]), { prazosDeCartao: await prazosSoNoCartao(u, Number(r[1])) });
     if (!a) falha(404, 'Processo não encontrado.');
     if (booleano(params.get('ia'), false)) a.resumo = await resumoComIa(a);
     return [200, a];

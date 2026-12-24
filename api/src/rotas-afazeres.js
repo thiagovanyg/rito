@@ -1,5 +1,5 @@
 // Prazos e tarefas juntos (E14c, passo 4): a lista da tela Prazos, da Home e dos números do menu.
-//   GET /api/afazeres          → { hoje, itens }
+//   GET /api/afazeres          → { hoje, itens }   (?processo=ID ou ?cliente=ID: só os dele, sem o filtro de equipe)
 //   GET /api/afazeres/numeros  → os números da Home (src/numeros-do-dia.js)
 //
 // Vêm TODOS os abertos, sem limite (nenhum atrasado nem de hoje fica de fora), e os concluídos dos últimos 30 dias.
@@ -17,6 +17,7 @@ import { equipeDoPedido } from './rotas-equipes.js';
 import { soTarefasVisiveis } from './rotas-escritorio.js';
 import { lerAjustes } from './ajustes.js';
 import { numerosDoDia } from './numeros-do-dia.js';
+import { inteiro } from './http.js';
 import { hoje as hojeLocal } from './datas.js';
 
 export const DIAS_FEITOS = 30;
@@ -73,18 +74,30 @@ const base = (x) => ({
   processo: x.processo_id ? { id: x.processo_id, numero_cnj: x.numero_cnj } : null,
 });
 
+/** processos e clientes que um item toca (o cartão e o prazo ligado a ele podem guardar um só cada) */
+const toca = (...origens) => ({
+  processos: origens.flatMap((x) => (x?.processo_id ? [x.processo_id] : [])),
+  clientes: origens.flatMap((x) => (x?.cliente_id ? [x.cliente_id] : [])),
+});
+
 /** Junta prazos, cartões e tarefas num formato só, sem contar duas vezes o que é a mesma coisa. */
-export async function listarAfazeres(u, { equipe = null } = {}) {
+export async function listarAfazeres(u, filtro = {}) {
+  const { hoje, itens } = await juntar(u, filtro);
+  return { hoje, itens: itens.map(({ toca: _, ...i }) => i) };
+}
+
+async function juntar(u, { equipe = null, semTarefas = false, processo = null, cliente = null } = {}) {
   const ve = (modulo, acao = 'ver') => !comCargo(u) || pode(u.cargo.permissoes, modulo, acao);
   const juridico = ehJuridico(u);
   const { fuso } = await lerAjustes();
   const zs = juridico && ve('processos') ? await prazos({ equipe }) : [];
   const cs = juridico && (ve('fluxos') || ve('processos')) ? await cartoes(u, { equipe, veQuadros: ve('fluxos'), veProcessos: ve('processos') }) : [];
-  const ts = ve('agenda') ? await tarefas(u) : [];
+  const ts = ve('agenda') && !semTarefas ? await tarefas(u) : [];
   const corte = Date.now() - DIAS_FEITOS * 86400000;
   const usados = new Set();
   const itens = [];
   const maisCedo = new Map(); // prazo cadastrado → data anterior a ele, que está só num cartão que a pessoa não vê
+  const doCartaoRestrito = new Map(); // prazo cadastrado → cartão que a pessoa não vê (para o filtro por processo ou cliente)
 
   const podePrazo = ehAdvogado(u) && ve('processos', 'editar');
   for (const c of cs) {
@@ -94,10 +107,10 @@ export async function listarAfazeres(u, { equipe = null } = {}) {
     const aberto = ligados.find((z) => z.situacao === 'aberto');
     if (c.restrito) {
       if (c.fim || !data || c.prazo_a_conferir) continue;
-      if (aberto) { if (data < aberto.vencimento) maisCedo.set(aberto.id, data); continue; }
+      if (aberto) { doCartaoRestrito.set(aberto.id, c); if (data < aberto.vencimento) maisCedo.set(aberto.id, data); continue; }
       itens.push({
         chave: `card:${c.id}`, tipo: 'prazo', titulo: 'Prazo fatal do processo', data, a_conferir: false, feito: false, feito_em: null,
-        card_id: null, prazo_id: null, tarefa_id: null, quadro: null, fase: null, cumprir: null, ...base(c),
+        card_id: null, prazo_id: null, tarefa_id: null, quadro: null, fase: null, cumprir: null, ...base(c), toca: toca(c),
       });
       continue;
     }
@@ -112,12 +125,21 @@ export async function listarAfazeres(u, { equipe = null } = {}) {
     } else if (aberto) usados.add(aberto.id);
     if (!data && !c.prazo_a_conferir) continue;
     const zid = c.fim ? null : aberto?.id;
+    // cartão sem processo ou cliente próprio leva o do prazo ligado: senão o prazo sumiria do processo e da ficha
+    const dono = ligados.find((z) => z.processo_id) || null;
+    const doCliente = ligados.find((z) => z.cliente_id) || null;
     itens.push({
       chave: `card:${c.id}`, tipo: 'cartao', titulo: c.titulo, data, a_conferir: c.prazo_a_conferir,
       feito: c.fim, feito_em: c.fim ? c.entrou_na_fase_em : null, card_id: c.id, prazo_id: zid || null, tarefa_id: null,
       quadro: c.fluxo_nome, fase: c.fase_nome,
       cumprir: !c.fim && !c.prazo_a_conferir && c.tem_fim && podeConferirPrazo(u) && ve('fluxos', 'editar') ? 'cartao' : null,
-      ...base({ ...c, responsavel_id: c.responsavel_id ?? aberto?.responsavel_id, responsavel_nome: c.responsavel_nome ?? aberto?.responsavel_nome }),
+      ...base({
+        ...c,
+        responsavel_id: c.responsavel_id ?? aberto?.responsavel_id, responsavel_nome: c.responsavel_nome ?? aberto?.responsavel_nome,
+        processo_id: c.processo_id ?? dono?.processo_id, numero_cnj: c.processo_id ? c.numero_cnj : dono?.numero_cnj,
+        cliente_id: c.cliente_id ?? doCliente?.cliente_id, cliente_nome: c.cliente_id ? c.cliente_nome : doCliente?.cliente_nome,
+      }),
+      toca: toca(c, ...ligados),
     });
   }
   for (const z of zs) {
@@ -127,7 +149,7 @@ export async function listarAfazeres(u, { equipe = null } = {}) {
       chave: `prazo:${z.id}`, tipo: 'prazo', titulo: z.descricao, data: (!feito && maisCedo.get(z.id)) || z.vencimento, a_conferir: false,
       feito, feito_em: feito ? z.cumprido_em : null, card_id: null, prazo_id: z.id, tarefa_id: null, quadro: null, fase: null,
       ...(!feito && maisCedo.has(z.id) ? { antecipado: true } : {}),
-      cumprir: !feito && podePrazo ? 'prazo' : null, ...base(z),
+      cumprir: !feito && podePrazo ? 'prazo' : null, ...base(z), toca: toca(z, doCartaoRestrito.get(z.id)),
     });
   }
   for (const t of ts) {
@@ -136,14 +158,65 @@ export async function listarAfazeres(u, { equipe = null } = {}) {
       chave: `tarefa:${t.id}`, tipo: 'tarefa', titulo: t.titulo, data: t.vencimento, a_conferir: false,
       feito, feito_em: feito ? t.concluida_em : null, card_id: t.card_id, prazo_id: null, tarefa_id: t.id,
       quadro: t.fluxo_nome, fase: null, cartao: t.card_titulo,
-      cumprir: !feito && ve('agenda', 'editar') ? 'tarefa' : null, ...base(t),
+      cumprir: !feito && ve('agenda', 'editar') ? 'tarefa' : null, ...base(t), toca: toca(t),
     });
   }
-  return { hoje: hojeLocal(new Date(), fuso), itens };
+  let filtrados = itens;
+  if (processo) filtrados = filtrados.filter((i) => i.toca.processos.includes(processo));
+  if (cliente) {
+    const dele = new Set((await linhas('SELECT processo_id FROM processo_clientes WHERE cliente_id = $1', [cliente])).map((x) => x.processo_id));
+    filtrados = filtrados.filter((i) => i.toca.clientes.includes(cliente) || i.toca.processos.some((p) => dele.has(p)));
+  }
+  return { hoje: hojeLocal(new Date(), fuso), itens: filtrados };
 }
 
-export async function rotasAfazeres(req, caminho, corpo, u) {
+/** Os prazos fatais do processo que estão só num cartão (não repetem um prazo cadastrado), para a análise do processo. */
+export async function prazosSoNoCartao(u, processo) {
+  const { itens } = await juntar(u, { processo, semTarefas: true });
+  return itens.filter((i) => i.tipo !== 'tarefa' && !i.prazo_id && !i.feito)
+    .map((i) => ({ descricao: i.a_conferir ? `${i.titulo} (conferir o prazo)` : i.titulo, vencimento: i.data }));
+}
+
+/**
+ * Prazos fatais em aberto por processo e por cliente, para as colunas das listas de Processos e de Clientes: os cadastrados
+ * e os que estão só num cartão, sem contar duas vezes. Os cadastrados contam como sempre contaram (quem é do jurídico);
+ * os de cartão, conforme o que a pessoa pode ver. Sem data (falta definir) entra em "abertos", nunca em "atrasados".
+ */
+export async function contarPrazosAbertos(u) {
+  const { hoje, itens } = await juntar(u, { semTarefas: true });
+  const cadastrados = await linhas(`SELECT id, processo_id, cliente_id, vencimento FROM prazos WHERE situacao = 'aberto'`);
+  const vinculos = await linhas('SELECT processo_id, cliente_id FROM processo_clientes');
+  const clientesDe = new Map();
+  for (const v of vinculos) clientesDe.set(v.processo_id, [...(clientesDe.get(v.processo_id) || []), v.cliente_id]);
+
+  const porProcesso = new Map(); // processo → Map(chave do prazo → data mais cedo)
+  const porCliente = new Map();
+  const somar = (mapa, id, chave, data) => {
+    const seus = mapa.get(id) || new Map();
+    const antes = seus.get(chave);
+    seus.set(chave, antes && (!data || antes < data) ? antes : data);
+    mapa.set(id, seus);
+  };
+  const contar = (processos, clientes, chave, data) => {
+    for (const p of new Set(processos)) somar(porProcesso, p, chave, data);
+    for (const c of new Set([...clientes, ...processos.flatMap((p) => clientesDe.get(p) || [])])) somar(porCliente, c, chave, data);
+  };
+  for (const z of cadastrados) contar(z.processo_id ? [z.processo_id] : [], z.cliente_id ? [z.cliente_id] : [], `prazo:${z.id}`, z.vencimento);
+  for (const i of itens) {
+    if (i.feito) continue;
+    contar(i.toca.processos, i.toca.clientes, i.prazo_id ? `prazo:${i.prazo_id}` : i.chave, i.data);
+  }
+  const numeros = (mapa) => new Map([...mapa].map(([id, seus]) => [id, {
+    abertos: seus.size, atrasados: [...seus.values()].filter((d) => d && d < hoje).length,
+  }]));
+  return { porProcesso: numeros(porProcesso), porCliente: numeros(porCliente) };
+}
+
+export async function rotasAfazeres(req, caminho, corpo, u, params) {
   if (req.method === 'GET' && caminho === '/api/afazeres/numeros') return [200, await numerosDoDia(u, { equipe: equipeDoPedido(req) })];
   if (caminho !== '/api/afazeres' || req.method !== 'GET') return null;
-  return [200, await listarAfazeres(u, { equipe: equipeDoPedido(req) })];
+  const processo = inteiro(params?.get('processo'), { campo: 'processo' });
+  const cliente = inteiro(params?.get('cliente'), { campo: 'cliente' });
+  // o filtro de equipe não vale no processo nem na ficha: ali nenhum prazo daquele item pode ficar de fora
+  return [200, await listarAfazeres(u, processo || cliente ? { processo, cliente } : { equipe: equipeDoPedido(req) })];
 }

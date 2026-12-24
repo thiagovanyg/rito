@@ -68,8 +68,8 @@ async function precedentes(assuntos, ramo) {
   return out;
 }
 
-export async function cerebroDoProcesso(processoId) {
-  const a = await analisarProcesso(processoId);
+export async function cerebroDoProcesso(processoId, { prazosDeCartao = [] } = {}) {
+  const a = await analisarProcesso(processoId, { prazosDeCartao });
   if (!a) return null;
   const pr = await linha('SELECT segmento, tribunal, classe FROM processos WHERE id = $1', [processoId]);
   const ramo = ramoDoProcesso(pr);
@@ -84,13 +84,15 @@ export async function cerebroDoProcesso(processoId) {
   const juris = await precedentes(a.processo.assuntos || [], ramo);
   const indice = juris.length || Object.values(porTipo).some((x) => x.fundamentos.some((f) => f.texto));
 
+  const abertos = [...a.prazos.filter((z) => z.situacao === 'aberto'), ...a.prazos_de_cartao];
+
   // texto de contexto para a IA da análise (só fatos do banco + o significado de cada ato; nada inventado)
   const contexto = [
     `Processo ${a.processo.numero_cnj} (${String(a.processo.tribunal || '').toUpperCase()}${a.processo.classe ? `, ${a.processo.classe}` : ''}).`,
     `Fase: ${a.situacao.fase.rotulo}.${a.situacao.dias_sem_movimentacao !== null ? ` Última movimentação há ${a.situacao.dias_sem_movimentacao} dias.` : ''}`,
     a.processo.assuntos?.length ? `Assuntos: ${a.processo.assuntos.join('; ')}.` : '',
     relevantes.length ? `Atos relevantes:\n${relevantes.map((e) => `- ${dm(e.data)}: ${e.nome}${e.complementos?.length ? ` (${e.complementos.join('; ')})` : ''} → ${porTipo[e.tipo].significado}`).join('\n')}` : 'Sem atos relevantes registrados.',
-    a.prazos.filter((z) => z.situacao === 'aberto').length ? `Prazos abertos: ${a.prazos.filter((z) => z.situacao === 'aberto').map((z) => `${z.descricao} até ${dm(String(z.vencimento).slice(0, 10))}`).join('; ')}.` : 'Sem prazo aberto cadastrado.',
+    abertos.length ? `Prazos abertos: ${abertos.map((z) => (z.vencimento ? `${z.descricao} até ${dm(String(z.vencimento).slice(0, 10))}` : `${z.descricao} (data ainda não definida)`)).join('; ')}.` : 'Sem prazo aberto cadastrado.',
     a.pede_atencao.length ? `Pede atenção: ${a.pede_atencao.slice(0, 5).map((e) => e.motivo).join('; ')}.` : '',
   ].filter(Boolean).join('\n');
 
@@ -100,7 +102,7 @@ export async function cerebroDoProcesso(processoId) {
     ramo,
     atos: relevantes.map((e) => ({ data: e.data, nome: e.nome, tipo: e.tipo, rotulo: e.rotulo, origem: e.origem, ...porTipo[e.tipo] })),
     pede_atencao: a.pede_atencao,
-    prazos_abertos: a.prazos.filter((z) => z.situacao === 'aberto'),
+    prazos_abertos: abertos,
     precedentes: juris,
     contexto_ia: contexto,
     indice_legislacao: indice ? 'usado' : 'não instalado ou sem resultado (rode npm run legislacao na API)',
@@ -252,7 +254,8 @@ export async function rotasCerebro(req, caminho, corpo, u, params) {
   if ((r = caminho.match(/^\/api\/processos\/(\d+)\/cerebro$/)) && m === 'GET') {
     const { exigirJuridico } = await import('./auth.js');
     exigirJuridico(u);
-    const c = await cerebroDoProcesso(Number(r[1]));
+    const { prazosSoNoCartao } = await import('./rotas-afazeres.js');
+    const c = await cerebroDoProcesso(Number(r[1]), { prazosDeCartao: await prazosSoNoCartao(u, Number(r[1])) });
     if (!c) return [404, { erro: 'Processo não encontrado.' }];
     if (params?.get('ia') === '1') c.ia = await cerebroComIa(c);
     return [200, c];

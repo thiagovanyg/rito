@@ -43,7 +43,7 @@ function fase(eventos, p) {
 }
 
 /** Junta os fatos do processo (só o que a RLS deixa a pessoa ver). null se o processo não existe/não é visível. */
-export async function analisarProcesso(processoId, { hoje = hojeLocal() } = {}) {
+export async function analisarProcesso(processoId, { hoje = hojeLocal(), prazosDeCartao = [] } = {}) {
   const p = await linha(`SELECT id, numero_cnj, tribunal, segmento, classe, assuntos, orgao_julgador, grau, data_ajuizamento, nivel_sigilo,
       monitorar, arquivado_em, encontrado, sincronizado_em, proxima_sincronizacao, falhas_seguidas, ultimo_erro, conta_id
     FROM processos WHERE id = $1`, [processoId]);
@@ -96,7 +96,10 @@ export async function analisarProcesso(processoId, { hoje = hojeLocal() } = {}) 
   }
 
   const f = fase(linhaDoTempo, p);
-  const prazosAbertos = prazos.filter((z) => z.situacao === 'aberto');
+  // prazo fatal que está só num cartão (quem chama já tirou os que repetem um prazo cadastrado): sem ele o resumo diria
+  // "nenhum prazo aberto" num processo que tem prazo
+  const prazosAbertos = [...prazos.filter((z) => z.situacao === 'aberto'), ...prazosDeCartao]
+    .sort((a, b) => String(a.vencimento || '9999').localeCompare(String(b.vencimento || '9999')));
   const alertas = [];
   if (p.ultimo_erro) alertas.push(`Última consulta ao DataJud falhou: ${p.ultimo_erro}`);
   if (p.encontrado === false) alertas.push('O DataJud ainda não tem este processo (processo novo ou em segredo de justiça). As publicações do DJEN continuam chegando.');
@@ -116,6 +119,7 @@ export async function analisarProcesso(processoId, { hoje = hojeLocal() } = {}) 
     pede_atencao: pedeAtencao.slice(0, 20),
     alertas,
     prazos,
+    prazos_de_cartao: prazosDeCartao,
     linha_do_tempo: linhaDoTempo,
     resumo: { texto: resumo, fonte: 'regras' },
   };
@@ -129,7 +133,7 @@ export function resumoRegras({ p, fase: f, relevantes, pedeAtencao, prazosAberto
   if (recentes.length) linhas.push(`Atos relevantes mais recentes: ${recentes.join('; ')}.`);
   if (pedeAtencao.length) linhas.push(`Pede atenção: ${pedeAtencao.slice(0, 4).map((e) => `${dm(e.data)} ${e.rotulo || e.nome} (${e.motivo.toLowerCase()})`).join('; ')}.`);
   else linhas.push('Nada pendente de providência identificado pelas regras.');
-  linhas.push(prazosAbertos.length ? `Prazos abertos: ${prazosAbertos.map((z) => `${z.descricao} até ${dm(String(z.vencimento).slice(0, 10))}`).join('; ')}.` : 'Nenhum prazo aberto ligado ao processo.');
+  linhas.push(prazosAbertos.length ? `Prazos abertos: ${prazosAbertos.map((z) => (z.vencimento ? `${z.descricao} até ${dm(String(z.vencimento).slice(0, 10))}` : `${z.descricao} (data ainda não definida)`)).join('; ')}.` : 'Nenhum prazo aberto ligado ao processo.');
   return linhas.join('\n');
 }
 

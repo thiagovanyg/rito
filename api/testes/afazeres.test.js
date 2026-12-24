@@ -330,6 +330,47 @@ test('quadro restrito: quem tem o processo vê o prazo, sem o cartão; quem não
   for (const c of [card, solto]) await ok(ADV, 'POST', `/api/cards/${c}/arquivar`);
 });
 
+test('processo e ficha do cliente: o prazo que está só no cartão aparece e conta, uma vez só', async () => {
+  const { cliente } = await ok(DONO, 'POST', '/api/clientes', { nome: 'Cliente Fictício do Cartão' });
+  const { processo } = await ok(DONO, 'POST', '/api/processos', { numero_cnj: cnj(88), cliente_ids: [cliente.id] });
+  const card = await manual('Cartão só do processo', -1, ctx.ordem);
+  await sql('UPDATE cards SET processo_id = $2 WHERE id = $1', [card, processo.id]);
+  const numeros = async () => {
+    const p = (await ok(ADV, 'GET', `/api/processos/${processo.id}`)).processo;
+    const naLista = (await ok(ADV, 'GET', '/api/processos')).processos.find((x) => x.id === processo.id);
+    const c = (await ok(ADV, 'GET', '/api/clientes?limite=500')).clientes.find((x) => x.id === cliente.id);
+    return [p.prazos_abertos, p.prazos_atrasados, naLista.prazos_abertos, naLista.prazos_atrasados, c.prazos_abertos, c.prazos_atrasados];
+  };
+  const doProcesso = async () => (await ok(ADV, 'GET', `/api/afazeres?processo=${processo.id}`)).itens;
+  const doCliente = async () => (await ok(ADV, 'GET', `/api/afazeres?cliente=${cliente.id}`)).itens;
+
+  assert.deepEqual(await numeros(), [1, 1, 1, 1, 1, 1]);
+  assert.deepEqual((await doProcesso()).map((i) => [i.tipo, i.card_id, i.data]), [['cartao', card, dia(-1)]]);
+  assert.deepEqual((await doCliente()).map((i) => i.card_id), [card]);
+  const analise = await ok(ADV, 'GET', `/api/processos/${processo.id}/analise`);
+  assert.match(analise.resumo.texto, /Prazos abertos: Cartão só do processo até/);
+  assert.ok(!analise.resumo.texto.includes('Nenhum prazo aberto'));
+
+  // um prazo cadastrado no mesmo processo soma: são dois, e nenhum conta em dobro
+  await ok(ADV, 'POST', '/api/prazos', { processo_id: processo.id, descricao: 'Prazo cadastrado fictício', vencimento: dia(4) });
+  assert.deepEqual(await numeros(), [2, 1, 2, 1, 2, 1]);
+  assert.equal((await doProcesso()).length, 2);
+
+  // quem não vê o quadro continua vendo a data, sem o nome do cartão, também no processo e no resumo
+  const cargo = (await ok(DONO, 'POST', '/api/cargos', { nome: 'Outra controladoria fictícia', papel_base: 'advogado' })).cargo.id;
+  await ok(DONO, 'PATCH', `/api/fluxos/${ctx.quadro}`, { config: { fases_perda: [ctx.perda], cargos: [cargo] } });
+  const vistos = (await ok(EST, 'GET', `/api/afazeres?processo=${processo.id}`)).itens;
+  assert.ok(vistos.some((i) => i.titulo === 'Prazo fatal do processo' && i.data === dia(-1) && i.card_id === null));
+  const resumo = (await ok(EST, 'GET', `/api/processos/${processo.id}/analise`)).resumo.texto;
+  assert.ok(resumo.includes('Prazo fatal do processo') && !resumo.includes('Cartão só do processo'));
+  await ok(DONO, 'PATCH', `/api/fluxos/${ctx.quadro}`, { config: { fases_perda: [ctx.perda], cargos: [] } });
+  // secretaria: nada do jurídico
+  assert.equal((await ok(SEC, 'GET', `/api/afazeres?processo=${processo.id}`)).itens.filter((i) => i.tipo !== 'tarefa').length, 0);
+  // o filtro de outro escritório não alcança este processo
+  assert.equal((await ok(OUTRO, 'GET', `/api/afazeres?processo=${processo.id}`)).itens.length, 0);
+  await ok(ADV, 'POST', `/api/cards/${card}/arquivar`);
+});
+
 test('fuso: Manaus sem escolha; o escolhido vale no "hoje", no banco e na sessão, só naquele escritório', async () => {
   const noBanco = async () => (await sql("SELECT current_setting('TimeZone') AS fuso"))[0].fuso;
   const diaEm = (timeZone) => new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date());

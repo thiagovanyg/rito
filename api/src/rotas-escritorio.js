@@ -12,6 +12,7 @@ import { levarDataAoCartao } from './prazo-ligado.js';
 import { exigirFaturar } from './rotas-cobranca.js';
 import { valoresVisiveis } from './rotas-bases.js';
 import { prazosEmDia } from './prazos-em-dia.js';
+import { contarPrazosAbertos } from './rotas-afazeres.js';
 
 // ---------- CPF / CNPJ ----------
 function cpfValido(c) {
@@ -114,24 +115,25 @@ export async function rotasEscritorio(req, caminho, corpo, u, params) {
     // números de cada cliente para a lista (processos/prazos só p/ jurídico; valores só p/ quem fatura)
     const jur = ehJuridico(u);
     const fin = await exigirFaturar(u).then(() => true, () => false);
-    const hojeSql = hoje();
-    // a data de hoje só entra na consulta de quem é do jurídico (prazos atrasados): sem ela, parâmetro sobrando quebra
-    const iHoje = jur ? vals.push(hojeSql) : 0;
     const lista = await linhas(`SELECT c.id, c.nome, c.tipo_pessoa, c.cpf_cnpj, c.telefone, c.email, c.responsavel_id, c.ativo, c.criado_em,
         r.nome AS responsavel_nome
         ${jur ? `,
         (SELECT count(*) FROM processo_clientes pc JOIN processos p ON p.id = pc.processo_id
-          WHERE pc.cliente_id = c.id AND p.arquivado_em IS NULL)::int AS processos_ativos,
-        (SELECT count(*) FROM prazos z WHERE z.situacao = 'aberto' AND (z.cliente_id = c.id
-          OR z.processo_id IN (SELECT pc.processo_id FROM processo_clientes pc WHERE pc.cliente_id = c.id)))::int AS prazos_abertos,
-        (SELECT count(*) FROM prazos z WHERE z.situacao = 'aberto' AND z.vencimento < $${iHoje}::date AND (z.cliente_id = c.id
-          OR z.processo_id IN (SELECT pc.processo_id FROM processo_clientes pc WHERE pc.cliente_id = c.id)))::int AS prazos_atrasados` : ''}
+          WHERE pc.cliente_id = c.id AND p.arquivado_em IS NULL)::int AS processos_ativos` : ''}
         ${fin ? `,
         (SELECT COALESCE(sum(GREATEST(0, h.valor_total_centavos - COALESCE((SELECT sum(pg.valor_centavos) FROM honorarios_pagamentos pg WHERE pg.honorario_id = h.id), 0))), 0)
           FROM honorarios h WHERE h.cliente_id = c.id AND h.situacao = 'aberto')::bigint AS a_receber_centavos` : ''}
       FROM clientes c LEFT JOIN usuarios r ON r.id = c.responsavel_id
       WHERE ${where.replace(/\b(ativo|nome|email|cpf_cnpj|telefone)\b/g, 'c.$1')} ORDER BY lower(c.nome) LIMIT ${limite}`, vals);
     for (const c of lista) if (c.a_receber_centavos != null) c.a_receber_centavos = Number(c.a_receber_centavos);
+    if (jur) {
+      const { porCliente } = await contarPrazosAbertos(u); // contam também os prazos que estão só num cartão
+      for (const c of lista) {
+        const n = porCliente.get(c.id);
+        c.prazos_abertos = n?.abertos ?? 0;
+        c.prazos_atrasados = n?.atrasados ?? 0;
+      }
+    }
     return [200, { clientes: lista }];
   }
   if (caminho === '/api/clientes' && m === 'POST') {
