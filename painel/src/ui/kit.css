@@ -951,7 +951,7 @@ html.tema-escuro .k-pagina input[type='date'] { color-scheme: dark; }
 .k-pedagio-capa > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 60% 40%; filter: grayscale(1) brightness(.7); opacity: .28; }
 .k-pedagio-capa-texto, .k-pedagio-placar { position: relative; animation: k-pedagio-sobe 600ms cubic-bezier(.2,.8,.2,1) both; }
 .k-pedagio-placar { animation-delay: 120ms; }
-.k-pedagio-selo { display: inline-flex; height: 26px; align-items: center; padding: 0 12px; border-radius: 999px; background: rgba(255,255,255,.12); font-size: 11.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+.k-pedagio-selo { display: inline-flex; height: 26px; align-items: center; padding: 0 12px; border-radius: 999px; background: rgba(255,255,255,.12); font-size: 13px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
 .k-pedagio-capa h2 { font-family: 'Instrument Serif', Georgia, serif; font-weight: 400; font-size: clamp(36px, 4.4vw, 60px); line-height: 1.02; letter-spacing: -0.01em; margin: 18px 0 16px; }
 .k-pedagio-capa h2 em { font-style: italic; color: #d9d6cf; }
 .k-pedagio-capa p { max-width: 58ch; font-size: 15.5px; line-height: 1.6; color: #f1f0ec; text-wrap: pretty; text-shadow: 0 1px 12px rgba(0,0,0,.6); }
@@ -971,7 +971,7 @@ html.tema-escuro .k-pagina input[type='date'] { color-scheme: dark; }
 .k-pedagio-autor .k-botao { height: 46px; padding: 0 20px; font-size: 14px; }
 .k-pedagio-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 8px; }
 .k-pedagio-pessoa { display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 14px; border-radius: 18px; background: var(--sl-interno); }
-.k-pedagio-avatar { width: 40px; height: 40px; border-radius: 999px; display: grid; place-items: center; background: var(--k-campo); font-size: 12px; font-weight: 600; color: var(--sl-tinta); flex: none; transition: background 200ms ease, color 200ms ease; }
+.k-pedagio-avatar { width: 40px; height: 40px; border-radius: 999px; display: grid; place-items: center; background: var(--k-campo); font-size: 13px; font-weight: 600; color: var(--sl-tinta); flex: none; transition: background 200ms ease, color 200ms ease; }
 .k-pedagio-pessoa[data-ok] .k-pedagio-avatar { background: color-mix(in srgb, var(--sl-ok) 14%, transparent); color: var(--sl-ok); }
 .k-pedagio-nome { font-size: 14px; font-weight: 500; color: var(--sl-tinta); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .k-pedagio-sub { font-size: 12px; color: var(--sl-suave); }
@@ -985,7 +985,7 @@ html.tema-escuro .k-pagina input[type='date'] { color-scheme: dark; }
 
 /* Gerenciar usuários: um cartão por pessoa */
 .k-pessoa { gap: 14px; justify-content: space-between; }
-.k-pessoa-inativa { opacity: 0.8; }
+.k-pessoa-inativa { opacity: 0.85; }
 .k-pessoa-quem { display: flex; gap: 12px; align-items: flex-start; min-width: 0; }
 .k-pessoa-quem > div { min-width: 0; }
 .k-pessoa-quem strong, .k-pessoa-quem small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
