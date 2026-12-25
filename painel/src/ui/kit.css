@@ -616,7 +616,7 @@ html.tema-escuro .k-pagina input[type='date'] { color-scheme: dark; }
 .k-agenda-horas span { position: absolute; right: 10px; transform: translateY(-50%); font-size: 13px; color: var(--sl-suave); font-variant-numeric: tabular-nums; }
 .k-agenda-horas span:first-child { transform: none; top: 2px !important; }
 .k-agenda-col { position: relative; border-left: 1px solid var(--sl-linha);
-  background-image: linear-gradient(var(--sl-linha) 1px, transparent 1px); background-size: 100% 64px; }
+  background-image: linear-gradient(var(--sl-linha) 1px, transparent 1px); background-size: 100% var(--k-hora); }
 .k-agenda-col[data-hoje='true'] { background-color: color-mix(in srgb, var(--sl-tinta) 3%, transparent); }
 .k-agenda-vaga { position: absolute; left: 0; right: 0; display: grid; place-items: center; color: var(--sl-suave); opacity: 0; transition: opacity .15s, background .15s; cursor: pointer; }
 .k-agenda-vaga:hover { opacity: 1; background: var(--k-hover); }

@@ -1,6 +1,6 @@
 // O cartão aberto: formulário da fase, demais campos, ligações, tarefas, comentários, histórico e arquivos.
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
-import { Archive, MessageCircle, Paperclip, RotateCcw, Send } from 'lucide-react';
+import { Archive, Briefcase, MessageCircle, Paperclip, RotateCcw, Send } from 'lucide-react';
 import { cargoPode, type SessaoRito } from '../../lib/api';
 import { fluxosApi, type DetalheCard, type DetalheFluxo, type EventoCard, type FluxoComFases, type Valores } from '../../lib/api-fluxos';
 import { mostrarValor, mudancas } from '../../lib/fluxos';
@@ -171,6 +171,10 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
       <div className="fx-linha" style={{ marginBottom: 14 }}>
         {card.arquivado && <Pilula tom="suave">Arquivado</Pilula>}
         <span className="fx-fim" />
+        {/* o processo escolhido no formulário, mesmo antes de salvar (sair com algo por salvar pergunta antes) */}
+        {juridico && !!base.processo_id && cargoPode(sessao, 'processos') && (
+          <Botao icone={Briefcase} onClick={() => window.dispatchEvent(new CustomEvent('rito:abrir-processo', { detail: base.processo_id }))}>Abrir processo</Botao>
+        )}
         {card.conversa_id && (
           <Botao icone={MessageCircle} onClick={() => void podeSair().then((ok) => {
             if (!ok) return;

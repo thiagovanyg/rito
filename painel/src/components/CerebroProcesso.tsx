@@ -76,10 +76,10 @@ export function CerebroProcesso({ processoId }: { processoId: number }) {
                       </div>
                     ))}
                     <div className="rounded-xl bg-[#eef6f1] px-2.5 py-1.5 text-[11px] text-[#174f3d]">
-                      <span className="inline-flex items-center gap-1 font-semibold">
-                        <MessageCircle className="h-3 w-3" /> Como o cliente fica sabendo:
-                      </span>{' '}
-                      {a.para_o_cliente}
+                      <span className="flex items-center gap-1 font-semibold">
+                        <MessageCircle className="h-3 w-3 shrink-0" /> Como o cliente fica sabendo:
+                      </span>
+                      <p className="mt-0.5 first-letter:uppercase">{a.para_o_cliente}</p>
                     </div>
                   </div>
                 )}
