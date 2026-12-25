@@ -17,6 +17,7 @@ import { analisarProcesso, resumoComIa } from './analise.js';
 import { equipeDoPedido } from './rotas-equipes.js';
 import { contarPrazosAbertos, prazosSoNoCartao } from './rotas-afazeres.js';
 import { registrarAuditoria } from './auditoria.js';
+import { SQL_PARADO } from './jurimetria.js';
 import { comCargo, pode, veValorDaCausa } from './cargos.js';
 import { veHonorarios } from './rotas-cobranca.js';
 
@@ -182,6 +183,7 @@ export async function rotasProcessos(req, caminho, corpo, u, params) {
     const mon = booleano(params.get('monitorado'));
     if (mon !== null) add('p.monitorar = ?', mon);
     if (!booleano(params.get('arquivados'), false)) filtros.push('p.arquivado_em IS NULL');
+    if (booleano(params.get('parados'), false)) filtros.push(SQL_PARADO('p'));
     const busca = texto(params.get('busca'), { campo: 'busca', max: 100 });
     if (busca) {
       const dig = busca.replace(/\D/g, '');

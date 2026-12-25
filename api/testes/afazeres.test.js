@@ -190,6 +190,9 @@ test('cumprir leva o cartão ao fim e cumpre o prazo junto, contado uma vez; des
   assert.deepEqual(await prazoDe(ctx.prazo), { situacao: 'cumprido', vencimento: dia(8), cumprido_pelo_cartao: card });
   let i = await oItem(card);
   assert.deepEqual([i.feito, i.cumprir], [true, null]);
+  // "Cumpridos por você": conta para quem cumpriu, não para os outros
+  assert.equal((await ok(ASS, 'GET', '/api/paineis/meus-prazos')).cumpridos, 1);
+  assert.equal((await ok(ADV, 'GET', '/api/paineis/meus-prazos')).cumpridos, 0);
   assert.equal((await linhasDoPrazo(ctx.prazo)).length, 0, 'o prazo cumprido não vira segunda linha');
   assert.equal((await EST('POST', `/api/cards/${card}/desfazer-cumprir`)).status, 403);
   await ok(ASS, 'POST', `/api/cards/${card}/desfazer-cumprir`);
@@ -210,6 +213,7 @@ test('cumprido na tela de prazos, deixa de aparecer no cartão; reaberto, volta 
   await ok(ADV, 'POST', `/api/prazos/${ctx.prazo}/cumprir`);
   assert.equal((await doCartao(card)).length, 0);
   assert.deepEqual((await linhasDoPrazo(ctx.prazo)).map((i) => [i.tipo, i.feito]), [['prazo', true]]);
+  assert.equal((await ok(ADV, 'GET', '/api/paineis/meus-prazos')).cumpridos, 1);
   assert.equal((await ok(ADV, 'GET', `/api/cards/${card}`)).card.prazo_fatal, null);
   await ok(ADV, 'POST', `/api/prazos/${ctx.prazo}/reabrir`);
   const i = await oItem(card);

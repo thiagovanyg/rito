@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ComponentType, useLayoutEffect } from 'react';
 import {
   BadgeCheck, BarChart3, Bot, BookMarked, Briefcase, Calculator, CalendarClock, CalendarDays, FileSignature, FileText, FolderSync,
-  Gavel, HeartHandshake, LayoutDashboard, ListTodo, Megaphone, MessageCircle, MessagesSquare, Moon, Plug, Plus, Radar, Receipt,
+  Gavel, LayoutDashboard, ListTodo, Megaphone, MessageCircle, MessagesSquare, Moon, Plug, Plus, Radar, Receipt,
   Scale, Search, Send, Settings, ShieldCheck, Sun, Timer, UserCog, UserPlus, UserRound, Users, UsersRound, Wallet, Workflow,
 } from 'lucide-react';
 import { authApi, chatApi, radarApi, type Notificacao, type SessaoRito } from './lib/api';
@@ -47,6 +47,7 @@ import { Pagina, Topo } from './ui/kit';
 import { ChipCronometro } from './components/ChipCronometro';
 import { PaginaCaso } from './pages/Caso';
 import { PaginaJurisprudencia } from './pages/Jurisprudencia';
+import { ComDestinos } from './components/Destinos';
 import { PaginaFinanceiro, type AcaoFin, type FiltroFin } from './pages/Financeiro';
 import { PaginaRelatorios } from './pages/Relatorios';
 import { BuscaGlobal, type EscolhaBusca } from './components/BuscaGlobal';
@@ -64,10 +65,10 @@ const ICONE_TELA: Record<SecaoDestino, ComponentType<{ className?: string }>> = 
   assistente: Bot, jurisprudencia: BookMarked, financeiro: Wallet, honorarios: Receipt, recebimentos: Receipt, despesas: Calculator,
   faturamento: FileText, horas: Timer, relatorios: BarChart3, paineis: LayoutDashboard, jurimetria: Scale, equipes: UsersRound, equipe: UserCog,
   cargos: BadgeCheck, auditoria: ShieldCheck, integracoes: Plug, conexoes: MessageCircle, agentes: Bot, 'ia-assistente': Bot, 'ia-atendimento': Bot,
-  configuracoes: Settings, pedagio: HeartHandshake, conta: UserRound,
+  configuracoes: Settings, pedagio: Settings, conta: UserRound,
 };
 // endereços que só repetem outra tela (ou que estão escondidos): não entram na busca
-const FORA_DA_BUSCA: SecaoDestino[] = ['recebimentos', 'atendimento-whatsapp', 'conexoes', 'horas'];
+const FORA_DA_BUSCA: SecaoDestino[] = ['recebimentos', 'atendimento-whatsapp', 'conexoes', 'horas', 'pedagio'];
 
 const FILTRO_FIN: Partial<Record<SecaoDestino, FiltroFin>> = {
   despesas: 'despesa', faturamento: 'fatura', honorarios: 'contratos', horas: HORAS_VISIVEIS ? 'horas' : 'tudo',
@@ -621,7 +622,7 @@ export function App() {
                 />
               )}
               {(tela === 'clientes' || tela === 'contatos' || tela === 'documentos' || tela === 'drive' || tela === 'campanhas') && (
-                <PaginaClientes
+                <ComDestinos sessao={sessao}><PaginaClientes
                   key={tela}
                   abaInicial={tela === 'drive' ? 'documentos' : tela}
                   noDrive={tela === 'drive'}
@@ -629,7 +630,7 @@ export function App() {
                   buscaGlobal={busca}
                   onAtualizarResumo={atualizarDaTela}
                   onAbrirCaso={setCasoAberto}
-                />
+                /></ComDestinos>
               )}
               {(tela === 'financeiro' || tela === 'horas' || tela === 'despesas' || tela === 'honorarios' || tela === 'faturamento' || tela === 'recebimentos') && (
                 <PaginaFinanceiro
@@ -641,9 +642,9 @@ export function App() {
                   onAbrirContratos={(cliente) => irPara('honorarios', cliente)}
                 />
               )}
-              {tela === 'relatorios' && <PaginaRelatorios sessao={sessao} />}
-              {tela === 'jurimetria' && <Pagina><PaginaJurimetria /></Pagina>}
-              {tela === 'paineis' && <PaginaPaineis />}
+              {tela === 'relatorios' && <ComDestinos sessao={sessao}><PaginaRelatorios sessao={sessao} /></ComDestinos>}
+              {tela === 'jurimetria' && <ComDestinos sessao={sessao}><Pagina><PaginaJurimetria /></Pagina></ComDestinos>}
+              {tela === 'paineis' && <ComDestinos sessao={sessao}><PaginaPaineis /></ComDestinos>}
             </>
           )}
         </main>

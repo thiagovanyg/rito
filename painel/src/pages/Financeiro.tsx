@@ -26,6 +26,7 @@ import {
   Avatar, baixarCsv, Busca, Campo, Chips, dataBr, GraficoHastes, Grupo, horasMin, Kpi, Legenda, Modal, Pagina, Pilula, reais,
   Ranking, rotuloMes, Tabela, Topo, Vazio, FalhaAoCarregar, type Coluna,
 } from '../ui/kit';
+import { useVer } from '../lib/endereco';
 
 export type FiltroFin = 'tudo' | 'pendente' | 'receber' | 'recebido' | 'contratos' | 'despesa' | 'horas' | 'fatura';
 
@@ -106,6 +107,11 @@ export function PaginaFinanceiro({ sessao, onAbrirCliente, filtroInicial = 'tudo
 
   useEffect(() => { setFiltro(filtroInicial); }, [filtroInicial]);
   useEffect(() => { if (acaoInicial) setModal(acaoInicial); }, [acaoInicial]);
+  // vindo de Relatórios: recebido-6 (só o recebido, no mesmo período)
+  const [ver] = useVer();
+  const pedido = /^recebido-(3|6|12)$/.exec(ver || '')?.[1] as Periodo | undefined;
+  useEffect(() => { if (pedido) { setPeriodo(pedido); setFiltro('recebido'); } }, [pedido]);
+  useEffect(() => { if (pedido && carregado) lancamentos.current?.scrollIntoView({ block: 'start' }); }, [pedido, carregado]);
   // #despesas e #faturamento: a Visão geral já filtrada, na altura da lista
   const direto = carregado && (filtroInicial === 'despesa' || filtroInicial === 'fatura');
   useEffect(() => { if (direto) lancamentos.current?.scrollIntoView({ block: 'start' }); }, [direto, filtroInicial]);

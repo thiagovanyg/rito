@@ -5,9 +5,9 @@ import { ProcessoAberto } from './ProcessoAberto';
 import { clientesApi, ErroApi, processosApi, type Cliente, type ProcessoResumo, type SessaoRito } from '../lib/api';
 import { casosApi, type Caso } from '../lib/api-faturamento';
 
-import { Avatar, Busca, Chips, dataBr, FalhaAoCarregar, Grupo, Pagina, Pilula, Tabela, Topo, Vazio, type Coluna, Modal } from '../ui/kit';
+import { Avatar, Busca, Chips, dataBr, FalhaAoCarregar, Grupo, Pagina, Pilula, Tabela, Topo, Vazio, type Coluna, Modal, Recorte } from '../ui/kit';
 import { useBuscaDeProcessos } from '../lib/busca-processos';
-import { abrirItem, fecharItem, useItem, useLugarDaLista, useAba } from '../lib/endereco';
+import { abrirItem, fecharItem, useItem, useLugarDaLista, useAba, useVer } from '../lib/endereco';
 
 interface Props {
   sessao: SessaoRito;
@@ -56,6 +56,7 @@ export function PaginaProcessos({ sessao, buscaGlobal, onAtualizarResumo, onAbri
   const [buscaLocal, setBuscaLocal] = useState('');
   const [versaoMonitor, setVersaoMonitor] = useState(0);
   const juridico = sessao.permissoes.juridico;
+  const [ver, tirarRecorte] = useVer();
   const advogado = sessao.permissoes.advogado;
 
   const guardarLugar = useLugarDaLista(!!abertoId, () => void carregar());
@@ -71,7 +72,7 @@ export function PaginaProcessos({ sessao, buscaGlobal, onAtualizarResumo, onAbri
     try {
       let faltouClientes = false;
       const [pr, cl] = await Promise.all([
-        processosApi.listar(buscaGlobal, { porEquipe: true }),
+        processosApi.listar(buscaGlobal, { porEquipe: true, parados: ver === 'parados' }),
         clientesApi.listar().catch(() => { faltouClientes = true; return { clientes: [] }; }),
       ]);
       if (faltouClientes) setErro('Não consegui carregar a lista de clientes. Recarregue a página antes de cadastrar um processo.');
@@ -90,7 +91,13 @@ export function PaginaProcessos({ sessao, buscaGlobal, onAtualizarResumo, onAbri
 
   useEffect(() => {
     void carregar();
-  }, [buscaGlobal]);
+  }, [buscaGlobal, ver === 'parados']);
+
+  // vindo de um número dos Dashboards: parados · tribunal-TJAM · classe-Procedimento Comum
+  useEffect(() => {
+    const termo = /^(?:tribunal|classe)-(.+)$/.exec(ver || '')?.[1];
+    if (termo) { setBuscaLocal(termo); setAba('todos'); }
+  }, [ver]);
 
   // a lista se atualiza sozinha enquanto houver processo sendo consultado no DataJud
   useEffect(() => {
@@ -192,6 +199,7 @@ export function PaginaProcessos({ sessao, buscaGlobal, onAtualizarResumo, onAbri
       {aviso && <div className="k-aviso" data-tom="ok"><Check className="w-4 h-4 mt-0.5" />{aviso}</div>}
       {erro && !(falhou && !processos.length) && <div className="k-aviso" data-tom="urgente"><AlertTriangle className="w-4 h-4 mt-0.5" />{erro}</div>}
 
+      {ver === 'parados' && <Recorte titulo="Mostrando só os processos sem andamento há mais de 90 dias" onTirar={tirarRecorte} />}
       <Grupo pasta icone={Briefcase} titulo="Processos" meio={<Busca valor={buscaLocal} onChange={setBuscaLocal} placeholder="Número, classe, tribunal ou cliente" autoFocus />} extra={
         falhou && !processos.length ? undefined : <Chips valor={aba} onChange={setAba} opcoes={[
           { id: 'todos', rotulo: 'Todos', qtd: carregando && !processos.length ? undefined : processos.length },

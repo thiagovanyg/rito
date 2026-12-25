@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import {
   AlertTriangle,
   Archive,
@@ -15,7 +15,8 @@ import {
 } from 'lucide-react';
 import { ErroApi, jurimetriaApi, type Jurimetria } from '../lib/api';
 import { dataDoMomento } from '../lib/format';
-import { Botao, Topo } from '../ui/kit';
+import { useDestinos } from '../components/Destinos';
+import { Botao, Grupo, Topo, type CorNumero } from '../ui/kit';
 
 const real = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
 const inteiro = new Intl.NumberFormat('pt-BR');
@@ -25,38 +26,38 @@ const diasTexto = (v: number | null | undefined) => (v === null || v === undefin
 
 // --- blocos visuais ---
 
-function Cartao({ icone, rotulo, valor, detalhe, tom = 'neutro' }: {
+function Cartao({ icone, rotulo, valor, detalhe, tom = 'neutro', cor, onAbrir }: {
   icone: ReactNode;
   rotulo: string;
   valor: string;
   detalhe?: string;
   tom?: 'neutro' | 'bom' | 'alerta' | 'critico';
+  cor?: CorNumero;
+  onAbrir?: () => void;
 }) {
+  const T = onAbrir ? 'button' : 'div';
   return (
-    <div className="k-kpi" data-tom={tom === 'critico' ? 'urgente' : tom === 'alerta' ? 'alerta' : tom === 'bom' ? 'azul' : undefined}>
+    <T className="k-kpi" data-numero={cor} data-tom={tom === 'critico' ? 'urgente' : tom === 'alerta' ? 'alerta' : tom === 'bom' ? 'azul' : undefined} {...(onAbrir ? { type: 'button', onClick: onAbrir } : {})}>
       <div className="k-kpi-cab"><span className="sl-mini-icone">{icone}</span><span className="truncate">{rotulo}</span></div>
       <div className="k-kpi-valor">{valor}</div>
       {detalhe && <div className="k-kpi-nota">{detalhe}</div>}
-    </div>
+    </T>
   );
 }
 
-function Secao({ titulo, icone, children, vazio }: {
+function Secao({ titulo, icone, children, vazio, onAbrir }: {
   titulo: string;
-  icone: ReactNode;
+  icone: ComponentType<{ className?: string }>;
   children: ReactNode;
   vazio?: boolean;
+  onAbrir?: () => void;
 }) {
   return (
-    <section className="k-cartao">
-      <div className="sl-cab">
-        <span className="sl-cab-icone">{icone}</span>
-        <h2 className="sl-cab-titulo">{titulo}</h2>
-      </div>
+    <Grupo cartao titulo={titulo} icone={icone} onAbrir={onAbrir}>
       <div className="mt-4">
         {vazio ? <p className="text-[13px] k-suave">Sem dados ainda.</p> : children}
       </div>
-    </section>
+    </Grupo>
   );
 }
 
@@ -84,6 +85,7 @@ function BarraLista({ itens }: { itens: Array<{ chave: string; rotulo: ReactNode
 }
 
 export function PaginaJurimetria() {
+  const { para } = useDestinos();
   const [dados, setDados] = useState<Jurimetria | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
@@ -136,17 +138,22 @@ export function PaginaJurimetria() {
           icone={<BarChart3 className="w-4 h-4" />}
           rotulo="Processos"
           valor={numero(volume.n)}
+          cor="azul"
+          onAbrir={para('processos')}
           detalhe={`${numero(volume.ativos)} ativos · ${numero(volume.arquivados)} arquivados`}
         />
         <Cartao
           icone={<Coins className="w-4 h-4" />}
           rotulo="Valor da carteira"
           valor={dinheiro(valor_causa.total)}
+          cor={valor_causa.total ? 'verde' : undefined}
+          onAbrir={para('processos')}
           detalhe={valor_causa.com_valor ? `mediana ${dinheiro(valor_causa.valor_mediana)} · ${numero(valor_causa.com_valor)} com valor` : 'nenhum processo com valor da causa'}
         />
         <Cartao
           icone={<Gauge className="w-4 h-4" />}
           rotulo="Prazos em dia"
+          onAbrir={para('prazos', 'cumpridos')}
           valor={prazos.pct_no_prazo === null ? '—' : `${prazos.pct_no_prazo.toLocaleString('pt-BR')}%`}
           detalhe={prazos.pct_no_prazo === null ? `sem prazo para medir ainda. ${prazos.em_dia.definicao}`
             : `${prazos.em_dia.abaixo_da_meta ? 'abaixo da meta' : 'meta'} de ${prazos.em_dia.meta}% · ${numero(prazos.em_dia.no_prazo)} de ${numero(prazos.em_dia.total)}. ${prazos.em_dia.definicao}`}
@@ -156,6 +163,8 @@ export function PaginaJurimetria() {
           icone={<PauseCircle className="w-4 h-4" />}
           rotulo="Parados"
           valor={numero(parados.n)}
+          cor={parados.n ? 'amarelo' : undefined}
+          onAbrir={para('processos', 'parados')}
           detalhe={`ativos sem andamento há +${parados.dias} dias`}
           tom={parados.n > 0 ? 'alerta' : 'neutro'}
         />
@@ -163,6 +172,8 @@ export function PaginaJurimetria() {
           icone={<CalendarClock className="w-4 h-4" />}
           rotulo="A vencer em 7 dias"
           valor={numero(prazos.a_vencer_7)}
+          cor={prazos.a_vencer_7 ? 'amarelo' : undefined}
+          onAbrir={para('prazos', 'ate7')}
           detalhe="prazos abertos"
           tom={prazos.a_vencer_7 > 0 ? 'alerta' : 'neutro'}
         />
@@ -170,6 +181,8 @@ export function PaginaJurimetria() {
           icone={<CalendarClock className="w-4 h-4" />}
           rotulo="A vencer em 30 dias"
           valor={numero(prazos.a_vencer_30)}
+          cor="azul"
+          onAbrir={para('prazos', 'ate30')}
           detalhe="prazos abertos"
           tom={prazos.a_vencer_30 > 0 ? 'bom' : 'neutro'}
         />
@@ -177,18 +190,22 @@ export function PaginaJurimetria() {
           icone={<Clock className="w-4 h-4" />}
           rotulo="Idade média (ativos)"
           valor={diasTexto(tempo.idade_media_dias_ativos)}
+          cor="azul"
+          onAbrir={para('processos')}
           detalhe="desde o ajuizamento"
         />
         <Cartao
           icone={<Archive className="w-4 h-4" />}
           rotulo="Tempo até arquivar"
           valor={diasTexto(tempo.tempo_medio_dias_arquivamento)}
+          cor={tempo.tempo_medio_dias_arquivamento != null ? 'azul' : undefined}
+          onAbrir={para('processos')}
           detalhe="média dos arquivados"
         />
       </div>
 
       <div className="grid md:grid-cols-2 gap-6">
-        <Secao titulo="Processos por tribunal" icone={<Landmark className="w-4 h-4" />} vazio={!volume.por_tribunal.length}>
+        <Secao titulo="Processos por tribunal" onAbrir={para('processos')} icone={Landmark} vazio={!volume.por_tribunal.length}>
           <BarraLista
             itens={volume.por_tribunal.map((t) => ({
               chave: t.tribunal,
@@ -202,7 +219,7 @@ export function PaginaJurimetria() {
           />
         </Secao>
 
-        <Secao titulo="Processos por classe (código CNJ)" icone={<BarChart3 className="w-4 h-4" />} vazio={!volume.por_classe.length}>
+        <Secao titulo="Processos por classe (código CNJ)" onAbrir={para('processos')} icone={BarChart3} vazio={!volume.por_classe.length}>
           <BarraLista
             itens={volume.por_classe.map((c) => ({
               chave: String(c.classe_codigo),
@@ -213,14 +230,14 @@ export function PaginaJurimetria() {
         </Secao>
 
         {volume.por_area.length > 0 && (
-          <Secao titulo="Processos por área" icone={<BarChart3 className="w-4 h-4" />}>
+          <Secao titulo="Processos por área" onAbrir={para('processos')} icone={BarChart3}>
             <BarraLista
               itens={volume.por_area.map((a) => ({ chave: a.area, rotulo: a.area, valor: a.n }))}
             />
           </Secao>
         )}
 
-        <Secao titulo="Valor da causa por tribunal" icone={<Coins className="w-4 h-4" />} vazio={!valor_causa.por_tribunal.length}>
+        <Secao titulo="Valor da causa por tribunal" onAbrir={para('processos')} icone={Coins} vazio={!valor_causa.por_tribunal.length}>
           <div className="overflow-x-auto">
             <table className="w-full text-[13px]">
               <thead>
@@ -243,7 +260,7 @@ export function PaginaJurimetria() {
           </div>
         </Secao>
 
-        <Secao titulo="Concentração por nº de processos" icone={<Users className="w-4 h-4" />} vazio={!clientes.por_processos.top.length}>
+        <Secao titulo="Concentração por nº de processos" onAbrir={para('clientes')} icone={Users} vazio={!clientes.por_processos.top.length}>
           <p className="text-[13px] text-apoio mb-3">
             {numero(clientes.com_processo)} clientes com processo. O topo {clientes.por_processos.top.length} concentra{' '}
             <strong className="text-tinta">{inteiro.format(clientes.por_processos.parcela_top)}%</strong> dos
@@ -259,7 +276,7 @@ export function PaginaJurimetria() {
           />
         </Secao>
 
-        <Secao titulo="Concentração por valor da causa" icone={<Coins className="w-4 h-4" />} vazio={!clientes.por_valor.top.length}>
+        <Secao titulo="Concentração por valor da causa" onAbrir={para('clientes')} icone={Coins} vazio={!clientes.por_valor.top.length}>
           <p className="text-[13px] text-apoio mb-3">
             O topo {clientes.por_valor.top.length} concentra{' '}
             <strong className="text-tinta">{inteiro.format(clientes.por_valor.parcela_top)}%</strong> do valor.

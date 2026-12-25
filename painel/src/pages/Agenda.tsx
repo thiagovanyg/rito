@@ -2,6 +2,7 @@ import { Chips, FalhaAoCarregar, Pagina, Pilula, Topo, Modal as Janela } from '.
 import { contem } from '../lib/busca';
 import { useAfazeres } from '../components/afazeres/Comum';
 import { FaixaDePrazos, FichaPrazo } from '../components/agenda/Prazos';
+import { MesAgenda } from '../components/agenda/MesAgenda';
 import { separarPrazos } from '../lib/agenda-prazos';
 import { cargoPode } from '../lib/permissoes';
 import { semaforoPorDias } from '../lib/semaforo';
@@ -57,6 +58,7 @@ import {
   hojeIso,
   horaLocal as horaCurta,
   instanteDe,
+  gradeCalendarioMes,
   somarDiasIso,
 } from '../lib/format';
 import { trocarNoEndereco, useItem } from '../lib/endereco';
@@ -96,6 +98,7 @@ const DIAS_SEMANA_CURTO = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 /** meia-noite, no escritório, de um dia AAAA-MM-DD, em ISO UTC para a API */
 const inicioDoDiaIso = (dia: string) => instanteDe(dia)!;
 /** ISO -> valor de <input type="datetime-local"> */
+const NOME_DO_MES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 const paraInputDataHora = (iso: string) => `${diaLocal(iso)}T${horaCurta(iso)}`;
 const minutosDoDia = (iso: string) => { const [h, m] = horaCurta(iso).split(':').map(Number); return h * 60 + m; };
 const minutosDeAgora = () => minutosDoDia(new Date().toISOString());
@@ -245,8 +248,10 @@ function formDoCompromisso(c: Compromisso): FormCompromisso {
 function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: PropsAba) {
   const hoje = hojeIso();
   // no celular a grade de sete dias não cabe: começa pela lista, para o dia de hoje não ficar fora da tela
-  const [visao, setVisao] = useState<'semana' | 'lista'>(() => (window.innerWidth < 760 ? 'lista' : 'semana'));
+  const [visao, setVisao] = useState<'mes' | 'semana' | 'lista'>(() => (window.innerWidth < 760 ? 'lista' : 'semana'));
   const [semana, setSemana] = useState(0); // deslocamento em semanas a partir da atual
+  const [mes, setMes] = useState(0); // deslocamento em meses a partir do atual
+  const [diaDoMes, setDiaDoMes] = useState(hoje); // o dia aberto embaixo do mês
   const [filtroCliente, setFiltroCliente] = useState('');
   const [mostrarEncerrados, setMostrarEncerrados] = useState(true);
   const [lista, setLista] = useState<Compromisso[]>([]);
@@ -271,13 +276,23 @@ function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: P
     const dt = new Date(`${hoje}T12:00:00Z`);
     return somarDiasIso(hoje, -dt.getUTCDay() + semana * 7);
   }, [hoje, semana]);
-  const periodo = useMemo(
-    () =>
-      visao === 'semana'
-        ? { de: inicioDoDiaIso(inicioSemana), ate: inicioDoDiaIso(somarDiasIso(inicioSemana, 7)) }
-        : { de: inicioDoDiaIso(somarDiasIso(hoje, -7)), ate: inicioDoDiaIso(somarDiasIso(hoje, 61)) },
-    [visao, inicioSemana, hoje],
-  );
+  const mesNaTela = useMemo(() => {
+    const d = new Date(Date.UTC(Number(hoje.slice(0, 4)), Number(hoje.slice(5, 7)) - 1 + mes, 1));
+    return { ano: d.getUTCFullYear(), mes: d.getUTCMonth() };
+  }, [hoje, mes]);
+  // dias na tela: `de` incluído, `ate` excluído (o mês leva também os dias dos meses vizinhos que completam as semanas)
+  const naTela = useMemo(() => {
+    if (visao === 'semana') return { de: inicioSemana, ate: somarDiasIso(inicioSemana, 7) };
+    if (visao === 'lista') return { de: somarDiasIso(hoje, -7), ate: somarDiasIso(hoje, 61) };
+    const grade = gradeCalendarioMes(mesNaTela.ano, mesNaTela.mes);
+    return { de: grade[0].iso, ate: somarDiasIso(grade[grade.length - 1].iso, 1) };
+  }, [visao, inicioSemana, hoje, mesNaTela]);
+  const periodo = useMemo(() => ({ de: inicioDoDiaIso(naTela.de), ate: inicioDoDiaIso(naTela.ate) }), [naTela]);
+  function irAoMes(n: number) {
+    setMes(n);
+    const d = new Date(Date.UTC(Number(hoje.slice(0, 4)), Number(hoje.slice(5, 7)) - 1 + n, 1));
+    setDiaDoMes(n === 0 ? hoje : d.toISOString().slice(0, 10));
+  }
 
   async function carregar() {
     setCarregando(true);
@@ -330,10 +345,8 @@ function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: P
     const q = buscaGlobal.trim();
     const itens = !q ? dosPrazos.dados.itens : dosPrazos.dados.itens.filter((i) =>
       [i.titulo, i.cliente?.nome, i.processo?.numero_cnj, i.responsavel?.nome, i.quadro].some((t) => contem(q, t)));
-    const de = visao === 'semana' ? inicioSemana : somarDiasIso(hoje, -7);
-    const ate = visao === 'semana' ? somarDiasIso(inicioSemana, 7) : somarDiasIso(hoje, 61);
-    return { hoje: dosPrazos.dados.hoje, ...separarPrazos(itens, dosPrazos.dados.hoje, de, ate, mostrarEncerrados) };
-  }, [vePrazos, dosPrazos.dados, buscaGlobal, visao, inicioSemana, hoje, mostrarEncerrados]);
+    return { hoje: dosPrazos.dados.hoje, ...separarPrazos(itens, dosPrazos.dados.hoje, naTela.de, naTela.ate, mostrarEncerrados) };
+  }, [vePrazos, dosPrazos.dados, buscaGlobal, naTela, mostrarEncerrados]);
   const temPrazoNaSemana = !!prazos && dias7(inicioSemana).some((d) => prazos.porDia.has(d));
 
   const filtrados = useMemo(() => {
@@ -363,14 +376,15 @@ function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: P
   );
 
   const metricas = useMemo(() => {
-    const ativos = lista.filter((c) => c.situacao !== 'cancelado' && c.situacao !== 'realizado');
+    const doMes = `${mesNaTela.ano}-${String(mesNaTela.mes + 1).padStart(2, '0')}`; // sem os dias dos meses vizinhos
+    const ativos = lista.filter((c) => c.situacao !== 'cancelado' && c.situacao !== 'realizado' && (visao !== 'mes' || diaLocal(c.inicio).startsWith(doMes)));
     return {
       total: ativos.length,
       audiencias: ativos.filter((c) => c.tipo === 'audiencia' || c.tipo === 'pericia').length,
       confirmados: ativos.filter((c) => c.situacao === 'confirmado').length,
       remarcar: ativos.filter((c) => c.situacao === 'remarcar').length,
     };
-  }, [lista]);
+  }, [lista, visao, mesNaTela]);
 
   function abrirNovo() {
     setForm(formVazio(sessao.permissoes.juridico ? sessao.usuario.id : null));
@@ -554,9 +568,17 @@ function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: P
                   {formatarDataDiaMes(inicioSemana)} – {formatarDataDiaMes(somarDiasIso(inicioSemana, 6))} <span className="k-suave">{inicioSemana.slice(0, 4)}</span>
                 </h2>
               </div>
+            ) : visao === 'mes' ? (
+              <div className="flex items-center gap-1.5">
+                <button type="button" className="sl-icone-btn k-icone-borda" onClick={() => irAoMes(mes - 1)} aria-label="Mês anterior"><ChevronLeft className="w-4 h-4" /></button>
+                <button type="button" className="k-botao" data-ativo={mes === 0} onClick={() => irAoMes(0)}>Hoje</button>
+                <button type="button" className="sl-icone-btn k-icone-borda" onClick={() => irAoMes(mes + 1)} aria-label="Próximo mês"><ChevronRight className="w-4 h-4" /></button>
+                <h2 className="k-agenda-titulo">{NOME_DO_MES[mesNaTela.mes]} <span className="k-suave">{mesNaTela.ano}</span></h2>
+              </div>
             ) : <h2 className="k-agenda-titulo">Próximos 60 dias</h2>}
             <div className="flex flex-wrap items-center gap-2 ml-auto">
               <nav className="k-abas" aria-label="Como ver">
+                <button type="button" data-ativo={visao === 'mes'} onClick={() => setVisao('mes')}>Mês</button>
                 <button type="button" data-ativo={visao === 'semana'} onClick={() => setVisao('semana')}>Semana</button>
                 <button type="button" data-ativo={visao === 'lista'} onClick={() => setVisao('lista')}>Lista</button>
               </nav>
@@ -567,7 +589,7 @@ function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: P
           <div className="k-agenda-opcoes">
             <div className="k-agenda-resumo">
               {falhouAgenda ? <span className="k-texto-urgente">Sem os compromissos deste período</span> : carregando && lista.length === 0 ? <span>Carregando…</span> : <>
-              <span><b>{metricas.total}</b> {metricas.total === 1 ? 'compromisso' : 'compromissos'} {visao === 'semana' ? 'na semana' : 'no período'}</span>
+              <span><b>{metricas.total}</b> {metricas.total === 1 ? 'compromisso' : 'compromissos'} {visao === 'semana' ? 'na semana' : visao === 'mes' ? 'no mês' : 'no período'}</span>
               <span><b>{metricas.audiencias}</b> audiências e perícias</span>
               {metricas.confirmados > 0 && <span className="k-texto-azul"><b>{metricas.confirmados}</b> confirmados</span>}
               {metricas.remarcar > 0 && <span className="k-texto-alerta"><b>{metricas.remarcar}</b> pediram remarcação</span>}
@@ -631,7 +653,11 @@ function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: P
               {carregando && lista.length === 0 && <div className="k-agenda-carregando">Carregando a agenda…</div>}
             </div>
           )}
-          {visao === 'semana' && <div className="k-agenda-legenda"><i data-tipo="atendimento" />Atendimento<i data-tipo="audiencia" />Audiência<i data-tipo="pericia" />Perícia<i data-tipo="outro" />Outro<i data-marca="confirmado" />Confirmado<i data-marca="remarcar" />Pediu remarcação</div>}
+          {visao === 'mes' && (
+            <MesAgenda ano={mesNaTela.ano} mes={mesNaTela.mes} hoje={hoje} dia={diaDoMes} compromissos={filtrados} prazos={prazos} selecionado={selecionadoId}
+              rotuloDe={(c) => ROTULO_TIPO[c.tipo]} onDia={setDiaDoMes} onAbrir={setSelecionadoId} onNovo={(d) => novoEm(d, 9)} />
+          )}
+          {visao !== 'lista' && <div className="k-agenda-legenda"><i data-tipo="atendimento" />Atendimento<i data-tipo="audiencia" />Audiência<i data-tipo="pericia" />Perícia<i data-tipo="outro" />Outro<i data-marca="confirmado" />Confirmado<i data-marca="remarcar" />Pediu remarcação</div>}
 
           {visao === 'lista' && (
             <div className="space-y-2">

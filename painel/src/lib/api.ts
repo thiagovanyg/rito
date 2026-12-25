@@ -447,6 +447,9 @@ export interface RegistroAuditoria {
   entidade_id: string | null;
   antes: Record<string, unknown> | null;
   depois: Record<string, unknown> | null;
+  /** nome do item mexido e dos citados nos detalhes (buscados na hora) */
+  alvo?: string | null;
+  nomes?: { antes?: Record<string, string>; depois?: Record<string, string> };
   ip: string | null;
   criado_em: string;
 }
@@ -662,6 +665,8 @@ export interface BlocoPainel { id: string; visivel: boolean }
 export const paineisApi = {
   comercial: (quadro?: number, meses = 6) => api<PainelComercial>(`/api/paineis/comercial?meses=${meses}${quadro ? `&quadro=${quadro}` : ''}`),
   uso: (dias = 30) => api<PainelUso>(`/api/paineis/uso?dias=${dias}`),
+  /** prazos fatais cumpridos pela própria pessoa nos últimos `dias` dias */
+  meusPrazos: () => api<{ dias: number; cumpridos: number }>('/api/paineis/meus-prazos'),
   preferencias: () => api<{ blocos: BlocoPainel[]; todos: string[] }>('/api/paineis/preferencias'),
   salvarPreferencias: (blocos: BlocoPainel[]) => api<{ blocos: BlocoPainel[] }>('/api/paineis/preferencias', { method: 'PUT', body: { blocos } }),
 };
@@ -719,9 +724,9 @@ export const leadsApi = {
 
 export const processosApi = {
   /** porEquipe: só a tela de Processos e o Radar recortam pela equipe do topo; seletores de processo pedem todos */
-  listar: (busca = '', opcoes: { porEquipe?: boolean } = {}) =>
+  listar: (busca = '', opcoes: { porEquipe?: boolean; parados?: boolean } = {}) =>
     api<{ processos: ProcessoResumo[] }>(
-      `/api/processos?limite=${LIMITE_DAS_LISTAS}${busca.trim() ? `&busca=${encodeURIComponent(busca.trim())}` : ''}`,
+      `/api/processos?limite=${LIMITE_DAS_LISTAS}${opcoes.parados ? '&parados=1' : ''}${busca.trim() ? `&busca=${encodeURIComponent(busca.trim())}` : ''}`,
       { porEquipe: opcoes.porEquipe },
     ),
   /** para ligar um contrato ao processo do cliente (arquivados ficam fora) */

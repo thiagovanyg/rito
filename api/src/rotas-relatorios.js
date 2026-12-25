@@ -227,14 +227,14 @@ async function relatorios(u, params, equipe) {
         count(*) FILTER (WHERE situacao = 'cumprido')::int AS cumpridos,
         count(*) FILTER (WHERE situacao = 'perdido' OR (situacao = 'aberto' AND vencimento < $3::date))::int AS perdidos
       FROM prazos WHERE vencimento BETWEEN $1 AND $2 GROUP BY 1`, [de, ate, hojeIso]);
-    const porPessoa = await linhas(`SELECT COALESCE(us.nome, 'Sem responsável') AS nome,
+    const porPessoa = await linhas(`SELECT us.id, COALESCE(us.nome, 'Sem responsável') AS nome,
         count(*) FILTER (WHERE z.situacao = 'cumprido')::int AS cumpridos,
         count(*) FILTER (WHERE z.situacao = 'aberto')::int AS abertos,
         count(*) FILTER (WHERE z.situacao = 'aberto' AND z.vencimento < $3::date)::int AS atrasados,
         count(*) FILTER (WHERE z.situacao = 'perdido')::int AS perdidos
       FROM prazos z LEFT JOIN usuarios us ON us.id = z.responsavel_id
       WHERE z.situacao = 'aberto' OR z.vencimento BETWEEN $1 AND $2
-      GROUP BY 1 ORDER BY 3 DESC, 2 DESC`, [de, ate, hojeIso]);
+      GROUP BY 1, 2 ORDER BY 4 DESC, 3 DESC`, [de, ate, hojeIso]);
     const processos = await linhas(`SELECT COALESCE(upper(tribunal), '—') AS tribunal, count(*)::int AS total,
         count(*) FILTER (WHERE arquivado_em IS NULL)::int AS ativos
       FROM processos GROUP BY 1 ORDER BY 2 DESC`);

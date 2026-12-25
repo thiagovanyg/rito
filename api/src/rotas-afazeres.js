@@ -28,7 +28,7 @@ async function prazos({ equipe }) {
   const vals = [DIAS_FEITOS];
   let daEquipe = '';
   if (equipe) { vals.push(equipe); daEquipe = `AND EXISTS (SELECT 1 FROM processos pe WHERE pe.id = z.processo_id AND pe.setor_id = $2)`; }
-  return linhas(`SELECT z.id, z.descricao, z.vencimento, z.situacao, z.cumprido_em, z.intimacao_id, z.cumprido_pelo_cartao, z.processo_id,
+  return linhas(`SELECT z.id, z.descricao, z.vencimento, z.situacao, z.cumprido_em, z.cumprido_por, z.intimacao_id, z.cumprido_pelo_cartao, z.processo_id,
       p.numero_cnj, z.cliente_id, c.nome AS cliente_nome, z.responsavel_id, r.nome AS responsavel_nome
     FROM prazos z LEFT JOIN processos p ON p.id = z.processo_id LEFT JOIN clientes c ON c.id = z.cliente_id
     LEFT JOIN usuarios r ON r.id = z.responsavel_id
@@ -47,6 +47,7 @@ async function cartoes(u, { equipe, veQuadros, veProcessos }) {
   }
   const lista = await linhas(`SELECT x.id, x.titulo, x.fluxo_id, x.fluxo_nome, x.fase_nome, x.entrou_na_fase_em, x.responsavel_id, x.responsavel_nome,
       x.cliente_id, x.cliente_nome, x.processo_id, p.numero_cnj, x.publicacoes, x.prazo_fatal, x.prazo_a_conferir,
+      (SELECT e.usuario_id FROM card_eventos e WHERE e.card_id = x.id AND e.tipo = 'moveu' ORDER BY e.id DESC LIMIT 1) AS movido_por,
       ${sqlFimDoCaminho('fa')} AS fim,
       (coalesce(x.fluxo_config->'fases_perda', '[]'::jsonb) @> to_jsonb(x.fase_id)) AS perdido
     FROM (${selecionarCards(u)} WHERE NOT c.arquivado AND (c.fluxo_id = ANY($1::int[])${veProcessos ? ' OR c.processo_id IS NOT NULL' : ''})) x
@@ -125,12 +126,13 @@ async function juntar(u, { equipe = null, semTarefas = false, processo = null, c
     } else if (aberto) usados.add(aberto.id);
     if (!data && !c.prazo_a_conferir) continue;
     const zid = c.fim ? null : aberto?.id;
+    const cumpridoPor = c.fim ? ligados.find((z) => z.cumprido_pelo_cartao === c.id)?.cumprido_por ?? c.movido_por : null;
     // cartão sem processo ou cliente próprio leva o do prazo ligado: senão o prazo sumiria do processo e da ficha
     const dono = ligados.find((z) => z.processo_id) || null;
     const doCliente = ligados.find((z) => z.cliente_id) || null;
     itens.push({
       chave: `card:${c.id}`, tipo: 'cartao', titulo: c.titulo, data, a_conferir: c.prazo_a_conferir,
-      feito: c.fim, feito_em: c.fim ? c.entrou_na_fase_em : null, card_id: c.id, prazo_id: zid || null, tarefa_id: null,
+      feito: c.fim, feito_em: c.fim ? c.entrou_na_fase_em : null, ...(cumpridoPor ? { feito_por: cumpridoPor } : {}), card_id: c.id, prazo_id: zid || null, tarefa_id: null,
       quadro: c.fluxo_nome, fase: c.fase_nome,
       cumprir: !c.fim && !c.prazo_a_conferir && c.tem_fim && podeConferirPrazo(u) && ve('fluxos', 'editar') ? 'cartao' : null,
       ...base({
@@ -147,7 +149,7 @@ async function juntar(u, { equipe = null, semTarefas = false, processo = null, c
     const feito = z.situacao === 'cumprido';
     itens.push({
       chave: `prazo:${z.id}`, tipo: 'prazo', titulo: z.descricao, data: (!feito && maisCedo.get(z.id)) || z.vencimento, a_conferir: false,
-      feito, feito_em: feito ? z.cumprido_em : null, card_id: null, prazo_id: z.id, tarefa_id: null, quadro: null, fase: null,
+      feito, feito_em: feito ? z.cumprido_em : null, ...(feito && z.cumprido_por ? { feito_por: z.cumprido_por } : {}), card_id: null, prazo_id: z.id, tarefa_id: null, quadro: null, fase: null,
       ...(!feito && maisCedo.has(z.id) ? { antecipado: true } : {}),
       cumprir: !feito && podePrazo ? 'prazo' : null, ...base(z), toca: toca(z, doCartaoRestrito.get(z.id)),
     });

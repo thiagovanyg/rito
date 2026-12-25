@@ -183,6 +183,7 @@ html.tema-escuro .rito-palco {
   --sem-laranja: #97420a;
   --sem-laranja-vivo: #f97316;
   --sem-amarelo: #755700;
+  --k-amarelo-grande: #a37a00;
   --sem-amarelo-vivo: #f5c400;
   --sem-azul: #1a55ad;      /* só o que não é prazo */
   --sem-verde: #0b6b3d;
@@ -197,6 +198,7 @@ html.tema-escuro, .sl-tribuna, .k-grupo-escuro {
   --sem-laranja: #ffa65c;
   --sem-laranja-vivo: #ffa65c;
   --sem-amarelo: #f2d350;
+  --k-amarelo-grande: #f2d350;
   --sem-amarelo-vivo: #f2d350;
   --sem-azul: #86baff;
   --sem-verde: #4fdd90;

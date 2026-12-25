@@ -9,6 +9,7 @@ import {
 import { Abas, Botao, Chips, GraficoHastes, Kpi, Legenda, Pagina, Ranking, Topo } from '../ui/kit';
 import { AbaJurimetria, Barras, CartoesAtencao, Lista, Quadro, nomeMes, numero, type Item } from './JurimetriaJuridica';
 import { useAba } from '../lib/endereco';
+import { useDestinos } from '../components/Destinos';
 
 type Aba = 'juridico' | 'comercial' | 'uso' | 'meu';
 
@@ -25,12 +26,14 @@ const NOMES_BLOCOS: Record<string, string> = {
 
 function BlocoConversao({ c }: { c: PainelComercial }) {
   const r = c.resumo!;
+  const abrir = useDestinos().quadro(c.quadro!.id);
   return (
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-      <Kpi icone={TrendingUp} rotulo="Em andamento" valor={numero.format(r.em_andamento)} />
-      <Kpi icone={CheckCircle2} rotulo="Ganhos" valor={numero.format(r.ganhos)} tom={r.ganhos ? 'ok' : undefined} />
-      <Kpi icone={XCircle} rotulo="Perdas" valor={numero.format(r.perdas)} />
-      <Kpi icone={Percent} rotulo="Conversão" valor={r.conversao === null ? '—' : `${numero.format(r.conversao)}%`} nota="ganhos sobre ganhos + perdas" />
+      <Kpi icone={TrendingUp} rotulo="Em andamento" valor={numero.format(r.em_andamento)} cor="azul" onClick={abrir} />
+      <Kpi icone={CheckCircle2} rotulo="Ganhos" valor={numero.format(r.ganhos)} cor={r.ganhos ? 'verde' : undefined} onClick={abrir} />
+      <Kpi icone={XCircle} rotulo="Perdas" valor={numero.format(r.perdas)} cor={r.perdas ? 'vermelho' : undefined} onClick={abrir} />
+      <Kpi icone={Percent} rotulo="Conversão" valor={r.conversao === null ? '—' : `${numero.format(r.conversao)}%`} onClick={abrir}
+        cor={r.conversao === null ? undefined : r.conversao >= 50 ? 'verde' : 'vermelho'} nota={r.conversao === null ? 'ganhos sobre ganhos + perdas' : r.conversao >= 50 ? 'ganhos iguais ou acima das perdas' : 'mais perdas do que ganhos'} />
     </div>
   );
 }
@@ -38,15 +41,16 @@ function BlocoConversao({ c }: { c: PainelComercial }) {
 function BlocoFunil({ c }: { c: PainelComercial }) {
   const emReais = c.quadro!.valor_em_reais;
   const funil = c.funil!;
+  const abrir = useDestinos().quadro(c.quadro!.id);
   const itens: Item[] = funil.map((f) => ({ nome: f.nome, n: f.n, cor: f.tipo === 'ganho' ? 'var(--sem-verde)' : undefined }));
   return (
     <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
-      <Quadro titulo="Funil por fase" colunas={['Fase', 'Cartões', 'Valor']} linhas={funil.map((f) => [f.nome, f.n, dinheiro(f.valor, emReais)])}
+      <Quadro titulo="Funil por fase" onAbrir={abrir} colunas={['Fase', 'Cartões', 'Valor']} linhas={funil.map((f) => [f.nome, f.n, dinheiro(f.valor, emReais)])}
         nota={c.quadro!.valores_ocultos ? 'Seu cargo não vê valores em R$: só as quantidades aparecem.'
           : c.quadro!.campo_valor ? undefined : 'Este quadro não tem campo de valor escolhido (Configurar quadro).'}>
         <Barras itens={itens} />
       </Quadro>
-      <Quadro titulo="Tempo médio em cada fase" colunas={['Fase', 'Dias', 'Passagens']} linhas={funil.map((f) => [f.nome, f.dias_medios ?? '—', f.passagens])}
+      <Quadro titulo="Tempo médio em cada fase" onAbrir={abrir} colunas={['Fase', 'Dias', 'Passagens']} linhas={funil.map((f) => [f.nome, f.dias_medios ?? '—', f.passagens])}
         nota="Só conta quem já saiu da fase. Cartões que ainda estão nela não entram.">
         <Barras itens={funil.filter((f) => f.dias_medios !== null).map((f) => ({ nome: f.nome, n: f.dias_medios as number }))} />
       </Quadro>
@@ -56,26 +60,27 @@ function BlocoFunil({ c }: { c: PainelComercial }) {
 
 function BlocoGanhos({ c }: { c: PainelComercial }) {
   const g = c.ganhos_por_mes!;
+  const abrir = useDestinos().quadro(c.quadro!.id);
   const emReais = c.quadro!.valor_em_reais;
   return (
-    <Quadro titulo="Ganhos por mês" colunas={['Mês', 'Ganhos', 'Valor']} linhas={g.map((m) => [nomeMes(m.mes), m.n, dinheiro(m.valor, emReais)])}
+    <Quadro titulo="Ganhos por mês" onAbrir={abrir} colunas={['Mês', 'Ganhos', 'Valor']} linhas={g.map((m) => [nomeMes(m.mes), m.n, dinheiro(m.valor, emReais)])}
       nota="Cartões que estão hoje numa fase de ganho, no mês em que entraram nela.">
-      <GraficoHastes dados={g.map((m) => ({ rotulo: nomeMes(m.mes), valores: [m.n] }))} series={[{ nome: 'Ganhos' }]} />
-      <Legenda series={[{ nome: 'Ganhos' }]} />
+      <GraficoHastes dados={g.map((m) => ({ rotulo: nomeMes(m.mes), valores: [m.n] }))} series={[{ nome: 'Ganhos', tom: 'ok' }]} onAbrir={abrir} />
     </Quadro>
   );
 }
 
-const BlocoMotivos = ({ c }: { c: PainelComercial }) => <Lista titulo="Motivos de perda" coluna="Motivo" itens={c.motivos_perda!} />;
+const BlocoMotivos = ({ c }: { c: PainelComercial }) => <Lista titulo="Motivos de perda" onAbrir={useDestinos().quadro(c.quadro!.id)} coluna="Motivo" itens={c.motivos_perda!} />;
 const BlocoOrigem = ({ c }: { c: PainelComercial }) => (
-  <Lista titulo="Origem dos leads" coluna="Origem" itens={c.origem_leads!}
+  <Lista titulo="Origem dos leads" onAbrir={useDestinos().quadro(c.quadro!.id)} coluna="Origem" itens={c.origem_leads!}
     nota={c.origem_leads!.length ? undefined : 'Escolha o campo de origem em Integrações › CRM e contratos, ou crie um campo "Origem" no quadro.'} />
 );
 
 function BlocoQuadros({ u }: { u: PainelUso }) {
+  const { para, quadro } = useDestinos();
   return (
-    <Quadro titulo={`Cartões por quadro (últimos ${u.dias} dias)`} colunas={['Quadro', 'Criados', 'Movidos']} linhas={u.por_quadro.map((q) => [q.nome, q.criados, q.movidos])}>
-      <GraficoHastes dados={u.por_quadro.map((q) => ({ rotulo: q.nome, valores: [q.criados, q.movidos] }))} series={[{ nome: 'Criados' }, { nome: 'Movidos', tom: '2' }]} />
+    <Quadro titulo={`Cartões por quadro (últimos ${u.dias} dias)`} colunas={['Quadro', 'Criados', 'Movidos']} linhas={u.por_quadro.map((q) => [q.nome, q.criados, q.movidos])} onAbrir={para('procedimentos')}>
+      <GraficoHastes dados={u.por_quadro.map((q) => ({ rotulo: q.nome, valores: [q.criados, q.movidos] }))} series={[{ nome: 'Criados' }, { nome: 'Movidos', tom: '2' }]} onAbrir={para('procedimentos') && ((n) => quadro(u.por_quadro[n].fluxo_id)?.())} />
       <Legenda series={[{ nome: 'Criados' }, { nome: 'Movidos', tom: '2' }]} />
     </Quadro>
   );
@@ -83,14 +88,15 @@ function BlocoQuadros({ u }: { u: PainelUso }) {
 
 function BlocoAutomacoes({ u }: { u: PainelUso }) {
   const a = u.automacoes;
+  const abrir = useDestinos().para('quadros');
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-3 gap-3">
-        <Kpi icone={Zap} rotulo="Executadas" valor={numero.format(a.n)} nota={`últimos ${u.dias} dias`} />
-        <Kpi icone={CheckCircle2} rotulo="Com sucesso" valor={numero.format(a.ok)} />
-        <Kpi icone={XCircle} rotulo="Com erro" valor={numero.format(a.erros)} tom={a.erros ? 'urgente' : undefined} />
+        <Kpi icone={Zap} rotulo="Executadas" valor={numero.format(a.n)} cor="azul" onClick={abrir} nota={`últimos ${u.dias} dias`} />
+        <Kpi icone={CheckCircle2} rotulo="Com sucesso" valor={numero.format(a.ok)} cor={a.ok ? 'verde' : undefined} onClick={abrir} />
+        <Kpi icone={XCircle} rotulo="Com erro" valor={numero.format(a.erros)} cor={a.erros ? 'vermelho' : undefined} onClick={abrir} />
       </div>
-      <Quadro titulo="Por automação" colunas={['Automação', 'Execuções', 'Com erro']} linhas={a.por_automacao.map((x) => [x.nome, x.n, x.erros])}
+      <Quadro titulo="Por automação" onAbrir={abrir} colunas={['Automação', 'Execuções', 'Com erro']} linhas={a.por_automacao.map((x) => [x.nome, x.n, x.erros])}
         nota="Só automações dos quadros que você pode ver.">
         <Ranking itens={a.por_automacao.slice(0, 10).map((x) => ({ nome: x.nome, valor: x.n, nota: x.erros ? `${x.erros} com erro` : undefined }))} formatar={(n) => numero.format(n)} />
       </Quadro>
@@ -99,9 +105,10 @@ function BlocoAutomacoes({ u }: { u: PainelUso }) {
 }
 
 function BlocoEquipe({ u }: { u: PainelUso }) {
+  const abrir = useDestinos().para('equipes');
   if (!u.equipe) return <div className="k-aviso">A atividade de cada pessoa da equipe só aparece para o dono do escritório.</div>;
   return (
-    <Quadro titulo={`Atividade da equipe (últimos ${u.dias} dias)`} colunas={['Pessoa', 'Criou', 'Moveu', 'Outras ações']} linhas={u.equipe.map((e) => [e.nome, e.criados, e.movidos, e.outros])}
+    <Quadro titulo={`Atividade da equipe (últimos ${u.dias} dias)`} colunas={['Pessoa', 'Criou', 'Moveu', 'Outras ações']} onAbrir={abrir} linhas={u.equipe.map((e) => [e.nome, e.criados, e.movidos, e.outros])}
       nota='"Automação" são as ações feitas sozinhas pelas automações dos quadros.'>
       <Ranking itens={u.equipe.slice(0, 10).map((e) => ({ nome: e.nome, valor: e.n, nota: `${e.criados} criou · ${e.movidos} moveu` }))} formatar={(n) => numero.format(n)} />
     </Quadro>
@@ -197,6 +204,7 @@ function AbaMeuPainel({ setErro }: { setErro: (m: string | null) => void }) {
 
   const ver = (ids: string[]) => !!blocos?.some((b) => b.visivel && ids.includes(b.id));
   const jur = useCarga<JurimetriaJuridica>(() => jurimetriaApi.juridica(), 'jur', ver(['atencao']));
+  const meus = useCarga(() => paineisApi.meusPrazos(), 'meus', ver(['atencao']));
   const com = useCarga(() => paineisApi.comercial(), 'com', ver(COMERCIAIS));
   const uso = useCarga(() => paineisApi.uso(30), 'uso', ver(DE_USO));
 
@@ -216,7 +224,7 @@ function AbaMeuPainel({ setErro }: { setErro: (m: string | null) => void }) {
   if (!blocos) return <div className="text-sm text-apoio">Carregando...</div>;
 
   const bloco = (id: string): ReactNode => {
-    if (id === 'atencao') return <Estado erro={jur.erro} dados={jur.dados} recarregar={jur.recarregar}>{jur.dados && <CartoesAtencao atencao={jur.dados.atencao} />}</Estado>;
+    if (id === 'atencao') return <Estado erro={jur.erro} dados={jur.dados} recarregar={jur.recarregar}>{jur.dados && <CartoesAtencao atencao={jur.dados.atencao} meus={meus.erro ? 'falhou' : meus.dados} />}</Estado>;
     if (COMERCIAIS.includes(id)) {
       return <Estado erro={com.erro} dados={com.dados} recarregar={com.recarregar}>{com.dados && (!com.dados.quadro ? <SemQuadro /> : (
         <>

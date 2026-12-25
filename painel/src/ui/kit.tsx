@@ -1,5 +1,5 @@
 // Kit do painel: componentes com a linguagem do Radar (ver ui/kit.css).
-import { useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type ComponentType, type ReactNode, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type ComponentType, type MouseEvent, type ReactNode, type FormEvent } from 'react';
 import { AlertTriangle, ArrowLeft, ArrowUpRight, ChevronLeft, ChevronRight, Inbox, Search, X } from 'lucide-react';
 import { iniciais, tomAvatar } from '../lib/format';
 import { useJanela } from './janela';
@@ -63,8 +63,13 @@ export function Grupo({ icone: I, titulo, meio, extra, onAbrir, escuro, cartao, 
   /** formato de pasta (aba em cima): as listas principais */
   pasta?: boolean;
 }) {
+  // o cartão inteiro leva à tela da informação; o que já é clicável dentro dele (barra, nome, botão) continua valendo
+  const abrirTudo = cartao && onAbrir ? (e: MouseEvent) => {
+    if ((e.target as HTMLElement).closest('button, a, input, select, label, summary, table') || window.getSelection()?.toString()) return;
+    onAbrir();
+  } : undefined;
   return (
-    <section className={`${cartao ? 'k-cartao' : 'k-grupo'} ${pasta ? 'k-pasta' : ''} ${escuro ? 'k-grupo-escuro' : ''} ${className}`}>
+    <section className={`${cartao ? 'k-cartao' : 'k-grupo'} ${pasta ? 'k-pasta' : ''} ${escuro ? 'k-grupo-escuro' : ''} ${className}`} data-clicavel={!!abrirTudo || undefined} onClick={abrirTudo}>
       {(titulo || extra || onAbrir || meio) && (
         <div className={`sl-cab k-cab ${meio ? 'k-cab-com-meio' : ''}`}>
           {I && <span className="sl-cab-icone"><I className="w-[17px] h-[17px]" strokeWidth={1.7} /></span>}
@@ -72,7 +77,7 @@ export function Grupo({ icone: I, titulo, meio, extra, onAbrir, escuro, cartao, 
           {meio && <div className="k-cab-meio">{meio}</div>}
           {extra && <div className="k-cab-extra">{extra}</div>}
           {onAbrir && (
-            <button type="button" className="sl-cab-abrir" onClick={onAbrir} aria-label="Abrir">
+            <button type="button" className="sl-cab-abrir" onClick={onAbrir} aria-label={typeof titulo === 'string' ? `Abrir ${titulo}` : 'Abrir'}>
               <ArrowUpRight className="w-4 h-4" strokeWidth={1.8} />
             </button>
           )}
@@ -84,9 +89,14 @@ export function Grupo({ icone: I, titulo, meio, extra, onAbrir, escuro, cartao, 
   );
 }
 
-export function Kpi({ icone: I, rotulo, valor, unidade, nota, tom, escuro, onClick }: {
+/** cor do número: verde e vermelho dizem se é bom ou ruim, amarelo pede atenção, azul é só quantidade */
+export type CorNumero = 'verde' | 'vermelho' | 'amarelo' | 'azul' | 'forte';
+
+export function Kpi({ icone: I, rotulo, valor, unidade, nota, tom, cor, escuro, onClick }: {
   icone?: Icone; rotulo: ReactNode; valor: ReactNode; unidade?: ReactNode; nota?: ReactNode;
   tom?: 'urgente' | 'laranja' | 'alerta' | 'azul' | 'ok'; escuro?: boolean; onClick?: () => void;
+  /** pinta o número (o `tom` pinta só a nota) */
+  cor?: CorNumero;
 }) {
   const conteudo = (
     <>
@@ -100,8 +110,8 @@ export function Kpi({ icone: I, rotulo, valor, unidade, nota, tom, escuro, onCli
   );
   const cls = `k-kpi ${escuro ? 'k-kpi-escuro' : ''}`;
   return onClick
-    ? <button type="button" className={cls} data-tom={tom} onClick={onClick}>{conteudo}</button>
-    : <div className={cls} data-tom={tom}>{conteudo}</div>;
+    ? <button type="button" className={cls} data-tom={tom} data-numero={cor} onClick={onClick}>{conteudo}</button>
+    : <div className={cls} data-tom={tom} data-numero={cor}>{conteudo}</div>;
 }
 
 export function Busca({ valor, onChange, placeholder = 'Buscar…', autoFocus }: { valor: string; onChange: (v: string) => void; placeholder?: string; autoFocus?: boolean }) {
@@ -379,38 +389,70 @@ export function Campo({ rotulo, children, className = '' }: { rotulo: ReactNode;
 }
 
 // ---------- gráfico de hastes (traço do Radar) ----------
-export function GraficoHastes({ dados, series, formatar = String, atual }: {
+/** diz que a lista está recortada (a pessoa veio de um número dos Dashboards) e como voltar a ver tudo */
+export function Recorte({ titulo, onTirar }: { titulo: ReactNode; onTirar: () => void }) {
+  return (
+    <div className="k-recorte" role="status">
+      <span>{titulo}</span>
+      <button type="button" className="k-botao k-botao-mini" onClick={onTirar}><X className="w-3.5 h-3.5" />Tirar o filtro</button>
+    </div>
+  );
+}
+
+export type TomSerie = '2' | 'urgente' | 'ok';
+/**
+ * Barras por mês (ou por quadro). Passar o mouse, tocar ou chegar pelo teclado mostra a caixinha com os números; com uma
+ * série só, o número fica também em cima da barra. `onAbrir` leva à tela daquele mês.
+ */
+export function GraficoHastes({ dados, series, formatar = String, atual, onAbrir }: {
   dados: Array<{ rotulo: string; valores: number[] }>;
-  series: Array<{ nome: string; tom?: '2' | 'urgente' }>;
+  series: Array<{ nome: string; tom?: TomSerie }>;
   formatar?: (n: number) => string;
   atual?: string;
+  onAbrir?: (indice: number) => void;
 }) {
+  const [em, setEm] = useState<number | null>(null);
+  // no celular não há mouse: o primeiro toque mostra os números, o segundo abre
+  const soMostrar = useRef(false);
   const max = Math.max(1, ...dados.flatMap((d) => d.valores));
+  // com muitos meses, um número comprido encostaria no do lado
+  const umaSo = series.length === 1 && (dados.length <= 8 || dados.every((d) => formatar(d.valores[0]).length <= 4));
   return (
     <div className="k-grafico">
-      <div className="k-grafico-area">
-        {dados.map((d) => (
-          <div key={d.rotulo} className="k-grafico-col" data-atual={d.rotulo === atual}>
-            <div className="k-grafico-hastes">
+      <div className="k-grafico-area" data-numeros={umaSo} onMouseLeave={() => setEm(null)}>
+        {dados.map((d, n) => (
+          <button key={d.rotulo} type="button" className="k-grafico-col" data-atual={d.rotulo === atual} data-abre={!!onAbrir}
+            aria-label={`${d.rotulo}: ${d.valores.map((v, i) => `${series[i]?.nome} ${formatar(v)}`).join(', ')}`}
+            onMouseEnter={() => setEm(n)} onFocus={() => setEm(n)} onBlur={() => setEm(null)}
+            onPointerDown={(e) => { soMostrar.current = e.pointerType !== 'mouse' && em !== n; }}
+            onClick={() => { if (onAbrir && !soMostrar.current) onAbrir(n); else setEm(n); soMostrar.current = false; }}>
+            <span className="k-grafico-hastes">
               {d.valores.map((v, i) => (
                 <span key={i} className="k-haste" data-serie={series[i]?.tom} data-zero={v === 0}
-                  style={{ height: v ? `${Math.max(6, (v / max) * 100)}%` : '2px' }}
-                  title={`${series[i]?.nome}: ${formatar(v)}`} />
+                  style={{ height: v ? `${Math.max(6, (v / max) * 100)}%` : '2px' }}>
+                  {umaSo && <em className="k-haste-numero">{formatar(v)}</em>}
+                </span>
               ))}
-            </div>
+            </span>
             <span className="k-grafico-rotulo">{d.rotulo}</span>
-          </div>
+            {em === n && (
+              <span className="k-graf-caixa k-grafico-caixa" data-ponta={n === 0 ? 'inicio' : n === dados.length - 1 ? 'fim' : undefined} aria-hidden="true">
+                <b>{d.rotulo}</b>
+                {d.valores.map((v, i) => <span key={i}><i data-serie={series[i]?.tom} />{series[i]?.nome} <strong>{formatar(v)}</strong></span>)}
+              </span>
+            )}
+          </button>
         ))}
       </div>
     </div>
   );
 }
 
-export function Legenda({ series }: { series: Array<{ nome: string; tom?: '2' | 'urgente' }> }) {
+export function Legenda({ series }: { series: Array<{ nome: string; tom?: TomSerie }> }) {
   return <div className="k-legenda">{series.map((s) => <span key={s.nome}><i data-serie={s.tom} />{s.nome}</span>)}</div>;
 }
 
-export function Ranking({ itens, formatar = String, tom }: { itens: Array<{ chave?: string; nome: string; valor: number; nota?: string; tom?: 'urgente' | 'azul'; aviso?: string; abrir?: () => void }>; formatar?: (n: number) => string; tom?: 'urgente' | 'azul' }) {
+export function Ranking({ itens, formatar = String, tom }: { itens: Array<{ chave?: string; nome: string; valor: number; nota?: ReactNode; tom?: 'urgente' | 'azul'; aviso?: string; abrir?: () => void }>; formatar?: (n: number) => string; tom?: 'urgente' | 'azul' }) {
   const max = Math.max(1, ...itens.map((i) => i.valor));
   if (!itens.length) return <div className="k-vazio">Sem dados no período.</div>;
   return (

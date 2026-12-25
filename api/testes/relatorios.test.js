@@ -116,6 +116,7 @@ test('relatórios: blocos conforme o papel', async () => {
   const adv = await ADV('GET', '/api/relatorios');
   assert.equal(adv.status, 200);
   assert.ok(adv.corpo.prazos, 'advogado vê prazos');
+  assert.ok(adv.corpo.prazos.por_pessoa.every((p) => 'id' in p), 'com o id, o clique abre os prazos da pessoa');
   assert.equal(adv.corpo.produtividade, undefined, 'sem faturar: sem horas');
   assert.equal(adv.corpo.financeiro, undefined, 'sem faturar: sem dinheiro');
 });

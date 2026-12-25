@@ -9,7 +9,10 @@ import { hoje as hojeLocal, somarDias } from './datas.js';
 import { prazosEmDia } from './prazos-em-dia.js';
 import { equipeDoPedido } from './rotas-equipes.js';
 
-const PARADO_DIAS = 90; // sem andamento há mais de ~90 dias
+export const PARADO_DIAS = 90; // sem andamento há mais de ~90 dias
+/** o processo `p` está parado (a mesma conta no número da Jurimetria e na lista de Processos) */
+export const SQL_PARADO = (p) => `coalesce((SELECT max(m.data_hora) FROM movimentacoes m WHERE m.processo_id = ${p}.id), ${p}.criado_em)
+  < now() - interval '${PARADO_DIAS} days'`;
 const TOP_CLIENTES = 5; // concentração: tamanho do topo (anônimo)
 
 // ---------- cálculos puros (testados em unidade) ----------
@@ -131,9 +134,7 @@ export async function montarJurimetria(u, { agora = Date.now(), equipe = null } 
 
   // parados: ativos sem andamento (última movimentação, ou o cadastro) há mais de PARADO_DIAS dias
   const par = await linha(`SELECT count(*)::int AS n FROM processos p
-    WHERE p.arquivado_em IS NULL
-      AND coalesce((SELECT max(m.data_hora) FROM movimentacoes m WHERE m.processo_id = p.id), p.criado_em)
-          < now() - ($1::int * interval '1 day')`, [PARADO_DIAS]);
+    WHERE p.arquivado_em IS NULL AND ${SQL_PARADO('p')}`);
 
   return {
     gerado_em: new Date(agora).toISOString(),

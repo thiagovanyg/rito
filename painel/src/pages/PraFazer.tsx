@@ -9,7 +9,9 @@ import type { SessaoRito } from '../lib/api';
 import { afazeresApi, type NumerosDoDia } from '../lib/api-afazeres';
 import { colunaDe, contar, detalheDe, ehFatal, ordenar, ORDENS, type Afazer, type Ordem } from '../lib/afazeres';
 import { diaLocal } from '../lib/format';
-import { Avatar, Busca, Chips, FalhaAoCarregar, Pagina, Pilula, Topo, Vazio } from '../ui/kit';
+import { useVer } from '../lib/endereco';
+import { recorteDosPrazos } from '../lib/recorte-prazos';
+import { Avatar, Busca, Chips, FalhaAoCarregar, Pagina, Pilula, Recorte, Topo, Vazio } from '../ui/kit';
 import { abrirAfazer, ir, podeReabrir, useAcoes, useAfazeres } from '../components/afazeres/Comum';
 import { ListaAfazeres } from '../components/afazeres/Lista';
 import { QuadroAfazeres } from '../components/afazeres/Quadro';
@@ -50,17 +52,23 @@ export function PaginaPraFazer({ sessao, onAtualizarResumo }: { sessao: SessaoRi
 }
 
 function Prazos({ sessao, onAtualizarResumo }: { sessao: SessaoRito; onAtualizarResumo?: () => void }) {
-  const [escolhas, setEscolhas] = useState(() => lerEscolhas(sessao.usuario.id));
+  const [guardadas, setGuardadas] = useState(() => lerEscolhas(sessao.usuario.id));
+  // vindo de um número dos Dashboards, o recorte vale só agora: as escolhas guardadas da pessoa não mudam
+  const [ver, tirarRecorte] = useVer();
+  const recorte = recorteDosPrazos(ver, sessao.usuario.id);
+  const [doRecorte, setDoRecorte] = useState<Partial<Escolhas>>({});
+  useEffect(() => setDoRecorte({}), [ver]);
+  const escolhas: Escolhas = recorte ? { ...guardadas, vista: 'lista', tipo: 'prazos', quem: recorte.quem, ...doRecorte } : guardadas;
   const [busca, setBusca] = useState('');
   const [antigos, setAntigos] = useState(false);
   const [numeros, setNumeros] = useState<NumerosDoDia | 'falhou' | null>(null);
   const { dados, falha, carregar, mudou } = useAfazeres(onAtualizarResumo);
   const { cumprir, reabrir, concluindo, erro, janelas } = useAcoes(mudou);
-  const escolher = (e: Partial<Escolhas>) => setEscolhas((a) => ({ ...a, ...e }));
+  const escolher = (e: Partial<Escolhas>) => (recorte ? setDoRecorte((a) => ({ ...a, ...e })) : setGuardadas((a) => ({ ...a, ...e })));
 
   useEffect(() => {
-    try { localStorage.setItem(chaveDe(sessao.usuario.id), JSON.stringify(escolhas)); } catch { /* sem armazenamento: vale só agora */ }
-  }, [escolhas, sessao.usuario.id]);
+    try { localStorage.setItem(chaveDe(sessao.usuario.id), JSON.stringify(guardadas)); } catch { /* sem armazenamento: vale só agora */ }
+  }, [guardadas, sessao.usuario.id]);
   useEffect(() => { afazeresApi.numeros().then(setNumeros).catch(() => setNumeros('falhou')); }, [dados]);
 
   const { vista, tipo, ordem, quem } = escolhas;
@@ -68,9 +76,9 @@ function Prazos({ sessao, onAtualizarResumo }: { sessao: SessaoRito; onAtualizar
   const todos = dados?.itens || [];
   const termo = busca.trim();
   const achou = (i: Afazer) => contem(termo, `${i.titulo} ${detalheDe(i)} ${i.responsavel?.nome || ''}`);
-  const passa = (i: Afazer) => doTipo[tipo](i) && daPessoa(quem)(i) && achou(i);
+  const passa = (i: Afazer) => doTipo[tipo](i) && daPessoa(quem)(i) && achou(i) && (!recorte || recorte.passa(i, hoje));
   const filtrados = ordenar(todos.filter(passa), ordem, hoje);
-  const naLista = filtrados.filter((i) => !i.feito || antigos || diaLocal(i.feito_em) === hoje);
+  const naLista = filtrados.filter((i) => !i.feito || antigos || recorte?.feitos || diaLocal(i.feito_em) === hoje);
   const feitosAntigos = filtrados.filter((i) => i.feito && diaLocal(i.feito_em) !== hoje).length;
   const n = contar(todos, hoje);
 
@@ -162,11 +170,12 @@ function Prazos({ sessao, onAtualizarResumo }: { sessao: SessaoRito; onAtualizar
             ))}
           </div>
 
+          {recorte && <Recorte titulo={`Mostrando só os prazos ${recorte.titulo}`} onTirar={tirarRecorte} />}
           {escondidos > 0 && (
             <div className="k-aviso" data-tom="urgente" role="status">
               <AlertTriangle className="w-4 h-4 shrink-0" />
               <span>{escondidos === 1 ? 'Há 1 prazo atrasado ou para hoje fora deste filtro.' : `Há ${escondidos} prazos atrasados ou para hoje fora deste filtro.`}</span>
-              <button type="button" className="k-falha-botao" onClick={() => { setBusca(''); escolher({ tipo: 'tudo', quem: null }); }}>Ver tudo</button>
+              <button type="button" className="k-falha-botao" onClick={() => { setBusca(''); tirarRecorte(); setGuardadas((a) => ({ ...a, tipo: 'tudo', quem: null })); }}>Ver tudo</button>
             </div>
           )}
 
@@ -185,7 +194,7 @@ function Prazos({ sessao, onAtualizarResumo }: { sessao: SessaoRito; onAtualizar
                     ? <Vazio titulo="Nada com este filtro">Troque o tipo, a pessoa ou a busca.</Vazio>
                     : <Vazio icone={Check} titulo="Nada pendente">Sem prazo aberto nem tarefa.</Vazio>}
               </div>
-              {(feitosAntigos > 0 || antigos) && (
+              {!recorte?.feitos && (feitosAntigos > 0 || antigos) && (
                 <button type="button" className="k-mais" onClick={() => setAntigos((v) => !v)}>
                   {antigos ? 'Esconder os feitos antes de hoje' : `Mostrar os feitos nos últimos 30 dias (${feitosAntigos})`}
                 </button>

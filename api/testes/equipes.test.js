@@ -154,3 +154,54 @@ test('equipes: membros, processo na equipe, recorte por X-Rito-Equipe e isolamen
   assert.ok(!doBeta.some((e) => e.id === trab.id));
   assert.ok(doBeta.every((e) => e.membros.length === 0));
 });
+
+test('equipes: o dono cria, renomeia e desativa; vale também para o WhatsApp', async () => {
+  const nova = await A('POST', '/api/whatsapp/setores', { nome: 'Consumidor', cor: '#2563eb', descricao: 'Bancos e companhias aéreas' });
+  assert.equal(nova.status, 201);
+  const id = nova.corpo.setor.id;
+  assert.equal((await A('POST', '/api/whatsapp/setores', { nome: 'consumidor' })).status, 409, 'nome repetido');
+  assert.equal((await ADV('PATCH', `/api/whatsapp/setores/${id}`, { nome: 'X' })).status, 403, 'só o dono');
+  assert.equal((await B('PATCH', `/api/whatsapp/setores/${id}`, { nome: 'X' })).status, 404, 'outro escritório');
+  assert.equal((await A('PATCH', `/api/whatsapp/setores/${id}`, { nome: 'Trabalhista' })).status, 409);
+  assert.equal((await A('PATCH', `/api/whatsapp/setores/${id}`, { nome: 'Consumidor e bancos' })).status, 200);
+  for (const caminho of ['/api/equipes', '/api/whatsapp/setores']) {
+    const c = (await A('GET', caminho)).corpo;
+    assert.equal((c.equipes || c.setores).find((e) => e.id === id).nome, 'Consumidor e bancos', caminho);
+  }
+});
+
+test('triagem do WhatsApp: a equipe renomeada continua recebendo pela descrição', async () => {
+  const { classificarSetorPorTexto } = await import('../src/atendimento.js');
+  const setores = [{ id: 1, nome: 'Entrada', descricao: 'Triagem inicial' }, { id: 2, nome: 'Consumidor', descricao: 'Ações cíveis, contratos' },
+    { id: 3, nome: 'CLT', descricao: 'Reclamações trabalhistas' }, { id: 4, nome: 'Caixa', descricao: 'Honorários, boletos' }];
+  const para = (t) => classificarSetorPorTexto(t, setores)?.id;
+  assert.deepEqual([para('fui demitido, rescisão'), para('segunda via do boleto'), para('andamento do processo'), para('bom dia')], [3, 4, 2, 1]);
+});
+
+test('auditoria: traz o nome do item e dos citados, só do próprio escritório', async () => {
+  const { registros } = (await A('GET', '/api/auditoria?limite=500')).corpo;
+  const de = (acao) => registros.find((r) => r.acao === acao);
+  assert.equal(de('whatsapp.setor_editar').alvo, 'Consumidor e bancos');
+  assert.equal(de('equipe.criar').alvo, 'Pessoa est');
+  assert.match(de('prazo.criar').alvo, /^Prazo do/);
+  assert.ok(registros.some((r) => r.acao === 'processo.equipe' && r.nomes.depois?.equipe_id === 'Trabalhista'));
+  assert.equal((await ADV('GET', '/api/auditoria')).status, 403);
+  assert.ok(!(await B('GET', '/api/auditoria?limite=500')).corpo.registros.some((r) => /Consumidor|Pessoa/.test(r.alvo || '')));
+});
+
+test('auditoria: a busca do nome funciona para todo tipo de item (nenhuma consulta com coluna errada)', async () => {
+  const { comNomes, ENTIDADES_COM_NOME } = await import('../src/auditoria-nomes.js');
+  const { comConta } = await import('../src/db.js');
+  const conta = (await A('GET', '/api/auth/eu')).corpo.conta?.id ?? 1;
+  const r = await comConta(conta, () => comNomes(ENTIDADES_COM_NOME.map((entidade) => ({ entidade, entidade_id: '999999', antes: null, depois: null }))));
+  assert.ok(r.every((x) => x.alvo === null));
+});
+
+test('processos parados: a lista usa a mesma conta da Jurimetria', async () => {
+  const { comConta, query } = await import('../src/db.js');
+  const conta = (await A('GET', '/api/auth/eu')).corpo.conta?.id ?? 1;
+  assert.equal((await A('GET', '/api/processos?parados=1')).corpo.processos.length, 0);
+  await comConta(conta, () => query("UPDATE processos SET criado_em = now() - interval '100 days' WHERE numero_cnj LIKE '0000301%'"));
+  assert.equal((await A('GET', '/api/processos?parados=1')).corpo.processos.length, 1);
+  assert.equal((await A('GET', '/api/jurimetria')).corpo.parados.n, 1);
+});

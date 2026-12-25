@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 /** parâmetros de item: saem do endereço quando a pessoa troca de tela pelo menu (?quadro é do menu e fica) */
-export const ITENS = ['processo', 'peca', 'cliente', 'cartao', 'prazo', 'publicacao', 'compromisso', 'tarefa', 'documento', 'conversa', 'aba', 'sub', 'parte'] as const;
+export const ITENS = ['processo', 'peca', 'cliente', 'cartao', 'prazo', 'publicacao', 'compromisso', 'tarefa', 'documento', 'conversa', 'aba', 'sub', 'parte', 'ver'] as const;
 export type Item = typeof ITENS[number];
 
 export const EVENTO_ENDERECO = 'rito:endereco';
@@ -150,6 +150,14 @@ export function useLugarDaLista(aberto: boolean, aoVoltar: () => void) {
     antes.current = aberto;
   }, [aberto]);
   return () => { rolagem.current = window.scrollY; };
+}
+
+/**
+ * O recorte pedido por outra tela (?ver=atrasados#prazos): quem clica num número dos Dashboards chega à lista já filtrada.
+ * Fica no endereço para recarregar manter e o "voltar" desfazer. Devolve também como tirar.
+ */
+export function useVer(): [string | null, () => void] {
+  return [useEndereco(() => doEndereco('ver')), () => trocarNoEndereco('ver', null)];
 }
 
 /** o número do item aberto, ou null */

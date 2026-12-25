@@ -6,7 +6,8 @@
 // os valores em R$ usam `valor` (em centavos) e saem nulos para quem não vê valores.
 import { linha, linhas, query, fusoAtual } from './db.js';
 import { booleano, falha, inteiro } from './http.js';
-import { exigirAdvogado } from './auth.js';
+import { exigirAdvogado, exigirJuridico } from './auth.js';
+import { DIAS_FEITOS, listarAfazeres } from './rotas-afazeres.js';
 import { podeVerFluxo, calcularSemValores } from './fluxos.js';
 import { permissoesDe } from './rotas-cobranca.js';
 
@@ -185,6 +186,13 @@ export async function rotasPaineis(req, caminho, corpo, u, params) {
     return null;
   }
   if (req.method !== 'GET') return null;
+  // os prazos fatais que a própria pessoa cumpriu: a mesma lista (e o mesmo período) da tela Prazos, para os números baterem
+  if (caminho === '/api/paineis/meus-prazos') {
+    if (req.method !== 'GET') return null;
+    exigirJuridico(u);
+    const { itens } = await listarAfazeres(u, { semTarefas: true });
+    return [200, { dias: DIAS_FEITOS, cumpridos: itens.filter((i) => i.feito && i.feito_por === u.id).length }];
+  }
   if (caminho === '/api/paineis/comercial') {
     exigirAdvogado(u);
     u.__semValores = calcularSemValores(u, await permissoesDe(u));

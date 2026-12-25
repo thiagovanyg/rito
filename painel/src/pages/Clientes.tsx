@@ -21,12 +21,13 @@ import { PaginaDocumentos } from './Documentos';
 import { VerContrato } from '../components/VerContrato';
 import { SituacaoContrato } from '../components/financeiro/Contratos';
 import { comoCobra } from '../lib/parcelas';
-import { abrirItem, fecharItem, useItem, useLugarDaLista } from '../lib/endereco';
+import { abrirItem, fecharItem, useItem, useLugarDaLista, useVer } from '../lib/endereco';
 import { ehFatal, ordenar } from '../lib/afazeres';
 import { abrirAfazer, useAcoes, useAfazeres } from '../components/afazeres/Comum';
 import { ListaAfazeres } from '../components/afazeres/Lista';
 import {
  Avatar, Busca, Campo, Chips, dataBr, FalhaAoCarregar, Grupo, Kpi, Modal, Pagina, Pilula, reais, Tabela, Topo, Vazio, type Coluna,
+  Recorte,
 } from '../ui/kit';
 
 interface Props {
@@ -79,6 +80,11 @@ export function PaginaClientes({ sessao, onAtualizarResumo, onAbrirCaso, abaInic
   const juridico = sessao.permissoes.juridico;
   const financeiro = lista.some((c) => c.a_receber_centavos != null);
   const mesAtual = hojeIso().slice(0, 7);
+  // vindo de um número dos Dashboards: novos-2026-10
+  const [ver, tirarRecorte] = useVer();
+  const mesPedido = /^novos-(\d{4}-\d{2})$/.exec(ver || '')?.[1] ?? null;
+  useEffect(() => { if (mesPedido) { setSegmento('novos'); setSituacao('todos'); } }, [mesPedido]);
+  const mesDosNovos = mesPedido ?? mesAtual;
   const ativos = lista.filter((c) => c.ativo);
   const daSituacao = lista.filter((c) => situacao === 'todos' || (situacao === 'ativos' ? c.ativo : !c.ativo));
   const comAtraso = daSituacao.filter((c) => (c.prazos_atrasados || 0) > 0);
@@ -99,12 +105,12 @@ export function PaginaClientes({ sessao, onAtualizarResumo, onAbrirCaso, abaInic
       if (segmento === 'atrasados' && !((c.prazos_atrasados || 0) > 0)) return false;
       if (segmento === 'receber' && !((c.a_receber_centavos || 0) > 0)) return false;
       if (segmento === 'sem-processo' && (c.processos_ativos || 0) > 0) return false;
-      if (segmento === 'novos' && (c.criado_em || '').slice(0, 7) !== mesAtual) return false;
+      if (segmento === 'novos' && (c.criado_em || '').slice(0, 7) !== mesDosNovos) return false;
       if (!t) return true;
       return contem(t, c.nome, c.email)
         || (dig.length >= 3 && ((c.cpf_cnpj || '').replace(/\D/g, '').includes(dig) || (c.telefone || '').replace(/\D/g, '').includes(dig)));
     });
-  }, [daSituacao, busca, tipo, resp, segmento, mesAtual]);
+  }, [daSituacao, busca, tipo, resp, segmento, mesDosNovos]);
 
   async function virarCliente(l: Lead) {
     try {
@@ -199,6 +205,7 @@ export function PaginaClientes({ sessao, onAtualizarResumo, onAbrirCaso, abaInic
         : <div className="k-grupo"><div className="k-vazio">Carregando clientes…</div></div>)}
 
       {aba === 'clientes' && clientes !== null && (<>
+        {mesPedido && <Recorte titulo={`Mostrando só os clientes cadastrados em ${mesPedido.slice(5)}/${mesPedido.slice(0, 4)}`} onTirar={() => { tirarRecorte(); setSegmento('todos'); }} />}
         <div className="k-grade k-g4">
           <Kpi icone={Users} rotulo="Clientes ativos" valor={ativos.length} nota={`${lista.length - ativos.length} inativos · ${ativos.filter((c) => c.tipo_pessoa === 'PJ').length} PJ`}
             onClick={() => { setSegmento('todos'); setSituacao('ativos'); }} />

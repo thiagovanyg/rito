@@ -5,6 +5,7 @@ import { Loader2 } from 'lucide-react';
 import { ErroApi } from '../lib/api';
 import { metaApi } from '../lib/api-meta';
 import { dataBr, emCartoes } from '../ui/kit';
+import { useDestinos } from './Destinos';
 
 const moeda = (v: number | null) => (v == null ? '—' : v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
 const num = (v: number | null) => (v == null ? '—' : v.toLocaleString('pt-BR'));
@@ -13,6 +14,8 @@ export function CampanhasMeta() {
   const [dias, setDias] = useState(30);
   const [dados, setDados] = useState<Awaited<ReturnType<typeof metaApi.campanhas>> | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+  const { para } = useDestinos();
+  const verTabela = () => document.querySelector('#tabela-campanhas')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
 
   useEffect(() => {
     setDados(null);
@@ -34,18 +37,18 @@ export function CampanhasMeta() {
         <>
           {dados.aviso && <p className="text-[13px] text-amarelo">{dados.aviso}</p>}
           <div className="grid sm:grid-cols-4 border-y border-linha divide-x divide-linha">
-            {[
-              ['Gasto', moeda(dados.total.gasto)], ['Leads no Rito', num(dados.total.leads_rito)],
-              ['Viraram cliente', num(dados.total.clientes)],
-              ['Custo por cliente', dados.total.gasto != null && dados.total.clientes ? moeda(Math.round((dados.total.gasto / dados.total.clientes) * 100) / 100) : '—'],
-            ].map(([r, v]) => (
-              <div key={r} className="px-4 py-3 first:pl-1"><p className="text-[13px] text-apoio">{r}</p><p className="text-[22px] tracking-tight tabular-nums text-tinta">{v}</p></div>
+            {([
+              ['Gasto', moeda(dados.total.gasto), dados.total.gasto ? 'vermelho' : '', verTabela], ['Leads no Rito', num(dados.total.leads_rito), 'azul', para('contatos')],
+              ['Viraram cliente', num(dados.total.clientes), dados.total.clientes ? 'verde' : '', para('clientes')],
+              ['Custo por cliente', dados.total.gasto != null && dados.total.clientes ? moeda(Math.round((dados.total.gasto / dados.total.clientes) * 100) / 100) : '—', 'forte', verTabela],
+            ] as Array<[string, string, string, (() => void) | undefined]>).map(([r, v, cor, abrir]) => (
+              <button key={r} type="button" className="k-numero-abre" onClick={abrir} disabled={!abrir}><span>{r}</span><b className={cor ? `k-n-${cor}` : ''}>{v}</b></button>
             ))}
           </div>
           {dados.campanhas.length === 0 ? (
             <p className="text-[13px] text-apoio">Nenhuma campanha no período.</p>
           ) : (
-            <div className="k-tabela-caixa">
+            <div className="k-tabela-caixa" id="tabela-campanhas">
               <table className="k-tabela" ref={emCartoes}>
                 <thead>
                   <tr>{['Campanha', 'Gasto', 'Cliques', 'Leads (Meta)', 'Leads no Rito', 'Clientes', 'Com processo', 'Custo/lead', 'Custo/cliente'].map((h) => <th key={h} className="text-left">{h}</th>)}</tr>

@@ -14,6 +14,8 @@ export interface Afazer {
   a_conferir: boolean;
   feito: boolean;
   feito_em: string | null;
+  /** quem cumpriu (só prazos e cartões) */
+  feito_por?: number;
   perdido?: boolean;
   card_id: number | null;
   prazo_id: number | null;

@@ -45,13 +45,13 @@ import {
 } from '../lib/api-intimacoes';
 import { formatarDataCurta, hojeIso, somarDiasIso, fusoDoEscritorio } from '../lib/format';
 
-import { Abas, Botao, Busca, Chips, FalhaAoCarregar, Grupo, Tabela, Topo, Modal as Janela, Pilula, emCartoes } from '../ui/kit';
+import { Abas, Botao, Busca, Chips, FalhaAoCarregar, Grupo, Tabela, Topo, Modal as Janela, Pilula, Recorte, emCartoes } from '../ui/kit';
 import { PilulaPrazo } from '../components/PilulaPrazo';
 import { PainelConferencia, PainelFontes } from './Conferencia';
 import { ConfigPje } from './ConfigPje';
 import { AutorizacoesCertificado } from '../components/AutorizacoesCertificado';
 import { ConsultarAgora, RelatorioDasConsultas } from './Monitoramento';
-import { trocarNoEndereco, useAba, useItem } from '../lib/endereco';
+import { trocarNoEndereco, useAba, useItem, useVer } from '../lib/endereco';
 import { confirmar } from '../ui/perguntas';
 import { explicaRecesso, juntarDiasVazios } from '../lib/publicacoes-dias';
 // ---------------------------------------------------------------- estilos (mesmos das outras páginas)
@@ -221,6 +221,7 @@ function Vazio({ icone, titulo, texto }: { icone: ReactNode; titulo: string; tex
 
 // ---------------------------------------------------------------- linha do tempo
 const partesDe = (i: IntimacaoResumo) => (i.destinatarios || []).map((d) => d.nome).filter(Boolean).join(', ');
+const ultimoDiaDoMes = (mes: string) => { const [a, m] = mes.split('-').map(Number); return new Date(Date.UTC(a, m, 0)).toISOString().slice(0, 10); };
 const MAXIMO_DIAS = 366; // o mesmo limite da API (rotas-intimacoes.js)
 const diasEntreIso = (de: string, ate: string) => Math.round((Date.parse(ate) - Date.parse(de)) / 86400000);
 const nomeDoDia = (dia: string, hoje: string) => {
@@ -305,6 +306,17 @@ function AbaIntimacoes({
   const [dias, setDias] = useState(14);
   const [datas, setDatas] = useState<{ de: string; ate: string } | null>(null);
   const [hoje, setHoje] = useState(hojeIso());
+  const pedidoAtual = useRef(0);
+  // vindo de um número dos Dashboards: novas · periodo-90 · mes-2026-10
+  const [ver, tirarRecorte] = useVer();
+  useEffect(() => {
+    const mes = /^mes-(\d{4}-\d{2})$/.exec(ver || '')?.[1];
+    const n = Number(/^periodo-(\d{1,3})$/.exec(ver || '')?.[1]) || 0;
+    if (ver === 'novas') { setSoNovas(true); setDatas(null); setDias(365); }
+    else if (n) { setSoNovas(false); setDatas(null); setDias(Math.min(n, MAXIMO_DIAS)); }
+    else if (mes) { setSoNovas(false); setDatas({ de: `${mes}-01`, ate: [ultimoDiaDoMes(mes), hojeIso()].sort()[0] }); }
+  }, [ver]);
+  const recorte = ver === 'novas' ? 'Mostrando só as publicações não lidas do último ano' : /^mes-\d{4}-\d{2}$/.test(ver || '') ? `Mostrando só as publicações de ${ver!.slice(9)}/${ver!.slice(4, 8)}` : '';
   const [antes, setAntes] = useState<AntesDoPeriodo>({ total: 0, novas: 0, ultima: null, nova_mais_antiga: null });
   const [depois, setDepois] = useState({ total: 0, novas: 0 });
   const [modo, setModo] = useState<'cartoes' | 'tabela'>('cartoes');
@@ -342,6 +354,7 @@ function AbaIntimacoes({
 
   async function carregar() {
     if (problemaDoPeriodo) return; // o aviso aparece junto das datas
+    const esta = ++pedidoAtual.current; // só vale a resposta do último pedido
     setCarregando(true);
     try {
       const r = await intimacoesApi.linhaDoTempo({
@@ -353,16 +366,18 @@ function AbaIntimacoes({
         desde,
         ate: datas?.ate || undefined,
       });
+      if (esta !== pedidoAtual.current) return;
       setLista(r.intimacoes);
       setAntes(r.antes);
       setDepois(r.depois);
       setHoje(r.hoje);
       setFalhou(false);
     } catch {
+      if (esta !== pedidoAtual.current) return;
       setFalhou(true);
       setLista([]);
     } finally {
-      setCarregando(false);
+      if (esta === pedidoAtual.current) setCarregando(false);
     }
   }
 
@@ -466,6 +481,7 @@ function AbaIntimacoes({
 
   return (
     <section className="k-grupo k-pasta space-y-4">
+      {recorte && <Recorte titulo={recorte} onTirar={() => { tirarRecorte(); setSoNovas(false); setDatas(null); setDias(14); }} />}
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
           <div className="k-chips">

@@ -52,7 +52,7 @@ export interface Relatorios {
     cumpridos: number; no_prazo: number; perdidos: number; abertos: number; atrasados: number; taxa_no_prazo: number | null;
     em_dia: PrazosEmDia; // sempre os últimos 30 dias, qualquer que seja o período escolhido
     por_mes: Array<{ mes: string; cumpridos: number; perdidos: number }>;
-    por_pessoa: Array<{ nome: string; cumpridos: number; abertos: number; atrasados: number; perdidos: number }>;
+    por_pessoa: Array<{ id: number | null; nome: string; cumpridos: number; abertos: number; atrasados: number; perdidos: number }>;
   };
   processos?: { por_tribunal: Array<{ tribunal: string; total: number; ativos: number }>; total: number; ativos: number };
   produtividade?: { por_pessoa: Array<{ nome: string; minutos: number; faturaveis: number; aprovados: number }>; por_mes: Serie };
