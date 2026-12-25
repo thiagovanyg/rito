@@ -19,7 +19,7 @@ import {
   type SituacaoApontamento,
   type TipoDespesa,
 } from '../lib/api-faturamento';
-import { formatarDataCurta, hojeIso, somarDiasIso } from '../lib/format';
+import { dataDoMomento, formatarDataCurta, hojeIso, somarDiasIso } from '../lib/format';
 import { CamposCaso } from '../components/CamposCaso';
 
 import { Paginado } from '../ui/kit';
@@ -319,7 +319,7 @@ function LinhaDespesa({
           <span className={`rounded-full px-2 py-0.5 ${d.reembolsavel ? 'bg-[var(--r-sup-3)] text-[var(--r-tinta)]' : 'bg-[#f3f1ec] text-neutral-500'}`}>{d.reembolsavel ? 'cobrar do cliente' : 'não cobra do cliente'}</span>
           {d.pago_por === 'profissional' && (
             <span className={`rounded-full px-2 py-0.5 ${d.reembolso_situacao === 'pago' ? 'bg-[#dff2ea] text-[#174f3d]' : 'bg-[#fef3d6] text-[#8a5a00]'}`}>
-              {d.reembolso_situacao === 'pago' ? `reembolsado${d.reembolsado_em ? ` em ${formatarDataCurta(d.reembolsado_em)}` : ''}` : 'pago pelo profissional · reembolso pendente'}
+              {d.reembolso_situacao === 'pago' ? `reembolsado${d.reembolsado_em ? ` em ${dataDoMomento(d.reembolsado_em)}` : ''}` : 'pago pelo profissional · reembolso pendente'}
             </span>
           )}
           {d.comprovante_id ? (

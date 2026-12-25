@@ -54,6 +54,10 @@ export function formatarDataCurta(iso?: string | null): string {
   return `${d}/${m}/${y}`;
 }
 
+/** a data (DD/MM/AAAA) de algo que tem hora marcada (criado em, atualizado em…), no dia do escritório: sem isto, o que
+ * se faz à noite aparece com a data do dia seguinte. Datas puras (vencimento, publicação) usam formatarDataCurta/dataBr. */
+export const dataDoMomento = (iso?: string | null) => formatarDataCurta(diaLocal(iso));
+
 export function formatarDataDiaMes(iso?: string | null): string {
   if (!iso) return '—';
   const [, m, d] = iso.slice(0, 10).split('-');

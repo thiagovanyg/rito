@@ -2,9 +2,10 @@
 // cadastro do processo a partir do cartão. A API decide quem pode o quê; aqui só se escondem botões inúteis.
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { api, cargoPode, type SessaoRito } from '../../lib/api';
-import { Botao, Campo, dataBr, Pilula } from '../../ui/kit';
+import { Botao, Campo, Pilula } from '../../ui/kit';
 import { corDaPeca, TOM_DA_COR } from '../../lib/semaforo';
 import { mensagem } from './Modais';
+import { dataDoMomento } from '../../lib/format';
 
 interface PecaDoCard { id: number; titulo: string; situacao: string; aprovada: boolean; aprovada_por: string | null; aprovada_em: string | null }
 interface Resumo {
@@ -58,7 +59,7 @@ export function CardJuridico({ cardId, sessao, numeroProcesso, onMudou }: {
         <div key={p.id} className="fx-item">
           <div>
             <button type="button" className="underline cursor-pointer" onClick={() => abrirPeca(p.id)}>{p.titulo}</button>
-            <small>{p.aprovada ? `aprovada por ${p.aprovada_por || 'advogado'}${p.aprovada_em ? ` em ${dataBr(p.aprovada_em.slice(0, 10))}` : ''}` : 'sem aprovação'}</small>
+            <small>{p.aprovada ? `aprovada por ${p.aprovada_por || 'advogado'}${p.aprovada_em ? ` em ${dataDoMomento(p.aprovada_em)}` : ''}` : 'sem aprovação'}</small>
           </div>
           <Pilula tom={TOM_DA_COR[corDaPeca(p.situacao === 'protocolada' ? 'protocolada' : p.aprovada ? 'pronta' : p.situacao)]}>{SITUACAO[p.situacao] || p.situacao}</Pilula>
         </div>
@@ -78,7 +79,7 @@ export function CardJuridico({ cardId, sessao, numeroProcesso, onMudou }: {
       <h3>Protocolo</h3>
       {dados.protocolos.map((p) => (
         <div key={p.id} className="fx-item">
-          <div>{p.numero}<small>{p.origem === 'rito' ? 'protocolado pelo Rito' : 'protocolado por fora'}{p.por ? ` por ${p.por}` : ''} em {dataBr(p.criado_em.slice(0, 10))}</small></div>
+          <div>{p.numero}<small>{p.origem === 'rito' ? 'protocolado pelo Rito' : 'protocolado por fora'}{p.por ? ` por ${p.por}` : ''} em {dataDoMomento(p.criado_em)}</small></div>
           <Pilula tom="ok">Protocolado</Pilula>
         </div>
       ))}

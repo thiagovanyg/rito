@@ -114,7 +114,7 @@ export function CerebroProcesso({ processoId }: { processoId: number }) {
               type="button"
               disabled={carregandoIa}
               onClick={() => void carregar(true)}
-              className="k-botao k-botao-mini"
+              className="k-botao k-botao-mini self-start"
             >
               {carregandoIa ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Bot className="h-3.5 w-3.5" />} Pedir a leitura da IA
             </button>

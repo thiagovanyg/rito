@@ -246,7 +246,7 @@ function SeloNova() {
 function Selos({ i }: { i: IntimacaoResumo }) {
   return (
     <>
-      {i.data_a_conferir && <span className={selo} data-tom="suave" data-sem-ponto="true">data a conferir</span>}
+      {i.data_a_conferir && <span className={selo} data-tom="alerta">data a conferir</span>}
       {i.possivel_repetida_de && <span className={selo} data-tom="suave" data-sem-ponto="true">possível repetida</span>}
       {i.republicada && <span className={selo} data-tom="suave" data-sem-ponto="true"><Repeat className="w-3 h-3" /> republicada</span>}
       {i.copias > 0 && <span className={selo} data-tom="suave" data-sem-ponto="true" title="Outras publicações com o mesmo texto"><Copy className="w-3 h-3" /> +{i.copias}</span>}
@@ -797,7 +797,7 @@ function DetalheView({
   return (
     <div className="space-y-4">
       {i.data_a_conferir && (
-        <div className="rounded-[var(--rito-canto)] bg-recuo p-3 text-[13px] space-y-2">
+        <div className="k-aviso flex-col" data-tom="alerta">
           <p>
             <strong>Data a conferir.</strong> A fonte não deixou claro se {formatarDataCurta(i.data_disponibilizacao)} é a data de disponibilização.
             Se for a data de publicação, o prazo começa antes. Confira no tribunal antes de contar o prazo.

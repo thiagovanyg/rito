@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { ErroApi } from '../lib/api';
 import { faturasApi, formatarDuracao, type Fatura } from '../lib/api-faturamento';
 import { AvisoErro, dataBr, Modal, Pilula, reais } from '../ui/kit';
+import { dataDoMomento } from '../lib/format';
 
 const REGIME: Record<string, string> = { por_hora: 'Por hora', fixo: 'Fixo', por_processo: 'Por processo' };
 /** null = o cargo não vê valores: nunca "R$ 0,00" */
@@ -57,7 +58,7 @@ export function FaturaAberta({ id, onFechar, onCancelada }: { id: number; onFech
               <span className="k-suave">{REGIME[f.regime] || f.regime} · período {dataBr(f.periodo_de)} a {dataBr(f.periodo_ate)} · vencimento {dataBr(f.vencimento)}</span>
               {f.situacao === 'cancelada' ? <Pilula tom="suave">Cancelada</Pilula> : <Pilula tom="azul">Emitida</Pilula>}
             </div>
-            {f.situacao === 'cancelada' && <p className="text-[13px]">Cancelada em {dataBr(f.cancelada_em)}: {f.motivo_cancelamento}</p>}
+            {f.situacao === 'cancelada' && <p className="text-[13px]">Cancelada em {dataDoMomento(f.cancelada_em)}: {f.motivo_cancelamento}</p>}
             <dl className="k-dados" style={{ gridTemplateColumns: 'minmax(0, 1fr) auto' }}>
               {parcelas.map(([r, v]) => [<dt key={`${r}-r`}>{r}</dt>, <dd key={`${r}-v`} className="tabular-nums text-right">{quantia(v)}</dd>])}
               <dt><b>Total</b></dt><dd className="tabular-nums text-right"><b>{quantia(f.valor_total_centavos)}</b></dd>

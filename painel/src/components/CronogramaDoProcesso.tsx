@@ -4,9 +4,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CalendarRange, Check, CircleDot, Pencil, Plus, Trash2 } from 'lucide-react';
 import { cronogramaApi, ErroApi, type Cronograma, type EtapaCronograma } from '../lib/api';
+import { hojeIso as hoje } from '../lib/format';
 import { Botao, Campo, dataBr, Modal, Pilula } from '../ui/kit';
 
-const hoje = () => new Date().toISOString().slice(0, 10);
 const dias = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 864e5);
 
 export function CronogramaDoProcesso({ processoId, advogado }: { processoId: number; advogado: boolean }) {

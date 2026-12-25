@@ -193,6 +193,8 @@ test('republicação: o detalhe traz o aviso e o prazo sugerido (e o criado sem 
   assert.equal(r.dados.prazo.inicio, i.primeira_publicacao);
   assert.match(r.dados.observacao, /Republicação/);
   assert.match(r.dados.aviso_republicacao, /1ª disponibilização/);
+  assert.match(r.dados.observacao, /^Disponibilizada em \d{2}\/\d{2}\/\d{4}, publicada em \d{2}\/\d{2}\/\d{4}; .* ao início \(\d{2}\/\d{2}\/\d{4}\)/);
+  assert.doesNotMatch(r.dados.observacao, /\d{4}-\d{2}-\d{2}/, 'datas como se lê no Brasil');
 
   // intimação sem republicação: nada muda
   r = await req('GET', `/api/intimacoes/${ids[880003]}`, { cookie });

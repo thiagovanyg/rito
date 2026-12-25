@@ -14,7 +14,7 @@ import {
   Users,
 } from 'lucide-react';
 import { ErroApi, jurimetriaApi, type Jurimetria } from '../lib/api';
-import { formatarDataCurta } from '../lib/format';
+import { dataDoMomento } from '../lib/format';
 import { Botao, Topo } from '../ui/kit';
 
 const real = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
@@ -126,7 +126,7 @@ export function PaginaJurimetria() {
     <div className="space-y-6">
       <Topo
         titulo="Jurimetria"
-        sub={`Números agregados da carteira, sem nome, CPF ou detalhe de processo. Atualizado em ${formatarDataCurta(dados.gerado_em)}.`}
+        sub={`Números agregados da carteira, sem nome, CPF ou detalhe de processo. Atualizado em ${dataDoMomento(dados.gerado_em)}.`}
         acoes={<Botao icone={RefreshCw} onClick={() => void carregar()} className={carregando ? '[&_svg]:animate-spin' : ''}>Atualizar</Botao>}
       />
 

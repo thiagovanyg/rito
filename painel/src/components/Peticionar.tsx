@@ -9,7 +9,7 @@ import { arquivoEmBase64 } from '../lib/api-pje';
 import { api } from '../lib/api';
 import { abrirPdf, peticoesApi, type ArquivoEnvio, type Peticao, type Preparo, type PrazoAberto, type SituacaoPeticao, type TipoDocumento } from '../lib/api-peticoes';
 import { FalhaAoCarregar, Pilula, Grupo, Botao, Modal } from '../ui/kit';
-import { diffDiasIso, fusoDoEscritorio, hojeIso } from '../lib/format';
+import { dataDoMomento, diffDiasIso, fusoDoEscritorio, hojeIso } from '../lib/format';
 import { semaforoPorDias, type TomPilula } from '../lib/semaforo';
 import { confirmar as querMesmo } from '../ui/perguntas';
 
@@ -237,7 +237,7 @@ export function ConfirmarProtocolo({ peticaoId, onFeito, onFechar }: { peticaoId
                 <ShieldCheck className="h-4 w-4 shrink-0" />
                 <div>
                   <p className="font-semibold">Assina: {prep.assinante.titular || 'titular do certificado'}</p>
-                  <p>Certificado A1{prep.assinante.emissor ? ` emitido por ${prep.assinante.emissor}` : ''}{prep.assinante.valido_ate ? `, válido até ${dataCurta(prep.assinante.valido_ate)}` : ''}.</p>
+                  <p>Certificado A1{prep.assinante.emissor ? ` emitido por ${prep.assinante.emissor}` : ''}{prep.assinante.valido_ate ? `, válido até ${dataDoMomento(prep.assinante.valido_ate)}` : ''}.</p>
                 </div>
               </div>
             )}
@@ -250,8 +250,8 @@ export function ConfirmarProtocolo({ peticaoId, onFeito, onFechar }: { peticaoId
             )}
             <p className="text-[13px] text-apoio">Cada arquivo é assinado com esse certificado e enviado ao PJe pelo MNI, em nome do titular. Depois de protocolada, a petição não pode ser retirada por aqui.</p>
             {incerta && (
-              <div className="space-y-2 rounded-[var(--rito-canto)] bg-recuo p-3 text-[13px] text-apoio">
-                <p className="flex gap-1.5"><AlertTriangle className="h-3.5 w-3.5 shrink-0" /> No último envio a conexão caiu depois que a petição saiu: ela pode já estar nos autos. Confira no PJe antes de mandar de novo, para não protocolar em dobro.</p>
+              <div className="k-aviso flex-col" data-tom="alerta">
+                <p className="flex gap-1.5"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> No último envio a conexão caiu depois que a petição saiu: ela pode já estar nos autos. Confira no PJe antes de mandar de novo, para não protocolar em dobro.</p>
                 <label className="flex items-center gap-2 font-medium cursor-pointer"><input type="checkbox" checked={conferiPje} onChange={(e) => setConferiPje(e.target.checked)} /> Conferi no PJe: a petição não entrou</label>
               </div>
             )}
@@ -260,7 +260,7 @@ export function ConfirmarProtocolo({ peticaoId, onFeito, onFechar }: { peticaoId
         )}
         {erro && <p className="k-aviso" data-tom="urgente" role="alert">{erro}</p>}
         <div className="flex justify-end gap-2">
-          <button type="button" onClick={onFechar} disabled={enviando} className={botaoSec}>Cancelar</button>
+          <button type="button" onClick={onFechar} disabled={enviando} className="k-botao">Cancelar</button>
           <button type="button" onClick={() => void protocolar()} disabled={bloqueado || !conferi || (incerta && !conferiPje) || enviando} className={botaoPri}>
             {enviando ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Enviando ao tribunal…</> : <><Send className="h-3.5 w-3.5" /> Protocolar</>}
           </button>

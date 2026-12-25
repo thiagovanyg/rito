@@ -1,6 +1,6 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { definirFusoEscritorio, diaLocal, fusoDoEscritorio, horaLocal, instanteDe } from './format.ts';
+import { dataDoMomento, definirFusoEscritorio, diaLocal, fusoDoEscritorio, horaLocal, instanteDe } from './format.ts';
 
 after(() => definirFusoEscritorio('America/Manaus'));
 
@@ -10,6 +10,8 @@ test('sem escolha do escritório, o horário é o de Manaus', () => {
   assert.equal(horaLocal('2026-12-08T03:30:00Z'), '23:30');
   assert.equal(horaLocal('2026-12-08T04:00:00Z'), '00:00', 'meia-noite não vira 24:00');
   assert.equal(diaLocal(null), '');
+  assert.equal(dataDoMomento('2026-12-08T03:30:00Z'), '07/12/2026', 'o que se faz às 23h30 não aparece no dia seguinte');
+  assert.equal(dataDoMomento(null), '—');
 });
 
 test('o que se digita na agenda vai e volta igual, em qualquer fuso', () => {

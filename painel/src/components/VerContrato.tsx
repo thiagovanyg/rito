@@ -11,6 +11,7 @@ import { lerPercentual } from './financeiro/FormContrato';
 import { FormRecebimento } from './financeiro/FormRecebimento';
 import { Parcelas } from './financeiro/Parcelas';
 import { podeVer, VerDocumento } from './VerDocumento';
+import { dataDoMomento } from '../lib/format';
 
 /** null = o cargo não vê valores: nunca "R$ 0,00" */
 const quantia = (v: number | null) => (v === null || v === undefined ? '—' : reais(v));
@@ -56,7 +57,7 @@ export function VerContrato({ contrato, sessao, onFechar, onMudou }: {
     ['Modalidade', comoCobra(h)],
     [h.cobrancas ? 'Próximo vencimento' : 'Vencimento', dataBr(h.cobrancas ? h.proximo_vencimento : h.vencimento)],
     ['Pagamentos', String(h.pagamentos_qtd)],
-    ['Criado em', dataBr(h.criado_em)],
+    ['Criado em', dataDoMomento(h.criado_em)],
   ];
 
   return (

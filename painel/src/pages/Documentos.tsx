@@ -26,7 +26,7 @@ import {
   type DocumentoPendente,
   type ProcessoResumo,
 } from '../lib/api';
-import { formatarDataCurta } from '../lib/format';
+import { dataDoMomento, formatarDataCurta } from '../lib/format';
 
 import { Avatar, Botao, Busca, Chips, FalhaAoCarregar, Grupo, Pilula, Tabela, Vazio, type Coluna, Modal } from '../ui/kit';
 import { VerDocumento } from '../components/VerDocumento';
@@ -233,7 +233,7 @@ export function PaginaDocumentos({ veDrive = false, noDrive = false }: { veDrive
         <span className="min-w-0"><span className="truncate block max-w-[220px]">{orig.cliente_nome || 'Sem cliente'}</span><small className="k-mono k-suave block">{orig.numero_cnj || 'sem processo'}</small></span>
       </span>
     ) },
-    { id: 'data', titulo: 'Data', classe: 'k-num', ordem: (l) => l.orig.criado_em, celula: ({ orig }) => <span className="k-suave">{formatarDataCurta(orig.criado_em)}</span> },
+    { id: 'data', titulo: 'Data', classe: 'k-num', ordem: (l) => l.orig.criado_em, celula: ({ orig }) => <span className="k-suave">{dataDoMomento(orig.criado_em)}</span> },
     { id: 'acao', titulo: '', classe: 'k-acao', celula: ({ orig }) => (
       <div className="flex gap-1.5 justify-end">
         <button type="button" className="sl-btn-escuro sl-btn-mini" onClick={() => setVendo(orig)}><Eye className="w-3.5 h-3.5" /> Ver</button>

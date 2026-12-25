@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { ErroApi } from '../lib/api';
 import { atendimentoWhatsappApi, type DetalheContato as Detalhe, type ProcessoDoContato } from '../lib/api-atendimento';
+import { dataDoMomento } from '../lib/format';
 
 // Detalhe do contato (clicar no nome da conversa): abre já carregando o cliente e os processos em correlação.
 
@@ -81,7 +82,7 @@ export function DetalheContato({ conversaId, podeVincular, onFechar, onMudou }: 
             <h2 className="truncate text-base font-semibold text-[#1c2026]">{cli?.nome || d?.contato.nome || 'Contato'}</h2>
             <p className="text-[11px] text-neutral-500">
               {fone(d?.contato.numero ?? null)}
-              {d ? ` · conversa desde ${dataBr(d.contato.desde)} · ${d.contato.mensagens} mensagens` : ''}
+              {d ? ` · conversa desde ${dataDoMomento(d.contato.desde)} · ${d.contato.mensagens} mensagens` : ''}
             </p>
           </div>
           <button type="button" onClick={onFechar} aria-label="Fechar" className="rounded-full p-1.5 hover:bg-neutral-100 cursor-pointer">
@@ -120,7 +121,7 @@ export function DetalheContato({ conversaId, podeVincular, onFechar, onMudou }: 
               <p className="font-semibold text-[#1c2026]">Ainda não é cliente</p>
               {d.lead && (
                 <p className="text-neutral-600">
-                  Lead ({d.lead.situacao.replace('_', ' ')}) desde {dataBr(d.lead.criado_em)}{d.lead.mensagem ? `: "${d.lead.mensagem.slice(0, 120)}"` : ''}
+                  Lead ({d.lead.situacao.replace('_', ' ')}) desde {dataDoMomento(d.lead.criado_em)}{d.lead.mensagem ? `: "${d.lead.mensagem.slice(0, 120)}"` : ''}
                 </p>
               )}
               {d.mesmo_telefone.length > 0 && (

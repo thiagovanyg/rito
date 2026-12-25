@@ -15,6 +15,7 @@ import { linhaDaCredencial } from './certificado.js';
 import { APROVADA } from './travas.js';
 import { fusoDoTribunal, semMniDoPje } from './mni-gravar.js';
 import { credencialDe, registrar } from './rotas-mni.js';
+import { hoje as diaNoEscritorio } from './datas.js';
 import { protocolarPeticao, conferirPdf } from './peticionar.js';
 import { ErroMni } from './mni.js';
 
@@ -253,7 +254,7 @@ export async function rotasPeticoes(req, caminho, corpo, u, params) {
     if (!p.aprovacao) impedimentos.push('Falta um advogado aprovar a versão final desta petição.');
     if (cert?.valido_ate) {
       const dias = Math.floor((new Date(cert.valido_ate).getTime() - Date.now()) / 86_400_000);
-      if (dias < 0) impedimentos.push(`O seu certificado A1 venceu em ${new Date(cert.valido_ate).toLocaleDateString('pt-BR')}: renove e envie o novo.`);
+      if (dias < 0) impedimentos.push(`O seu certificado A1 venceu em ${diaNoEscritorio(new Date(cert.valido_ate)).split('-').reverse().join('/')}: renove e envie o novo.`);
       else if (dias <= 15) avisos.push(`O seu certificado A1 vence em ${dias} dia${dias === 1 ? '' : 's'}.`);
     }
     if (p.prazo?.vencimento && p.prazo.situacao === 'aberto' && p.prazo.vencimento < hoje()) avisos.push(`O prazo ligado a esta petição venceu em ${p.prazo.vencimento.split('-').reverse().join('/')}.`);

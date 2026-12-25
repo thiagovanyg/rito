@@ -804,7 +804,7 @@ function Editor(props: {
                 <button key={v} type="button" onClick={() => setAba(v)}
                   className={`relative rounded-[var(--rito-canto-etiqueta)] px-1 py-1.5 text-[13px] font-medium cursor-pointer transition ${aba === v ? 'bg-solido text-tinta ' : 'text-apoio hover:text-tinta'}`}>
                   {r}
-                  {n > 0 && <span className="absolute -top-1 -right-0.5 min-w-4 rounded-full bg-botao px-1 text-[13px] font-semibold leading-4 text-botao-letra">{n}</span>}
+                  {n > 0 && <span className="absolute -top-2 -right-1 min-w-4 rounded-full bg-botao px-1 text-[11px] font-semibold leading-4 text-botao-letra">{n}</span>}
                 </button>
               ))}
             </div>

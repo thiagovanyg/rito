@@ -7,9 +7,10 @@ import type { SessaoRito } from '../lib/api';
 import {
   agentesApi, type Agente, type ConfigAgente, type ProvedorIa, type ConfigJusratio, type ExecucaoAgente, type OpcoesAgentes, type ResultadoAgente, type TipoAgente, type VersaoAgente,
 } from '../lib/api-agentes';
-import { Abas, Botao, Campo, Modal, Pilula, Tabela, Topo, Vazio, dataBr } from '../ui/kit';
+import { Abas, Botao, Campo, Modal, Pilula, Tabela, Topo, Vazio } from '../ui/kit';
 import { mensagem } from '../components/fluxos/Modais';
 import { confirmar } from '../ui/perguntas';
+import { dataDoMomento } from '../lib/format';
 
 const CAIXA = 'rounded-[22px] bg-[var(--sl-interno)] p-4 space-y-3';
 const ROTULO_ORIGEM: Record<string, string> = { teste: 'Teste', automacao: 'Automação', manual: 'Manual', whatsapp: 'WhatsApp' };
@@ -59,7 +60,7 @@ export function PaginaAgentes({ sessao }: { sessao: SessaoRito }) {
           { id: 'tipo', titulo: 'Tipo', celula: (a) => opcoes.tipos[a.tipo] },
           { id: 'versao', titulo: 'Versão', celula: (a) => `v${a.versao}` },
           { id: 'sit', titulo: 'Situação', celula: (a) => <Pilula tom={a.ativo ? 'ok' : 'suave'}>{a.ativo ? 'Ligado' : 'Desligado'}</Pilula> },
-          { id: 'em', titulo: 'Atualizado', celula: (a) => dataBr(a.atualizado_em), ordem: (a) => a.atualizado_em },
+          { id: 'em', titulo: 'Atualizado', celula: (a) => dataDoMomento(a.atualizado_em), ordem: (a) => a.atualizado_em },
         ]}
         linhas={agentes} chave={(a) => a.id} onLinha={(a) => setAberto(a)} rotulo="agentes"
         vazio={<Vazio icone={Bot} titulo="Nenhum agente ainda">{podeEditar ? 'Clique em “Novo agente” para montar o primeiro.' : 'Um advogado pode criar os agentes.'}</Vazio>}
@@ -467,7 +468,7 @@ function Versoes({ id }: { id: number }) {
   if (!v) return <p className="fx-dica">Carregando…</p>;
   return (
     <ul className="space-y-2 text-[13.5px]">
-      {v.map((x) => <li key={x.versao} className={CAIXA}><b>Versão {x.versao}</b> · {dataBr(x.criado_em)}{x.criado_por_nome ? ` · ${x.criado_por_nome}` : ''}
+      {v.map((x) => <li key={x.versao} className={CAIXA}><b>Versão {x.versao}</b> · {dataDoMomento(x.criado_em)}{x.criado_por_nome ? ` · ${x.criado_por_nome}` : ''}
         <div className="k-campo-dica">{x.config.provedor || 'claude'} · {x.config.modelo_ia}{(x.config.provedor || 'claude') === 'claude' ? ` · esforço ${x.config.esforco}` : ''}</div></li>)}
     </ul>
   );
@@ -480,7 +481,7 @@ function Execucoes({ id }: { id: number }) {
   if (!e.length) return <Vazio titulo="Ainda não rodou">As execuções aparecem aqui, com a versão usada.</Vazio>;
   return (
     <Tabela<ExecucaoAgente> colunas={[
-      { id: 'q', titulo: 'Quando', celula: (x) => dataBr(x.criado_em) },
+      { id: 'q', titulo: 'Quando', celula: (x) => dataDoMomento(x.criado_em) },
       { id: 'o', titulo: 'Origem', celula: (x) => ROTULO_ORIGEM[x.origem] || x.origem },
       { id: 'v', titulo: 'Versão', celula: (x) => `v${x.versao}` },
       { id: 'u', titulo: 'Quem', celula: (x) => x.usuario_nome || 'Automação' },

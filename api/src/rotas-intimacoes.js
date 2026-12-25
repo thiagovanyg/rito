@@ -10,6 +10,8 @@ import { lerAjustes } from './ajustes.js';
 import { hoje as hojeLocal } from './datas.js';
 import { consultarOab, emSegundoPlano, consultandoDjen, estadoDjen, certidaoDaIntimacao } from './intimacoes.js';
 
+const br = (d) => String(d || '').split('-').reverse().join('/'); // AAAA-MM-DD → DD/MM/AAAA
+
 const UFS = new Set(['AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI',
   'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SE', 'SP', 'TO']);
 
@@ -189,7 +191,7 @@ export async function rotasIntimacoes(req, caminho, corpo, u, params) {
         ...(ia ? { dias: ia.dias, dias_uteis: ia.dias_uteis, descricao: ia.titulo || 'Manifestação', base: 'Sugerido pela IA, ainda não conferido: confira o ato' } : {}),
         // republicada: conta da 1ª publicação (o prazo pode já estar correndo desde ela)
         inicio: rep.primeira_publicacao,
-        ...(rep.republicada ? { republicada: true, aviso: `${AVISO_REPUBLICACAO} Início sugerido pela 1ª publicação (${rep.primeira_publicacao}); a desta é ${i.data_publicacao}.` } : {}),
+        ...(rep.republicada ? { republicada: true, aviso: `${AVISO_REPUBLICACAO} Início sugerido pela 1ª publicação (${br(rep.primeira_publicacao)}); a desta é ${br(i.data_publicacao)}.` } : {}),
       };
       return [200, { intimacao: { ...i, ...rep }, prazos, prazo_sugerido: sugerido }];
     }
@@ -221,8 +223,8 @@ export async function rotasIntimacoes(req, caminho, corpo, u, params) {
           ia_conferida_em = CASE WHEN ia_sugestao IS NOT NULL THEN now() END, ia_conferida_por = CASE WHEN ia_sugestao IS NOT NULL THEN $2::int END WHERE id = $1`, [id, u.id]);
         return z;
       });
-      const obsRep = rep.republicada ? ` Republicação: a 1ª disponibilização foi em ${rep.primeira_disponibilizacao} (publicada em ${rep.primeira_publicacao}).` : '';
-      return [201, { prazo, base_sugerida: sug.base, aviso_republicacao: rep.aviso_republicacao, avisos: avisosDoCalendario(calendario, tribunal, inicio, vencimento), observacao: `Disponibilizada em ${i.data_disponibilizacao}, publicada em ${i.data_publicacao}; o prazo começa no 1º dia útil seguinte ao início (${inicio}).${obsRep} Vencimento estimado: confira no tribunal.` }];
+      const obsRep = rep.republicada ? ` Republicação: a 1ª disponibilização foi em ${br(rep.primeira_disponibilizacao)} (publicada em ${br(rep.primeira_publicacao)}).` : '';
+      return [201, { prazo, base_sugerida: sug.base, aviso_republicacao: rep.aviso_republicacao, avisos: avisosDoCalendario(calendario, tribunal, inicio, vencimento), observacao: `Disponibilizada em ${br(i.data_disponibilizacao)}, publicada em ${br(i.data_publicacao)}; o prazo começa no 1º dia útil seguinte ao início (${br(inicio)}).${obsRep} Vencimento estimado: confira no tribunal.` }];
     }
     if (r[2] === 'cadastrar-processo' && m === 'POST') {
       exigirAdvogado(u);

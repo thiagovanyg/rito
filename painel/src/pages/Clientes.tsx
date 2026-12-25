@@ -11,7 +11,7 @@ import {
   type Cliente, type FichaCliente, type Honorario, type Lead, type SessaoRito,
 } from '../lib/api';
 import { documentoValido, emailValido, limparDocumento, mascaraCpfCnpj } from '../lib/documento';
-import { diffDiasIso, formatarCpfCnpj, hojeIso } from '../lib/format';
+import { dataDoMomento, diffDiasIso, formatarCpfCnpj, hojeIso } from '../lib/format';
 import { podeFaturar } from '../lib/api-faturamento';
 import { pode } from '../lib/menu';
 import { CasosDoCliente } from '../components/CasosDoCliente';
@@ -147,7 +147,7 @@ export function PaginaClientes({ sessao, onAtualizarResumo, onAbrirCaso, abaInic
     { id: 'resp', titulo: 'Responsável', ordem: (c) => c.responsavel_nome || '~', celula: (c) => (
       c.responsavel_nome ? <span className="flex items-center gap-2"><Avatar nome={c.responsavel_nome} tamanho={24} />{primeiroNome(c.responsavel_nome)}</span> : <span className="k-zero">—</span>
     ) },
-    { id: 'desde', titulo: 'Desde', ordem: (c) => c.criado_em || '', celula: (c) => <span className="k-suave tabular-nums">{dataBr(c.criado_em)}</span> },
+    { id: 'desde', titulo: 'Desde', ordem: (c) => c.criado_em || '', celula: (c) => <span className="k-suave tabular-nums">{dataDoMomento(c.criado_em)}</span> },
     { id: 'abrir', titulo: '', classe: 'k-acao', celula: () => <ArrowRight className="w-4 h-4 k-suave" /> },
   ];
 
@@ -159,7 +159,7 @@ export function PaginaClientes({ sessao, onAtualizarResumo, onAbrirCaso, abaInic
     ) },
     { id: 'contato', titulo: 'Telefone / e-mail', celula: (l) => <span className="k-suave">{[l.telefone, l.email].filter(Boolean).join(' · ') || '—'}</span> },
     { id: 'origem', titulo: 'Origem', celula: (l) => <Pilula semPonto>{ORIGEM[l.origem] || l.origem}{l.campanha_nome ? ` · ${l.campanha_nome}` : ''}</Pilula> },
-    { id: 'quando', titulo: 'Chegou', celula: (l) => <span className="k-suave tabular-nums">{dataBr(l.ultima_entrada_em)}</span> },
+    { id: 'quando', titulo: 'Chegou', celula: (l) => <span className="k-suave tabular-nums">{dataDoMomento(l.ultima_entrada_em)}</span> },
     { id: 'sit', titulo: 'Situação', celula: (l) => (l.situacao === 'novo' ? <Pilula tom="alerta">Novo</Pilula> : <Pilula tom="azul">Em atendimento</Pilula>) },
     { id: 'acoes', titulo: '', classe: 'k-acao', celula: (l) => (
       <div className="flex gap-2 justify-end">
@@ -367,7 +367,7 @@ function PaginaDoCliente({ id, sessao, onVoltar, onEditar, onAbrirCaso, recarreg
       <Topo
         linha={<><Avatar nome={c.nome} tamanho={44} /><Pilula semPonto>{c.tipo_pessoa === 'PJ' ? 'Pessoa jurídica' : 'Pessoa física'}</Pilula>{c.ativo ? <Pilula tom="azul">Ativo</Pilula> : <Pilula tom="suave">Inativo</Pilula>}</>}
         titulo={c.nome}
-        sub={[c.cpf_cnpj ? formatarCpfCnpj(c.cpf_cnpj) : null, c.criado_em ? `cliente desde ${dataBr(c.criado_em)}` : null].filter(Boolean).join(' · ')}
+        sub={[c.cpf_cnpj ? formatarCpfCnpj(c.cpf_cnpj) : null, c.criado_em ? `cliente desde ${dataDoMomento(c.criado_em)}` : null].filter(Boolean).join(' · ')}
         acoes={<>
           <button type="button" className="sl-btn-claro" onClick={() => onEditar(c)}><Pencil className="w-4 h-4" /> Editar</button>
           <button type="button" className="sl-btn-claro" onClick={() => (c.ativo ? setConfirmar('inativar') : void alternarAtivo())}>
@@ -464,7 +464,7 @@ function PaginaDoCliente({ id, sessao, onVoltar, onEditar, onAbrirCaso, recarreg
               <div className="k-lista">
                 {ficha.documentos_pendentes.map((d) => (
                   <div key={d.id} className="k-linha">
-                    <span className="k-linha-corpo"><b>{d.descricao}</b><small>pedido em {dataBr(d.pedido_em)}{d.ate ? ` · até ${dataBr(d.ate)}` : ''}</small></span>
+                    <span className="k-linha-corpo"><b>{d.descricao}</b><small>pedido em {dataDoMomento(d.pedido_em)}{d.ate ? ` · até ${dataBr(d.ate)}` : ''}</small></span>
                     {d.situacao === 'recebido' ? <Pilula tom="ok">Recebido</Pilula> : d.situacao === 'pendente' ? <Pilula tom="alerta">Pendente</Pilula> : <Pilula tom="suave">{d.situacao}</Pilula>}
                   </div>
                 ))}

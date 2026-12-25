@@ -6,6 +6,7 @@ import { intimacoesApi, type IntimacaoResumo } from '../lib/api-intimacoes';
 import { Botao, FalhaAoCarregar, Grupo, Pilula } from '../ui/kit';
 import { corDaPeca, TOM_DA_COR } from '../lib/semaforo';
 import { pedirNovaPeca } from './NovaPeca';
+import { dataDoMomento } from '../lib/format';
 
 const dataBr = (iso?: string | null) => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : '—');
 const SITUACAO_PECA: Record<string, string> = { rascunho: 'Rascunho', revisao: 'Em revisão', pronta: 'Pronta', protocolada: 'Protocolada' };
@@ -42,7 +43,7 @@ export function TrabalhoDoProcesso({ processoId, numeroCnj, juridico, onMudou }:
           <div className="k-lista">
             {pecas.map((p) => (
               <button key={p.id} type="button" onClick={() => abrirPeca(p.id)} className="k-linha k-linha-clicavel w-full text-left">
-                <span className="k-linha-corpo"><b>{p.titulo}</b><small>atualizada {dataBr(p.atualizado_em)}{p.atualizado_por_nome ? ` por ${p.atualizado_por_nome}` : ''}</small></span>
+                <span className="k-linha-corpo"><b>{p.titulo}</b><small>atualizada {dataDoMomento(p.atualizado_em)}{p.atualizado_por_nome ? ` por ${p.atualizado_por_nome}` : ''}</small></span>
                 <Pilula tom={TOM_DA_COR[corDaPeca(p.situacao)]}>{SITUACAO_PECA[p.situacao] || p.situacao}</Pilula>
               </button>
             ))}

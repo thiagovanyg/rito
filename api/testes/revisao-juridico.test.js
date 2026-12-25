@@ -249,7 +249,8 @@ test('DJEN: dia acima do teto não trava o cursor da OAB; djen_id repetido no lo
   const { contaId } = ctx;
   const { consultarOab, consultarProcessoDjen } = await import('../src/intimacoes.js');
   const { hoje, somarDias } = await import('../src/datas.js');
-  const dia = hoje();
+  const { FUSO_BRASILIA } = await import('../src/fusos.js');
+  const dia = hoje(new Date(), FUSO_BRASILIA); // o DJEN é consultado pelo dia de Brasília, não pelo do escritório
   const cheio = somarDias(dia, -10); // dia com mais de 1.000 comunicações
   let seq = 0;
   const fetchOab = async (url) => {
