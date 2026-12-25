@@ -5,6 +5,7 @@ import { AlertTriangle, Lock, RefreshCw, ShieldCheck } from 'lucide-react';
 import { auditoriaApi, ErroApi, type RegistroAuditoria } from '../lib/api';
 
 import { Botao, Busca, Paginado } from '../ui/kit';
+import { fusoDoEscritorio } from '../lib/format';
 const ROTULO_ACAO: Record<string, string> = {
   'auth.cadastro': 'Escritório criado',
   'auth.entrar': 'Login no painel',
@@ -107,6 +108,7 @@ function formatarDataHora(iso: string): string {
       year: 'numeric',
       hour: '2-digit',
       minute: '2-digit',
+      timeZone: fusoDoEscritorio(),
     });
   } catch {
     return iso;

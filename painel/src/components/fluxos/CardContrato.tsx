@@ -5,12 +5,13 @@ import { FileSignature } from 'lucide-react';
 import { crmApi, type ContratoCard } from '../../lib/api-crm';
 import { Botao, Pilula } from '../../ui/kit';
 import { mensagem } from './Modais';
+import { fusoDoEscritorio } from '../../lib/format';
 
 const SITUACAO: Record<string, { rotulo: string; tom: 'ok' | 'alerta' | 'urgente' | 'suave' }> = {
   enviado: { rotulo: 'Aguardando assinatura', tom: 'alerta' }, assinado: { rotulo: 'Assinado', tom: 'ok' },
   recusado: { rotulo: 'Recusado', tom: 'urgente' }, expirado: { rotulo: 'Vencido', tom: 'suave' },
 };
-const quando = (iso: string) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+const quando = (iso: string) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: fusoDoEscritorio() });
 
 export function CardContrato({ cardId, onMudou }: { cardId: number; onMudou: () => void }) {
   const [contratos, setContratos] = useState<ContratoCard[]>([]);

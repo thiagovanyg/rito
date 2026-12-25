@@ -6,15 +6,13 @@ import { contem } from '../lib/busca';
 import { Building2, Send, Trash2, UsersRound } from 'lucide-react';
 import { chatApi, ErroApi, type MensagemChat, type SalaChat, type SessaoRito } from '../lib/api';
 import { Avatar, Busca, Pagina, Topo, Vazio } from '../ui/kit';
+import { diaLocal, fusoDoEscritorio, horaLocal } from '../lib/format';
 
-const hora = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+const hora = (iso: string) => horaLocal(iso);
 const dia = (iso: string) => {
-  const d = new Date(iso);
-  const hoje = new Date();
-  const ontem = new Date(Date.now() - 864e5);
-  if (d.toDateString() === hoje.toDateString()) return 'Hoje';
-  if (d.toDateString() === ontem.toDateString()) return 'Ontem';
-  return d.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' });
+  if (diaLocal(iso) === diaLocal(new Date().toISOString())) return 'Hoje';
+  if (diaLocal(iso) === diaLocal(new Date(Date.now() - 864e5).toISOString())) return 'Ontem';
+  return new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', timeZone: fusoDoEscritorio() });
 };
 
 export function PaginaChatEquipe({ sessao, onLidas }: { sessao: SessaoRito; onLidas?: () => void }) {

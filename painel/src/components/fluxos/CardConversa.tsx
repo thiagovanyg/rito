@@ -5,8 +5,9 @@ import { Send } from 'lucide-react';
 import { crmApi, type MensagemCard } from '../../lib/api-crm';
 import { Botao, Pilula } from '../../ui/kit';
 import { mensagem } from './Modais';
+import { fusoDoEscritorio } from '../../lib/format';
 
-const quando = (iso: string) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+const quando = (iso: string) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: fusoDoEscritorio() });
 const AUTOR: Record<string, string> = { contato: 'Contato', equipe: 'Equipe', sistema: 'Mensagem automática', ia: 'Assistente', modelo: 'Resumo automático' };
 
 export function CardConversa({ cardId, podeResponder, ehDono }: { cardId: number; podeResponder: boolean; ehDono: boolean }) {

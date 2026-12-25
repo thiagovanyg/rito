@@ -7,7 +7,7 @@ import {
 import type { SessaoRito } from '../lib/api';
 import { fluxosApi, type CampoFluxo, type Card, type DetalheFluxo, type Fase, type FluxoComFases, type GrupoDuplicado } from '../lib/api-fluxos';
 import { mostrarValor, prazoQueVale, reaisDe } from '../lib/fluxos';
-import { diffDiasIso, hojeIso } from '../lib/format';
+import { diffDiasIso, hojeIso, fusoDoEscritorio } from '../lib/format';
 import { TOM_DA_COR } from '../lib/semaforo';
 import { adiados } from '../lib/adiados';
 import { moverComDesfazer, SEM_CONFERENCIA } from '../lib/mover-cartao';
@@ -307,7 +307,7 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
     { id: 'resp', titulo: 'Responsável', celula: (c) => c.responsavel_nome || '—', ordem: (c) => c.responsavel_nome || '' },
     { id: 'prazo', titulo: 'Prazo', celula: (c) => <PrazoPilula card={c} {...desfecho(c.fase_id)} />, ordem: (c) => prazoQueVale(c) || '9999' },
     ...noLayout.map((campo): Coluna<Card> => ({ id: campo.chave, titulo: campo.rotulo, celula: (c) => valorDe(c, campo), ordem: (c) => valorDe(c, campo) })),
-    { id: 'atualizado', titulo: 'Atualizado', celula: (c) => new Date(c.atualizado_em).toLocaleDateString('pt-BR'), ordem: (c) => c.atualizado_em },
+    { id: 'atualizado', titulo: 'Atualizado', celula: (c) => new Date(c.atualizado_em).toLocaleDateString('pt-BR', { timeZone: fusoDoEscritorio() }), ordem: (c) => c.atualizado_em },
   ];
 
   const linhasDo = (c: Card): LinhaDoCartao[] => {
@@ -527,7 +527,7 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
                       <CartaoQuadro key={c.id} card={c} linhas={linhasDo(c)}
                         tarefa={tarefaNoCartao(c, hojeIso())}
                         prazo={prazoNoCartao(prazo ? diffDiasIso(prazo) : null, c, desfecho(c.fase_id))}
-                        criado={porCriacao ? new Date(c.criado_em).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : null}
+                        criado={porCriacao ? new Date(c.criado_em).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', timeZone: fusoDoEscritorio() }) : null}
                         onSegurar={(e) => segurar(e, c)} onAbrir={() => { if (!arrastou.current) void abrir(c.id); }}
                         onAvancar={final || !pode.length ? undefined : () => {
                           if (pode.length === 1) void moverPara(c, pode[0].id);

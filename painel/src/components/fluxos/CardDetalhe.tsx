@@ -8,7 +8,7 @@ import { arquivarComDesfazer, moverComDesfazer, SEM_CONFERENCIA } from '../../li
 import { CAMPOS_DO_TOPO, corDaFase } from '../../lib/quadros-cartao';
 import { FormTarefa } from './FormTarefa';
 import { PrazoDoCartao } from './PrazoDoCartao';
-import { diffDiasIso } from '../../lib/format';
+import { diffDiasIso, fusoDoEscritorio } from '../../lib/format';
 import { semaforoPorDias } from '../../lib/semaforo';
 import { Abas, AvisoErro, Botao, Campo, dataBr, Modal, Pilula, Vazio } from '../../ui/kit';
 import { arquivoEmBase64, CamposFormulario, paraRascunho, Vinculo, type Opcao } from './CamposFormulario';
@@ -22,7 +22,7 @@ import { useAba, useTextoNaoSalvo } from '../../lib/endereco';
 
 type Aba = 'dados' | 'juridico' | 'conversa' | 'contrato' | 'documentos' | 'tarefas' | 'comentarios' | 'historico' | 'arquivos';
 
-const quando = (iso: string) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+const quando = (iso: string) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: fusoDoEscritorio() });
 
 const NOMES_COLUNA: Record<string, string> = {
   titulo: 'o título', responsavel_id: 'o responsável', tags: 'as etiquetas', prazo: 'o prazo fatal',
