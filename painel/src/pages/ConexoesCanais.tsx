@@ -323,7 +323,7 @@ export function PaginaConexoesCanais({ embutido = false }: { embutido?: boolean 
         <button
           type="button"
           onClick={() => toggleBloco('whatsapp')}
-          className="w-full px-6 py-5 flex items-center justify-between gap-4 text-left hover:bg-recuo transition cursor-pointer"
+          className="w-full px-4 sm:px-6 py-5 flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 text-left hover:bg-recuo transition cursor-pointer"
         >
           <div className="flex items-center gap-3.5 min-w-0">
             <span className="w-10 h-10 rounded-[var(--rito-canto)] bg-recuo text-tinta flex items-center justify-center shrink-0">
@@ -633,7 +633,7 @@ export function PaginaConexoesCanais({ embutido = false }: { embutido?: boolean 
         <button
           type="button"
           onClick={() => toggleBloco('ia')}
-          className="w-full px-6 py-5 flex items-center justify-between gap-4 text-left hover:bg-recuo transition cursor-pointer"
+          className="w-full px-4 sm:px-6 py-5 flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 text-left hover:bg-recuo transition cursor-pointer"
         >
           <div className="flex items-center gap-3.5 min-w-0">
             <span className="w-10 h-10 rounded-[var(--rito-canto)] bg-recuo text-tinta flex items-center justify-center shrink-0">
