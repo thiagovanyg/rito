@@ -14,6 +14,7 @@ import { ErroApi, leadsApi, type SessaoRito } from '../lib/api';
 import { atendimentoWhatsappApi, type WaMensagem } from '../lib/api-atendimento';
 import { triagemApi, type AreaTriagem, type ConversaAssistente, type ConfigTriagem, type Entendido, type EstadoTriagem, type EtapaFunil, type LeadFunil, type PainelTriagem, type Temperatura } from '../lib/api-triagem';
 import { BotaoAssistente } from '../components/BotaoAssistente';
+import { FalhaDeEnvio } from '../components/MidiaWhatsapp';
 import { confirmar } from '../ui/perguntas';
 import { useAba } from '../lib/endereco';
 import { fusoDoEscritorio } from '../lib/format';
@@ -207,9 +208,10 @@ function ConversasAssistente({ nomeAssistente }: { nomeAssistente: string }) {
               {msgs.map((m) => (
                 <div key={m.id} className={`flex ${m.direcao === 'entrada' ? 'justify-start' : 'justify-end'}`}>
                   <p className={`max-w-[80%] whitespace-pre-line rounded-[var(--rito-canto)] px-3 py-2 text-[13px] ${m.direcao === 'entrada' ? 'bg-solido text-tinta border border-linha' : m.autor === 'equipe' ? 'bg-botao text-botao-letra' : 'bg-azul/10 text-tinta border border-azul'}`}>
-                    {m.direcao === 'saida' && <b className="mb-0.5 block text-[13px] text-apoio">{m.autor === 'equipe' ? (m.usuario_nome || 'Equipe') : nomeAssistente}</b>}
+                    {m.direcao === 'saida' && <b className={`mb-0.5 block text-[13px] ${m.autor === 'equipe' ? 'text-botao-letra/70' : 'text-apoio'}`}>{m.autor === 'equipe' ? (m.usuario_nome || 'Equipe') : nomeAssistente}</b>}
                     {m.texto}
-                    <span className="mt-0.5 block text-right text-[13px] text-apoio">{horaCurta(m.criado_em)}</span>
+                    <span className={`mt-0.5 block text-right text-[13px] ${m.direcao === 'saida' && m.autor === 'equipe' ? 'text-botao-letra/70' : 'text-apoio'}`}>{horaCurta(m.criado_em)}</span>
+                    {m.erro && <FalhaDeEnvio motivo={m.erro} />}
                   </p>
                 </div>
               ))}

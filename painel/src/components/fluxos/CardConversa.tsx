@@ -6,6 +6,7 @@ import { crmApi, type MensagemCard } from '../../lib/api-crm';
 import { Botao, Pilula } from '../../ui/kit';
 import { mensagem } from './Modais';
 import { fusoDoEscritorio } from '../../lib/format';
+import { FalhaDeEnvio } from '../MidiaWhatsapp';
 
 const quando = (iso: string) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: fusoDoEscritorio() });
 const AUTOR: Record<string, string> = { contato: 'Contato', equipe: 'Equipe', sistema: 'Mensagem automática', ia: 'Assistente', modelo: 'Resumo automático' };
@@ -42,9 +43,10 @@ export function CardConversa({ cardId, podeResponder, ehDono }: { cardId: number
       <div className="k-conversa-cartao" style={{ maxHeight: 360, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6, padding: 8, border: '1px solid var(--k-borda, #0001)', borderRadius: 12 }}>
         {dados.mensagens.length === 0 && <p className="fx-dica">Sem mensagens ainda.</p>}
         {dados.mensagens.map((m: MensagemCard) => (
-          <div key={m.id} style={{ alignSelf: m.direcao === 'entrada' ? 'flex-start' : 'flex-end', maxWidth: '78%', background: m.direcao === 'entrada' ? 'var(--k-fundo-suave, #f3f2ef)' : 'var(--k-destaque-suave, #e8eeea)', borderRadius: 12, padding: '6px 10px' }}>
+          <div key={m.id} style={{ alignSelf: m.direcao === 'entrada' ? 'flex-start' : 'flex-end', maxWidth: '78%', background: m.direcao === 'entrada' ? 'var(--rito-recuo)' : 'var(--rito-recuo-forte)', borderRadius: 12, padding: '6px 10px' }}>
             <div style={{ whiteSpace: 'pre-wrap', fontSize: 13.5 }}>{m.texto}</div>
-            <small className="k-campo-dica">{m.direcao === 'entrada' ? 'Contato' : (m.usuario_nome || AUTOR[m.autor] || m.autor)} · {quando(m.criado_em)}{m.erro ? ' · não saiu' : ''}</small>
+            <small className="k-campo-dica">{m.direcao === 'entrada' ? 'Contato' : (m.usuario_nome || AUTOR[m.autor] || m.autor)} · {quando(m.criado_em)}</small>
+            {m.erro && <FalhaDeEnvio motivo={m.erro} />}
           </div>
         ))}
         <div ref={fim} />

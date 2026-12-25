@@ -34,7 +34,7 @@ import {
 import { GerenciarRespostas, SeletorRespostas, filtrarRespostas } from '../components/RespostasRapidas';
 import { AvisosClientes } from '../components/AvisosClientes';
 import { DetalheContato } from '../components/DetalheContato';
-import { MidiaNaMensagem, ehRotuloDeMidia, paraBase64, relogioTexto, useGravadorAudio } from '../components/MidiaWhatsapp';
+import { FalhaDeEnvio, MidiaNaMensagem, ehRotuloDeMidia, paraBase64, relogioTexto, useGravadorAudio } from '../components/MidiaWhatsapp';
 import { ErroApi, cargoPode, numerosApi, type NumeroWhatsapp, type SessaoRito } from '../lib/api';
 import { NumerosWhatsapp } from '../components/NumerosWhatsapp';
 import { CartaoDaConversa } from '../components/fluxos/CartaoDaConversa';
@@ -1023,7 +1023,7 @@ export function PaginaAtendimentoWhatsapp({
                               : ehIa
                                 ? 'bg-azul/10 border border-azul text-tinta rounded-tr-md'
                                 : 'bg-botao text-botao-letra rounded-tr-md'
-                          }`}
+                          } ${m.erro ? 'ring-2 ring-vermelho' : ''}`}
                         >
                           {!entrada && (
                             <div
@@ -1050,8 +1050,9 @@ export function PaginaAtendimentoWhatsapp({
                             }`}
                           >
                             <span>{horaCurta(m.criado_em)}</span>
-                            {!entrada && <CheckCheck className="w-3 h-3" />}
+                            {!entrada && !m.erro && <CheckCheck className="w-3 h-3" />}
                           </div>
+                          {m.erro && <FalhaDeEnvio motivo={m.erro} />}
                         </div>
                       </div>
                     );
