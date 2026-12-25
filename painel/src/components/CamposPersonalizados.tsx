@@ -48,7 +48,7 @@ export function CamposPersonalizados({ alvo, id, podeEditar, comoGrupo = true }:
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {campos.map((c) => (
           <div key={c.id} className={c.tipo === 'texto_longo' ? 'sm:col-span-2' : ''}>
-            <div className="text-xs font-medium text-neutral-600 mb-1">{c.rotulo}</div>
+            <div className="text-[13px] font-medium text-apoio mb-1">{c.rotulo}</div>
             {rascunho
               ? <EntradaCampo campo={c} valor={rascunho[c.chave]} pessoas={[]} onChange={(v) => setRascunho({ ...rascunho, [c.chave]: v })} />
               : <div className="text-sm whitespace-pre-wrap break-words">{mostrarValor(c, valores[c.chave])}</div>}

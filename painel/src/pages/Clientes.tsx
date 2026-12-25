@@ -128,7 +128,7 @@ export function PaginaClientes({ sessao, onAtualizarResumo, onAbrirCaso, abaInic
       </div></div>
     ) },
     { id: 'contato', titulo: 'Contato', celula: (c) => (
-      <div className="min-w-0 leading-tight"><div className="tabular-nums text-[13.5px]">{c.telefone || '—'}</div><div className="text-[12.5px] k-suave truncate max-w-[220px]">{c.email || 'sem e-mail'}</div></div>
+      <div className="min-w-0 leading-tight"><div className="tabular-nums text-[13.5px]">{c.telefone || '—'}</div><div className="text-[13px] k-suave truncate max-w-[220px]">{c.email || 'sem e-mail'}</div></div>
     ) },
     ...(juridico ? [
       { id: 'proc', titulo: 'Processos', classe: 'k-num', ordem: (c: Cliente) => c.processos_ativos || 0, celula: (c: Cliente) => (
@@ -164,7 +164,7 @@ export function PaginaClientes({ sessao, onAtualizarResumo, onAbrirCaso, abaInic
     { id: 'acoes', titulo: '', classe: 'k-acao', celula: (l) => (
       <div className="flex gap-2 justify-end">
         <button type="button" className="sl-btn-escuro sl-btn-mini" onClick={() => void virarCliente(l)}><UserCheck className="w-3.5 h-3.5" /> Virar cliente</button>
-        <button type="button" className="sl-btn-claro sl-btn-mini border border-[var(--sl-linha)]" onClick={() => void arquivarLead(l)}><Archive className="w-3.5 h-3.5" /> Arquivar</button>
+        <button type="button" className="sl-btn-claro sl-btn-mini border border-linha" onClick={() => void arquivarLead(l)}><Archive className="w-3.5 h-3.5" /> Arquivar</button>
       </div>
     ) },
   ];
@@ -431,7 +431,7 @@ function PaginaDoCliente({ id, sessao, onVoltar, onEditar, onAbrirCaso, recarreg
                       <span className="k-linha-corpo"><b>{h.descricao}</b><small>{comoCobra(h)}{h.valor_total_centavos ? ` · combinado ${reais(h.valor_total_centavos)}` : ''}{h.proximo_vencimento ? ` · vence ${dataBr(h.proximo_vencimento)}` : ''}</small></span>
                       <span className="text-right">
                         <span className="block tabular-nums text-[14px]">{reais(h.em_aberto_centavos)}</span>
-                        <span className="block text-[12px] k-suave">em aberto</span>
+                        <span className="block text-[13px] k-suave">em aberto</span>
                       </span>
                       <SituacaoContrato h={h} />
                     </button>
@@ -489,8 +489,8 @@ function PaginaDoCliente({ id, sessao, onVoltar, onEditar, onAbrirCaso, recarreg
             <div className="k-lista py-4">
               <p className="text-[13px] k-suave">Exporte tudo o que o escritório guarda deste cliente, ou anonimize o cadastro quando ele pedir.</p>
               <div className="flex flex-wrap gap-2 mt-4">
-                <button type="button" className="sl-btn-claro border border-[var(--sl-linha)]" onClick={() => void exportar()}><Download className="w-4 h-4" /> Exportar dados</button>
-                <button type="button" className="sl-btn-claro border border-[var(--sl-linha)] k-texto-urgente" onClick={() => setConfirmar('anonimizar')}><ShieldAlert className="w-4 h-4" /> Anonimizar</button>
+                <button type="button" className="sl-btn-claro border border-linha" onClick={() => void exportar()}><Download className="w-4 h-4" /> Exportar dados</button>
+                <button type="button" className="sl-btn-claro border border-linha" onClick={() => setConfirmar('anonimizar')}><ShieldAlert className="w-4 h-4" /> Anonimizar</button>
               </div>
             </div>
           </Grupo>
@@ -505,7 +505,7 @@ function PaginaDoCliente({ id, sessao, onVoltar, onEditar, onAbrirCaso, recarreg
             : 'Nome, documento, telefone e e-mail são apagados de vez. Não dá para desfazer.'}
           onFechar={() => setConfirmar(null)}
           rodape={<>
-            <button type="button" className="sl-btn-claro border border-[var(--sl-linha)]" onClick={() => setConfirmar(null)}>Cancelar</button>
+            <button type="button" className="sl-btn-claro border border-linha" onClick={() => setConfirmar(null)}>Cancelar</button>
             <button type="button" className="sl-btn-escuro" onClick={() => void (confirmar === 'inativar' ? alternarAtivo() : anonimizar())}>
               {confirmar === 'inativar' ? 'Inativar' : 'Anonimizar de vez'}
             </button>
@@ -582,7 +582,7 @@ function FormCliente({ cliente, onFechar, onSalvo }: { cliente: Cliente | null; 
         <label className="flex items-center gap-2 text-[13.5px]"><input type="checkbox" checked={whats} onChange={(e) => setWhats(e.target.checked)} /> O cliente autorizou receber avisos pelo WhatsApp</label>
         {erro && <div className="k-modal-erro">{erro}</div>}
         <div className="k-modal-rodape">
-          <button type="button" className="sl-btn-claro border border-[var(--sl-linha)]" onClick={onFechar}>Cancelar</button>
+          <button type="button" className="sl-btn-claro border border-linha" onClick={onFechar}>Cancelar</button>
           <button type="submit" className="sl-btn-escuro" disabled={salvando}>{salvando ? 'Salvando…' : cliente ? 'Salvar' : 'Cadastrar'}</button>
         </div>
       </form>
