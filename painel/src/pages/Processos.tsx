@@ -158,7 +158,7 @@ export function PaginaProcessos({ sessao, buscaGlobal, onAtualizarResumo, onAbri
       : <span className="k-suave text-[13px]">{p.monitoramento?.sincronizando ? 'consultando…' : '—'}</span>) },
     { id: 'nov', titulo: 'Novidades', classe: 'k-num', celula: (p) => (Number(p.movimentacoes_novas || 0) ? <Pilula tom="alerta">{Number(p.movimentacoes_novas)} {Number(p.movimentacoes_novas) === 1 ? 'nova' : 'novas'}</Pilula> : <span className="k-suave">—</span>) },
     { id: 'prz', titulo: 'Prazos', classe: 'k-num', celula: (p) => (p.prazos_atrasados
-      ? <span className="k-texto-urgente">{p.prazos_atrasados} atrasado{p.prazos_atrasados > 1 ? 's' : ''}<small className="block">{Number(p.prazos_abertos)} em aberto</small></span>
+      ? <span className="k-texto-urgente">{p.prazos_atrasados} atrasado{p.prazos_atrasados > 1 ? 's' : ''}<small className="block text-[13px]">{Number(p.prazos_abertos)} em aberto</small></span>
       : Number(p.prazos_abertos || 0) || <span className="k-suave">0</span>) },
     { id: 'resp', titulo: 'Resp.', celula: (p) => (p.responsavel ? <Avatar nome={p.responsavel.nome} tamanho={28} /> : <span className="k-suave">—</span>) },
     { id: 'abrir', titulo: '', classe: 'k-acao', celula: () => <ArrowRight className="w-4 h-4 k-suave" /> },

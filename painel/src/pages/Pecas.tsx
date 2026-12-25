@@ -867,13 +867,13 @@ function Editor(props: {
       </div>
 
       {/* rodapé com os números da peça */}
-      <footer className="flex flex-wrap items-center gap-4 border-t border-linha bg-solido px-4 py-1.5 text-[13px] text-apoio">
+      <footer className="flex flex-wrap items-center gap-4 border-t border-linha bg-solido px-4 py-1.5 text-[13px] text-apoio max-lg:pb-24">
         <span className="tabular-nums">{numeros.palavras.toLocaleString('pt-BR')} palavras</span>
         <span className="tabular-nums">{numeros.caracteres.toLocaleString('pt-BR')} caracteres</span>
         {campos.length > 0
           ? <button type="button" onClick={() => { setLateral(true); setAba('campos'); }} className="text-tinta hover:underline cursor-pointer">{campos.length} campo(s) a preencher</button>
           : <span className="text-verde">Todos os campos preenchidos</span>}
-        <span className="ml-auto">Ctrl+S salva · Ctrl+F localiza · clique num campo (amarelo ou já preenchido) para preencher ou trocar</span>
+        <span className="ml-auto max-lg:hidden">Ctrl+S salva · Ctrl+F localiza · clique num campo (amarelo ou já preenchido) para preencher ou trocar</span>
       </footer>
 
       {campoAberto && (
