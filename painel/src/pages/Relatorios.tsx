@@ -72,7 +72,7 @@ export function PaginaRelatorios(_: { sessao: SessaoRito }) {
             nota={r?.financeiro ? `${reais(saidas, true)} em despesas` : 'só para quem fatura'} tom={saidas ? 'urgente' : undefined} />
       </div>
 
-      {r?.prazos && <p className="k-suave text-xs">Prazos em dia: {r.prazos.em_dia.definicao} Vale sempre os últimos 30 dias, qualquer que seja o período escolhido.</p>}
+      {r?.prazos && <p className="k-suave text-[13px]">Prazos em dia: {r.prazos.em_dia.definicao} Vale sempre os últimos 30 dias, qualquer que seja o período escolhido.</p>}
 
       {r?.prazos && (
         <div className="k-grade k-g-2-1">

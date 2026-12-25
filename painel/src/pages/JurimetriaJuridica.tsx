@@ -37,7 +37,7 @@ export function Quadro({ titulo, colunas, linhas, nota, extra, children }: {
             colunas={colunas.map((c, i) => ({ id: c, titulo: c, celula: (l: Array<string | number>) => (typeof l[i] === 'number' ? numero.format(l[i] as number) : l[i]) }))} />
         ) : children}
       </div>
-      {nota && <p className="text-[11px] k-suave mt-3">{nota}</p>}
+      {nota && <p className="text-[13px] k-suave mt-3">{nota}</p>}
     </Grupo>
   );
 }
@@ -99,7 +99,7 @@ export function AbaJurimetria({ setErro }: { setErro: (m: string | null) => void
   }, [oab, tentativa, setErro]);
 
   if (falhou) return <Botao onClick={() => setTentativa((n) => n + 1)}>Tentar de novo</Botao>;
-  if (!dados) return <div className="text-sm text-neutral-500">Calculando a jurimetria...</div>;
+  if (!dados) return <div className="text-sm text-apoio">Calculando a jurimetria...</div>;
 
   const { atencao, processos, publicacoes, prazos, audiencias } = dados;
   const periodo = publicacoes.por_mes.slice(-Number(meses));
@@ -150,7 +150,7 @@ export function AbaJurimetria({ setErro }: { setErro: (m: string | null) => void
       </section>
 
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-xs k-suave">Período dos gráficos por mês:</span>
+        <span className="text-[13px] k-suave">Período dos gráficos por mês:</span>
         <Chips opcoes={[{ id: '3', rotulo: '3 meses' }, { id: '6', rotulo: '6 meses' }, { id: '12', rotulo: '12 meses' }]} valor={meses} onChange={setMeses} />
       </div>
 

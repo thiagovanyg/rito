@@ -128,7 +128,7 @@ function useCarga<T>(buscar: () => Promise<T>, chave: unknown, ligado = true) {
 
 function Estado({ erro, dados, recarregar, children }: { erro: string | null; dados: unknown; recarregar: () => void; children: ReactNode }) {
   if (erro) return <div className="k-aviso" data-tom="alerta">{erro} <Botao onClick={recarregar}>Tentar de novo</Botao></div>;
-  if (!dados) return <div className="text-sm text-neutral-500">Calculando...</div>;
+  if (!dados) return <div className="text-sm text-apoio">Calculando...</div>;
   return <>{children}</>;
 }
 
@@ -213,14 +213,14 @@ function AbaMeuPainel({ setErro }: { setErro: (m: string | null) => void }) {
     catch (e) { setErro(e instanceof ErroApi ? e.message : 'Não foi possível guardar.'); }
   }
 
-  if (!blocos) return <div className="text-sm text-neutral-500">Carregando...</div>;
+  if (!blocos) return <div className="text-sm text-apoio">Carregando...</div>;
 
   const bloco = (id: string): ReactNode => {
     if (id === 'atencao') return <Estado erro={jur.erro} dados={jur.dados} recarregar={jur.recarregar}>{jur.dados && <CartoesAtencao atencao={jur.dados.atencao} />}</Estado>;
     if (COMERCIAIS.includes(id)) {
       return <Estado erro={com.erro} dados={com.dados} recarregar={com.recarregar}>{com.dados && (!com.dados.quadro ? <SemQuadro /> : (
         <>
-          <p className="text-xs k-suave mb-2">Quadro: {com.dados.quadro.nome}</p>
+          <p className="text-[13px] k-suave mb-2">Quadro: {com.dados.quadro.nome}</p>
           {id === 'funil' && <BlocoFunil c={com.dados} />}{id === 'conversao' && <BlocoConversao c={com.dados} />}
           {id === 'ganhos_por_mes' && <BlocoGanhos c={com.dados} />}{id === 'motivos_perda' && <BlocoMotivos c={com.dados} />}
           {id === 'origem_leads' && <BlocoOrigem c={com.dados} />}
@@ -237,10 +237,10 @@ function AbaMeuPainel({ setErro }: { setErro: (m: string | null) => void }) {
       <div className="flex flex-wrap items-center gap-2">
         <Botao onClick={() => setEditando((v) => !v)}>{editando ? 'Fechar a escolha' : 'Escolher e ordenar os blocos'}</Botao>
         {!salvo && <Botao escuro onClick={() => void guardar()}>Guardar meu painel</Botao>}
-        <span className="text-xs k-suave">Vale só para você. Blocos que seu acesso não permite mostram um aviso.</span>
+        <span className="text-[13px] k-suave">Vale só para você. Blocos que seu acesso não permite mostram um aviso.</span>
       </div>
       {editando && (
-        <ul className="rounded-xl border border-black/[0.08] divide-y divide-black/[0.06]">
+        <ul className="rounded-xl border border-linha divide-y divide-linha">
           {blocos.map((b, i) => (
             <li key={b.id} className="flex items-center gap-3 px-3 py-2 text-sm">
               <label className="flex items-center gap-2 mr-auto">

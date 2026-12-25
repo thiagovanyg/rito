@@ -67,15 +67,15 @@ function BarraLista({ itens }: { itens: Array<{ chave: string; rotulo: ReactNode
     <ul className="space-y-2.5">
       {itens.map((i) => (
         <li key={i.chave}>
-          <div className="flex items-baseline justify-between gap-3 text-xs">
-            <span className="text-neutral-600 truncate">{i.rotulo}</span>
-            <span className="font-semibold text-[#1c2026] tabular-nums shrink-0">
+          <div className="flex items-baseline justify-between gap-3 text-[13px]">
+            <span className="text-apoio truncate">{i.rotulo}</span>
+            <span className="font-semibold text-tinta tabular-nums shrink-0">
               {inteiro.format(i.valor)}
               {i.sufixo}
             </span>
           </div>
-          <div className="mt-1 h-1.5 rounded-full bg-[#f3f1ec] overflow-hidden">
-            <div className="h-full rounded-full bg-[#1c2026]" style={{ width: `${(i.valor / max) * 100}%` }} />
+          <div className="mt-1 h-1.5 rounded-full bg-recuo overflow-hidden">
+            <div className="h-full rounded-full bg-botao" style={{ width: `${(i.valor / max) * 100}%` }} />
           </div>
         </li>
       ))}
@@ -105,13 +105,13 @@ export function PaginaJurimetria() {
   }, []);
 
   if (carregando && !dados) {
-    return <div className="text-sm text-neutral-500">Calculando a jurimetria da carteira...</div>;
+    return <div className="text-sm text-apoio">Calculando a jurimetria da carteira...</div>;
   }
   if (erro && !dados) {
     return (
-      <div className="bg-white rounded-2xl border border-black/[0.06] p-6 text-sm text-[#9b2c2c]">
+      <div className="k-cartao text-sm text-vermelho">
         {erro}
-        <button type="button" onClick={() => void carregar()} className="ml-3 underline cursor-pointer">
+        <button type="button" onClick={() => void carregar()} className="k-botao k-botao-mini self-start mt-3 text-tinta">
           Tentar de novo
         </button>
       </div>
@@ -194,7 +194,7 @@ export function PaginaJurimetria() {
               chave: t.tribunal,
               rotulo: (
                 <span className="uppercase font-medium">
-                  {String(t.tribunal).toUpperCase()} <span className="text-neutral-400 normal-case">({numero(t.ativos)} {t.ativos === 1 ? 'ativo' : 'ativos'})</span>
+                  {String(t.tribunal).toUpperCase()} <span className="text-apoio normal-case">({numero(t.ativos)} {t.ativos === 1 ? 'ativo' : 'ativos'})</span>
                 </span>
               ),
               valor: t.n,
@@ -222,20 +222,20 @@ export function PaginaJurimetria() {
 
         <Secao titulo="Valor da causa por tribunal" icone={<Coins className="w-4 h-4" />} vazio={!valor_causa.por_tribunal.length}>
           <div className="overflow-x-auto">
-            <table className="w-full text-xs">
+            <table className="w-full text-[13px]">
               <thead>
-                <tr className="text-left text-neutral-400">
+                <tr className="text-left text-apoio">
                   <th className="font-medium pb-2">Tribunal</th>
                   <th className="font-medium pb-2 text-right">Total</th>
                   <th className="font-medium pb-2 text-right">Mediana</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-black/[0.05]">
+              <tbody className="divide-y divide-linha">
                 {valor_causa.por_tribunal.map((t) => (
                   <tr key={t.tribunal}>
-                    <td className="py-2 font-medium text-neutral-600">{String(t.tribunal).toUpperCase()}</td>
-                    <td className="py-2 text-right font-semibold text-[#1c2026] tabular-nums">{dinheiro(t.total)}</td>
-                    <td className="py-2 text-right text-neutral-500 tabular-nums">{dinheiro(t.valor_mediana)}</td>
+                    <td className="py-2 font-medium text-apoio">{String(t.tribunal).toUpperCase()}</td>
+                    <td className="py-2 text-right font-semibold text-tinta tabular-nums">{dinheiro(t.total)}</td>
+                    <td className="py-2 text-right text-apoio tabular-nums">{dinheiro(t.valor_mediana)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -244,9 +244,9 @@ export function PaginaJurimetria() {
         </Secao>
 
         <Secao titulo="Concentração por nº de processos" icone={<Users className="w-4 h-4" />} vazio={!clientes.por_processos.top.length}>
-          <p className="text-[11px] text-neutral-400 mb-3">
+          <p className="text-[13px] text-apoio mb-3">
             {numero(clientes.com_processo)} clientes com processo. O topo {clientes.por_processos.top.length} concentra{' '}
-            <strong className="text-[#1c2026]">{inteiro.format(clientes.por_processos.parcela_top)}%</strong> dos
+            <strong className="text-tinta">{inteiro.format(clientes.por_processos.parcela_top)}%</strong> dos
             vínculos. Clientes anônimos (sem identificação).
           </p>
           <BarraLista
@@ -260,9 +260,9 @@ export function PaginaJurimetria() {
         </Secao>
 
         <Secao titulo="Concentração por valor da causa" icone={<Coins className="w-4 h-4" />} vazio={!clientes.por_valor.top.length}>
-          <p className="text-[11px] text-neutral-400 mb-3">
+          <p className="text-[13px] text-apoio mb-3">
             O topo {clientes.por_valor.top.length} concentra{' '}
-            <strong className="text-[#1c2026]">{inteiro.format(clientes.por_valor.parcela_top)}%</strong> do valor.
+            <strong className="text-tinta">{inteiro.format(clientes.por_valor.parcela_top)}%</strong> do valor.
             Clientes anônimos (sem identificação).
           </p>
           <ul className="space-y-2.5">
@@ -270,14 +270,14 @@ export function PaginaJurimetria() {
               const max = Math.max(1, ...clientes.por_valor.top.map((x) => x.valor ?? 0));
               return (
                 <li key={`v${c.posicao}`}>
-                  <div className="flex items-baseline justify-between gap-3 text-xs">
-                    <span className="text-neutral-600">Cliente #{c.posicao}</span>
-                    <span className="font-semibold text-[#1c2026] tabular-nums shrink-0">
-                      {dinheiro(c.valor)} <span className="text-neutral-400">({inteiro.format(c.parcela)}%)</span>
+                  <div className="flex items-baseline justify-between gap-3 text-[13px]">
+                    <span className="text-apoio">Cliente #{c.posicao}</span>
+                    <span className="font-semibold text-tinta tabular-nums shrink-0">
+                      {dinheiro(c.valor)} <span className="text-apoio">({inteiro.format(c.parcela)}%)</span>
                     </span>
                   </div>
-                  <div className="mt-1 h-1.5 rounded-full bg-[#f3f1ec] overflow-hidden">
-                    <div className="h-full rounded-full bg-[#1e6a52]" style={{ width: `${((c.valor ?? 0) / max) * 100}%` }} />
+                  <div className="mt-1 h-1.5 rounded-full bg-recuo overflow-hidden">
+                    <div className="h-full rounded-full bg-botao" style={{ width: `${((c.valor ?? 0) / max) * 100}%` }} />
                   </div>
                 </li>
               );
@@ -286,7 +286,7 @@ export function PaginaJurimetria() {
         </Secao>
       </div>
 
-      <div className="flex flex-wrap items-center gap-4 text-[11px] text-neutral-400">
+      <div className="flex flex-wrap items-center gap-4 text-[13px] text-apoio">
         <span className="flex items-center gap-1.5">
           <Lock className="w-3.5 h-3.5" /> {numero(volume.sigilosos)} em segredo de justiça (só contados)
         </span>
