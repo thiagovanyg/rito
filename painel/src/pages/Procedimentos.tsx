@@ -1,13 +1,14 @@
 // Quadros de trabalho do escritório: cada um é um item do menu, na seção do setor dele.
 // O quadro escolhido fica no endereço (?quadro=3#procedimentos), para voltar, recarregar e mandar o link.
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Plus, Workflow } from 'lucide-react';
+import { Columns3, Plus, Workflow } from 'lucide-react';
 import { equipeApi, type SessaoRito } from '../lib/api';
 import { fluxosApi, type FluxoComFases, type Setor } from '../lib/api-fluxos';
 import { EVENTO_QUADRO, EVENTO_QUADROS_MUDOU, irParaQuadro, quadroDoEndereco } from '../lib/quadros';
-import { Botao, Campo, Chips, Modal, Pagina, Topo, Vazio } from '../ui/kit';
+import { Botao, Campo, Modal, Pagina, Topo, Vazio } from '../ui/kit';
 import type { Opcao } from '../components/fluxos/CamposFormulario';
 import { mensagem } from '../components/fluxos/Modais';
+import { MenuSuspenso } from '../components/fluxos/MenuSuspenso';
 import { ImportarModelo } from '../components/fluxos/ImportarModelo';
 import { PaginaFluxo } from './Fluxo';
 import { PaginaFluxoConfig, SETORES, type AbaConfig } from './FluxoConfig';
@@ -72,12 +73,16 @@ export function PaginaProcedimentos({ sessao }: { sessao: SessaoRito }) {
 
   return (
     <Pagina>
-      {/* no computador os quadros ficam no menu da esquerda; no celular, também aqui */}
+      {/* no computador os quadros ficam no menu da esquerda; no celular, também aqui, recolhidos num botão */}
       {escolhido && (
-        <div className="md:hidden" style={{ marginBottom: 12 }}>
-          <Chips valor={String(escolhido.id)} onChange={(id) => irParaQuadro(Number(id))}
-            opcoes={fluxos.map((f) => ({ id: String(f.id), rotulo: f.nome }))} />
-        </div>
+        <nav className="fx-nav fx-trocar md:hidden!" aria-label="Trocar de quadro">
+          <MenuSuspenso rotulo="Trocar de quadro" icone={Columns3}>
+            {(fechar) => fluxos.map((f) => (
+              <button key={f.id} type="button" className="fx-opcao" data-ativo={f.id === escolhido.id} aria-current={f.id === escolhido.id ? 'page' : undefined}
+                onClick={() => { fechar(); irParaQuadro(f.id); }}>{f.nome}</button>
+            ))}
+          </MenuSuspenso>
+        </nav>
       )}
       <div>{corpo}</div>
       {novo && <NovoQuadro onFechar={() => setNovo(false)} onCriado={(id) => { setNovo(false); carregar(); irParaQuadro(id); setConfigurando({ aba: 'fases' }); }}

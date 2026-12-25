@@ -115,6 +115,7 @@
 .fx-nav .fx-menu-botao { height: 34px; border-radius: 10px; }
 .fx-nav .fx-menu-caixa { left: auto; right: 0; gap: 2px; }
 .fx-nav .fx-menu-caixa .fx-opcao { height: auto; min-height: 36px; padding: 7px 10px; color: var(--sl-tinta); font-size: 14px; }
+.fx-nav .fx-menu-caixa .fx-opcao[data-ativo='true'] { color: var(--sl-interno); }
 .fx-filtros { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 14px; }
 .fx-menu { position: relative; }
 .fx-menu-botao, .fx-limpar { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 999px; font-size: 13px; font-weight: 500; color: var(--sl-suave); cursor: pointer; }

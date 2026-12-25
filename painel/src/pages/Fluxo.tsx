@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent } from 'react';
 import {
   Archive, ArrowRightLeft, ArrowUpDown, CalendarClock, CalendarDays, Check, Columns3, Copy, Download, Eye, EyeOff, FileText,
-  FileUp, Layers, List, MoreHorizontal, Plus, Settings, SlidersHorizontal, Tag, TextCursorInput, User, X, Zap,
+  ChevronDown, FileUp, Layers, List, MoreHorizontal, Plus, Settings, SlidersHorizontal, Tag, TextCursorInput, User, X, Zap,
 } from 'lucide-react';
 import type { SessaoRito } from '../lib/api';
 import { fluxosApi, type CampoFluxo, type Card, type DetalheFluxo, type Fase, type FluxoComFases, type GrupoDuplicado } from '../lib/api-fluxos';
@@ -53,6 +53,7 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
   const [escondidas, setEscondidas] = useState<number[]>(() => escondidasSalvas(sessao.usuario.id, id));
   const { fila } = useSyncExternalStore(adiados.assinar, adiados.estado);
   const [visao, setVisao] = useState<'kanban' | 'lista'>('kanban');
+  const [opcoes, setOpcoes] = useState(false); // celular: como ver, configurar, busca e filtros ficam recolhidos
   const [texto, setTexto] = useState('');
   const [filtros, setFiltros] = useState(FILTROS_VAZIOS);
   const [editarFase, setEditarFase] = useState<Fase | 'nova' | null>(null);
@@ -328,6 +329,7 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
 
   const filtro = (chave: string, v: string) => setFiltros((f) => ({ ...f, [chave]: v }));
   const nFiltros = Object.values(filtros).filter(Boolean).length;
+  const ligados = nFiltros + (texto.trim() ? 1 : 0); // com a busca: o que o botão Ações avisa quando está recolhido
   const datas = (chave: string, rotulo: string) => (
     <Campo rotulo={rotulo}><input className="k-input" type="date" value={filtros[chave] || ''} onChange={(e) => filtro(chave, e.target.value)} /></Campo>
   );
@@ -339,11 +341,16 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
     <>
       <Topo titulo={fluxo.nome} sub={fluxo.descricao || undefined} acoes={(
         <>
+          <button type="button" className="k-botao md:hidden!" aria-expanded={opcoes} aria-controls="opcoes-do-quadro" onClick={() => setOpcoes((v) => !v)}>
+            Ações{ligados ? ` · ${ligados} ${ligados > 1 ? 'filtros' : 'filtro'}` : arquivados ? ' · Arquivados' : ''}
+            <ChevronDown className={`w-4 h-4 ${opcoes ? 'rotate-180' : ''}`} />
+          </button>
           <Botao escuro icone={Plus} onClick={() => setNovo(true)} disabled={!fluxo.ativo || !fases.length}>Novo</Botao>
         </>
       )} />
 
-      {/* tudo à vista: como ver e o que configurar */}
+      {/* no computador, tudo à vista: como ver e o que configurar; no celular, abre pelo botão Ações */}
+      <div id="opcoes-do-quadro" className={opcoes ? '' : 'max-md:hidden'}>
       <nav className="fx-nav" aria-label="Visualização e configuração do quadro">
         {([['kanban', 'Quadro', Columns3], ['lista', 'Lista', List], ['arquivados', 'Arquivados', Archive]] as const).map(([v, rotulo, Icone]) => {
           const ativo = v === (arquivados ? 'arquivados' : visao);
@@ -433,6 +440,7 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
           )}
         </MenuSuspenso>
         {nFiltros > 0 && <button type="button" className="fx-limpar" onClick={() => setFiltros(FILTROS_VAZIOS)}><X className="w-3.5 h-3.5" />Limpar filtros</button>}
+      </div>
       </div>
 
       {erro && <div className="k-modal-erro" role="alert">{erro} <Botao onClick={() => { setErro(''); void carregar(); }}>Tentar de novo</Botao></div>}
