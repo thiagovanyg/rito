@@ -17,6 +17,7 @@ import {
 } from '../lib/api-faturamento';
 import { formatarDataCurta } from '../lib/format';
 import { confirmar } from '../ui/perguntas';
+import { Abas } from '../ui/kit';
 
 type Aba = 'resumo' | 'processos' | 'horas' | 'cobranca';
 
@@ -61,19 +62,19 @@ export function PaginaCaso({ sessao, casoId, onVoltar, onLancarHoras }: Props) {
 
   return (
     <div className="space-y-5">
-      <button type="button" onClick={onVoltar} className="inline-flex items-center gap-1.5 text-xs text-neutral-500 hover:text-[#1c2026] cursor-pointer">
+      <button type="button" onClick={onVoltar} className="inline-flex items-center gap-1.5 text-[13px] text-apoio hover:text-tinta cursor-pointer">
         <ArrowLeft className="w-3.5 h-3.5" /> {caso?.cliente_nome || 'Voltar'}
       </button>
 
       {erro && (
-        <div className="flex items-start gap-2.5 rounded-2xl bg-red-50 border border-red-200 p-3.5 text-sm text-red-800">
+        <div className="flex items-start gap-2.5 rounded-[var(--rito-canto)] bg-vermelho/10 border border-vermelho/30 p-3.5 text-sm text-vermelho">
           <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
           <span className="flex-1">{erro}</span>
           <button type="button" onClick={() => setErro(null)} className="cursor-pointer" aria-label="Fechar erro"><X className="w-3.5 h-3.5" /></button>
         </div>
       )}
       {aviso && (
-        <div className="flex items-center justify-between rounded-2xl bg-[#dff2ea] border border-[#bde3d3] px-4 py-3 text-xs font-medium text-[#174f3d]">
+        <div className="flex items-center justify-between rounded-[var(--rito-canto)] bg-verde/10 border border-verde/30 px-4 py-3 text-[13px] font-medium text-verde">
           <span>{aviso}</span>
           <button type="button" onClick={() => setAviso(null)} className="cursor-pointer" aria-label="Fechar aviso"><X className="w-3.5 h-3.5" /></button>
         </div>
@@ -83,35 +84,24 @@ export function PaginaCaso({ sessao, casoId, onVoltar, onLancarHoras }: Props) {
         <>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <div className="flex items-center gap-2 text-[11px] text-neutral-500">
-                <FolderOpen className="w-3.5 h-3.5 text-[#e07a5f]" />
+              <div className="flex items-center gap-2 text-[13px] text-apoio">
+                <FolderOpen className="w-3.5 h-3.5 text-apoio" />
                 {caso.cliente_nome} › Caso{caso.codigo ? ` ${caso.codigo}` : ''}
-                {caso.situacao === 'encerrado' && <span className="rounded-full bg-[#f3f1ec] px-2 py-0.5 text-[10px]">encerrado em {formatarDataCurta(caso.encerrado_em)}</span>}
+                {caso.situacao === 'encerrado' && <span className="k-pilula" data-tom="suave" data-sem-ponto="true">encerrado em {formatarDataCurta(caso.encerrado_em)}</span>}
               </div>
-              <h1 className="text-2xl font-semibold tracking-tight text-[#1c2026] mt-1">{caso.titulo}</h1>
-              <p className="text-xs text-neutral-500 mt-0.5">
+              <h1 className="text-2xl font-semibold tracking-tight text-tinta mt-1">{caso.titulo}</h1>
+              <p className="text-[13px] text-apoio mt-0.5">
                 {caso.area ? `${caso.area} · ` : ''}Responsável: {caso.responsavel_nome || '—'} · aberto em {formatarDataCurta(caso.aberto_em)}
               </p>
             </div>
             {HORAS_VISIVEIS && caso.situacao === 'ativo' && (
-              <button type="button" onClick={() => onLancarHoras(caso.id)} className="inline-flex items-center gap-1.5 rounded-full bg-[#e07a5f] hover:bg-[#c46247] text-white px-4 py-2 text-xs font-medium cursor-pointer shadow-xs">
+              <button type="button" onClick={() => onLancarHoras(caso.id)} className="k-botao k-botao-escuro">
                 <Clock className="w-3.5 h-3.5" /> Lançar horas neste caso
               </button>
             )}
           </div>
 
-          <div className="flex gap-1.5 border-b border-black/[0.06]">
-            {abas.map(([id, rotulo]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setAba(id)}
-                className={`px-3.5 py-2 text-xs font-medium -mb-px border-b-2 cursor-pointer ${aba === id ? 'border-[#e07a5f] text-[#1c2026]' : 'border-transparent text-neutral-500 hover:text-[#1c2026]'}`}
-              >
-                {rotulo}
-              </button>
-            ))}
-          </div>
+          <Abas opcoes={abas.map(([id, rotulo]) => ({ id, rotulo }))} valor={aba} onChange={setAba} />
 
           {aba === 'resumo' && (
             <AbaResumo sessao={sessao} caso={caso} onSalvo={(k, msg) => { setCaso(k); setAviso(msg); }} onErro={setErro} />
@@ -127,8 +117,8 @@ export function PaginaCaso({ sessao, casoId, onVoltar, onLancarHoras }: Props) {
   );
 }
 
-const INPUT = 'w-full rounded-xl border border-black/[0.08] bg-white px-3 py-2 text-sm focus:outline-none focus:border-[#e07a5f] disabled:bg-[#faf9f7]';
-const CARTAO = 'rounded-[26px] border border-black/[0.06] bg-white p-5';
+const INPUT = 'k-input';
+const CARTAO = 'k-cartao';
 
 function AbaResumo({ sessao, caso, onSalvo, onErro }: { sessao: SessaoRito; caso: Caso; onSalvo: (k: Caso, msg: string) => void; onErro: (m: string) => void }) {
   const pode = sessao.permissoes.advogado;
@@ -178,36 +168,36 @@ function AbaResumo({ sessao, caso, onSalvo, onErro }: { sessao: SessaoRito; caso
 
   return (
     <form onSubmit={salvar} className={`${CARTAO} space-y-3 max-w-2xl`}>
-      <label className="block text-xs text-neutral-600 space-y-1">
+      <label className="block text-[13px] text-apoio space-y-1">
         <span>Título</span>
         <input value={titulo} onChange={(e) => setTitulo(e.target.value)} maxLength={200} disabled={!pode} className={INPUT} />
       </label>
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-        <label className="block text-xs text-neutral-600 space-y-1">
+        <label className="block text-[13px] text-apoio space-y-1">
           <span>Código da pasta</span>
           <input value={codigo} onChange={(e) => setCodigo(e.target.value)} maxLength={50} disabled={!pode} className={INPUT} />
         </label>
-        <label className="block text-xs text-neutral-600 space-y-1">
+        <label className="block text-[13px] text-apoio space-y-1">
           <span>Área</span>
           <input value={area} onChange={(e) => setArea(e.target.value)} maxLength={80} disabled={!pode} className={INPUT} />
         </label>
-        <label className="block text-xs text-neutral-600 space-y-1">
+        <label className="block text-[13px] text-apoio space-y-1">
           <span>Responsável</span>
           <select value={responsavel} onChange={(e) => setResponsavel(e.target.value)} disabled={!pode} className={INPUT}>
             {responsaveis.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
           </select>
         </label>
       </div>
-      <label className="block text-xs text-neutral-600 space-y-1">
+      <label className="block text-[13px] text-apoio space-y-1">
         <span>Observações internas</span>
-        <textarea value={obs} onChange={(e) => setObs(e.target.value)} rows={3} maxLength={2000} disabled={!pode} className={INPUT} />
+        <textarea value={obs} onChange={(e) => setObs(e.target.value)} rows={3} maxLength={2000} disabled={!pode} className="k-textarea" />
       </label>
       {pode && (
         <div className="flex flex-wrap justify-between gap-2 pt-1">
-          <button type="button" onClick={() => void alternarSituacao()} className="rounded-full px-4 py-2 text-xs text-neutral-600 border border-black/[0.08] hover:bg-[#f6f5f2] cursor-pointer">
+          <button type="button" onClick={() => void alternarSituacao()} className="k-botao">
             {caso.situacao === 'ativo' ? 'Encerrar caso' : 'Reabrir caso'}
           </button>
-          <button type="submit" disabled={salvando || !titulo.trim()} className="rounded-full bg-[#1c2026] text-white px-4 py-2 text-xs font-medium disabled:opacity-40 cursor-pointer">
+          <button type="submit" disabled={salvando || !titulo.trim()} className="k-botao k-botao-escuro">
             {salvando ? 'Salvando…' : 'Salvar'}
           </button>
         </div>
@@ -277,23 +267,23 @@ function AbaProcessos({
               <option key={p.id} value={p.id}>{p.numero_cnj}{p.classe ? ` · ${p.classe}` : ''}{p.caso_id ? ' (em outro caso)' : ''}</option>
             ))}
           </select>
-          <button type="button" onClick={() => void ligar()} disabled={!escolhido} className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[#1c2026] text-white px-4 py-2 text-xs font-medium disabled:opacity-40 cursor-pointer">
+          <button type="button" onClick={() => void ligar()} disabled={!escolhido} className="k-botao k-botao-escuro justify-center">
             <Link2 className="w-3.5 h-3.5" /> Ligar
           </button>
         </div>
       )}
       {processos.length === 0 ? (
-        <p className="text-xs text-neutral-400 py-4 text-center">Nenhum processo neste caso{HORAS_VISIVEIS ? ' (consultoria também pode ter horas lançadas)' : ''}.</p>
+        <p className="text-[13px] text-apoio py-4 text-center">Nenhum processo neste caso{HORAS_VISIVEIS ? ' (consultoria também pode ter horas lançadas)' : ''}.</p>
       ) : (
-        <ul className="divide-y divide-black/[0.05] rounded-2xl border border-black/[0.06]">
+        <ul className="divide-y divide-linha rounded-[var(--rito-canto)] border border-linha">
           {processos.map((p) => (
-            <li key={p.id} className="flex items-center justify-between gap-3 px-4 py-2.5 text-xs">
+            <li key={p.id} className="flex items-center justify-between gap-3 px-4 py-2.5 text-[13px]">
               <span className="min-w-0">
-                <span className="font-mono font-medium text-[#1c2026]">{p.numero_cnj}</span>
-                <span className="text-neutral-500">{p.classe ? ` · ${p.classe}` : ''}{p.tribunal ? ` · ${p.tribunal.toUpperCase()}` : ''}{p.arquivado_em ? ' · arquivado' : ''}</span>
+                <span className="font-mono font-medium text-tinta">{p.numero_cnj}</span>
+                <span className="text-apoio">{p.classe ? ` · ${p.classe}` : ''}{p.tribunal ? ` · ${p.tribunal.toUpperCase()}` : ''}{p.arquivado_em ? ' · arquivado' : ''}</span>
               </span>
               {pode && (
-                <button type="button" onClick={() => void soltar(p)} className="p-1.5 rounded-full hover:bg-[#f6f5f2] text-neutral-500 cursor-pointer" aria-label="Tirar do caso" title="Tirar do caso">
+                <button type="button" onClick={() => void soltar(p)} className="k-botao k-botao-icone" aria-label="Tirar do caso" title="Tirar do caso">
                   <Unlink className="w-3.5 h-3.5" />
                 </button>
               )}
@@ -322,26 +312,26 @@ function AbaHoras({ caso }: { caso: Caso }) {
     return m;
   }, [lista]);
 
-  if (lista === null) return <div className="text-xs text-neutral-400">Carregando…</div>;
+  if (lista === null) return <div className="text-[13px] text-apoio">Carregando…</div>;
   return (
     <div className={`${CARTAO} space-y-4`}>
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-3 text-xs">
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-3 text-[13px]">
         <Numero rotulo="Total lançado" valor={formatarDuracao(totais?.minutos || 0)} />
         <Numero rotulo="Faturável" valor={formatarDuracao(totais?.minutos_faturaveis || 0)} />
         <Numero rotulo="Em aberto" valor={formatarDuracao(porSituacao.aberto || 0)} />
         <Numero rotulo="Aprovado" valor={formatarDuracao(porSituacao.aprovado || 0)} />
         <Numero rotulo="Faturado" valor={formatarDuracao(porSituacao.faturado || 0)} />
       </div>
-      {totais?.valor_centavos !== undefined && <div className="text-xs text-neutral-500">Valor das horas faturáveis: <strong className="text-[#1c2026]">{formatarReais(totais.valor_centavos)}</strong></div>}
-      <p className="text-[11px] text-neutral-400">Mostra as horas que você pode ver neste caso (as suas e, com permissão de revisão, as da equipe). Últimos 500 lançamentos.</p>
+      {totais?.valor_centavos !== undefined && <div className="text-[13px] text-apoio">Valor das horas faturáveis: <strong className="text-tinta">{formatarReais(totais.valor_centavos)}</strong></div>}
+      <p className="text-[13px] text-apoio">Mostra as horas que você pode ver neste caso (as suas e, com permissão de revisão, as da equipe). Últimos 500 lançamentos.</p>
       {lista.length > 0 && (
-        <ul className="divide-y divide-black/[0.05] rounded-2xl border border-black/[0.06]">
+        <ul className="divide-y divide-linha rounded-[var(--rito-canto)] border border-linha">
           {lista.slice(0, 20).map((a) => (
-            <li key={a.id} className="flex items-start gap-3 px-4 py-2.5 text-xs">
+            <li key={a.id} className="flex items-start gap-3 px-4 py-2.5 text-[13px]">
               <span className="w-14 shrink-0 font-semibold tabular-nums">{formatarDuracao(a.minutos)}</span>
-              <span className="w-20 shrink-0 text-neutral-500">{formatarDataCurta(a.data)}</span>
-              <span className="flex-1 min-w-0 break-words">{a.descricao}<span className="text-neutral-400"> · {a.usuario_nome}</span></span>
-              <span className="shrink-0 text-[10px] text-neutral-500">{a.situacao}</span>
+              <span className="w-20 shrink-0 text-apoio">{formatarDataCurta(a.data)}</span>
+              <span className="flex-1 min-w-0 break-words">{a.descricao}<span className="text-apoio"> · {a.usuario_nome}</span></span>
+              <span className="shrink-0 text-[13px] text-apoio">{a.situacao}</span>
             </li>
           ))}
         </ul>
@@ -352,9 +342,9 @@ function AbaHoras({ caso }: { caso: Caso }) {
 
 function Numero({ rotulo, valor }: { rotulo: string; valor: string }) {
   return (
-    <div className="rounded-2xl bg-[#f6f5f2] px-3 py-2.5">
-      <div className="text-[10px] text-neutral-500">{rotulo}</div>
-      <div className="text-base font-semibold tabular-nums text-[#1c2026]">{valor}</div>
+    <div className="rounded-[var(--rito-canto)] bg-recuo px-3 py-2.5">
+      <div className="text-[13px] text-apoio">{rotulo}</div>
+      <div className="text-base font-semibold tabular-nums text-tinta">{valor}</div>
     </div>
   );
 }

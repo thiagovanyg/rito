@@ -11,26 +11,26 @@ import { ComCitacoes } from '../components/PerguntarAutos';
 
 import { Botao, Paginado, Topo, Modal } from '../ui/kit';
 import { confirmar } from '../ui/perguntas';
-const CLASSE_INPUT = 'w-full rounded-2xl border border-black/10 bg-[#faf9f7] px-3.5 py-2 text-sm';
-const BOTAO = 'inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-medium transition cursor-pointer disabled:opacity-50 disabled:cursor-default';
-const PRIMARIO = `${BOTAO} bg-[#1c2026] hover:bg-black text-white`;
-const SECUNDARIO = `${BOTAO} bg-white border border-black/[0.08] hover:border-black/25 text-[#1c2026]`;
+const CLASSE_INPUT = 'k-input';
+const BOTAO = 'k-botao justify-center';
+const PRIMARIO = `${BOTAO} k-botao-escuro`;
+const SECUNDARIO = BOTAO;
 const mensagem = (e: unknown, padrao: string) => (e instanceof ErroApi ? e.message : padrao);
 const dataBr = (iso?: string | null) => (iso ? new Date(`${String(iso).slice(0, 10)}T12:00:00`).toLocaleDateString('pt-BR') : '');
 const TOM_RESULTADO: Record<string, string> = {
-  procedente: 'bg-[#dff2ea] text-[#174f3d]', provido: 'bg-[#dff2ea] text-[#174f3d]',
-  parcialmente_procedente: 'bg-[#f3f1ec] text-[#8a5a00]', parcialmente_provido: 'bg-[#f3f1ec] text-[#8a5a00]',
-  improcedente: 'bg-red-50 text-red-800', nao_provido: 'bg-red-50 text-red-800',
+  procedente: 'bg-verde/10 text-verde', provido: 'bg-verde/10 text-verde',
+  parcialmente_procedente: 'bg-amarelo/10 text-amarelo', parcialmente_provido: 'bg-amarelo/10 text-amarelo',
+  improcedente: 'bg-vermelho/10 text-vermelho', nao_provido: 'bg-vermelho/10 text-vermelho',
 };
 
-function Selo({ children, tom = 'bg-[#f3f1ec] text-neutral-600' }: { children: ReactNode; tom?: string }) {
-  return <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${tom}`}>{children}</span>;
+function Selo({ children, tom = 'bg-recuo text-apoio' }: { children: ReactNode; tom?: string }) {
+  return <span className={`rounded-[var(--rito-canto-etiqueta)] px-2 py-0.5 text-[13px] font-medium ${tom}`}>{children}</span>;
 }
 
 function MetaDecisao({ d }: { d: Pick<Decisao, 'tipo' | 'resultado' | 'tribunal' | 'data' | 'numero_cnj'> }) {
   return (
-    <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-neutral-500">
-      <Selo tom="bg-[#1c2026] text-white">{ROTULO_TIPO[d.tipo]}</Selo>
+    <div className="flex flex-wrap items-center gap-1.5 text-[13px] text-apoio">
+      <Selo tom="bg-botao text-botao-letra">{ROTULO_TIPO[d.tipo]}</Selo>
       {d.resultado && <Selo tom={TOM_RESULTADO[d.resultado]}>{ROTULO_RESULTADO[d.resultado]}</Selo>}
       {d.tribunal && <span className="uppercase">{d.tribunal}</span>}
       {d.data && <span>· {dataBr(d.data)}</span>}
@@ -80,34 +80,34 @@ export function PaginaJurisprudencia({ sessao }: { sessao: SessaoRito }) {
 
       <PerguntarAcervo filtros={{ tipo, resultado, tribunal, tema }} onAbrir={setAberta} />
 
-      <section className="card-superficie space-y-3 rounded-[26px] p-5">
+      <section className="k-cartao gap-3">
         <form onSubmit={(e) => { e.preventDefault(); setBusca(q.trim()); }} className="flex flex-wrap gap-2">
           <div className="relative min-w-[240px] flex-1">
-            <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-400" />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar no texto das decisões (ex.: negativação indevida dano moral)" className={`${CLASSE_INPUT} pl-9`} />
+            <Search className="absolute left-3 top-2.5 h-4 w-4 text-apoio" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar no texto das decisões (ex.: negativação indevida dano moral)" className={`${CLASSE_INPUT} pl-9!`} />
           </div>
-          <select value={tipo} onChange={(e) => setTipo(e.target.value)} className="rounded-2xl border border-black/10 bg-[#faf9f7] px-3 py-2 text-xs">
+          <select value={tipo} onChange={(e) => setTipo(e.target.value)} className="k-input w-auto!">
             <option value="">Todos os tipos</option>
             {(Object.keys(ROTULO_TIPO) as TipoAto[]).map((t) => <option key={t} value={t}>{ROTULO_TIPO[t]}</option>)}
           </select>
-          <select value={resultado} onChange={(e) => setResultado(e.target.value)} className="rounded-2xl border border-black/10 bg-[#faf9f7] px-3 py-2 text-xs">
+          <select value={resultado} onChange={(e) => setResultado(e.target.value)} className="k-input w-auto!">
             <option value="">Qualquer resultado</option>
             {(Object.keys(ROTULO_RESULTADO) as Resultado[]).map((r) => <option key={r} value={r}>{ROTULO_RESULTADO[r]}</option>)}
           </select>
-          <select value={tribunal} onChange={(e) => setTribunal(e.target.value)} className="rounded-2xl border border-black/10 bg-[#faf9f7] px-3 py-2 text-xs">
+          <select value={tribunal} onChange={(e) => setTribunal(e.target.value)} className="k-input w-auto!">
             <option value="">Todos os tribunais</option>
             {tribunais.map((t) => <option key={t} value={t}>{t.toUpperCase()}</option>)}
           </select>
-          <button type="submit" className={`${BOTAO} bg-[#1c2026] text-white`}><Search className="h-3.5 w-3.5" /> Buscar</button>
+          <button type="submit" className={PRIMARIO}><Search className="h-3.5 w-3.5" /> Buscar</button>
         </form>
         {tema && (
-          <p className="text-xs text-neutral-600">Tema: <Selo>{tema}</Selo> <button type="button" onClick={() => setTema('')} className="ml-1 text-[11px] text-neutral-500 underline cursor-pointer">limpar</button></p>
+          <p className="text-[13px] text-apoio">Tema: <Selo>{tema}</Selo> <button type="button" onClick={() => setTema('')} className="ml-1 text-[13px] text-apoio underline cursor-pointer">limpar</button></p>
         )}
 
         {!dados ? (
-          <p className="flex items-center gap-1.5 text-xs text-neutral-500"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Carregando…</p>
+          <p className="flex items-center gap-1.5 text-[13px] text-apoio"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Carregando…</p>
         ) : dados.decisoes.length === 0 ? (
-          <p className="text-xs text-neutral-500">
+          <p className="text-[13px] text-apoio">
             {dados.total === 0
               ? 'O acervo ainda está vazio. Importe as decisões dos seus processos ou adicione uma decisão.'
               : 'Nenhuma decisão com esses filtros.'}
@@ -116,20 +116,20 @@ export function PaginaJurisprudencia({ sessao }: { sessao: SessaoRito }) {
           <ul className="space-y-2">
             <Paginado itens={dados.decisoes} rotulo="decisões">{(visDadosdecisoes) => visDadosdecisoes.map((d) => (
               <li key={d.id}>
-                <button type="button" onClick={() => setAberta(d.id)} className="w-full rounded-2xl border border-black/[0.06] bg-white p-3.5 text-left transition hover:border-black/25 cursor-pointer">
+                <button type="button" onClick={() => setAberta(d.id)} className="w-full rounded-[var(--rito-canto)] border border-linha bg-solido p-3.5 text-left transition hover:border-contorno cursor-pointer">
                   <div className="flex items-start justify-between gap-3">
-                    <span className="text-sm font-medium text-[#1c2026]">{d.titulo}</span>
-                    <span className="shrink-0 text-[10px] text-neutral-400">{d.paginas} pág.</span>
+                    <span className="text-sm font-medium text-tinta">{d.titulo}</span>
+                    <span className="shrink-0 text-[13px] text-apoio">{d.paginas} pág.</span>
                   </div>
                   <MetaDecisao d={d} />
                   {(d.destaque || d.ementa) && (
-                    <p className="mt-1.5 line-clamp-3 text-xs leading-relaxed text-neutral-600">{d.destaque || d.ementa}</p>
+                    <p className="mt-1.5 line-clamp-3 text-[13px] leading-relaxed text-apoio">{d.destaque || d.ementa}</p>
                   )}
                   {d.temas.length > 0 && (
                     <div className="mt-1.5 flex flex-wrap gap-1">
                       {d.temas.slice(0, 5).map((t) => (
                         <span key={t} role="button" tabIndex={0} onClick={(e) => { e.stopPropagation(); setTema(t); }}
-                          className="rounded-full bg-[var(--r-sup-3)] px-2 py-0.5 text-[10px] text-[var(--r-tinta)] hover:bg-[#e4e4e8]">{t}</span>
+                          className="rounded-[var(--rito-canto-etiqueta)] bg-recuo px-2 py-0.5 text-[13px] text-tinta hover:bg-recuo-forte">{t}</span>
                       ))}
                     </div>
                   )}
@@ -154,7 +154,7 @@ export function PaginaJurisprudencia({ sessao }: { sessao: SessaoRito }) {
 
 function Faixa({ tipo, texto, onFechar }: { tipo: 'erro' | 'ok'; texto: string; onFechar: () => void }) {
   return (
-    <div className={`flex items-center justify-between gap-2 rounded-2xl px-4 py-2.5 text-xs ${tipo === 'erro' ? 'border border-red-200 bg-red-50 text-red-800' : 'bg-[#dff2ea] text-[#174f3d]'}`}>
+    <div className={`flex items-center justify-between gap-2 rounded-[var(--rito-canto)] px-4 py-2.5 text-[13px] ${tipo === 'erro' ? 'border border-vermelho/30 bg-vermelho/10 text-vermelho' : 'bg-verde/10 text-verde'}`}>
       <span>{texto}</span>
       <button type="button" onClick={onFechar} className="cursor-pointer"><X className="h-3.5 w-3.5" /></button>
     </div>
@@ -199,11 +199,11 @@ function Importar({ onFim }: { onFim: () => void }) {
   }
 
   return (
-    <section className="card-superficie space-y-2.5 rounded-[26px] p-5">
+    <section className="k-cartao gap-2.5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="flex items-center gap-2 text-base font-semibold text-[#1c2026]"><Download className="h-4 w-4 text-neutral-500" /> Importar dos meus processos</h2>
-          <p className="mt-0.5 max-w-2xl text-xs text-neutral-500">
+          <h2 className="flex items-center gap-2 text-base font-semibold text-tinta"><Download className="h-4 w-4 text-apoio" /> Importar dos meus processos</h2>
+          <p className="mt-0.5 max-w-2xl text-[13px] text-apoio">
             Baixa pelo MNI, com a sua credencial do PJe, as sentenças, acórdãos e decisões que ainda não estão no acervo. Petições,
             documentos das partes e processos em sigilo ficam de fora; CPF e CNPJ são mascarados.
           </p>
@@ -212,17 +212,17 @@ function Importar({ onFim }: { onFim: () => void }) {
           ? <button type="button" onClick={() => { parar.current = true; }} className={SECUNDARIO}><Loader2 className="h-3.5 w-3.5 animate-spin" /> Parar</button>
           : <button type="button" onClick={() => void importar()} className={PRIMARIO}><Download className="h-3.5 w-3.5" /> Importar decisões</button>}
       </div>
-      {erro && <p className="text-xs text-red-700">{erro}</p>}
+      {erro && <p className="text-[13px] text-vermelho">{erro}</p>}
       {placar && (
-        <div className="space-y-1 rounded-2xl bg-[#faf9f7] px-3.5 py-2.5 text-xs text-neutral-700">
+        <div className="space-y-1 rounded-[var(--rito-canto)] bg-recuo px-3.5 py-2.5 text-[13px] text-tinta">
           <p>
             <b>{placar.importadas}</b> importada(s){placar.ja_tinha ? ` · ${placar.ja_tinha} já estavam` : ''}{placar.erros.length ? ` · ${placar.erros.length} com erro` : ''}
             {rodando ? ` · faltam ${placar.restantes}` : placar.restantes ? ` · ${placar.restantes} ficaram para depois` : ' · nada mais a importar'}
           </p>
           {placar.sem_lista > 0 && (
-            <p className="text-[11px] text-[#8a5a00]">{placar.sem_lista} processo(s) ainda sem a lista de documentos: rode a coleta em Minha conta › Certificado e PJe e importe de novo.</p>
+            <p className="text-[13px] text-amarelo">{placar.sem_lista} processo(s) ainda sem a lista de documentos: rode a coleta em Minha conta › Certificado e PJe e importe de novo.</p>
           )}
-          {placar.erros.slice(0, 5).map((e, i) => <p key={i} className="text-[11px] text-red-700">{e.documento || 'Documento'}: {e.erro}</p>)}
+          {placar.erros.slice(0, 5).map((e, i) => <p key={i} className="text-[13px] text-vermelho">{e.documento || 'Documento'}: {e.erro}</p>)}
         </div>
       )}
     </section>
@@ -258,39 +258,39 @@ function PerguntarAcervo({ filtros, onAbrir }: { filtros: { tipo: string; result
   };
 
   return (
-    <section className="card-superficie space-y-3 rounded-[26px] p-5">
-      <h2 className="flex items-center gap-2 text-base font-semibold text-[#1c2026]"><MessageSquareQuote className="h-4 w-4 text-neutral-500" /> Perguntar ao acervo</h2>
+    <section className="k-cartao gap-3">
+      <h2 className="flex items-center gap-2 text-base font-semibold text-tinta"><MessageSquareQuote className="h-4 w-4 text-apoio" /> Perguntar ao acervo</h2>
       <form onSubmit={(e) => void enviar(e)} className="flex gap-2">
         <input value={pergunta} onChange={(e) => setPergunta(e.target.value)} maxLength={600}
           placeholder='Ex.: "já ganhamos dano moral por negativação indevida? Qual valor?"' className={`flex-1 ${CLASSE_INPUT}`} />
-        <button type="submit" disabled={lendo || pergunta.trim().length < 5} className={`${BOTAO} bg-[#1c2026] text-white`}>
+        <button type="submit" disabled={lendo || pergunta.trim().length < 5} className={PRIMARIO}>
           {lendo ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />} {lendo ? 'Lendo…' : 'Perguntar'}
         </button>
       </form>
-      {erro && <p className="text-xs text-red-700">{erro}</p>}
+      {erro && <p className="text-[13px] text-vermelho">{erro}</p>}
       {res && (
         <div className="space-y-2.5">
           {res.resposta && (
-            <div className="space-y-1 rounded-2xl border border-[var(--r-borda-forte)] bg-[var(--r-sup-3)] p-3">
+            <div className="space-y-1 rounded-[var(--rito-canto)] border border-[var(--r-borda-forte)] bg-recuo p-3">
               <ComCitacoes texto={res.resposta} onCitar={citar} />
-              {res.provedor && <p className="text-[10px] text-[var(--r-tinta)]">IA · {res.provedor}</p>}
+              {res.provedor && <p className="text-[13px] text-tinta">IA · {res.provedor}</p>}
             </div>
           )}
-          {res.aviso && <p className="text-[11px] text-neutral-600">{res.aviso}</p>}
+          {res.aviso && <p className="text-[13px] text-apoio">{res.aviso}</p>}
           {res.trechos.map((t: TrechoAcervo) => (
             <details key={t.n} id={`trecho-acervo-${t.n}`} open={destaque === t.n}
-              className={`rounded-xl border px-3 py-2 text-xs ${destaque === t.n ? 'border-[var(--r-borda-forte)] bg-white' : 'border-black/[0.06] bg-[#faf9f7]'}`}>
-              <summary className="cursor-pointer text-[#1c2026]">
-                <b className="text-[var(--r-tinta)]">[{t.n}]</b> {t.titulo}{t.numero_cnj ? ` · ${t.numero_cnj}` : ''}{t.tribunal ? ` · ${t.tribunal.toUpperCase()}` : ''}{t.data ? ` · ${dataBr(t.data)}` : ''} · pág. {t.pagina}
+              className={`rounded-[var(--rito-canto)] border px-3 py-2 text-[13px] ${destaque === t.n ? 'border-[var(--r-borda-forte)] bg-solido' : 'border-linha bg-recuo'}`}>
+              <summary className="cursor-pointer text-tinta">
+                <b className="text-tinta">[{t.n}]</b> {t.titulo}{t.numero_cnj ? ` · ${t.numero_cnj}` : ''}{t.tribunal ? ` · ${t.tribunal.toUpperCase()}` : ''}{t.data ? ` · ${dataBr(t.data)}` : ''} · pág. {t.pagina}
                 {t.resultado && <> · <Selo tom={TOM_RESULTADO[t.resultado]}>{ROTULO_RESULTADO[t.resultado]}</Selo></>}
               </summary>
-              <p className="mt-1.5 whitespace-pre-line text-[12px] leading-relaxed text-neutral-700">{t.texto}</p>
-              <button type="button" onClick={() => onAbrir(t.decisao_id)} className="mt-1.5 text-[11px] text-[var(--r-tinta)] underline cursor-pointer">Abrir a decisão inteira</button>
+              <p className="mt-1.5 whitespace-pre-line text-[13px] leading-relaxed text-tinta">{t.texto}</p>
+              <button type="button" onClick={() => onAbrir(t.decisao_id)} className="mt-1.5 text-[13px] text-tinta underline cursor-pointer">Abrir a decisão inteira</button>
             </details>
           ))}
         </div>
       )}
-      <p className="text-[10px] text-neutral-400">
+      <p className="text-[13px] text-apoio">
         À IA do escritório vão só os trechos que respondem à pergunta; resposta sem citação ou com número que não está nas decisões é descartada.
         Confira sempre na decisão.
       </p>
@@ -355,55 +355,55 @@ function DetalheDecisao({ id, sessao, onFechar, onMudou, onRemovida }: { id: num
   return (
     <Modal titulo={d?.titulo || 'Decisão'} onFechar={onFechar} largura={680}>
       <div className="space-y-4">
-        {erro && <p className="text-xs text-red-700">{erro}</p>}
-        {aviso && <p className="text-xs text-[#174f3d]">{aviso}</p>}
-        {!d ? <Loader2 className="h-4 w-4 animate-spin text-neutral-400" /> : (
+        {erro && <p className="text-[13px] text-vermelho">{erro}</p>}
+        {aviso && <p className="text-[13px] text-verde">{aviso}</p>}
+        {!d ? <Loader2 className="h-4 w-4 animate-spin text-apoio" /> : (
           <>
             <MetaDecisao d={d} />
-            {d.orgao && <p className="text-[11px] text-neutral-500">{d.orgao}</p>}
+            {d.orgao && <p className="text-[13px] text-apoio">{d.orgao}</p>}
 
-            <div className="space-y-1 rounded-2xl bg-[#faf9f7] p-3">
+            <div className="space-y-1 rounded-[var(--rito-canto)] bg-recuo p-3">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-medium text-neutral-500">
+                <span className="text-[13px] font-medium text-apoio">
                   Ementa{d.ementa_fonte === 'documento' ? ' (do acórdão)' : d.ementa_fonte === 'dispositivo' ? ' (dispositivo da decisão)' : d.ementa_fonte === 'ia' ? ' (escrita pela IA)' : ''}
                 </span>
-                {advogado && <button type="button" disabled={ocupado} onClick={() => void ementaIa()} className="text-[11px] text-[var(--r-tinta)] underline cursor-pointer disabled:opacity-50">Gerar ementa com IA</button>}
+                {advogado && <button type="button" disabled={ocupado} onClick={() => void ementaIa()} className="text-[13px] text-tinta underline cursor-pointer disabled:opacity-50">Gerar ementa com IA</button>}
               </div>
-              <p className="whitespace-pre-line text-[13px] leading-relaxed text-neutral-800">{d.ementa || 'Sem ementa.'}</p>
+              <p className="whitespace-pre-line text-[13px] leading-relaxed text-tinta">{d.ementa || 'Sem ementa.'}</p>
             </div>
 
             {advogado && (
               <div className="grid gap-3 md:grid-cols-2">
                 <label className="space-y-1">
-                  <span className="block text-[11px] font-medium text-neutral-500">Resultado</span>
+                  <span className="block text-[13px] font-medium text-apoio">Resultado</span>
                   <select value={d.resultado || ''} disabled={ocupado} onChange={(e) => void salvar({ resultado: (e.target.value || null) as Resultado | null }, 'Resultado salvo.')} className={CLASSE_INPUT}>
                     <option value="">Não identificado</option>
                     {(Object.keys(ROTULO_RESULTADO) as Resultado[]).map((r) => <option key={r} value={r}>{ROTULO_RESULTADO[r]}</option>)}
                   </select>
                 </label>
                 <label className="space-y-1">
-                  <span className="block text-[11px] font-medium text-neutral-500">Temas (separados por vírgula)</span>
+                  <span className="block text-[13px] font-medium text-apoio">Temas (separados por vírgula)</span>
                   <input value={temas} onChange={(e) => setTemas(e.target.value)} onBlur={() => void salvar({ temas: temas.split(',').map((x) => x.trim()).filter(Boolean) }, 'Temas salvos.')} className={CLASSE_INPUT} />
                 </label>
                 <label className="space-y-1 md:col-span-2">
-                  <span className="block text-[11px] font-medium text-neutral-500">Notas do escritório</span>
-                  <textarea value={notas} onChange={(e) => setNotas(e.target.value)} onBlur={() => notas !== (d.notas || '') && void salvar({ notas }, 'Notas salvas.')} rows={2} className={CLASSE_INPUT} placeholder="Ex.: boa para contestação em negativação" />
+                  <span className="block text-[13px] font-medium text-apoio">Notas do escritório</span>
+                  <textarea value={notas} onChange={(e) => setNotas(e.target.value)} onBlur={() => notas !== (d.notas || '') && void salvar({ notas }, 'Notas salvas.')} rows={2} className="k-textarea" placeholder="Ex.: boa para contestação em negativação" />
                 </label>
               </div>
             )}
 
             <div className="space-y-2">
-              <p className="text-[11px] font-medium text-neutral-500">Texto da decisão ({d.paginas} pág.) · CPF e CNPJ mascarados</p>
+              <p className="text-[13px] font-medium text-apoio">Texto da decisão ({d.paginas} pág.) · CPF e CNPJ mascarados</p>
               {d.paginas_texto.map((p, i) => (
-                <details key={i} open={d.paginas_texto.length <= 3} className="rounded-xl border border-black/[0.06] px-3 py-2">
-                  <summary className="cursor-pointer text-xs text-neutral-600">Página {i + 1}</summary>
-                  <p className="mt-1.5 whitespace-pre-line text-[12px] leading-relaxed text-neutral-700">{p}</p>
+                <details key={i} open={d.paginas_texto.length <= 3} className="rounded-[var(--rito-canto)] border border-linha px-3 py-2">
+                  <summary className="cursor-pointer text-[13px] text-apoio">Página {i + 1}</summary>
+                  <p className="mt-1.5 whitespace-pre-line text-[13px] leading-relaxed text-tinta">{p}</p>
                 </details>
               ))}
             </div>
 
             {advogado && (
-              <button type="button" onClick={() => void remover()} className="inline-flex items-center gap-1.5 text-xs text-red-700 hover:underline cursor-pointer">
+              <button type="button" onClick={() => void remover()} className="inline-flex items-center gap-1.5 text-[13px] text-vermelho hover:underline cursor-pointer">
                 <Trash2 className="h-3.5 w-3.5" /> Tirar do acervo
               </button>
             )}
@@ -459,13 +459,13 @@ function AdicionarDecisao({ onFechar, onSalvo }: { onFechar: () => void; onSalvo
           <input type="date" value={data} onChange={(e) => setData(e.target.value)} className={CLASSE_INPUT} />
         </div>
         <label className={`${CLASSE_INPUT} flex cursor-pointer items-center gap-2`}>
-          <FileUp className="h-4 w-4 shrink-0 text-neutral-500" />
-          <span className="truncate text-neutral-600">{arquivo ? arquivo.name : 'Enviar PDF, HTML ou texto (até 6 MB)'}</span>
+          <FileUp className="h-4 w-4 shrink-0 text-apoio" />
+          <span className="truncate text-apoio">{arquivo ? arquivo.name : 'Enviar PDF, HTML ou texto (até 6 MB)'}</span>
           <input type="file" accept=".pdf,.html,.htm,.txt,application/pdf,text/html,text/plain" className="hidden" onChange={(e) => setArquivo(e.target.files?.[0] || null)} />
         </label>
-        {!arquivo && <textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={6} placeholder="…ou cole aqui o texto da decisão" className={CLASSE_INPUT} />}
-        <p className="text-[10px] text-neutral-400">CPF e CNPJ são mascarados antes de guardar. Documento escaneado (sem texto) não entra: o Rito não faz OCR.</p>
-        {erro && <p className="text-xs text-red-700">{erro}</p>}
+        {!arquivo && <textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={6} placeholder="…ou cole aqui o texto da decisão" className="k-textarea" />}
+        <p className="text-[13px] text-apoio">CPF e CNPJ são mascarados antes de guardar. Documento escaneado (sem texto) não entra: o Rito não faz OCR.</p>
+        {erro && <p className="text-[13px] text-vermelho">{erro}</p>}
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onFechar} className={SECUNDARIO}>Cancelar</button>
           <button type="submit" disabled={salvando} className={PRIMARIO}>{salvando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <BookMarked className="h-3.5 w-3.5" />} Guardar no acervo</button>

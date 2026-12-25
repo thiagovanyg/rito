@@ -15,9 +15,9 @@ import {
   type TabelaHonorarios,
 } from '../lib/api-faturamento';
 
-const CARTAO = 'rounded-[26px] border border-black/[0.06] bg-white p-5 space-y-3';
-const INPUT = 'w-full rounded-xl border border-black/[0.08] bg-white px-3 py-2 text-sm focus:outline-none focus:border-[#e07a5f] disabled:bg-[#faf9f7]';
-const ROTULO = 'block text-xs text-neutral-600 space-y-1';
+const CARTAO = 'k-cartao gap-3';
+const INPUT = 'k-input';
+const ROTULO = 'block text-[13px] text-apoio space-y-1';
 
 const REGIMES: Array<{ id: Regime; rotulo: string; ajuda: string }> = [
   { id: 'por_hora', rotulo: 'Por hora', ajuda: 'cobra as horas faturáveis aprovadas pelo valor da hora; pode ter teto' },
@@ -122,18 +122,18 @@ export function CobrancaDoCaso({ sessao, caso, onAviso, onErro }: { sessao: Sess
     }
   }
 
-  if (!carregado) return <div className="text-xs text-neutral-400">Carregando…</div>;
+  if (!carregado) return <div className="text-[13px] text-apoio">Carregando…</div>;
 
   return (
     <div className="space-y-5 max-w-3xl">
       <form onSubmit={salvar} className={CARTAO}>
-        <div className="text-sm font-semibold text-[#1c2026]">Regime de cobrança</div>
-        {!definido && <p className="text-xs text-[#8a5a00] bg-[#fef3d6] rounded-xl px-3 py-2">{comHoras ? 'Sem regime definido: as horas são tratadas como “por hora” pela tabela padrão.' : 'Ainda sem forma de cobrança definida.'}</p>}
+        <div className="text-sm font-semibold text-tinta">Regime de cobrança</div>
+        {!definido && <p className="text-[13px] text-amarelo bg-amarelo/10 rounded-[var(--rito-canto)] px-3 py-2">{comHoras ? 'Sem regime definido: as horas são tratadas como “por hora” pela tabela padrão.' : 'Ainda sem forma de cobrança definida.'}</p>}
         <div className={`grid grid-cols-1 gap-2 ${comHoras ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
           {(comHoras ? REGIMES : REGIMES_SEM_HORAS).map((r) => (
-            <button key={r.id} type="button" disabled={!pode} onClick={() => setRegime(r.id)} className={`text-left rounded-2xl border px-3 py-2.5 cursor-pointer disabled:cursor-default ${regime === r.id ? 'border-[#e07a5f] bg-[#fff6f2]' : 'border-black/[0.08]'}`}>
-              <div className="text-xs font-semibold text-[#1c2026]">{r.rotulo}</div>
-              <div className="text-[10px] text-neutral-500">{r.ajuda}</div>
+            <button key={r.id} type="button" disabled={!pode} onClick={() => setRegime(r.id)} className={`text-left rounded-[var(--rito-canto)] border px-3 py-2.5 cursor-pointer disabled:cursor-default ${regime === r.id ? 'border-tinta bg-recuo' : 'border-linha'}`}>
+              <div className="text-[13px] font-semibold text-tinta">{r.rotulo}</div>
+              <div className="text-[13px] text-apoio">{r.ajuda}</div>
             </button>
           ))}
         </div>
@@ -150,7 +150,7 @@ export function CobrancaDoCaso({ sessao, caso, onAviso, onErro }: { sessao: Sess
               <span>Teto (opcional)</span>
               <div className="flex gap-2">
                 <input value={teto} onChange={(e) => setTeto(e.target.value)} disabled={!pode} inputMode="decimal" placeholder="R$" className={INPUT} />
-                <select value={tetoPeriodo} onChange={(e) => setTetoPeriodo(e.target.value as 'mensal' | 'total')} disabled={!pode} className={`${INPUT} w-32`}>
+                <select value={tetoPeriodo} onChange={(e) => setTetoPeriodo(e.target.value as 'mensal' | 'total')} disabled={!pode} className={`${INPUT} w-32!`}>
                   <option value="mensal">por mês</option>
                   <option value="total">no total</option>
                 </select>
@@ -163,7 +163,7 @@ export function CobrancaDoCaso({ sessao, caso, onAviso, onErro }: { sessao: Sess
                 <span>Valor fixo</span>
                 <div className="flex gap-2">
                   <input value={fixo} onChange={(e) => setFixo(e.target.value)} disabled={!pode} inputMode="decimal" placeholder="R$" className={INPUT} />
-                  <select value={periodicidade} onChange={(e) => setPeriodicidade(e.target.value as 'mensal' | 'unico')} disabled={!pode} className={`${INPUT} w-32`}>
+                  <select value={periodicidade} onChange={(e) => setPeriodicidade(e.target.value as 'mensal' | 'unico')} disabled={!pode} className={`${INPUT} w-32!`}>
                     <option value="mensal">por mês</option>
                     <option value="unico">uma vez</option>
                   </select>
@@ -180,7 +180,7 @@ export function CobrancaDoCaso({ sessao, caso, onAviso, onErro }: { sessao: Sess
               <span>Valor por processo</span>
               <div className="flex gap-2">
                 <input value={porProcesso} onChange={(e) => setPorProcesso(e.target.value)} disabled={!pode} inputMode="decimal" placeholder="R$" className={INPUT} />
-                <select value={periodicidadeProc} onChange={(e) => setPeriodicidadeProc(e.target.value as 'mensal' | 'unico')} disabled={!pode} className={`${INPUT} w-32`}>
+                <select value={periodicidadeProc} onChange={(e) => setPeriodicidadeProc(e.target.value as 'mensal' | 'unico')} disabled={!pode} className={`${INPUT} w-32!`}>
                   <option value="mensal">por mês</option>
                   <option value="unico">uma vez</option>
                 </select>
@@ -194,29 +194,29 @@ export function CobrancaDoCaso({ sessao, caso, onAviso, onErro }: { sessao: Sess
         </div>
         <label className={ROTULO}>
           <span>Observações da cobrança</span>
-          <textarea value={obs} onChange={(e) => setObs(e.target.value)} disabled={!pode} rows={2} maxLength={2000} className={INPUT} />
+          <textarea value={obs} onChange={(e) => setObs(e.target.value)} disabled={!pode} rows={2} maxLength={2000} className="k-textarea" />
         </label>
         {pode && (
           <div className="flex justify-end">
-            <button type="submit" className="inline-flex items-center gap-1.5 rounded-full bg-[#1c2026] text-white px-4 py-2 text-xs font-medium cursor-pointer"><Check className="w-3.5 h-3.5" /> Salvar cobrança</button>
+            <button type="submit" className="k-botao k-botao-escuro self-start"><Check className="w-3.5 h-3.5" /> Salvar cobrança</button>
           </div>
         )}
       </form>
 
       {comHoras && <div className={CARTAO}>
         <div>
-          <div className="text-sm font-semibold text-[#1c2026]">Valor da hora por profissional neste caso</div>
-          <p className="text-xs text-neutral-500">Passa na frente da tabela. Vale para os lançamentos novos (o valor fica congelado no lançamento).</p>
+          <div className="text-sm font-semibold text-tinta">Valor da hora por profissional neste caso</div>
+          <p className="text-[13px] text-apoio">Passa na frente da tabela. Vale para os lançamentos novos (o valor fica congelado no lançamento).</p>
         </div>
-        {valores.length === 0 && <p className="text-xs text-neutral-400">Nenhum valor próprio: vale a tabela.</p>}
+        {valores.length === 0 && <p className="text-[13px] text-apoio">Nenhum valor próprio: vale a tabela.</p>}
         {valores.map((v, i) => (
-          <div key={v.usuario_id} className="flex items-center gap-2 text-xs">
-            <span className="flex-1 text-[#1c2026]">{v.usuario_nome}</span>
+          <div key={v.usuario_id} className="flex items-center gap-2 text-[13px]">
+            <span className="flex-1 text-tinta">{v.usuario_nome}</span>
             {pode ? (
               <>
-                <input value={v.valor} onChange={(e) => setValores(valores.map((x, j) => (j === i ? { ...x, valor: e.target.value } : x)))} inputMode="decimal" className={`${INPUT} w-32 text-right tabular-nums`} aria-label={`Valor da hora de ${v.usuario_nome}`} />
-                <span className="text-neutral-500">/h</span>
-                <button type="button" onClick={() => setValores(valores.filter((_, j) => j !== i))} className="p-1.5 rounded-full hover:bg-red-50 text-neutral-500 cursor-pointer" aria-label={`Remover ${v.usuario_nome}`}><Trash2 className="w-3.5 h-3.5" /></button>
+                <input value={v.valor} onChange={(e) => setValores(valores.map((x, j) => (j === i ? { ...x, valor: e.target.value } : x)))} inputMode="decimal" className={`${INPUT} w-32! text-right tabular-nums`} aria-label={`Valor da hora de ${v.usuario_nome}`} />
+                <span className="text-apoio">/h</span>
+                <button type="button" onClick={() => setValores(valores.filter((_, j) => j !== i))} className="p-1.5 rounded-full hover:bg-vermelho/10 text-apoio cursor-pointer" aria-label={`Remover ${v.usuario_nome}`}><Trash2 className="w-3.5 h-3.5" /></button>
               </>
             ) : (
               <span className="tabular-nums">{formatarReais(lerReais(v.valor))}/h</span>
@@ -237,11 +237,11 @@ export function CobrancaDoCaso({ sessao, caso, onAviso, onErro }: { sessao: Sess
                 if (m) setValores([...valores, { usuario_id: m.id, usuario_nome: m.nome, valor: '' }]);
                 setNovoProf('');
               }}
-              className="inline-flex items-center justify-center gap-1.5 rounded-full border border-black/[0.08] px-4 py-2 text-xs disabled:opacity-40 cursor-pointer"
+              className="k-botao justify-center"
             >
               <Plus className="w-3.5 h-3.5" /> Incluir
             </button>
-            <button type="button" onClick={() => void salvarValores()} className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[#1c2026] text-white px-4 py-2 text-xs font-medium cursor-pointer"><Check className="w-3.5 h-3.5" /> Salvar valores</button>
+            <button type="button" onClick={() => void salvarValores()} className="k-botao k-botao-escuro justify-center"><Check className="w-3.5 h-3.5" /> Salvar valores</button>
           </div>
         )}
       </div>}

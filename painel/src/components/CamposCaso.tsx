@@ -3,8 +3,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { horasApi, type CasoParaLancar } from '../lib/api-faturamento';
 
-const INPUT = 'w-full rounded-xl border border-black/[0.08] bg-white px-3 py-2 text-sm focus:outline-none focus:border-[#e07a5f] disabled:bg-[#f6f5f2] disabled:text-neutral-400';
-const ROTULO = 'block space-y-1 text-[11px] font-medium text-neutral-600';
+const INPUT = 'k-input disabled:text-apoio';
+const ROTULO = 'block space-y-1 text-[13px] font-medium text-apoio';
 
 export function CamposCaso({
   casos,

@@ -88,22 +88,22 @@ export function BuscaPorOab() {
         </span>
       </div>
       <div className="flex flex-wrap items-end gap-3 mb-3">
-        <label className="text-xs">Número da OAB<input className="k-input block" value={numero} onChange={(e) => setNumero(e.target.value)} inputMode="numeric" placeholder="12345" /></label>
-        <label className="text-xs">UF<input className="k-input block w-16" value={uf} maxLength={2} onChange={(e) => setUf(e.target.value.toUpperCase())} /></label>
-        <label className="text-xs">De<input type="date" className="k-input block" value={inicio} max={fim} onChange={(e) => setInicio(e.target.value)} /></label>
-        <label className="text-xs">Até<input type="date" className="k-input block" value={fim} max={hoje} onChange={(e) => setFim(e.target.value)} /></label>
+        <label className="text-[13px]">Número da OAB<input className="k-input block" value={numero} onChange={(e) => setNumero(e.target.value)} inputMode="numeric" placeholder="12345" /></label>
+        <label className="text-[13px]">UF<input className="k-input block w-16" value={uf} maxLength={2} onChange={(e) => setUf(e.target.value.toUpperCase())} /></label>
+        <label className="text-[13px]">De<input type="date" className="k-input block" value={inicio} max={fim} onChange={(e) => setInicio(e.target.value)} /></label>
+        <label className="text-[13px]">Até<input type="date" className="k-input block" value={fim} max={hoje} onChange={(e) => setFim(e.target.value)} /></label>
         <Botao escuro disabled={buscando || !numero} onClick={() => void iniciar(inicio, fim, true)}>{buscando ? 'Buscando…' : 'Buscar'}</Botao>
       </div>
-      <p className="text-xs mb-3">No máximo 12 meses por busca.</p>
+      <p className="text-[13px] mb-3">No máximo 12 meses por busca.</p>
       {erro && <div className="k-aviso mb-3" data-tom="urgente">{erro}</div>}
       {aviso && <div className="k-aviso mb-3" data-tom="ok">{aviso}</div>}
       {busca?.estado === 'erro' && <div className="k-aviso mb-3" data-tom="urgente">O DJEN não respondeu: {busca.erro} Tente de novo daqui a pouco.</div>}
-      {anos.length > 0 && <ul className="text-xs mb-3 list-disc pl-5">{anos.map((a) => <li key={a}>{a}</li>)}</ul>}
+      {anos.length > 0 && <ul className="text-[13px] mb-3 list-disc pl-5">{anos.map((a) => <li key={a}>{a}</li>)}</ul>}
       {busca?.estado === 'pronta' && busca.completo === false && (
         <div className="k-aviso mb-3" data-tom="alerta">Havia publicações demais neste período e o DJEN entrega até um limite: pode haver processos que não vieram. Busque em períodos menores.</div>
       )}
       {busca?.estado === 'pronta' && busca.oab_monitorada === false && (
-        <p className="text-xs mb-3">Esta OAB ainda não está cadastrada. Peça ao responsável para cadastrá-la em Integrações › Tribunais e OABs, para receber as publicações novas daqui para frente.</p>
+        <p className="text-[13px] mb-3">Esta OAB ainda não está cadastrada. Peça ao responsável para cadastrá-la em Integrações › Tribunais e OABs, para receber as publicações novas daqui para frente.</p>
       )}
       {lista.length > 0 ? (
         <>
@@ -112,10 +112,10 @@ export function BuscaPorOab() {
             <Botao escuro disabled={!marcados.size} onClick={() => void cadastrar()}>Cadastrar {marcados.size || ''} marcado(s)</Botao>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-xs">
+            <table className="w-full text-[13px]">
               <thead><tr className="text-left"><th className="p-1" /><th className="p-1">Processo</th><th className="p-1">Tribunal e vara</th><th className="p-1">Classe</th><th className="p-1">Publicações</th><th className="p-1">Última</th><th className="p-1" /></tr></thead>
               <tbody>{lista.map((p) => (
-                <tr key={p.numero_limpo} className="border-t border-black/5">
+                <tr key={p.numero_limpo} className="border-t border-linha">
                   <td className="p-1"><input type="checkbox" disabled={p.ja_cadastrado} checked={marcados.has(p.numero_limpo)} onChange={() => alternar(p.numero_limpo)} aria-label={`Marcar ${p.numero_cnj}`} /></td>
                   <td className="p-1 font-mono">{p.numero_cnj}</td>
                   <td className="p-1">{[p.tribunal, p.orgao].filter(Boolean).join(' · ')}</td>
@@ -164,21 +164,21 @@ export function CamposDasBases() {
         {campos.map((c) => (
           <li key={c.id} className="flex items-center gap-2">
             <span className={c.ativo ? '' : 'line-through opacity-60'}>{c.rotulo}</span>
-            <span className="text-xs opacity-70">{NOMES_TIPOS[c.tipo]}{c.opcoes.lista ? ` (${c.opcoes.lista.length} opções)` : ''}</span>
+            <span className="text-[13px] opacity-70">{NOMES_TIPOS[c.tipo]}{c.opcoes.lista ? ` (${c.opcoes.lista.length} opções)` : ''}</span>
             <Botao onClick={() => void basesApi.atualizarCampo(c.id, { ativo: !c.ativo }).then(carregar).catch((e) => setErro(falhou(e)))}>{c.ativo ? 'Desativar' : 'Reativar'}</Botao>
           </li>
         ))}
-        {!campos.length && <li className="text-xs">Nenhum campo criado ainda.</li>}
+        {!campos.length && <li className="text-[13px]">Nenhum campo criado ainda.</li>}
       </ul>
       <div className="flex flex-wrap items-end gap-3">
-        <label className="text-xs">Nome do campo<input className="k-input block" value={rotulo} onChange={(e) => setRotulo(e.target.value)} /></label>
-        <label className="text-xs">Tipo
+        <label className="text-[13px]">Nome do campo<input className="k-input block" value={rotulo} onChange={(e) => setRotulo(e.target.value)} /></label>
+        <label className="text-[13px]">Tipo
           <select className="k-input block" value={tipo} onChange={(e) => setTipo(e.target.value as TipoCampo)}>{TIPOS_BASE.concat(['opcoes']).filter((t, i, a) => a.indexOf(t) === i).map((t) => <option key={t} value={t}>{NOMES_TIPOS[t]}</option>)}</select>
         </label>
-        {TIPOS_COM_LISTA.includes(tipo) && <label className="text-xs">Opções (uma por linha)<textarea className="k-textarea block" rows={3} value={lista} onChange={(e) => setLista(e.target.value)} /></label>}
+        {TIPOS_COM_LISTA.includes(tipo) && <label className="text-[13px]">Opções (uma por linha)<textarea className="k-textarea block" rows={3} value={lista} onChange={(e) => setLista(e.target.value)} /></label>}
         <Botao escuro disabled={!rotulo.trim()} onClick={() => void criar()}>Criar campo</Botao>
       </div>
-      <p className="text-xs mt-3">Para trazer de uma vez os campos do escritório (com as listas de opções), use “Importar modelo” na tela de quadros: o arquivo do modelo pode ter campos de cliente e de processo.</p>
+      <p className="text-[13px] mt-3">Para trazer de uma vez os campos do escritório (com as listas de opções), use “Importar modelo” na tela de quadros: o arquivo do modelo pode ter campos de cliente e de processo.</p>
     </Grupo>
   );
 }
@@ -211,7 +211,7 @@ export function ImportarInfinitum() {
   };
   return (
     <Grupo titulo="Importar do Infinitum (só o responsável pelo escritório)">
-      <p className="text-xs mb-3">
+      <p className="text-[13px] mb-3">
         Escolha o arquivo gerado pelo script de exportação do plano. Primeiro o Rito mostra uma <strong>prévia, sem gravar nada</strong>. Só grava
         depois do seu clique em “Importar”. Registros que já existem (mesmo código de origem, CPF/CNPJ ou número do processo) não são alterados nem
         duplicados: rodar duas vezes é seguro. <strong>Faça o backup antes</strong> de importar dados de verdade.
@@ -221,12 +221,12 @@ export function ImportarInfinitum() {
       {aviso && <div className="k-aviso my-3" data-tom="ok">{aviso}</div>}
       {previa && (
         <div className="mt-4 space-y-3 text-sm">
-          <div className="text-xs opacity-70">Arquivo: {nome}</div>
+          <div className="text-[13px] opacity-70">Arquivo: {nome}</div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div><strong>Clientes</strong><ul className="text-xs list-disc pl-5">
+            <div><strong>Clientes</strong><ul className="text-[13px] list-disc pl-5">
               <li>no arquivo: {previa.clientes.no_arquivo}</li><li>novos: {previa.clientes.novos}</li><li>já existem: {previa.clientes.ja_existem}</li>
               <li>com documento inválido (entram sem ele): {previa.clientes.com_aviso}</li><li>não importáveis: {previa.clientes.com_problema}</li></ul></div>
-            <div><strong>Processos</strong><ul className="text-xs list-disc pl-5">
+            <div><strong>Processos</strong><ul className="text-[13px] list-disc pl-5">
               <li>no arquivo: {previa.processos.no_arquivo}</li><li>novos: {previa.processos.novos}</li><li>já existem: {previa.processos.ja_existem}</li>
               <li>sem cliente ligado: {previa.processos.sem_cliente_ligado}</li><li>advogado responsável não achado na equipe: {previa.processos.responsavel_nao_achado}</li>
               <li>número com zeros recompostos: {previa.processos.numero_recomposto}</li><li>não importáveis (sem número CNJ válido): {previa.processos.com_problema}</li></ul></div>
@@ -235,11 +235,11 @@ export function ImportarInfinitum() {
             <div className="k-aviso" data-tom="alerta">Faltam campos personalizados: {[...previa.campos_faltando.cliente, ...previa.campos_faltando.processo].join(', ')}. Crie ou importe os campos antes.</div>
           )}
           {[...previa.problemas.clientes, ...previa.problemas.processos].length > 0 && (
-            <details className="text-xs"><summary>Ver o que não será importado (só códigos, sem nomes)</summary>
+            <details className="text-[13px]"><summary>Ver o que não será importado (só códigos, sem nomes)</summary>
               <ul className="list-disc pl-5">{previa.problemas.clientes.map((p) => <li key={`c${p.ref}`}>cliente {p.ref}: {p.motivo}</li>)}
                 {previa.problemas.processos.map((p) => <li key={`p${p.ref}`}>processo {p.ref}: {p.motivo}</li>)}</ul></details>
           )}
-          {previa.motivo_bloqueio && <p className="text-xs">{previa.motivo_bloqueio}</p>}
+          {previa.motivo_bloqueio && <p className="text-[13px]">{previa.motivo_bloqueio}</p>}
           <Botao escuro disabled={!previa.pode_gravar || ocupado} onClick={() => void gravar()}>Importar {previa.clientes.novos} cliente(s) e {previa.processos.novos} processo(s)</Botao>
         </div>
       )}
