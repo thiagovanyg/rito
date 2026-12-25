@@ -5,7 +5,7 @@ import {
   publicacoesApi, type ConferenciaFonte, type ConfigControladoria, type EnvioNaoLido, type FontePublicacao, type PublicacaoConferida,
 } from '../lib/api-intimacoes';
 import { fluxosApi, type FluxoComFases } from '../lib/api-fluxos';
-import { formatarDataCurta } from '../lib/format';
+import { formatarDataCurta, fusoDoEscritorio } from '../lib/format';
 import { Botao, Campo, FalhaAoCarregar, Grupo, Pilula, Tabela, Vazio } from '../ui/kit';
 import { confirmar } from '../ui/perguntas';
 
@@ -15,7 +15,7 @@ const mes = (m: string) => m.split('-').reverse().join('/');
 function ListaSo({ titulo, itens }: { titulo: string; itens: PublicacaoConferida[] }) {
   return (
     <div>
-      <h4 className="text-xs font-semibold mb-1">{titulo} ({itens.length})</h4>
+      <h4 className="text-[13px] font-semibold mb-1">{titulo} ({itens.length})</h4>
       <Tabela
         linhas={itens} chave={(p) => p.id} rotulo="publicações" vazio={<Vazio titulo="Nenhuma" />}
         colunas={[
@@ -52,11 +52,11 @@ export function PainelConferencia({ setAviso, setErro }: Avisos) {
     <div className="space-y-4">
       {naoLidos.length > 0 && (
         <Grupo titulo={`Envios que o Rito não conseguiu ler por inteiro (${naoLidos.length})`}>
-          <p className="text-xs mb-2">O que chegou está guardado. Confira cada um e marque como resolvido só depois.</p>
+          <p className="text-[14px] mb-2">O que chegou está guardado. Confira cada um e marque como resolvido só depois.</p>
           <ul className="space-y-2">
             {naoLidos.map((n) => (
-              <li key={n.id} className="rounded-2xl bg-[var(--k-campo)] p-3 text-xs space-y-2">
-                <p><strong>{n.fonte}</strong> · {new Date(n.recebido_em).toLocaleString('pt-BR')} · {n.problemas.map((p) => (p.item ? `item ${p.item}: ${p.motivo}` : p.motivo)).join(' ') || 'Ainda não processado.'}</p>
+              <li key={n.id} className="rounded-[var(--rito-canto)] bg-recuo p-3 text-[14px] space-y-2">
+                <p><strong>{n.fonte}</strong> · {new Date(n.recebido_em).toLocaleString('pt-BR', { timeZone: fusoDoEscritorio() })} · {n.problemas.map((p) => (p.item ? `item ${p.item}: ${p.motivo}` : p.motivo)).join(' ') || 'Ainda não processado.'}</p>
                 {n.corpo && <details><summary className="cursor-pointer">Ver o que chegou</summary><pre className="whitespace-pre-wrap break-all max-h-60 overflow-auto mt-2">{n.corpo}</pre></details>}
                 <div className="flex gap-2">
                   {n.corpo && <Botao onClick={() => void fazer(() => publicacoesApi.reprocessar(n.id), 'Lido de novo.')}>Tentar ler de novo</Botao>}
@@ -70,7 +70,7 @@ export function PainelConferencia({ setAviso, setErro }: Avisos) {
 
       {datas.length > 0 && (
         <Grupo titulo={`Datas a conferir (${datas.length})`}>
-          <p className="text-xs mb-2">A fonte não deixou clara a data destas publicações. Abra cada uma em Publicações e confirme ou corrija antes de contar o prazo.</p>
+          <p className="text-[14px] mb-2">A fonte não deixou clara a data destas publicações. Abra cada uma em Publicações e confirme ou corrija antes de contar o prazo.</p>
           <ListaSo titulo="Esperando conferência" itens={datas} />
         </Grupo>
       )}
@@ -81,7 +81,7 @@ export function PainelConferencia({ setAviso, setErro }: Avisos) {
         <Vazio titulo="Ainda não há o que comparar">A comparação começa quando a primeira fonte além do DJEN enviar publicações.</Vazio>
       ) : conf.map((c) => (
         <Grupo key={c.fonte} titulo={`DJEN × ${c.nome}`}>
-          <p className="text-xs mb-3">
+          <p className="text-[14px] mb-3">
             Desde {formatarDataCurta(c.desde)}: <strong>{c.total}</strong> publicações; {c.ambas} nas duas; <strong>{c.so_djen.length}</strong> que {c.nome} não captou;{' '}
             <strong>{c.so_fonte.length}</strong> que o DJEN não trouxe{c.duvidas ? `; ${c.duvidas} marcadas como possível repetida (resolva antes de tirar conclusões)` : ''}.
             As de hoje ainda podem chegar pela outra fonte.
@@ -90,7 +90,7 @@ export function PainelConferencia({ setAviso, setErro }: Avisos) {
             <ListaSo titulo={`Só no DJEN (${c.nome} perdeu)`} itens={c.so_djen} />
             <ListaSo titulo={`Só em ${c.nome} (DJEN não trouxe)`} itens={c.so_fonte} />
           </div>
-          <h4 className="text-xs font-semibold mt-4 mb-1">Mês a mês</h4>
+          <h4 className="text-[14px] font-semibold mt-4 mb-1">Mês a mês</h4>
           <Tabela
             linhas={c.meses} chave={(m) => m.mes} rotulo="meses"
             colunas={[
@@ -138,11 +138,11 @@ export function PainelFontes({ setAviso, setErro }: Avisos) {
   return (
     <div className="space-y-4">
       <Grupo titulo="Fontes de publicação além do DJEN">
-        <ul className="space-y-2 text-xs">
+        <ul className="space-y-2 text-[14px]">
           {fontes.map((f) => (
-            <li key={f.id} className="flex flex-wrap items-center gap-2 rounded-2xl bg-[var(--k-campo)] p-3">
+            <li key={f.id} className="flex flex-wrap items-center gap-2 rounded-[var(--rito-canto)] bg-recuo p-3">
               <strong>{f.nome}</strong>
-              <span>{f.ultimo_envio ? `último envio em ${new Date(f.ultimo_envio).toLocaleString('pt-BR')}` : 'ainda não enviou nada'}</span>
+              <span>{f.ultimo_envio ? `último envio em ${new Date(f.ultimo_envio).toLocaleString('pt-BR', { timeZone: fusoDoEscritorio() })}` : 'ainda não enviou nada'}</span>
               {!f.ativa && <Pilula tom="suave">desligada</Pilula>}
               {(
                 <span className="ml-auto flex gap-2">
@@ -154,7 +154,7 @@ export function PainelFontes({ setAviso, setErro }: Avisos) {
           ))}
         </ul>
         {endereco && (
-          <div className="rounded-2xl bg-[var(--k-campo)] p-3 text-xs space-y-2 mt-2">
+          <div className="rounded-[var(--rito-canto)] bg-recuo p-3 text-[14px] space-y-2 mt-2">
             <p>Endereço de <strong>{endereco.nome}</strong>. Cadastre-o no sistema de captação como “webhook”. Ele é secreto e <strong>aparece só agora</strong>.</p>
             <code className="block break-all">{endereco.url}</code>
             <Botao onClick={() => void navigator.clipboard.writeText(endereco.url).then(() => setAviso('Endereço copiado.'))}>Copiar</Botao>
@@ -170,7 +170,7 @@ export function PainelFontes({ setAviso, setErro }: Avisos) {
 
       {config && (
         <Grupo titulo="Cartões da Controladoria">
-          <p className="text-xs mb-2">Cada publicação nova vira um cartão no quadro escolhido. O que chegou antes de ligar fica de fora.</p>
+          <p className="text-[14px] mb-2">Cada publicação nova vira um cartão no quadro escolhido. O que chegou antes de ligar fica de fora.</p>
           <div className="flex flex-wrap items-end gap-3">
             <Campo rotulo="Quadro">
               <select className="k-input" value={config.fluxo_id ?? ''} onChange={(e) => void fazer(() => publicacoesApi.salvarConfig({ fluxo_id: e.target.value ? Number(e.target.value) : null }), 'Salvo.')}>
@@ -186,11 +186,11 @@ export function PainelFontes({ setAviso, setErro }: Avisos) {
               </Campo>
             )}
           </div>
-          <label className="flex items-center gap-2 text-xs mt-2">
+          <label className="flex items-center gap-2 text-[14px] mt-2">
             <input type="checkbox" checked={config.criar_processo} onChange={(e) => void fazer(() => publicacoesApi.salvarConfig({ criar_processo: e.target.checked }), 'Salvo.')} />
             Cadastrar o processo que ainda não existir
           </label>
-          <label className="flex items-center gap-2 text-xs mt-1">
+          <label className="flex items-center gap-2 text-[14px] mt-1">
             <input type="checkbox" checked={config.usar_ia} onChange={(e) => void fazer(() => publicacoesApi.salvarConfig({ usar_ia: e.target.checked }), 'Salvo.')} />
             Pedir à IA do escritório resumo e prazo sugerido (usa a IA já configurada e autorizada; dados pessoais vão escondidos)
           </label>

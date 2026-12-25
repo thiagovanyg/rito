@@ -43,9 +43,9 @@ import {
   type RespostaConsultaDjen,
   type TermoMonitorado,
 } from '../lib/api-intimacoes';
-import { formatarDataCurta, hojeIso, somarDiasIso } from '../lib/format';
+import { formatarDataCurta, hojeIso, somarDiasIso, fusoDoEscritorio } from '../lib/format';
 
-import { Abas, Botao, Busca, Chips, FalhaAoCarregar, Grupo, Tabela, Topo, Modal as Janela } from '../ui/kit';
+import { Abas, Botao, Busca, Chips, FalhaAoCarregar, Grupo, Tabela, Topo, Modal as Janela, Pilula } from '../ui/kit';
 import { PilulaPrazo } from '../components/PilulaPrazo';
 import { PainelConferencia, PainelFontes } from './Conferencia';
 import { ConfigPje } from './ConfigPje';
@@ -55,18 +55,15 @@ import { trocarNoEndereco, useAba, useItem } from '../lib/endereco';
 import { confirmar } from '../ui/perguntas';
 import { explicaRecesso, juntarDiasVazios } from '../lib/publicacoes-dias';
 // ---------------------------------------------------------------- estilos (mesmos das outras páginas)
-const campoCls =
-  'w-full rounded-2xl border border-black/10 bg-[#faf9f7] px-3 py-2 text-sm focus:outline-none focus:border-black/30';
-const botaoPrimario =
-  'inline-flex items-center gap-1.5 rounded-full bg-[#1c2026] hover:bg-black text-white px-4 py-2 text-xs font-medium transition cursor-pointer shadow-xs disabled:opacity-50 disabled:cursor-not-allowed';
-const botaoSecundario =
-  'inline-flex items-center gap-1.5 rounded-full bg-white border border-black/[0.08] hover:border-black/25 text-[#1c2026] px-3.5 py-1.5 text-xs font-medium transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
-const rotuloCls = 'block text-xs font-medium text-neutral-600 mb-1';
-const selo = 'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold';
+const campoCls = 'k-input';
+const botaoPrimario = 'k-botao k-botao-escuro k-botao-mini';
+const botaoSecundario = 'k-botao k-botao-mini';
+const rotuloCls = 'block text-[14px] text-apoio mb-1.5';
+const selo = 'k-pilula';
 
 const mensagemDe = (e: unknown, padrao: string) => (e instanceof ErroApi || e instanceof Error ? e.message : padrao);
 const quando = (v?: string | null) =>
-  v ? new Date(v).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
+  v ? new Date(v).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: fusoDoEscritorio() }) : '—';
 /** só abre link http(s) (o texto vem de fonte externa) */
 const linkSeguro = (url?: string | null) => (url && /^https?:\/\//i.test(url.trim()) ? url.trim() : null);
 const normalizar = (s: string) =>
@@ -104,10 +101,10 @@ export function PaginaIntimacoes({ sessao, buscaGlobal }: { sessao: SessaoRito; 
     return (
       <div className="space-y-5">
         <Topo titulo="Publicações" />
-        <div className="card-superficie rounded-[26px] p-10 text-center">
-          <Lock className="w-8 h-8 mx-auto text-neutral-500 mb-2" />
-          <p className="text-sm font-semibold text-[#1c2026]">Seu acesso não inclui o conteúdo jurídico</p>
-          <p className="text-xs text-neutral-500 mt-1">
+        <div className="k-cartao p-10 text-center">
+          <Lock className="w-8 h-8 mx-auto text-apoio mb-2" />
+          <p className="text-sm font-semibold text-tinta">Seu acesso não inclui o conteúdo jurídico</p>
+          <p className="text-[13px] text-apoio mt-1">
             O monitoramento traz o texto das publicações oficiais. Peça a um advogado da equipe.
           </p>
         </div>
@@ -215,9 +212,9 @@ function Modal({ titulo, aoFechar, children }: { titulo: string; aoFechar: () =>
 function Vazio({ icone, titulo, texto }: { icone: ReactNode; titulo: string; texto: string }) {
   return (
     <div className="py-12 text-center">
-      <div className="w-8 h-8 mx-auto text-neutral-500 mb-2 flex items-center justify-center">{icone}</div>
-      <p className="text-sm font-semibold text-[#1c2026]">{titulo}</p>
-      <p className="text-xs text-neutral-500 mt-1">{texto}</p>
+      <div className="w-8 h-8 mx-auto text-apoio mb-2 flex items-center justify-center">{icone}</div>
+      <p className="text-sm font-semibold text-tinta">{titulo}</p>
+      <p className="text-[13px] text-apoio mt-1">{texto}</p>
     </div>
   );
 }
@@ -243,19 +240,19 @@ function porDia(itens: IntimacaoResumo[], ate: string, desde: string): Array<[st
 
 /** Publicação não lida: amarelo, com a palavra junto. */
 function SeloNova() {
-  return <span className="mr-1 inline-block shrink-0 rounded-full px-1.5 py-px text-[10px] font-semibold text-[var(--sem-amarelo)] bg-[color-mix(in_srgb,var(--sem-amarelo-vivo)_20%,transparent)]">nova</span>;
+  return <span className="mr-1 inline-flex shrink-0"><Pilula tom="alerta" semPonto>nova</Pilula></span>;
 }
 
 function Selos({ i }: { i: IntimacaoResumo }) {
   return (
     <>
-      {i.data_a_conferir && <span className={`${selo} bg-[var(--k-campo)] text-[var(--sl-tinta)] font-semibold`}>data a conferir</span>}
-      {i.possivel_repetida_de && <span className={`${selo} bg-[var(--k-campo)] text-[var(--sl-tinta)]`}>possível repetida</span>}
-      {i.republicada && <span className={`${selo} bg-[var(--k-campo)] text-[var(--sl-suave)]`}><Repeat className="w-3 h-3" /> republicada</span>}
-      {i.copias > 0 && <span className={`${selo} bg-[var(--k-campo)] text-[var(--sl-suave)]`} title="Outras publicações com o mesmo texto"><Copy className="w-3 h-3" /> +{i.copias}</span>}
-      {i.principal_id && <span className={`${selo} bg-[var(--k-campo)] text-[var(--sl-suave)]`}>cópia</span>}
-      {i.tem_prazo && <span className={`${selo} bg-[var(--k-campo)] text-[var(--sem-azul)]`}>com prazo</span>}
-      {!i.processo_id && <span className={`${selo} bg-[var(--k-campo)] text-[var(--sl-tinta)]`}>sem processo</span>}
+      {i.data_a_conferir && <span className={selo} data-tom="suave" data-sem-ponto="true">data a conferir</span>}
+      {i.possivel_repetida_de && <span className={selo} data-tom="suave" data-sem-ponto="true">possível repetida</span>}
+      {i.republicada && <span className={selo} data-tom="suave" data-sem-ponto="true"><Repeat className="w-3 h-3" /> republicada</span>}
+      {i.copias > 0 && <span className={selo} data-tom="suave" data-sem-ponto="true" title="Outras publicações com o mesmo texto"><Copy className="w-3 h-3" /> +{i.copias}</span>}
+      {i.principal_id && <span className={selo} data-tom="suave" data-sem-ponto="true">cópia</span>}
+      {i.tem_prazo && <span className={selo} data-tom="suave" data-sem-ponto="true">com prazo</span>}
+      {!i.processo_id && <span className={selo} data-tom="suave" data-sem-ponto="true">sem processo</span>}
     </>
   );
 }
@@ -524,7 +521,7 @@ function AbaIntimacoes({
               <span>Até</span>
               <input type="date" value={datas.ate} min={datas.de} max={hoje} onChange={(e) => setDatas({ ...datas, ate: e.target.value })} />
             </label>
-            <p className="text-xs text-neutral-500 pb-2">Até 1 ano por vez.</p>
+            <p className="text-[13px] text-apoio pb-2">Até 1 ano por vez.</p>
           </div>
         )}
         {problemaDoPeriodo && <div className="k-aviso" data-tom="urgente">{problemaDoPeriodo}</div>}
@@ -535,7 +532,7 @@ function AbaIntimacoes({
       {!problemaDoPeriodo && !falhou && (<>
       <div className="flex flex-wrap items-center gap-2">
         <Chips opcoes={[{ id: 'cartoes', rotulo: 'Cartões' }, { id: 'tabela', rotulo: 'Tabela' }]} valor={modo} onChange={setModo} />
-        <span className="text-xs text-neutral-500">
+        <span className="text-[13px] text-apoio">
           {carregando && lista.length === 0 ? 'Carregando…' : <>{filtrada.length} {filtrada.length === 1 ? 'publicação' : 'publicações'}{datas ? ` de ${formatarDataCurta(desde)} a ${formatarDataCurta(ate)}` : ` nos últimos ${dias} dias`}
           {filtrada.length !== lista.length ? ` (de ${lista.length})` : ''}</>}
         </span>
@@ -558,9 +555,9 @@ function AbaIntimacoes({
       )}
 
       <div className={modo === 'cartoes' ? 'grid grid-cols-1 lg:grid-cols-12 gap-4' : 'flex flex-col gap-4'}>
-        <section className={`rounded-[22px] bg-[var(--sl-interno)] p-3 ${modo === 'cartoes' ? 'lg:col-span-5' : ''}`}>
+        <section className={`rounded-[var(--rito-canto-painel)] bg-solido p-3 ${modo === 'cartoes' ? 'lg:col-span-5' : ''}`}>
           {carregando && lista.length === 0 ? (
-            <div className="py-12 flex justify-center text-neutral-400">
+            <div className="py-12 flex justify-center text-apoio">
               <Loader2 className="w-5 h-5 animate-spin" />
             </div>
           ) : (
@@ -592,26 +589,26 @@ function AbaIntimacoes({
                           <button
                             type="button"
                             onClick={() => void abrir(i.id)}
-                            className={`w-full text-left rounded-2xl px-3 py-3 transition cursor-pointer ${
-                              selecionada === i.id ? 'bg-[var(--k-hover)] shadow-[0_0_0_1px_var(--sl-linha)]' : 'hover:bg-[var(--k-hover)]'
+                            className={`w-full text-left rounded-[var(--rito-canto)] px-3 py-3 transition cursor-pointer ${
+                              selecionada === i.id ? 'bg-recuo shadow-[0_0_0_1px_var(--sl-linha)]' : 'hover:bg-recuo-forte'
                             }`}
                           >
                             <div className="flex items-center gap-1.5 flex-wrap">
                               {i.nova && <SeloNova />}
-                              <span className="text-xs font-semibold text-[var(--sl-tinta)]">{i.sigla_tribunal || '—'}</span>
-                              <span className="text-[11px] text-neutral-500">publ. {formatarDataCurta(i.data_publicacao || i.data_disponibilizacao)}</span>
+                              <span className="text-[13px] font-semibold text-tinta">{i.sigla_tribunal || '—'}</span>
+                              <span className="text-[13px] text-apoio">publ. {formatarDataCurta(i.data_publicacao || i.data_disponibilizacao)}</span>
                               <span className="ml-auto flex gap-1 flex-wrap">
-                                <span className={`${selo} bg-[var(--k-campo)] text-[var(--sl-suave)]`} title="Quem captou esta publicação">{rotuloFontes(i.fontes, nomesFontes)}</span>
+                                <span className={selo} data-tom="suave" data-sem-ponto="true" title="Quem captou esta publicação">{rotuloFontes(i.fontes, nomesFontes)}</span>
                                 <Selos i={i} />
                               </span>
                             </div>
-                            <div className="text-xs font-medium text-[var(--sl-tinta)] mt-1">
+                            <div className="text-[13px] font-medium text-tinta mt-1">
                               {[i.tipo_comunicacao, i.tipo_documento].filter(Boolean).join(' · ') || 'Comunicação'}
-                              {i.numero_cnj ? <span className="text-neutral-500 font-normal"> · {i.numero_cnj}</span> : null}
+                              {i.numero_cnj ? <span className="text-apoio font-normal"> · {i.numero_cnj}</span> : null}
                             </div>
-                            {partesDe(i) && <p className="text-[11px] text-[var(--sl-tinta)] mt-0.5 line-clamp-1">{partesDe(i)}</p>}
-                            <p className="text-[11px] text-neutral-500 mt-0.5 line-clamp-1">{[i.nome_orgao, i.nome_classe].filter(Boolean).join(' · ')}</p>
-                            <p className="text-[11px] text-neutral-500 mt-1 line-clamp-2">{i.resumo}</p>
+                            {partesDe(i) && <p className="text-[13px] text-tinta mt-0.5 line-clamp-1">{partesDe(i)}</p>}
+                            <p className="text-[13px] text-apoio mt-0.5 line-clamp-1">{[i.nome_orgao, i.nome_classe].filter(Boolean).join(' · ')}</p>
+                            <p className="text-[13px] text-apoio mt-1 line-clamp-2">{i.resumo}</p>
                           </button>
                         </li>
                       ))}
@@ -631,13 +628,13 @@ function AbaIntimacoes({
                 </div>
               )}
               {lista.length === 0 && antes.total === 0 && (
-                <p className="text-xs text-neutral-500 px-3 pb-2">Nada captado ainda. As OABs monitoradas ficam em Integrações › Tribunais e OABs (responsável pelo escritório).</p>
+                <p className="text-[13px] text-apoio px-3 pb-2">Nada captado ainda. As OABs monitoradas ficam em Integrações › Tribunais e OABs (responsável pelo escritório).</p>
               )}
             </div>
           )}
         </section>
 
-        <section className={`rounded-[22px] bg-[var(--sl-interno)] p-6 min-h-[300px] ${modo === 'cartoes' ? 'lg:col-span-7' : selecionada ? 'order-first' : 'hidden'}`}>
+        <section className={`rounded-[var(--rito-canto-painel)] bg-solido p-6 min-h-[300px] ${modo === 'cartoes' ? 'lg:col-span-7' : selecionada ? 'order-first' : 'hidden'}`}>
           {!selecionada ? (
             <Vazio
               icone={<Bell className="w-8 h-8" />}
@@ -645,7 +642,7 @@ function AbaIntimacoes({
               texto="O texto completo, o link oficial e o prazo sugerido aparecem aqui."
             />
           ) : carregandoDetalhe || !detalhe ? (
-            <div className="py-12 flex justify-center text-neutral-400">
+            <div className="py-12 flex justify-center text-apoio">
               {carregandoDetalhe ? <Loader2 className="w-5 h-5 animate-spin" /> : null}
             </div>
           ) : (
@@ -800,7 +797,7 @@ function DetalheView({
   return (
     <div className="space-y-4">
       {i.data_a_conferir && (
-        <div className="rounded-2xl bg-[var(--k-campo)] p-3 text-xs space-y-2">
+        <div className="rounded-[var(--rito-canto)] bg-recuo p-3 text-[13px] space-y-2">
           <p>
             <strong>Data a conferir.</strong> A fonte não deixou claro se {formatarDataCurta(i.data_disponibilizacao)} é a data de disponibilização.
             Se for a data de publicação, o prazo começa antes. Confira no tribunal antes de contar o prazo.
@@ -812,14 +809,14 @@ function DetalheView({
             <button type="button" className={botaoPrimario} disabled={!podeAdvogar} onClick={() => aoConferirData()}>A data está certa</button>
             <label className="flex items-center gap-1">
               Disponibilização correta:
-              <input type="date" name="data" required disabled={!podeAdvogar} className="rounded-lg bg-transparent border border-[var(--sl-linha)] px-2 py-1" />
+              <input type="date" name="data" required disabled={!podeAdvogar} className="k-input k-input-mini !w-auto" />
             </label>
             <button type="submit" className={botaoSecundario} disabled={!podeAdvogar}>Corrigir data</button>
           </form>
         </div>
       )}
       {i.possivel_repetida_de && !i.juntada_por && (
-        <div className="rounded-2xl bg-[var(--k-campo)] p-3 text-xs space-y-2">
+        <div className="rounded-[var(--rito-canto)] bg-recuo p-3 text-[13px] space-y-2">
           <p><strong>Possível repetida.</strong> Parece com outra publicação do mesmo processo, mas o Rito não junta na dúvida. Compare antes de decidir.</p>
           <div className="flex flex-wrap gap-2">
             <button type="button" className={botaoSecundario} onClick={() => aoAbrir(i.possivel_repetida_de!)}>Ver a outra</button>
@@ -829,13 +826,13 @@ function DetalheView({
         </div>
       )}
       {i.juntada_por && (
-        <div className="rounded-2xl bg-[var(--k-campo)] p-3 text-xs flex flex-wrap items-center gap-2">
+        <div className="rounded-[var(--rito-canto)] bg-recuo p-3 text-[13px] flex flex-wrap items-center gap-2">
           <span>Esta foi juntada a outra à mão.</span>
           <button type="button" className={botaoSecundario} disabled={!podeAdvogar} onClick={() => aoDecidir('separar')}>Separar de novo</button>
         </div>
       )}
       {i.ia_sugestao && !i.ia_sugestao.erro && (
-        <div className="rounded-2xl bg-[var(--k-campo)] p-3 text-xs space-y-1">
+        <div className="rounded-[var(--rito-canto)] bg-recuo p-3 text-[13px] space-y-1">
           <p className="font-semibold">{i.ia_conferida_em ? 'Sugestão da IA (prazo já conferido por uma pessoa)' : 'Sugerido pela IA — ainda não conferido'}</p>
           <p>{i.ia_sugestao.resumo}</p>
           {i.ia_sugestao.vencimento && <p>Prazo sugerido: {i.ia_sugestao.dias} dias {i.ia_sugestao.dias_uteis ? 'úteis' : 'corridos'}, até {formatarDataCurta(i.ia_sugestao.vencimento)}.</p>}
@@ -843,18 +840,18 @@ function DetalheView({
       )}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <div className="text-xs text-neutral-500">
+          <div className="text-[13px] text-apoio">
             {i.sigla_tribunal || '—'}
             {i.nome_orgao ? ` · ${i.nome_orgao}` : ''}
           </div>
-          <h2 className="text-lg font-semibold text-[#1c2026]">
+          <h2 className="text-lg font-semibold text-tinta">
             {[i.tipo_comunicacao, i.tipo_documento].filter(Boolean).join(' · ') || 'Comunicação'}
           </h2>
-          <div className="text-xs text-neutral-600 mt-0.5">
+          <div className="text-[13px] text-apoio mt-0.5">
             {i.numero_cnj || i.numero_limpo}
             {i.nome_classe ? ` · ${i.nome_classe}` : ''}
           </div>
-          <div className="text-xs text-neutral-600 mt-0.5">Captada por: <strong>{rotuloFontes(i.fontes, nomesFontes)}</strong></div>
+          <div className="text-[13px] text-apoio mt-0.5">Captada por: <strong>{rotuloFontes(i.fontes, nomesFontes)}</strong></div>
         </div>
         <div className="flex flex-wrap gap-2">
           {(i.fontes || ['djen']).includes('djen') && <BotaoCertidao key={i.id} id={i.id} />}
@@ -891,30 +888,30 @@ function DetalheView({
         </div>
       </div>
 
-      <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+      <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-[13px]">
         <div>
-          <dt className="text-neutral-400">Disponibilizada</dt>
-          <dd className="font-medium text-[#1c2026]">{formatarDataCurta(i.data_disponibilizacao)}</dd>
+          <dt className="text-apoio">Disponibilizada</dt>
+          <dd className="font-medium text-tinta">{formatarDataCurta(i.data_disponibilizacao)}</dd>
         </div>
         <div>
-          <dt className="text-neutral-400">Publicação</dt>
-          <dd className="font-medium text-[#1c2026]">{formatarDataCurta(i.data_publicacao)}</dd>
+          <dt className="text-apoio">Publicação</dt>
+          <dd className="font-medium text-tinta">{formatarDataCurta(i.data_publicacao)}</dd>
           {explicaRecesso(i.data_disponibilizacao, i.data_publicacao) && <p className="mt-1 k-suave">{explicaRecesso(i.data_disponibilizacao, i.data_publicacao)}</p>}
         </div>
         <div>
-          <dt className="text-neutral-400">Situação</dt>
-          <dd className="font-medium text-[#1c2026]">
+          <dt className="text-apoio">Situação</dt>
+          <dd className="font-medium text-tinta">
             {i.cancelada ? 'Cancelada' : i.lida_em ? `Lida em ${quando(i.lida_em)}` : 'Nova'}
           </dd>
         </div>
         <div>
-          <dt className="text-neutral-400">Chegou por</dt>
-          <dd className="font-medium text-[#1c2026]">{nomeOab || (i.oab_id ? 'OAB' : 'Processo monitorado')}</dd>
+          <dt className="text-apoio">Chegou por</dt>
+          <dd className="font-medium text-tinta">{nomeOab || (i.oab_id ? 'OAB' : 'Processo monitorado')}</dd>
         </div>
       </dl>
 
       {d.prazo_sugerido && (
-        <div className="rounded-2xl bg-[#f3f1ec] border border-black/10 p-3.5 text-xs text-[#7a3a26]">
+        <div className="rounded-[var(--rito-canto)] bg-recuo p-3.5 text-[14px] text-tinta">
           <div className="font-semibold">
             Prazo sugerido: {d.prazo_sugerido.dias} dias {d.prazo_sugerido.dias_uteis ? 'úteis' : 'corridos'} —{' '}
             {d.prazo_sugerido.descricao}
@@ -926,8 +923,8 @@ function DetalheView({
         </div>
       )}
       {d.prazos.length > 0 && (
-        <div className="rounded-2xl bg-[#dff2ea] border border-[#bde3d3] p-3.5 text-xs text-[#174f3d] space-y-1">
-          <div className="font-semibold">Prazos criados desta intimação</div>
+        <div className="rounded-[var(--rito-canto)] bg-recuo p-3.5 text-[13px] text-tinta space-y-1">
+          <div className="font-semibold text-verde">Prazos criados desta intimação</div>
           {d.prazos.map((z) => (
             <div key={z.id}>
               {z.descricao} · vence {formatarDataCurta(z.vencimento)} <PilulaPrazo vencimento={String(z.vencimento)} situacao={z.situacao} />
@@ -937,15 +934,15 @@ function DetalheView({
       )}
 
       {(destinatarios.length > 0 || advogados.length > 0) && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[13px]">
           {destinatarios.length > 0 && (
             <div>
-              <div className="text-neutral-400 mb-1">Destinatários</div>
-              <ul className="space-y-0.5 text-[#1c2026]">
+              <div className="text-apoio mb-1">Destinatários</div>
+              <ul className="space-y-0.5 text-tinta">
                 {destinatarios.map((p, k) => (
                   <li key={k}>
                     {p.nome || '—'}
-                    {p.polo ? <span className="text-neutral-500"> ({p.polo})</span> : null}
+                    {p.polo ? <span className="text-apoio"> ({p.polo})</span> : null}
                   </li>
                 ))}
               </ul>
@@ -953,12 +950,12 @@ function DetalheView({
           )}
           {advogados.length > 0 && (
             <div>
-              <div className="text-neutral-400 mb-1">Advogados</div>
-              <ul className="space-y-0.5 text-[#1c2026]">
+              <div className="text-apoio mb-1">Advogados</div>
+              <ul className="space-y-0.5 text-tinta">
                 {advogados.map((a, k) => (
                   <li key={k}>
                     {a.nome || '—'}
-                    {a.numero_oab ? <span className="text-neutral-500"> · OAB {a.numero_oab}/{a.uf_oab || ''}</span> : null}
+                    {a.numero_oab ? <span className="text-apoio"> · OAB {a.numero_oab}/{a.uf_oab || ''}</span> : null}
                   </li>
                 ))}
               </ul>
@@ -969,14 +966,14 @@ function DetalheView({
 
       <div>
         <div className="flex items-center justify-between mb-1.5">
-          <div className="text-xs font-semibold text-[#1c2026]">Texto da publicação</div>
+          <div className="text-[13px] font-semibold text-tinta">Texto da publicação</div>
           {link && (
-            <a href={link} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs text-[#1c2026] hover:underline">
+            <a href={link} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[13px] text-tinta hover:underline">
               Ver no site oficial <ExternalLink className="w-3 h-3" />
             </a>
           )}
         </div>
-        <div className="rounded-2xl border border-black/[0.06] bg-[#faf9f7] p-4 text-sm text-[#1c2026] whitespace-pre-wrap break-words max-h-[55vh] overflow-y-auto leading-relaxed">
+        <div className="rounded-[var(--rito-canto)] border border-linha bg-recuo p-4 text-sm text-tinta whitespace-pre-wrap break-words max-h-[55vh] overflow-y-auto leading-relaxed">
           {i.texto || 'Sem texto.'}
         </div>
       </div>
@@ -1036,7 +1033,7 @@ function ModalPrazo({
   return (
     <Modal titulo="Criar prazo da intimação" aoFechar={aoFechar}>
       {sug && (
-        <p className="text-xs text-neutral-500">
+        <p className="text-[13px] text-apoio">
           Sugerido: {sug.dias} dias {sug.dias_uteis ? 'úteis' : 'corridos'}
           {sug.base ? ` (${sug.base})` : ''}. Contado a partir da publicação; o 1º dia é o dia útil seguinte.
         </p>
@@ -1077,12 +1074,12 @@ function ModalPrazo({
           </select>
         </div>
         {erroLocal && (
-          <div className="flex items-start gap-2 rounded-2xl bg-red-50 border border-red-200 p-3 text-xs text-red-800">
+          <div className="k-aviso" data-tom="urgente" role="alert">
             <AlertTriangle className="w-4 h-4 shrink-0" />
             <span>{erroLocal}</span>
           </div>
         )}
-        <p className="text-[11px] text-neutral-500">Vencimento estimado pelo calendário do Rito: confira no tribunal.</p>
+        <p className="text-[13px] text-apoio">Vencimento estimado pelo calendário do Rito: confira no tribunal.</p>
         <div className="flex justify-end gap-2">
           <button type="button" onClick={aoFechar} className={botaoSecundario}>
             Cancelar
@@ -1139,7 +1136,7 @@ function ModalCadastrarProcesso({
 
   return (
     <Modal titulo="Cadastrar processo" aoFechar={aoFechar}>
-      <p className="text-xs text-neutral-500">
+      <p className="text-[13px] text-apoio">
         Processo {detalhe.intimacao.numero_cnj || detalhe.intimacao.numero_limpo} ainda não está no escritório. Ao cadastrar, ele
         passa a ser monitorado (DataJud e DJEN).
       </p>
@@ -1184,7 +1181,7 @@ function ModalCadastrarProcesso({
           </select>
         </div>
         {erroLocal && (
-          <div className="flex items-start gap-2 rounded-2xl bg-red-50 border border-red-200 p-3 text-xs text-red-800">
+          <div className="k-aviso" data-tom="urgente" role="alert">
             <AlertTriangle className="w-4 h-4 shrink-0" />
             <span>{erroLocal}</span>
           </div>
@@ -1310,7 +1307,7 @@ function AbaOabs({
   return (
     <div className="space-y-5">
       {podeAdvogar && (
-        <section className="card-superficie rounded-[26px] p-5">
+        <section className="k-cartao p-5">
           <form onSubmit={adicionar} className="flex flex-wrap items-end gap-3">
             <div className="min-w-[180px]">
               <label className={rotuloCls}>OAB (número/UF)</label>
@@ -1335,17 +1332,17 @@ function AbaOabs({
               {ocupado === 'nova' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <BadgeCheck className="w-3.5 h-3.5" />}
               Monitorar OAB
             </button>
-            <p className="text-[11px] text-neutral-500 basis-full">
+            <p className="text-[13px] text-apoio basis-full">
               O DJEN é consultado a cada 6 horas. A 1ª consulta busca os últimos 30 dias; só as dos últimos 5 dias entram como novas.
             </p>
           </form>
         </section>
       )}
 
-      <section className="card-superficie rounded-[26px] p-6">
-        <h2 className="text-sm font-semibold text-[#1c2026] mb-4">OABs monitoradas ({falhou || carregando ? '—' : filtradas.length})</h2>
+      <section className="k-cartao p-6">
+        <h2 className="text-sm font-semibold text-tinta mb-4">OABs monitoradas ({falhou || carregando ? '—' : filtradas.length})</h2>
         {carregando && oabs.length === 0 ? (
-          <div className="py-12 flex justify-center text-neutral-400">
+          <div className="py-12 flex justify-center text-apoio">
             <Loader2 className="w-5 h-5 animate-spin" />
           </div>
         ) : falhou ? (
@@ -1357,40 +1354,40 @@ function AbaOabs({
             texto={podeAdvogar ? 'Cadastre a OAB da equipe acima.' : 'Peça a um advogado para cadastrar a OAB da equipe.'}
           />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-sm">
+          <div className="k-tabela-caixa">
+            <table className="k-tabela">
               <thead>
-                <tr className="border-b border-black/[0.06] text-[11px] uppercase tracking-wider text-neutral-400">
-                  <th className="py-2.5 pr-3">OAB</th>
-                  <th className="py-2.5 px-3">Advogado(a)</th>
-                  <th className="py-2.5 px-3">Última consulta</th>
-                  <th className="py-2.5 px-3">Novas</th>
-                  <th className="py-2.5 pl-3 text-right">Ações</th>
+                <tr>
+                  <th>OAB</th>
+                  <th>Advogado(a)</th>
+                  <th>Última consulta</th>
+                  <th>Novas</th>
+                  <th className="k-acao">Ações</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-black/[0.05]">
+              <tbody>
                 {filtradas.map((o) => (
-                  <tr key={o.id} className="hover:bg-[#faf9f7] transition align-top">
-                    <td className="py-3 pr-3 font-semibold text-[#1c2026] whitespace-nowrap">
+                  <tr key={o.id} className="align-top">
+                    <td className="font-semibold whitespace-nowrap">
                       {o.numero}/{o.uf}
                     </td>
-                    <td className="py-3 px-3 text-xs text-neutral-600">{o.usuario_nome || '—'}</td>
-                    <td className="py-3 px-3 text-xs text-neutral-600">
+                    <td>{o.usuario_nome || '—'}</td>
+                    <td>
                       {o.consultando ? (
-                        <span className="inline-flex items-center gap-1 text-neutral-600">
+                        <span className="inline-flex items-center gap-1 text-apoio">
                           <Loader2 className="w-3 h-3 animate-spin" /> Consulta em andamento
                         </span>
                       ) : (
                         quando(o.consultado_em)
                       )}
                       {o.ultimo_erro && (
-                        <div className="text-[11px] text-red-700 mt-0.5 flex items-start gap-1">
+                        <div className="text-[13px] text-vermelho mt-0.5 flex items-start gap-1">
                           <AlertTriangle className="w-3 h-3 mt-0.5 shrink-0" /> {o.ultimo_erro}
                         </div>
                       )}
                     </td>
-                    <td className="py-3 px-3 text-xs font-semibold tabular-nums">{Number(o.novas) || 0}</td>
-                    <td className="py-3 pl-3">
+                    <td className="font-semibold">{Number(o.novas) || 0}</td>
+                    <td>
                       {podeAdvogar ? (
                         <div className="flex justify-end gap-2">
                           <button
@@ -1414,7 +1411,7 @@ function AbaOabs({
                           </button>
                         </div>
                       ) : (
-                        <span className="block text-right text-[11px] text-neutral-400">Só advogado altera</span>
+                        <span className="block text-right text-[13px] text-apoio">Só advogado altera</span>
                       )}
                     </td>
                   </tr>
@@ -1462,7 +1459,7 @@ function AbaConsulta({ buscaGlobal, setErro }: { buscaGlobal: string; setErro: A
 
   return (
     <div className="space-y-5">
-      <section className="card-superficie rounded-[26px] p-5">
+      <section className="k-cartao p-5">
         <form onSubmit={consultar} className="flex flex-wrap items-end gap-3">
           <div className="min-w-[150px]">
             <label className={rotuloCls}>Consultar por</label>
@@ -1497,7 +1494,7 @@ function AbaConsulta({ buscaGlobal, setErro }: { buscaGlobal: string; setErro: A
             {consultando ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
             Consultar
           </button>
-          <p className="text-[11px] text-neutral-500 basis-full">
+          <p className="text-[13px] text-apoio basis-full">
             Consulta direta na API pública do DJEN (CNJ), período de até 366 dias. Fica registrada (quem, o quê, quando). Pode
             demorar: o DJEN limita as consultas.
           </p>
@@ -1505,58 +1502,58 @@ function AbaConsulta({ buscaGlobal, setErro }: { buscaGlobal: string; setErro: A
       </section>
 
       {resultado && (
-        <section className="card-superficie rounded-[26px] p-6 space-y-3">
+        <section className="k-cartao p-6 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-[#1c2026]">
+            <h2 className="text-sm font-semibold text-tinta">
               {resultado.processos.length} processo(s) · {resultado.consulta.termo}
               {resultado.consulta.de
                 ? ` · ${formatarDataCurta(resultado.consulta.de)} a ${formatarDataCurta(resultado.consulta.ate)}`
                 : ''}
             </h2>
-            <span className="text-[11px] text-neutral-500">Fonte: {resultado.consulta.fonte}</span>
+            <span className="text-[13px] text-apoio">Fonte: {resultado.consulta.fonte}</span>
           </div>
           {!resultado.consulta.completo && (
-            <div className="rounded-2xl bg-[#f3f1ec] text-neutral-600 px-3.5 py-2.5 text-xs">
+            <div className="k-aviso" data-tom="alerta">
               Muitas publicações: o resultado pode estar incompleto. Reduza o período.
             </div>
           )}
           {resultado.aviso && (
-            <div className="rounded-2xl bg-[#f3f1ec] text-neutral-600 px-3.5 py-2.5 text-xs">{resultado.aviso}</div>
+            <div className="k-aviso" data-tom="alerta">{resultado.aviso}</div>
           )}
           {processos.length === 0 ? (
             <Vazio icone={<Search className="w-8 h-8" />} titulo="Nenhuma publicação encontrada" texto="Tente outro período ou termo." />
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-sm">
+            <div className="k-tabela-caixa">
+              <table className="k-tabela">
                 <thead>
-                  <tr className="border-b border-black/[0.06] text-[11px] uppercase tracking-wider text-neutral-400">
-                    <th className="py-2.5 pr-3">Processo</th>
-                    <th className="py-2.5 px-3">Tribunal</th>
-                    <th className="py-2.5 px-3">Publicações</th>
-                    <th className="py-2.5 px-3">Período</th>
-                    <th className="py-2.5 px-3">Último ato</th>
-                    {resultado.consulta.tipo === 'parte' && <th className="py-2.5 px-3">Polo</th>}
-                    <th className="py-2.5 pl-3">No escritório</th>
+                  <tr>
+                    <th>Processo</th>
+                    <th>Tribunal</th>
+                    <th>Publicações</th>
+                    <th>Período</th>
+                    <th>Último ato</th>
+                    {resultado.consulta.tipo === 'parte' && <th>Polo</th>}
+                    <th>No escritório</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-black/[0.05]">
+                <tbody>
                   {processos.map((p) => (
-                    <tr key={p.numero_cnj} className="hover:bg-[#faf9f7] transition">
-                      <td className="py-3 pr-3 font-medium text-[#1c2026] whitespace-nowrap">{p.numero_cnj}</td>
-                      <td className="py-3 px-3 text-xs text-neutral-600">{p.tribunal || '—'}</td>
-                      <td className="py-3 px-3 text-xs tabular-nums">{p.publicacoes}</td>
-                      <td className="py-3 px-3 text-xs text-neutral-600 whitespace-nowrap">
+                    <tr key={p.numero_cnj}>
+                      <td className="font-medium whitespace-nowrap">{p.numero_cnj}</td>
+                      <td>{p.tribunal || '—'}</td>
+                      <td>{p.publicacoes}</td>
+                      <td className="whitespace-nowrap">
                         {formatarDataCurta(p.primeira_publicacao)} – {formatarDataCurta(p.ultima_publicacao)}
                       </td>
-                      <td className="py-3 px-3 text-xs text-neutral-600">{p.ultimo_tipo || '—'}</td>
+                      <td>{p.ultimo_tipo || '—'}</td>
                       {resultado.consulta.tipo === 'parte' && (
-                        <td className="py-3 px-3 text-xs text-neutral-600">{p.polo || '—'}</td>
+                        <td>{p.polo || '—'}</td>
                       )}
-                      <td className="py-3 pl-3">
+                      <td>
                         {p.processo_id ? (
-                          <span className={`${selo} bg-[#dff2ea] text-[#174f3d]`}>Cadastrado</span>
+                          <span className={selo} data-tom="ok">Cadastrado</span>
                         ) : (
-                          <span className={`${selo} bg-[#f3f1ec] text-neutral-600`}>Não</span>
+                          <span className={selo} data-tom="suave" data-sem-ponto="true">Não</span>
                         )}
                       </td>
                     </tr>
@@ -1662,7 +1659,7 @@ function AbaTermos({
   return (
     <div className="space-y-5">
       {gestao && (
-        <section className="card-superficie rounded-[26px] p-5">
+        <section className="k-cartao p-5">
           <form onSubmit={adicionar} className="flex flex-wrap items-end gap-3">
             <div className="min-w-[220px]">
               <label className={rotuloCls}>Cliente</label>
@@ -1689,7 +1686,7 @@ function AbaTermos({
               {ocupado === 'novo' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <UserSearch className="w-3.5 h-3.5" />}
               Monitorar nome
             </button>
-            <p className="text-[11px] text-neutral-500 basis-full">
+            <p className="text-[13px] text-apoio basis-full">
               Avisa quando o cliente aparece numa publicação de processo que o escritório ainda não tem. Nome completo (nome e
               sobrenome). Consulta o DJEN a cada 12 horas; o texto da publicação não é guardado.
             </p>
@@ -1698,10 +1695,10 @@ function AbaTermos({
       )}
 
       <div>
-        {gestao && <section className="card-superficie rounded-[26px] p-6">
-          <h2 className="text-sm font-semibold text-[#1c2026] mb-4">Nomes monitorados ({termosF.length})</h2>
+        {gestao && <section className="k-cartao p-6">
+          <h2 className="text-sm font-semibold text-tinta mb-4">Nomes monitorados ({termosF.length})</h2>
           {carregando && termos.length === 0 ? (
-            <div className="py-12 flex justify-center text-neutral-400">
+            <div className="py-12 flex justify-center text-apoio">
               <Loader2 className="w-5 h-5 animate-spin" />
             </div>
           ) : falhou ? (
@@ -1709,21 +1706,21 @@ function AbaTermos({
           ) : termosF.length === 0 ? (
             <Vazio icone={<UserSearch className="w-8 h-8" />} titulo="Nenhum nome monitorado" texto="Monitore o nome de um cliente cadastrado." />
           ) : (
-            <ul className="divide-y divide-black/[0.05]">
+            <ul className="divide-y divide-linha">
               {termosF.map((t) => (
                 <li key={t.id} className="py-3 flex items-start gap-3">
                   <div className="flex-1 min-w-0">
-                    <div className="text-sm font-semibold text-[#1c2026] truncate">{t.termo}</div>
-                    <div className="text-[11px] text-neutral-500">
+                    <div className="text-sm font-semibold text-tinta truncate">{t.termo}</div>
+                    <div className="text-[13px] text-apoio">
                       Cliente: {t.cliente_nome} ·{' '}
                       {t.consultando ? (
-                        <span className="text-neutral-600">consulta em andamento</span>
+                        <span className="text-apoio">consulta em andamento</span>
                       ) : (
                         `consultado ${quando(t.consultado_em)}`
                       )}
                       {t.novas > 0 ? ` · ${t.novas} nova(s)` : ''}
                     </div>
-                    {t.ultimo_erro && <div className="text-[11px] text-red-700 mt-0.5">{t.ultimo_erro}</div>}
+                    {t.ultimo_erro && <div className="text-[13px] text-vermelho mt-0.5">{t.ultimo_erro}</div>}
                   </div>
                   {gestao && (
                     <div className="flex gap-1.5 shrink-0">
@@ -1766,18 +1763,18 @@ function AbaTermos({
           )}
         </section>}
 
-        {!gestao && <section className="card-superficie rounded-[26px] p-6">
+        {!gestao && <section className="k-cartao p-6">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-            <h2 className="text-sm font-semibold text-[#1c2026]">Onde o nome apareceu ({falhou || carregando ? '—' : aparicoesF.length})</h2>
-            <label className="inline-flex items-center gap-2 text-xs font-medium text-neutral-700 cursor-pointer">
-              <input type="checkbox" checked={soNovas} onChange={(e) => setSoNovas(e.target.checked)} className="accent-[#1c2026]" />
+            <h2 className="text-sm font-semibold text-tinta">Onde o nome apareceu ({falhou || carregando ? '—' : aparicoesF.length})</h2>
+            <label className="inline-flex items-center gap-2 text-[13px] font-medium text-tinta cursor-pointer">
+              <input type="checkbox" checked={soNovas} onChange={(e) => setSoNovas(e.target.checked)} className="accent-tinta" />
               Só novas (processo não cadastrado)
             </label>
           </div>
           {falhou ? (
             <FalhaAoCarregar oQue="onde os nomes apareceram" onTentar={() => void carregar()} />
           ) : carregando ? (
-            <div className="py-12 flex justify-center text-neutral-400"><Loader2 className="w-5 h-5 animate-spin" /></div>
+            <div className="py-12 flex justify-center text-apoio"><Loader2 className="w-5 h-5 animate-spin" /></div>
           ) : aparicoesF.length === 0 ? (
             <Vazio
               icone={<Bell className="w-8 h-8" />}
@@ -1789,31 +1786,31 @@ function AbaTermos({
               {aparicoesF.map((a) => {
                 const passivo = a.polo === 'P';
                 return (
-                  <li key={a.id} className="rounded-2xl border border-black/[0.06] bg-white p-3.5">
+                  <li key={a.id} className="rounded-[var(--rito-canto)] border border-linha bg-solido p-3.5">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div>
-                        <div className="text-sm font-semibold text-[#1c2026]">
+                        <div className="text-sm font-semibold text-tinta">
                           {a.cliente_nome}
                           {a.polo && (
-                            <span className={`${selo} ml-2 ${passivo ? 'bg-red-100 text-red-700' : 'bg-[var(--r-sup-3)] text-[var(--r-tinta)]'}`}>
+                            <span className={`${selo} ml-2`} data-tom="suave" data-sem-ponto="true">
                               polo {passivo ? 'passivo' : a.polo === 'A' ? 'ativo' : a.polo}
                             </span>
                           )}
                         </div>
-                        <div className="text-xs text-neutral-600 mt-0.5">
+                        <div className="text-[13px] text-apoio mt-0.5">
                           {a.numero_cnj || a.numero_limpo} · {a.sigla_tribunal || '—'}
                           {a.tipo_documento ? ` · ${a.tipo_documento}` : ''}
                         </div>
-                        <div className="text-[11px] text-neutral-500 mt-0.5">
+                        <div className="text-[13px] text-apoio mt-0.5">
                           {a.publicacoes} publicação(ões) · {formatarDataCurta(a.primeira_data)} a {formatarDataCurta(a.ultima_data)} · como “
                           {a.termo}”
                         </div>
                       </div>
                       <div className="flex gap-2 items-center">
                         {a.processo_id ? (
-                          <span className={`${selo} bg-[#dff2ea] text-[#174f3d]`}>Processo cadastrado</span>
+                          <span className={selo} data-tom="ok">Processo cadastrado</span>
                         ) : a.vista_em ? (
-                          <span className={`${selo} bg-[#f3f1ec] text-neutral-600`}>Ignorada</span>
+                          <span className={selo} data-tom="suave" data-sem-ponto="true">Ignorada</span>
                         ) : podeAdvogar ? (
                           <>
                             <button
@@ -1847,7 +1844,7 @@ function AbaTermos({
                             </button>
                           </>
                         ) : (
-                          <span className="text-[11px] text-neutral-400">Só advogado cadastra</span>
+                          <span className="text-[13px] text-apoio">Só advogado cadastra</span>
                         )}
                       </div>
                     </div>
