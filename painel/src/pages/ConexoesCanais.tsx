@@ -286,20 +286,20 @@ export function PaginaConexoesCanais({ embutido = false }: { embutido?: boolean 
   const iaDef = iaProvedores[iaProv];
 
   if (carregando) {
-    return <div className="p-8 text-sm text-neutral-500">Carregando conexões e canais...</div>;
+    return <div className="p-8 text-sm text-apoio">Carregando conexões e canais...</div>;
   }
 
   return (
     <div className="space-y-6">
       {!embutido && (<div>
-        <h1 className="font-marca text-3xl font-semibold tracking-tight text-[#1c2026]">Conexões & Canais</h1>
-        <p className="text-sm text-neutral-500 mt-1">
+        <h1 className="font-marca text-3xl font-semibold tracking-tight text-tinta">Conexões & Canais</h1>
+        <p className="text-sm text-apoio mt-1">
           Conecte o WhatsApp do escritório (Simulador, QR Code, API oficial da Meta ou gateways) e configure o assistente automático.
         </p>
       </div>)}
 
       {avisoServidor && (
-        <div className="rounded-2xl px-4 py-3 text-xs font-medium flex items-center gap-2 border bg-amber-50 text-amber-800 border-amber-200">
+        <div className="rounded-[var(--rito-canto)] px-4 py-3 text-[13px] font-medium flex items-center gap-2 border bg-amarelo/10 text-amarelo border-amarelo/30">
           <AlertTriangle className="w-4 h-4 shrink-0" />
           {avisoServidor}
         </div>
@@ -307,10 +307,10 @@ export function PaginaConexoesCanais({ embutido = false }: { embutido?: boolean 
 
       {aviso && (
         <div
-          className={`rounded-2xl px-4 py-3 text-xs font-medium flex items-center gap-2 border ${
+          className={`rounded-[var(--rito-canto)] px-4 py-3 text-[13px] font-medium flex items-center gap-2 border ${
             aviso.tom === 'ok'
-              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-              : 'bg-rose-50 text-rose-800 border-rose-200'
+              ? 'bg-verde/10 text-verde border-verde/30'
+              : 'bg-vermelho/10 text-vermelho border-vermelho/30'
           }`}
         >
           {aviso.tom === 'ok' ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <AlertTriangle className="w-4 h-4 shrink-0" />}
@@ -319,19 +319,19 @@ export function PaginaConexoesCanais({ embutido = false }: { embutido?: boolean 
       )}
 
       {/* Bloco 1: WhatsApp multi-provedor */}
-      <section className="rounded-3xl bg-white border border-black/[0.07] overflow-hidden shadow-xs">
+      <section className="rounded-[var(--rito-canto)] bg-solido border border-linha overflow-hidden shadow-xs">
         <button
           type="button"
           onClick={() => toggleBloco('whatsapp')}
-          className="w-full px-6 py-5 flex items-center justify-between gap-4 text-left hover:bg-[#faf9f6] transition cursor-pointer"
+          className="w-full px-6 py-5 flex items-center justify-between gap-4 text-left hover:bg-recuo transition cursor-pointer"
         >
           <div className="flex items-center gap-3.5 min-w-0">
-            <span className="w-10 h-10 rounded-2xl bg-[#e9f7ef] text-emerald-700 flex items-center justify-center shrink-0">
+            <span className="w-10 h-10 rounded-[var(--rito-canto)] bg-recuo text-tinta flex items-center justify-center shrink-0">
               <MessageCircle className="w-5 h-5" />
             </span>
             <div className="min-w-0">
-              <h2 className="text-base font-semibold text-[#1c2026]">WhatsApp do escritório</h2>
-              <p className="text-xs text-neutral-500">
+              <h2 className="text-base font-semibold text-tinta">WhatsApp do escritório</h2>
+              <p className="text-[13px] text-apoio">
                 Escolha como conectar o número: Simulador, QR Code (Baileys), API oficial da Meta, Evolution, WAHA, Z-API ou UAZAPI.
               </p>
             </div>
@@ -339,12 +339,12 @@ export function PaginaConexoesCanais({ embutido = false }: { embutido?: boolean 
 
           <div className="flex items-center gap-3 shrink-0">
             <span
-              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold ${
+              className={`inline-flex items-center gap-1.5 rounded-[var(--rito-canto-etiqueta)] px-3 py-1 text-[13px] font-semibold ${
                 conectado
-                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                  ? 'bg-verde/10 text-verde border border-verde/30'
                   : status?.situacao === 'aguardando_qr'
-                    ? 'bg-amber-50 text-amber-700 border border-amber-200'
-                    : 'bg-neutral-100 text-neutral-600 border border-neutral-200'
+                    ? 'bg-amarelo/10 text-amarelo border border-amarelo/30'
+                    : 'bg-recuo text-apoio border border-linha'
               }`}
             >
               {conectado ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
@@ -355,15 +355,15 @@ export function PaginaConexoesCanais({ embutido = false }: { embutido?: boolean 
                   : 'Desconectado'}
             </span>
             <ChevronDown
-              className={`w-4 h-4 text-neutral-400 transition-transform ${abertos.has('whatsapp') ? 'rotate-180' : ''}`}
+              className={`w-4 h-4 text-apoio transition-transform ${abertos.has('whatsapp') ? 'rotate-180' : ''}`}
             />
           </div>
         </button>
 
         {abertos.has('whatsapp') && provedores && (
-          <div className="px-6 pb-6 pt-2 border-t border-black/[0.05] space-y-6">
+          <div className="px-6 pb-6 pt-2 border-t border-linha space-y-6">
             <div>
-              <div className="text-xs font-medium text-neutral-500 mb-2.5">Provedor de conexão</div>
+              <div className="text-[13px] font-medium text-apoio mb-2.5">Provedor de conexão</div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                 {ORDEM_PROVEDORES.map((id) => {
                   const p = provedores[id];
@@ -375,18 +375,18 @@ export function PaginaConexoesCanais({ embutido = false }: { embutido?: boolean 
                       key={id}
                       type="button"
                       onClick={() => setSelecionado(id)}
-                      className={`text-left rounded-2xl p-3.5 border transition cursor-pointer ${
+                      className={`text-left rounded-[var(--rito-canto)] p-3.5 border transition cursor-pointer ${
                         sel
-                          ? 'bg-[#1c2026] text-white border-[#1c2026] shadow-xs'
-                          : 'bg-[#faf9f6] text-[#1c2026] border-black/[0.07] hover:border-black/20'
+                          ? 'bg-botao text-botao-letra border-tinta shadow-xs'
+                          : 'bg-recuo text-tinta border-linha hover:border-contorno'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold">{p.label}</span>
+                        <span className="text-[13px] font-semibold">{p.label}</span>
                         {ativo && (
                           <span
-                            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                              sel ? 'bg-[#e07a5f] text-white' : 'bg-emerald-100 text-emerald-800'
+                            className={`rounded-[var(--rito-canto-etiqueta)] px-2 py-0.5 text-[13px] font-semibold ${
+                              sel ? 'bg-botao-letra/15 text-botao-letra' : 'bg-recuo text-tinta'
                             }`}
                           >
                             Ativo
@@ -396,16 +396,16 @@ export function PaginaConexoesCanais({ embutido = false }: { embutido?: boolean 
                       <div className="mt-2 flex flex-wrap gap-1">
                         {p.official ? (
                           <span
-                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                              sel ? 'bg-white/15 text-white' : 'bg-emerald-50 text-emerald-700'
+                            className={`inline-flex items-center gap-1 rounded-[var(--rito-canto-etiqueta)] px-2 py-0.5 text-[13px] font-medium ${
+                              sel ? 'bg-botao-letra/15 text-botao-letra' : 'bg-recuo text-tinta'
                             }`}
                           >
                             <ShieldCheck className="w-3 h-3" /> Seguro
                           </span>
                         ) : (
                           <span
-                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                              sel ? 'bg-amber-400/20 text-amber-200' : 'bg-amber-50 text-amber-700'
+                            className={`inline-flex items-center gap-1 rounded-[var(--rito-canto-etiqueta)] px-2 py-0.5 text-[13px] font-medium ${
+                              sel ? 'bg-[var(--sem-amarelo-vivo)] text-[var(--sem-sobre-vivo)]' : 'bg-amarelo/10 text-amarelo'
                             }`}
                           >
                             <AlertTriangle className="w-3 h-3" /> Não oficial
@@ -419,14 +419,14 @@ export function PaginaConexoesCanais({ embutido = false }: { embutido?: boolean 
             </div>
 
             {infoSelecionado && (
-              <div className="rounded-2xl bg-[#f6f5f2] border border-black/[0.06] p-5 space-y-4">
+              <div className="rounded-[var(--rito-canto)] bg-recuo border border-linha p-5 space-y-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <h3 className="text-sm font-semibold text-[#1c2026]">{infoSelecionado.label}</h3>
-                    <p className="text-xs text-neutral-600 mt-0.5">{infoSelecionado.hint}</p>
+                    <h3 className="text-sm font-semibold text-tinta">{infoSelecionado.label}</h3>
+                    <p className="text-[13px] text-apoio mt-0.5">{infoSelecionado.hint}</p>
                   </div>
                   {infoSelecionado.banRisk && (
-                    <span className="inline-flex max-w-md items-start gap-1.5 rounded-xl bg-amber-50 border border-amber-200 px-3 py-1.5 text-[11px] text-amber-800">
+                    <span className="inline-flex max-w-md items-start gap-1.5 rounded-[var(--rito-canto)] bg-amarelo/10 border border-amarelo/30 px-3 py-1.5 text-[13px] text-amarelo">
                       <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                       Não é a API oficial: o WhatsApp pode bloquear o número. Prefira a API oficial da Meta. O Rito não
                       se responsabiliza pelo uso indevido do WhatsApp.
@@ -435,38 +435,38 @@ export function PaginaConexoesCanais({ embutido = false }: { embutido?: boolean 
                 </div>
 
                 {(infoSelecionado.usesQr || provedorAtivo === selecionado) && (
-                  <div className="grid grid-cols-1 md:grid-cols-[1fr_auto] gap-5 items-center bg-white rounded-2xl border border-black/[0.06] p-5">
+                  <div className="grid grid-cols-1 md:grid-cols-[1fr_auto] gap-5 items-center bg-solido rounded-[var(--rito-canto)] border border-linha p-5">
                     <div className="space-y-3">
-                      <div className="text-xs font-medium text-neutral-500">Status da sessão</div>
-                      <div className="flex items-center gap-2 text-sm font-semibold text-[#1c2026]">
+                      <div className="text-[13px] font-medium text-apoio">Status da sessão</div>
+                      <div className="flex items-center gap-2 text-sm font-semibold text-tinta">
                         {provedorAtivo !== selecionado ? (
                           <>
-                            <WifiOff className="w-4 h-4 text-neutral-400" />
+                            <WifiOff className="w-4 h-4 text-apoio" />
                             Este provedor ainda não está ativo
                           </>
                         ) : conectado ? (
                           <>
-                            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                            <CheckCircle2 className="w-4 h-4 text-verde" />
                             Conectado como {status?.nome || 'Escritório'} ({status?.numero || 'simulador'})
                           </>
                         ) : status?.situacao === 'aguardando_qr' ? (
                           <>
-                            <Loader2 className="w-4 h-4 text-amber-600 animate-spin" />
+                            <Loader2 className="w-4 h-4 text-amarelo animate-spin" />
                             Aguardando leitura do QR Code...
                           </>
                         ) : (
                           <>
-                            <WifiOff className="w-4 h-4 text-neutral-400" />
+                            <WifiOff className="w-4 h-4 text-apoio" />
                             Nenhuma sessão ativa no momento
                           </>
                         )}
                       </div>
-                      {status?.aviso && provedorAtivo === selecionado && <p className="text-xs text-neutral-500">{status.aviso}</p>}
+                      {status?.aviso && provedorAtivo === selecionado && <p className="text-[13px] text-apoio">{status.aviso}</p>}
                       {provedorAtivo !== selecionado && infoSelecionado.fields.length > 0 && (
-                        <p className="text-xs text-neutral-500">Salve as credenciais abaixo para ativar este provedor.</p>
+                        <p className="text-[13px] text-apoio">Salve as credenciais abaixo para ativar este provedor.</p>
                       )}
                       {status?.erro && provedorAtivo === selecionado && !conectado && (
-                        <p className="text-xs text-rose-700">{status.erro}</p>
+                        <p className="text-[13px] text-vermelho">{status.erro}</p>
                       )}
                       <div className="flex flex-wrap gap-2 pt-1">
                         {provedorAtivo !== selecionado ? null : !conectado ? (
@@ -475,7 +475,7 @@ export function PaginaConexoesCanais({ embutido = false }: { embutido?: boolean 
                             type="button"
                             disabled={ocupado}
                             onClick={() => void conectarQr()}
-                            className="inline-flex items-center gap-2 rounded-full bg-[#1c2026] text-white px-4 py-2 text-xs font-medium hover:bg-neutral-800 transition cursor-pointer disabled:opacity-50"
+                            className="k-botao k-botao-escuro"
                           >
                             <QrCode className="w-4 h-4" />
                             {status?.situacao === 'aguardando_qr' ? 'Gerar novo QR' : 'Conectar via QR Code'}
@@ -486,7 +486,7 @@ export function PaginaConexoesCanais({ embutido = false }: { embutido?: boolean 
                             type="button"
                             disabled={ocupado}
                             onClick={() => void desconectar()}
-                            className="inline-flex items-center gap-2 rounded-full bg-rose-50 text-rose-700 border border-rose-200 px-4 py-2 text-xs font-medium hover:bg-rose-100 transition cursor-pointer disabled:opacity-50"
+                            className="k-botao"
                           >
                             <LogOut className="w-4 h-4" />
                             Desconectar sessão
@@ -497,7 +497,7 @@ export function PaginaConexoesCanais({ embutido = false }: { embutido?: boolean 
                             type="button"
                             disabled={ocupado}
                             onClick={(e) => void salvarProvedor(e)}
-                            className="inline-flex items-center gap-2 rounded-full bg-white border border-black/15 px-4 py-2 text-xs font-medium text-[#1c2026] hover:bg-neutral-50 transition cursor-pointer"
+                            className="k-botao"
                           >
                             <Save className="w-3.5 h-3.5" />
                             Definir como provedor ativo
@@ -507,29 +507,29 @@ export function PaginaConexoesCanais({ embutido = false }: { embutido?: boolean 
                     </div>
 
                     {status?.qr_png && !conectado && (
-                      <div className="flex flex-col items-center gap-2 rounded-2xl bg-[#faf9f6] border border-black/[0.08] p-4">
-                        <img src={status.qr_png} alt="QR Code WhatsApp" className="w-44 h-44 rounded-xl bg-white p-2 border border-black/[0.06]" />
-                        <span className="text-[11px] text-neutral-500">Aponte a câmera no WhatsApp</span>
+                      <div className="flex flex-col items-center gap-2 rounded-[var(--rito-canto)] bg-recuo border border-linha p-4">
+                        <img src={status.qr_png} alt="QR Code WhatsApp" className="w-44 h-44 rounded-[var(--rito-canto)] bg-[#ffffff] p-2 border border-linha" />
+                        <span className="text-[13px] text-apoio">Aponte a câmera no WhatsApp</span>
                       </div>
                     )}
                     {!status?.qr_png && status?.qr_texto && !conectado && (
-                      <div className="max-w-56 rounded-2xl bg-[#faf9f6] border border-black/[0.08] p-4 text-[11px] text-neutral-600">
+                      <div className="max-w-56 rounded-[var(--rito-canto)] bg-recuo border border-linha p-4 text-[13px] text-apoio">
                         O gateway mandou o QR só em texto. Abra o QR no painel do gateway, ou instale a biblioteca qrcode no
                         servidor do Rito para vê-lo aqui.
                       </div>
                     )}
                     {provedorAtivo === selecionado && (
-                      <form onSubmit={(e) => void enviarTeste(e)} className="md:col-span-2 flex flex-wrap items-center gap-2 border-t border-black/[0.06] pt-3">
+                      <form onSubmit={(e) => void enviarTeste(e)} className="md:col-span-2 flex flex-wrap items-center gap-2 border-t border-linha pt-3">
                         <input
                           value={numeroTeste}
                           onChange={(e) => setNumeroTeste(e.target.value)}
                           placeholder="Seu número com DDD (ex.: 11987654321)"
-                          className="flex-1 min-w-48 rounded-xl bg-white border border-black/10 px-3.5 py-2 text-xs text-[#1c2026] placeholder:text-neutral-400 focus:outline-none focus:border-[#e07a5f]"
+                          className="flex-1 min-w-48 rounded-[var(--rito-canto)] bg-solido border border-contorno px-3.5 py-2 text-[13px] text-tinta placeholder:text-apoio focus:outline-none focus:border-tinta"
                         />
                         <button
                           type="submit"
                           disabled={ocupado || !numeroTeste.trim()}
-                          className="inline-flex items-center gap-2 rounded-full bg-white border border-black/15 px-4 py-2 text-xs font-medium text-[#1c2026] hover:bg-neutral-50 transition cursor-pointer disabled:opacity-50"
+                          className="k-botao"
                         >
                           <MessageCircle className="w-3.5 h-3.5" />
                           Enviar mensagem de teste
@@ -544,12 +544,12 @@ export function PaginaConexoesCanais({ embutido = false }: { embutido?: boolean 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                       {infoSelecionado.fields.map((f) => (
                         <label key={f.key} className="block space-y-1.5">
-                          <span className="text-xs font-medium text-[#1c2026] flex items-center justify-between">
+                          <span className="text-[13px] font-medium text-tinta flex items-center justify-between">
                             <span>
-                              {f.label} {f.required && <span className="text-[#e07a5f]">*</span>}
+                              {f.label} {f.required && <span className="text-apoio">*</span>}
                             </span>
                             {f.hasSecret && (
-                              <span className="text-[10px] font-mono text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
+                              <span className="text-[13px] font-mono text-verde bg-verde/10 px-2 py-0.5 rounded-[var(--rito-canto-etiqueta)]">
                                 Salvo ({f.secretHint})
                               </span>
                             )}
@@ -559,7 +559,7 @@ export function PaginaConexoesCanais({ embutido = false }: { embutido?: boolean 
                             value={formCampos[f.key] || ''}
                             onChange={(e) => setFormCampos((prev) => ({ ...prev, [f.key]: e.target.value }))}
                             placeholder={f.hasSecret ? 'Deixe em branco para manter o segredo salvo' : f.placeholder}
-                            className="w-full rounded-xl bg-white border border-black/10 px-3.5 py-2.5 text-xs text-[#1c2026] placeholder:text-neutral-400 focus:outline-none focus:border-[#e07a5f]"
+                            className="w-full rounded-[var(--rito-canto)] bg-solido border border-contorno px-3.5 py-2.5 text-[13px] text-tinta placeholder:text-apoio focus:outline-none focus:border-tinta"
                           />
                         </label>
                       ))}
@@ -569,7 +569,7 @@ export function PaginaConexoesCanais({ embutido = false }: { embutido?: boolean 
                       <button
                         type="submit"
                         disabled={ocupado}
-                        className="inline-flex items-center gap-2 rounded-full bg-[#1c2026] text-white px-5 py-2.5 text-xs font-medium hover:bg-neutral-800 transition cursor-pointer disabled:opacity-50"
+                        className="k-botao k-botao-escuro"
                       >
                         <Save className="w-3.5 h-3.5" />
                         Salvar e ativar {infoSelecionado.label}
@@ -579,19 +579,19 @@ export function PaginaConexoesCanais({ embutido = false }: { embutido?: boolean 
                 )}
 
                 {webhook && selecionado !== 'simulador' && selecionado !== 'baileys' && (
-                  <div className="rounded-2xl bg-white border border-black/[0.06] p-4 space-y-2">
+                  <div className="rounded-[var(--rito-canto)] bg-solido border border-linha p-4 space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-[#1c2026]">URL do Webhook do escritório</span>
+                      <span className="text-[13px] font-semibold text-tinta">URL do Webhook do escritório</span>
                       <button
                         type="button"
                         disabled={ocupado}
                         onClick={() => void rotacionarWebhook()}
-                        className="inline-flex items-center gap-1 text-[11px] font-medium text-neutral-500 hover:text-[#1c2026] cursor-pointer"
+                        className="inline-flex items-center gap-1 text-[13px] font-medium text-apoio hover:text-tinta cursor-pointer"
                       >
                         <RefreshCw className="w-3 h-3" /> Gerar novo token
                       </button>
                     </div>
-                    <p className="text-[11px] text-neutral-500">
+                    <p className="text-[13px] text-apoio">
                       Informe esta URL no seu provedor (Meta, Evolution, WAHA, Z-API ou UAZAPI) para encaminhar mensagens recebidas.
                       {provedorAtivo === 'meta' && ' Na Meta: painel do app → WhatsApp → Configuração → Webhook; use o mesmo "verify token" salvo acima e assine o campo "messages".'}
                       {provedorAtivo === 'waha' && ' No WAHA: webhooks da sessão com o evento "message" (ou WHATSAPP_HOOK_URL).'}
@@ -601,20 +601,20 @@ export function PaginaConexoesCanais({ embutido = false }: { embutido?: boolean 
                         type="button"
                         disabled={ocupado}
                         onClick={() => void configurarWebhookNoProvedor()}
-                        className="inline-flex items-center gap-2 rounded-full bg-[#1c2026] text-white px-4 py-2 text-xs font-medium hover:bg-neutral-800 transition cursor-pointer disabled:opacity-50"
+                        className="k-botao k-botao-escuro"
                       >
                         <Wifi className="w-3.5 h-3.5" />
                         Cadastrar esta URL no provedor
                       </button>
                     )}
                     <div className="flex items-center gap-2">
-                      <code className="flex-1 rounded-xl bg-[#f6f5f2] px-3 py-2 text-[11px] text-neutral-700 overflow-x-auto whitespace-nowrap">
+                      <code className="flex-1 rounded-[var(--rito-canto)] bg-recuo px-3 py-2 text-[13px] text-tinta overflow-x-auto whitespace-nowrap">
                         {webhook.url}
                       </code>
                       <button
                         type="button"
                         onClick={() => void copiar(webhook.url)}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#f6f5f2] hover:bg-neutral-200 px-3 py-2 text-xs font-medium text-[#1c2026] transition cursor-pointer shrink-0"
+                        className="k-botao shrink-0"
                       >
                         <Copy className="w-3.5 h-3.5" /> Copiar
                       </button>
@@ -629,19 +629,19 @@ export function PaginaConexoesCanais({ embutido = false }: { embutido?: boolean 
 
       {!embutido && (<>
       {/* Bloco 2: Assistente de IA no WhatsApp */}
-      <section className="rounded-3xl bg-white border border-black/[0.07] overflow-hidden shadow-xs">
+      <section className="rounded-[var(--rito-canto)] bg-solido border border-linha overflow-hidden shadow-xs">
         <button
           type="button"
           onClick={() => toggleBloco('ia')}
-          className="w-full px-6 py-5 flex items-center justify-between gap-4 text-left hover:bg-[#faf9f6] transition cursor-pointer"
+          className="w-full px-6 py-5 flex items-center justify-between gap-4 text-left hover:bg-recuo transition cursor-pointer"
         >
           <div className="flex items-center gap-3.5 min-w-0">
-            <span className="w-10 h-10 rounded-2xl bg-[var(--r-sup-3)] text-indigo-700 flex items-center justify-center shrink-0">
+            <span className="w-10 h-10 rounded-[var(--rito-canto)] bg-recuo text-tinta flex items-center justify-center shrink-0">
               <Bot className="w-5 h-5" />
             </span>
             <div className="min-w-0">
-              <h2 className="text-base font-semibold text-[#1c2026]">Assistente de IA no WhatsApp</h2>
-              <p className="text-xs text-neutral-500">
+              <h2 className="text-base font-semibold text-tinta">Assistente de IA no WhatsApp</h2>
+              <p className="text-[13px] text-apoio">
                 Responde dúvidas simples de andamento usando apenas fatos oficiais do DataJud/DJEN e encaminha casos complexos para a equipe.
               </p>
             </div>
@@ -649,26 +649,26 @@ export function PaginaConexoesCanais({ embutido = false }: { embutido?: boolean 
 
           <div className="flex items-center gap-3 shrink-0">
             <span
-              className={`rounded-full px-3 py-1 text-[11px] font-semibold ${
+              className={`rounded-[var(--rito-canto-etiqueta)] px-3 py-1 text-[13px] font-semibold ${
                 iaLigada
-                  ? 'bg-indigo-50 text-indigo-700 border border-indigo-200'
-                  : 'bg-neutral-100 text-neutral-500 border border-neutral-200'
+                  ? 'bg-azul/10 text-azul border border-azul/30'
+                  : 'bg-recuo text-apoio border border-linha'
               }`}
             >
               {iaLigada ? `Ligado · ${iaCfg?.provedor || 'ollama'}` : 'Desligado'}
             </span>
             <ChevronDown
-              className={`w-4 h-4 text-neutral-400 transition-transform ${abertos.has('ia') ? 'rotate-180' : ''}`}
+              className={`w-4 h-4 text-apoio transition-transform ${abertos.has('ia') ? 'rotate-180' : ''}`}
             />
           </div>
         </button>
 
         {abertos.has('ia') && (
-          <div className="px-6 pb-6 pt-3 border-t border-black/[0.05] space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#f6f5f2] px-4 py-3.5">
+          <div className="px-6 pb-6 pt-3 border-t border-linha space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--rito-canto)] bg-recuo px-4 py-3.5">
               <div>
-                <div className="text-xs font-semibold text-[#1c2026]">Atendimento automático inicial</div>
-                <div className="text-[11px] text-neutral-500">
+                <div className="text-[13px] font-semibold text-tinta">Atendimento automático inicial</div>
+                <div className="text-[13px] text-apoio">
                   Também é possível pausar a IA individualmente em cada conversa.
                 </div>
               </div>
@@ -676,10 +676,10 @@ export function PaginaConexoesCanais({ embutido = false }: { embutido?: boolean 
                 type="button"
                 disabled={ocupado}
                 onClick={() => void alternarIa(!iaLigada)}
-                className={`rounded-full px-4 py-2 text-xs font-semibold transition cursor-pointer ${
+                className={`k-botao ${
                   iaLigada
-                    ? 'bg-[#1c2026] text-white hover:bg-neutral-800'
-                    : 'bg-white border border-black/15 text-[#1c2026] hover:bg-neutral-50'
+                    ? 'k-botao-escuro'
+                    : ''
                 }`}
               >
                 {iaLigada ? 'Desligar assistente' : 'Ligar assistente'}
@@ -688,7 +688,7 @@ export function PaginaConexoesCanais({ embutido = false }: { embutido?: boolean 
 
             <form onSubmit={(e) => void salvarIa(e)} className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <label className="space-y-1.5">
-                <span className="text-xs font-medium text-[#1c2026]">Motor de IA</span>
+                <span className="text-[13px] font-medium text-tinta">Motor de IA</span>
                 <select
                   value={iaProv}
                   onChange={(e) => {
@@ -696,7 +696,7 @@ export function PaginaConexoesCanais({ embutido = false }: { embutido?: boolean 
                     setIaProv(p);
                     setIaModelo(iaProvedores[p]?.modelo_padrao || '');
                   }}
-                  className="w-full rounded-xl bg-[#faf9f6] border border-black/10 px-3 py-2.5 text-xs text-[#1c2026] focus:outline-none focus:border-[#e07a5f]"
+                  className="w-full rounded-[var(--rito-canto)] bg-recuo border border-contorno px-3 py-2.5 text-[13px] text-tinta focus:outline-none focus:border-tinta"
                 >
                   {Object.entries(iaProvedores).map(([k, v]) => (
                     <option key={k} value={k}>
@@ -707,19 +707,19 @@ export function PaginaConexoesCanais({ embutido = false }: { embutido?: boolean 
               </label>
 
               <label className="space-y-1.5">
-                <span className="text-xs font-medium text-[#1c2026]">Modelo</span>
+                <span className="text-[13px] font-medium text-tinta">Modelo</span>
                 <input
                   type="text"
                   value={iaModelo}
                   onChange={(e) => setIaModelo(e.target.value)}
                   placeholder={iaDef?.modelo_padrao || 'Ex.: qwen3:4b'}
-                  className="w-full rounded-xl bg-[#faf9f6] border border-black/10 px-3 py-2.5 text-xs text-[#1c2026] focus:outline-none focus:border-[#e07a5f]"
+                  className="w-full rounded-[var(--rito-canto)] bg-recuo border border-contorno px-3 py-2.5 text-[13px] text-tinta focus:outline-none focus:border-tinta"
                 />
               </label>
 
               {iaDef?.chave && (
                 <label className="space-y-1.5">
-                  <span className="text-xs font-medium text-[#1c2026]">
+                  <span className="text-[13px] font-medium text-tinta">
                     Chave de API {iaCfg?.chave_fim ? `(salva ••••${iaCfg.chave_fim})` : ''}
                   </span>
                   <input
@@ -727,13 +727,13 @@ export function PaginaConexoesCanais({ embutido = false }: { embutido?: boolean 
                     value={iaChave}
                     onChange={(e) => setIaChave(e.target.value)}
                     placeholder="Cole a nova chave para salvar cifrada"
-                    className="w-full rounded-xl bg-[#faf9f6] border border-black/10 px-3 py-2.5 text-xs text-[#1c2026] focus:outline-none focus:border-[#e07a5f]"
+                    className="w-full rounded-[var(--rito-canto)] bg-recuo border border-contorno px-3 py-2.5 text-[13px] text-tinta focus:outline-none focus:border-tinta"
                   />
                 </label>
               )}
 
               {iaDef?.nuvem && (
-                <label className="md:col-span-3 flex items-start gap-2.5 rounded-2xl bg-amber-50/70 border border-amber-200 px-4 py-3 text-xs text-amber-900 cursor-pointer">
+                <label className="md:col-span-3 flex items-start gap-2.5 rounded-[var(--rito-canto)] bg-amarelo/10 border border-amarelo/30 px-4 py-3 text-[13px] text-amarelo cursor-pointer">
                   <input
                     type="checkbox"
                     checked={iaAceite}
@@ -751,15 +751,15 @@ export function PaginaConexoesCanais({ embutido = false }: { embutido?: boolean 
                   type="button"
                   disabled={ocupado}
                   onClick={() => void executarTesteIa()}
-                  className="inline-flex items-center gap-2 rounded-full bg-[#f6f5f2] hover:bg-neutral-200 px-4 py-2 text-xs font-medium text-[#1c2026] transition cursor-pointer"
+                  className="k-botao"
                 >
-                  <Sparkles className="w-3.5 h-3.5 text-[#e07a5f]" />
+                  <Sparkles className="w-3.5 h-3.5 text-apoio" />
                   Testar resposta com processo fictício
                 </button>
                 <button
                   type="submit"
                   disabled={ocupado}
-                  className="inline-flex items-center gap-2 rounded-full bg-[#1c2026] text-white px-5 py-2 text-xs font-medium hover:bg-neutral-800 transition cursor-pointer"
+                  className="k-botao k-botao-escuro"
                 >
                   <Save className="w-3.5 h-3.5" />
                   Salvar motor de IA
@@ -769,14 +769,14 @@ export function PaginaConexoesCanais({ embutido = false }: { embutido?: boolean 
 
             {testeIa && (
               <div
-                className={`rounded-2xl p-4 text-xs border ${
-                  testeIa.ok ? 'bg-emerald-50/60 border-emerald-200 text-emerald-950' : 'bg-amber-50 border-amber-200 text-amber-900'
+                className={`rounded-[var(--rito-canto)] p-4 text-[13px] border ${
+                  testeIa.ok ? 'bg-verde/10 border-verde/30 text-verde' : 'bg-amarelo/10 border-amarelo/30 text-amarelo'
                 }`}
               >
                 <div className="font-semibold mb-1">
                   {testeIa.ok ? `Teste concluído${testeIa.ms ? ` em ${testeIa.ms} ms` : ''}` : 'Motor indisponível neste servidor'}
                 </div>
-                <p className="whitespace-pre-wrap text-[12px] leading-relaxed">
+                <p className="whitespace-pre-wrap text-[13px] leading-relaxed">
                   {testeIa.texto || testeIa.aviso || testeIa.erro}
                 </p>
               </div>

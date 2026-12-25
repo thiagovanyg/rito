@@ -16,9 +16,10 @@ import { triagemApi, type AreaTriagem, type ConversaAssistente, type ConfigTriag
 import { BotaoAssistente } from '../components/BotaoAssistente';
 import { confirmar } from '../ui/perguntas';
 import { useAba } from '../lib/endereco';
+import { fusoDoEscritorio } from '../lib/format';
 
 const mensagem = (e: unknown, padrao: string) => (e instanceof ErroApi || e instanceof Error ? e.message : padrao);
-const quando = (iso: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '');
+const quando = (iso: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: fusoDoEscritorio() }) : '');
 const linhasDe = (s: string) => s.split('\n').map((x) => x.trim()).filter(Boolean);
 const virgulas = (s: string) => s.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
 
@@ -78,7 +79,7 @@ export function PaginaAssistente({ sessao, parte = 'atendimento' }: { sessao: Se
     <div className="space-y-5">
       <Topo
         titulo={<span className="inline-flex items-center gap-2"><Bot className="w-6 h-6" strokeWidth={1.7} /> Assistente de atendimento</span>}
-        lado={<Pilula tom={ligado ? 'ok' : 'suave'}>{ligado ? `${dados.config.nome} está atendendo` : 'Desligado'}</Pilula>}
+        lado={<Pilula tom={ligado ? 'azul' : 'suave'}>{ligado ? `${dados.config.nome} está atendendo` : 'Desligado'}</Pilula>}
         sub="Atende quem ainda não é cliente no WhatsApp: entende o caso, pede documentos, classifica e marca a reunião. Sem preço e sem opinião sobre o caso."
         acoes={<><BotaoAssistente semSituacao key={String(ligado)} onMudou={(c) => { setDados({ ...dados, config: c }); setRascunho(structuredClone(c)); }} /><Botao icone={RefreshCw} onClick={() => void carregar()}>Atualizar</Botao></>}
       />
@@ -97,7 +98,7 @@ export function PaginaAssistente({ sessao, parte = 'atendimento' }: { sessao: Se
         <Configurar dados={dados} rascunho={rascunho} setRascunho={setRascunho} podeEditar={dados.podeEditar}
           onSalvo={(c) => { setDados({ ...dados, config: c }); setRascunho(structuredClone(c)); }} />
       )}
-      <p className="text-[12px] opacity-60">
+      <p className="text-[13px] opacity-60">
         Regras fixas: não passa preço nem honorários, não opina sobre o caso nem fala de chances, não pergunta o que a pessoa já contou, passa
         para a equipe quando a pessoa pede ou há urgência (marcada como urgente, sem orientar a ligar para número nenhum) e para assim que a equipe assume.
         {sessao.usuario.papel !== 'dono' && ' Só o responsável pelo escritório altera a configuração.'}
@@ -113,7 +114,7 @@ const ETAPA_CONVERSA: Record<ConversaAssistente['etapa'], string> = {
   inicio: 'Começando', conversa: 'Entendendo o caso', documentos: 'Pedindo documentos', agendar: 'Oferecendo horários',
   concluida: 'Reunião marcada', equipe: 'Com a equipe',
 };
-const horaCurta = (iso: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '');
+const horaCurta = (iso: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: fusoDoEscritorio() }) : '');
 
 function ConversasAssistente({ nomeAssistente }: { nomeAssistente: string }) {
   const [lista, setLista] = useState<ConversaAssistente[] | null>(null);
@@ -158,7 +159,7 @@ function ConversasAssistente({ nomeAssistente }: { nomeAssistente: string }) {
   const agora = lista.filter((c) => c.com_assistente).length;
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2 text-[12px]">
+      <div className="flex flex-wrap items-center gap-2 text-[13px]">
         <button type="button" className="k-chip" data-ativo={filtro === 'agora'} onClick={() => setFiltro('agora')}>Com {nomeAssistente} agora <span>{agora}</span></button>
         <button type="button" className="k-chip" data-ativo={filtro === 'todas'} onClick={() => setFiltro('todas')}>Últimos 30 dias <span>{lista.length}</span></button>
         <span className="opacity-60">Mesmo número do WhatsApp, fora das filas da equipe. Atualiza sozinho.</span>
@@ -174,17 +175,17 @@ function ConversasAssistente({ nomeAssistente }: { nomeAssistente: string }) {
             <ul className="space-y-1.5 max-h-[560px] overflow-y-auto">
               {visiveis.map((c) => (
                 <li key={c.id}>
-                  <button type="button" onClick={() => setAberta(c.id)} className={`w-full text-left rounded-2xl p-2.5 cursor-pointer transition ${aberta === c.id ? 'bg-white ring-1 ring-black/10' : 'hover:bg-black/[0.03]'}`}>
+                  <button type="button" onClick={() => setAberta(c.id)} className={`w-full text-left rounded-[var(--rito-canto)] p-2.5 cursor-pointer transition ${aberta === c.id ? 'bg-recuo-forte' : 'hover:bg-recuo'}`}>
                     <span className="flex items-center justify-between gap-2 text-[13px] font-medium">
-                      <span className="flex items-center gap-1.5 min-w-0 truncate">{c.urgente && <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-red-700" aria-label="Urgente" />}{c.nome_informado || c.nome || c.numero || 'Sem nome'}</span>
-                      <span className="text-[11px] font-normal opacity-50 shrink-0">{horaCurta(c.ultima_em)}</span>
+                      <span className="flex items-center gap-1.5 min-w-0 truncate">{c.urgente && <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-vermelho" aria-label="Urgente" />}{c.nome_informado || c.nome || c.numero || 'Sem nome'}</span>
+                      <span className="text-[13px] font-normal opacity-50 shrink-0">{horaCurta(c.ultima_em)}</span>
                     </span>
                     <span className="mt-0.5 flex flex-wrap items-center gap-1">
-                      <Pilula tom={c.com_assistente ? 'ok' : c.etapa === 'equipe' ? 'alerta' : 'suave'} semPonto>{c.com_assistente ? ETAPA_CONVERSA[c.etapa] : c.ia_pausada && c.etapa !== 'equipe' && c.etapa !== 'concluida' ? 'Equipe assumiu' : ETAPA_CONVERSA[c.etapa]}</Pilula>
-                      {c.area_nome && <span className="text-[11px] opacity-60">{c.area_nome}</span>}
+                      <Pilula tom={c.com_assistente ? 'azul' : c.etapa === 'equipe' ? 'alerta' : 'suave'} semPonto>{c.com_assistente ? ETAPA_CONVERSA[c.etapa] : c.ia_pausada && c.etapa !== 'equipe' && c.etapa !== 'concluida' ? 'Equipe assumiu' : ETAPA_CONVERSA[c.etapa]}</Pilula>
+                      {c.area_nome && <span className="text-[13px] opacity-60">{c.area_nome}</span>}
                       <SeloTemperatura t={c.temperatura} />
                     </span>
-                    {c.ultima_mensagem && <span className="mt-1 block truncate text-[12px] opacity-60">{c.ultima_direcao === 'saida' ? `${nomeAssistente}: ` : ''}{c.ultima_mensagem}</span>}
+                    {c.ultima_mensagem && <span className="mt-1 block truncate text-[13px] opacity-60">{c.ultima_direcao === 'saida' ? `${nomeAssistente}: ` : ''}{c.ultima_mensagem}</span>}
                   </button>
                 </li>
               ))}
@@ -195,20 +196,20 @@ function ConversasAssistente({ nomeAssistente }: { nomeAssistente: string }) {
               ? <Botao escuro icone={Hand} disabled={assumindo} onClick={() => void assumir()}>Assumir a conversa</Botao>
               : <Botao icone={MessageSquareText} onClick={() => window.dispatchEvent(new CustomEvent('rito:ir', { detail: 'whatsapp' }))}>Abrir no WhatsApp</Botao>)}>
             {atual && (
-              <p className="text-[12px] opacity-60 mb-2">
+              <p className="text-[13px] opacity-60 mb-2">
                 {atual.com_assistente
                   ? `${nomeAssistente} está conduzindo. Assumir tira a conversa do assistente e leva para a sua fila no WhatsApp.`
                   : atual.motivo_equipe ? `Passada para a equipe: ${atual.motivo_equipe}.${atual.responsavel_nome ? ` Com ${atual.responsavel_nome}.` : ''}` : `Fora do assistente.${atual.responsavel_nome ? ` Com ${atual.responsavel_nome}.` : ''}`}
                 {atual.numero_nome ? ` Número: ${atual.numero_nome}.` : ''}
               </p>
             )}
-            <div className="max-h-[520px] min-h-[260px] space-y-2 overflow-y-auto rounded-2xl bg-black/[0.03] p-3">
+            <div className="max-h-[520px] min-h-[260px] space-y-2 overflow-y-auto rounded-[var(--rito-canto)] bg-recuo p-3">
               {msgs.map((m) => (
                 <div key={m.id} className={`flex ${m.direcao === 'entrada' ? 'justify-start' : 'justify-end'}`}>
-                  <p className={`max-w-[80%] whitespace-pre-line rounded-2xl px-3 py-2 text-[13px] ${m.direcao === 'entrada' ? 'bg-white text-[#1c2026] ring-1 ring-black/5' : m.autor === 'equipe' ? 'bg-[#e3ecfb] text-[#1c2026]' : 'bg-[#dcf8c6] text-[#1c2026]'}`}>
-                    {m.direcao === 'saida' && <b className="mb-0.5 block text-[11px] text-[#c46247]">{m.autor === 'equipe' ? (m.usuario_nome || 'Equipe') : nomeAssistente}</b>}
+                  <p className={`max-w-[80%] whitespace-pre-line rounded-[var(--rito-canto)] px-3 py-2 text-[13px] ${m.direcao === 'entrada' ? 'bg-solido text-tinta border border-linha' : m.autor === 'equipe' ? 'bg-botao text-botao-letra' : 'bg-azul/10 text-tinta border border-azul'}`}>
+                    {m.direcao === 'saida' && <b className="mb-0.5 block text-[13px] opacity-70">{m.autor === 'equipe' ? (m.usuario_nome || 'Equipe') : nomeAssistente}</b>}
                     {m.texto}
-                    <span className="mt-0.5 block text-right text-[10px] opacity-40">{horaCurta(m.criado_em)}</span>
+                    <span className="mt-0.5 block text-right text-[13px] opacity-40">{horaCurta(m.criado_em)}</span>
                   </p>
                 </div>
               ))}
@@ -239,7 +240,7 @@ function Funil({ dados, onMudou, onErro }: { dados: PainelTriagem; onMudou: () =
         <Kpi icone={AlertTriangle} rotulo="Urgentes (30 dias)" valor={dados.metricas.urgentes_30d} tom={dados.metricas.urgentes_30d ? 'urgente' : undefined} />
         <Kpi icone={UserCheck} rotulo="Viraram cliente (90 dias)" valor={dados.contagem.cliente} />
       </div>
-      <div className="flex flex-wrap items-center gap-2 text-[12px]">
+      <div className="flex flex-wrap items-center gap-2 text-[13px]">
         <span className="opacity-60">Temperatura de quem está no funil:</span>
         <button type="button" className="k-chip" data-ativo={filtro === 'todas'} onClick={() => setFiltro('todas')}>Todas</button>
         {(Object.keys(TEMP) as Temperatura[]).map((t) => {
@@ -254,30 +255,30 @@ function Funil({ dados, onMudou, onErro }: { dados: PainelTriagem; onMudou: () =
           {ETAPAS.filter((e) => e.id !== 'novo' || porEtapa.novo.length).map((etapa) => (
             <Grupo key={etapa.id} titulo={etapa.nome} extra={<Pilula tom={etapa.tom} semPonto>{porEtapa[etapa.id].length}</Pilula>}>
               <div className="space-y-2">
-                {porEtapa[etapa.id].length === 0 && <p className="text-[12px] opacity-50">Ninguém aqui.</p>}
+                {porEtapa[etapa.id].length === 0 && <p className="text-[13px] opacity-50">Ninguém aqui.</p>}
                 {porEtapa[etapa.id].slice(0, 30).map((l) => (
                   <div key={l.id} className="k-cartao !p-3 space-y-1">
                     <button type="button" onClick={() => setAberto(aberto === l.id ? null : l.id)} className="w-full text-left cursor-pointer space-y-1">
                       <span className="flex items-center justify-between gap-2 text-[13px] font-medium">
-                        <span className="flex items-center gap-1.5 min-w-0 truncate">{l.urgente && <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-red-700" aria-label="Urgente" />}{l.nome || l.telefone || 'Sem nome'}</span>
+                        <span className="flex items-center gap-1.5 min-w-0 truncate">{l.urgente && <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-vermelho" aria-label="Urgente" />}{l.nome || l.telefone || 'Sem nome'}</span>
                         <SeloTemperatura t={l.temperatura} />
                       </span>
-                      <span className="block text-[12px] opacity-60">{[l.area, l.origem === 'instagram' ? 'Instagram' : l.origem === 'whatsapp' ? 'WhatsApp' : l.origem].filter(Boolean).join(' · ')}</span>
-                      {l.reuniao_em && <span className="block text-[12px] k-texto-azul">Reunião: {quando(l.reuniao_em)}</span>}
-                      {l.documentos_recebidos > 0 && <span className="flex items-center gap-1 text-[12px] opacity-60"><Paperclip className="w-3 h-3" /> {l.documentos_recebidos} {l.documentos_recebidos === 1 ? 'arquivo' : 'arquivos'}</span>}
+                      <span className="block text-[13px] opacity-60">{[l.area, l.origem === 'instagram' ? 'Instagram' : l.origem === 'whatsapp' ? 'WhatsApp' : l.origem].filter(Boolean).join(' · ')}</span>
+                      {l.reuniao_em && <span className="block text-[13px] k-texto-azul">Reunião: {quando(l.reuniao_em)}</span>}
+                      {l.documentos_recebidos > 0 && <span className="flex items-center gap-1 text-[13px] opacity-60"><Paperclip className="w-3 h-3" /> {l.documentos_recebidos} {l.documentos_recebidos === 1 ? 'arquivo' : 'arquivos'}</span>}
                     </button>
                     {aberto === l.id && (
-                      <div className="space-y-2 border-t border-black/5 pt-2">
+                      <div className="space-y-2 border-t border-linha pt-2">
                         {!!l.temperatura_motivos?.length && (
-                          <ul className="space-y-0.5 text-[12px]">
+                          <ul className="space-y-0.5 text-[13px]">
                             {l.temperatura_motivos.map((m, k) => <li key={k} className={m.pontos < 0 ? 'text-[var(--sem-vermelho)]' : 'k-suave'}>{m.pontos > 0 ? `+${m.pontos}` : m.pontos} · {m.motivo}</li>)}
                           </ul>
                         )}
-                        {l.resumo ? <pre className="max-h-56 overflow-y-auto whitespace-pre-wrap font-sans text-[12px] opacity-80">{l.resumo}</pre> : <p className="text-[12px] opacity-50">Sem triagem ainda.</p>}
-                        {l.responsavel_nome && <p className="text-[12px] opacity-60">Responsável: {l.responsavel_nome}</p>}
+                        {l.resumo ? <pre className="max-h-56 overflow-y-auto whitespace-pre-wrap font-sans text-[13px] opacity-80">{l.resumo}</pre> : <p className="text-[13px] opacity-50">Sem triagem ainda.</p>}
+                        {l.responsavel_nome && <p className="text-[13px] opacity-60">Responsável: {l.responsavel_nome}</p>}
                         <div className="flex flex-wrap gap-1.5">
                           {l.funil !== 'cliente' && <Botao icone={UserCheck} onClick={() => void virarCliente(l)}>Virar cliente</Botao>}
-                          <select aria-label="Mover no funil" className="k-input !w-auto !py-1 text-[12px]" value="" onChange={(e) => e.target.value && void mover(l, e.target.value as EtapaFunil)}>
+                          <select aria-label="Mover no funil" className="k-input !w-auto !py-1 text-[13px]" value="" onChange={(e) => e.target.value && void mover(l, e.target.value as EtapaFunil)}>
                             <option value="">Mover para…</option>
                             {ETAPAS.filter((e) => e.id !== l.funil && e.id !== 'cliente').map((e) => <option key={e.id} value={e.id}>{e.nome}</option>)}
                           </select>
@@ -332,17 +333,17 @@ function TestarConversa({ config, iaNome }: { config: ConfigTriagem; iaNome: str
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
       <Grupo icone={MessageSquareText} titulo="Testar conversa" extra={<Botao icone={RotateCcw} onClick={() => { setEstado({}); setBolhas([]); setEntendeu(null); }}>Recomeçar</Botao>}>
-        <p className="text-[12px] opacity-60 mb-3">Escreva como se fosse um contato novo. Usa a configuração da aba Configurar, mesmo sem salvar. Nada é gravado e nenhuma mensagem sai; os horários oferecidos são os livres de verdade.</p>
-        <div className="max-h-[460px] min-h-[240px] space-y-2 overflow-y-auto rounded-2xl bg-black/[0.03] p-3">
+        <p className="text-[13px] opacity-60 mb-3">Escreva como se fosse um contato novo. Usa a configuração da aba Configurar, mesmo sem salvar. Nada é gravado e nenhuma mensagem sai; os horários oferecidos são os livres de verdade.</p>
+        <div className="max-h-[460px] min-h-[240px] space-y-2 overflow-y-auto rounded-[var(--rito-canto)] bg-recuo p-3">
           {bolhas.length === 0 && <p className="text-center text-[13px] opacity-80">Ex.: “Bom dia dra”, “Meu patrão me demitiu grávida”, “Nem carteira eu tinha”, “Quanto custa?”</p>}
           {bolhas.map((b, i) => (
             <div key={i} className={`flex ${b.de === 'contato' ? 'justify-end' : 'justify-start'}`}>
-              <p className={`max-w-[85%] whitespace-pre-line rounded-2xl px-3 py-2 text-[13px] ${b.de === 'contato' ? 'bg-[#dcf8c6] text-[#1c2026]' : b.de === 'assistente' ? 'bg-white text-[#1c2026] ring-1 ring-black/5' : 'bg-amber-50 text-amber-900 italic text-[12px]'}`}>
-                {b.de === 'assistente' && <b className="mb-0.5 flex items-center gap-1 text-[11px] text-[#c46247]">{config.nome}{b.ia && <span className="font-normal opacity-70">· escrito pela IA</span>}</b>}{b.texto}
+              <p className={`max-w-[85%] whitespace-pre-line rounded-[var(--rito-canto)] px-3 py-2 text-[13px] ${b.de === 'contato' ? 'bg-botao text-botao-letra' : b.de === 'assistente' ? 'bg-azul/10 text-tinta border border-azul' : 'bg-amarelo/10 text-amarelo italic text-[13px]'}`}>
+                {b.de === 'assistente' && <b className="mb-0.5 flex items-center gap-1 text-[13px] text-apoio">{config.nome}{b.ia && <span className="font-normal opacity-70">· escrito pela IA</span>}</b>}{b.texto}
               </p>
             </div>
           ))}
-          {indo && <p className="flex items-center gap-1.5 text-[12px] opacity-50"><Loader2 className="w-3 h-3 animate-spin" /> {config.nome} está lendo e escrevendo…</p>}
+          {indo && <p className="flex items-center gap-1.5 text-[13px] opacity-50"><Loader2 className="w-3 h-3 animate-spin" /> {config.nome} está lendo e escrevendo…</p>}
           <div ref={fim} />
         </div>
         {erro && <p className="k-aviso mt-2" data-tom="urgente">{erro}</p>}
@@ -362,16 +363,16 @@ function TestarConversa({ config, iaNome }: { config: ConfigTriagem; iaNome: str
 
       <Grupo icone={Brain} titulo="O que ela entendeu">
         {!entendeu ? (
-          <p className="text-[12px] opacity-60">Depois de cada mensagem, aparece aqui o que o assistente tirou dela: fatos, respostas (mesmo as que a pessoa deu sem perceber), a intenção e se é urgente. É isso que decide a próxima pergunta.</p>
+          <p className="text-[13px] opacity-60">Depois de cada mensagem, aparece aqui o que o assistente tirou dela: fatos, respostas (mesmo as que a pessoa deu sem perceber), a intenção e se é urgente. É isso que decide a próxima pergunta.</p>
         ) : (
-          <div className="space-y-3 text-[12px]">
+          <div className="space-y-3 text-[13px]">
             <p className="opacity-60">Última mensagem: “{entendeu.ultima.slice(0, 120)}”</p>
             {entendeu.e && (
               <>
                 <div className="flex flex-wrap gap-1.5">
                   <Pilula tom="suave">{ROTULO_INTENCAO[entendeu.e.intencao] || entendeu.e.intencao}</Pilula>
                   {entendeu.e.urgente && <Pilula tom="urgente">urgente</Pilula>}
-                  {entendeu.e.area && <Pilula tom="ok">{entendeu.e.area}</Pilula>}
+                  {entendeu.e.area && <Pilula tom="suave">{entendeu.e.area}</Pilula>}
                 </div>
                 {(entendeu.e.fatos.length > 0 || entendeu.e.fatos_ia.length > 0) && (
                   <div>
@@ -394,7 +395,7 @@ function TestarConversa({ config, iaNome }: { config: ConfigTriagem; iaNome: str
                 )}
               </>
             )}
-            <p className="opacity-60 border-t border-black/5 pt-2">
+            <p className="opacity-60 border-t border-linha pt-2">
               {entendeu.ia ? <>IA: {iaNome}. {entendeu.escrita === 'ia' ? 'A mensagem foi escrita por ela e passou na conferência.' : 'A mensagem saiu do roteiro (a da IA não passou na conferência ou não veio).'}</>
                 : 'Sem IA: entendido pelo texto e respondido pelo roteiro.'}
             </p>
@@ -436,7 +437,7 @@ function Configurar({ dados, rascunho, setRascunho, podeEditar, onSalvo }: {
             <label className="flex items-center gap-2 text-[13px] font-medium cursor-pointer">
               <input type="checkbox" checked={c.ativo} onChange={(e) => mudar({ ativo: e.target.checked })} /> Atender os novos contatos do WhatsApp com o assistente
             </label>
-            <p className="text-[12px] opacity-60">Desligado, quem não é cliente recebe só a mensagem fixa de sempre e vira lead no Radar.</p>
+            <p className="text-[13px] opacity-60">Desligado, quem não é cliente recebe só a mensagem fixa de sempre e vira lead no Radar.</p>
             <div className="grid gap-3 md:grid-cols-[220px_1fr]">
               <Campo rotulo="Nome do assistente"><input className="k-input" value={c.nome} maxLength={40} onChange={(e) => mudar({ nome: e.target.value })} /></Campo>
               <Campo rotulo={<>Apresentação (use {'{nome}'} e {'{escritorio}'}; o “Oi” vira o cumprimento da pessoa)</>}>
@@ -454,22 +455,22 @@ function Configurar({ dados, rascunho, setRascunho, podeEditar, onSalvo }: {
 
         <Grupo icone={Brain} titulo="Inteligência">
           <div className="space-y-3 text-[13px]">
-            <p className="text-[12px] opacity-70">
+            <p className="text-[13px] opacity-70">
               Em cada mensagem o assistente primeiro <b>lê e entende</b>: os fatos do caso (demissão, gravidez, sem carteira, agressão…), o que já foi respondido
               mesmo sem a pessoa perceber (“me demitiu” já diz que ela saiu), a intenção e a gravidade. Só depois decide e escreve, sem perguntar o que ela já disse.
             </p>
             <label className="flex items-start gap-2 cursor-pointer">
               <input type="checkbox" className="mt-1" checked={c.usar_ia} onChange={(e) => mudar({ usar_ia: e.target.checked })} />
               <span>Usar a IA do escritório (<b>{dados.ia.nome}</b>) para entender pelo sentido, além das regras.
-                <span className="block text-[12px] opacity-60">Ela só vale quando cita o trecho exato do que a pessoa escreveu: não inventa resposta nem fato. A IA se escolhe em Inteligência artificial › IA do assistente.</span>
-                {dados.ia.nuvem && <span className="mt-1 flex gap-1 text-[12px] opacity-70"><ShieldCheck className="w-3.5 h-3.5 shrink-0 mt-0.5" /> IA na nuvem: CPF, telefone, e-mail e o nome do contato vão como marcadores.{!dados.ia.aceite_nuvem && ' Falta autorizar a IA na nuvem em Inteligência artificial › IA do assistente.'}</span>}
+                <span className="block text-[13px] opacity-60">Ela só vale quando cita o trecho exato do que a pessoa escreveu: não inventa resposta nem fato. A IA se escolhe em Inteligência artificial › IA do assistente.</span>
+                {dados.ia.nuvem && <span className="mt-1 flex gap-1 text-[13px] opacity-70"><ShieldCheck className="w-3.5 h-3.5 shrink-0 mt-0.5" /> IA na nuvem: CPF, telefone, e-mail e o nome do contato vão como marcadores.{!dados.ia.aceite_nuvem && ' Falta autorizar a IA na nuvem em Inteligência artificial › IA do assistente.'}</span>}
               </span>
             </label>
             {c.usar_ia && (
               <label className="flex items-start gap-2 cursor-pointer">
                 <input type="checkbox" className="mt-1" checked={c.ia_escreve} onChange={(e) => mudar({ ia_escreve: e.target.checked })} />
                 <span>Deixar a IA escrever cada mensagem a partir do que entendeu.
-                  <span className="block text-[12px] opacity-60">Conferida antes de sair: se falar de preço, opinar, trazer número que não estava, mandar ligar para algum número, repetir pergunta já respondida ou perder a pergunta que precisava fazer, vai a mensagem do roteiro.</span>
+                  <span className="block text-[13px] opacity-60">Conferida antes de sair: se falar de preço, opinar, trazer número que não estava, mandar ligar para algum número, repetir pergunta já respondida ou perder a pergunta que precisava fazer, vai a mensagem do roteiro.</span>
                 </span>
               </label>
             )}
@@ -478,7 +479,7 @@ function Configurar({ dados, rascunho, setRascunho, podeEditar, onSalvo }: {
 
         <Grupo icone={FileText} titulo="Informações básicas">
           <div className="space-y-3">
-            <p className="text-[12px] opacity-60">Só o que está aqui é respondido. Preço, honorários e valores não entram: o assistente diz que isso é combinado com o advogado na reunião.</p>
+            <p className="text-[13px] opacity-60">Só o que está aqui é respondido. Preço, honorários e valores não entram: o assistente diz que isso é combinado com o advogado na reunião.</p>
             <div className="grid gap-3 md:grid-cols-2">
               <Campo rotulo="Endereço"><input className="k-input" value={c.info.endereco} onChange={(e) => mudarInfo({ endereco: e.target.value })} /></Campo>
               <Campo rotulo="Horário de atendimento"><input className="k-input" value={c.info.horario} onChange={(e) => mudarInfo({ horario: e.target.value })} /></Campo>
@@ -486,7 +487,7 @@ function Configurar({ dados, rascunho, setRascunho, podeEditar, onSalvo }: {
               <Campo rotulo="Documentos para a reunião"><input className="k-input" value={c.info.documentos} onChange={(e) => mudarInfo({ documentos: e.target.value })} /></Campo>
               <Campo rotulo="Site ou Instagram"><input className="k-input" value={c.info.site} onChange={(e) => mudarInfo({ site: e.target.value })} /></Campo>
             </div>
-            <p className="text-[12px] font-medium opacity-70">Perguntas frequentes</p>
+            <p className="text-[13px] font-medium opacity-70">Perguntas frequentes</p>
             {c.info.outras.map((o, i) => (
               <div key={i} className="grid gap-2 md:grid-cols-[1fr_1.5fr_auto]">
                 <input className="k-input" placeholder="Pergunta" value={o.pergunta} onChange={(e) => mudarInfo({ outras: c.info.outras.map((x, k) => (k === i ? { ...x, pergunta: e.target.value } : x)) })} />
@@ -500,7 +501,7 @@ function Configurar({ dados, rascunho, setRascunho, podeEditar, onSalvo }: {
 
         <Grupo icone={Users} titulo="Áreas e perguntas da triagem">
           <div className="space-y-3">
-            <p className="text-[12px] opacity-60">O assistente descobre a área pelo que a pessoa conta e faz só as perguntas que faltam, uma de cada vez. As perguntas que já vêm prontas entendem a resposta em qualquer mensagem; as que você criar valem pela resposta direta (ou pelo que a IA entender).</p>
+            <p className="text-[13px] opacity-60">O assistente descobre a área pelo que a pessoa conta e faz só as perguntas que faltam, uma de cada vez. As perguntas que já vêm prontas entendem a resposta em qualquer mensagem; as que você criar valem pela resposta direta (ou pelo que a IA entender).</p>
             {c.areas.map((a, i) => (
               <div key={a.id || i} className="k-cartao !p-4 space-y-3">
                 <div className="grid gap-2 md:grid-cols-[1fr_1fr_auto] items-end">
@@ -528,7 +529,7 @@ function Configurar({ dados, rascunho, setRascunho, podeEditar, onSalvo }: {
 
         <Grupo icone={CalendarCheck} titulo="Reunião inicial">
           <div className="space-y-3">
-            <p className="text-[12px] opacity-60">O assistente oferece horários livres de verdade: dentro destes dias e horários, sem bater com compromissos do responsável pela área. A reunião entra na Agenda com o nome do contato.</p>
+            <p className="text-[13px] opacity-60">O assistente oferece horários livres de verdade: dentro destes dias e horários, sem bater com compromissos do responsável pela área. A reunião entra na Agenda com o nome do contato.</p>
             <div className="flex flex-wrap gap-1.5">
               {DIAS.map((d, i) => (
                 <label key={d} className="k-chip cursor-pointer" data-ativo={c.agenda.dias.includes(i)}>
@@ -559,7 +560,7 @@ function Configurar({ dados, rascunho, setRascunho, podeEditar, onSalvo }: {
           <Botao escuro type="submit" icone={salvando ? Loader2 : CheckCircle2} disabled={salvando}>Salvar</Botao>
           <Botao icone={RotateCcw} onClick={() => setRascunho(structuredClone(dados.config))}>Desfazer alterações</Botao>
         </div>
-      ) : <p className="flex items-center gap-1.5 text-[12px] opacity-60"><Users className="w-4 h-4" /> Só o responsável pelo escritório altera a configuração.</p>}
+      ) : <p className="flex items-center gap-1.5 text-[13px] opacity-60"><Users className="w-4 h-4" /> Só o responsável pelo escritório altera a configuração.</p>}
     </form>
   );
 }

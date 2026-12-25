@@ -4,20 +4,21 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { CheckCircle2, Copy, Download, Instagram, Loader2, Megaphone, PlugZap, ShieldCheck } from 'lucide-react';
 import { ErroApi, type SessaoRito } from '../lib/api';
 import { metaApi, type ConfigMeta } from '../lib/api-meta';
+import { fusoDoEscritorio } from '../lib/format';
 
-const CLASSE_INPUT = 'w-full rounded-2xl border border-black/10 bg-[#faf9f7] px-3.5 py-2.5 text-sm';
-const BOTAO = 'inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-medium transition cursor-pointer disabled:opacity-50 disabled:cursor-default';
-const PRIMARIO = `${BOTAO} bg-[#e07a5f] hover:bg-[#c46247] text-white`;
-const SECUNDARIO = `${BOTAO} bg-white border border-black/[0.08] hover:border-[#e07a5f] text-[#1c2026]`;
+const CLASSE_INPUT = 'k-input';
+const BOTAO = 'k-botao';
+const PRIMARIO = `${BOTAO} k-botao-escuro`;
+const SECUNDARIO = BOTAO;
 const mensagem = (e: unknown, padrao: string) => (e instanceof ErroApi ? e.message : padrao);
 
 function Copiavel({ rotulo, valor }: { rotulo: string; valor: string }) {
   const [ok, setOk] = useState(false);
   return (
     <div className="space-y-1">
-      <span className="block text-[11px] font-medium text-neutral-500">{rotulo}</span>
+      <span className="block text-[13px] font-medium text-apoio">{rotulo}</span>
       <div className="flex items-center gap-2">
-        <code className="flex-1 truncate rounded-xl border border-black/[0.06] bg-white px-3 py-1.5 font-mono text-[11px]">{valor}</code>
+        <code className="flex-1 truncate rounded-[var(--rito-canto)] border border-linha bg-solido px-3 py-1.5 font-mono text-[13px]">{valor}</code>
         <button type="button" onClick={() => void navigator.clipboard.writeText(valor).then(() => setOk(true))} className={SECUNDARIO}>
           {ok ? <CheckCircle2 className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />} {ok ? 'Copiado' : 'Copiar'}
         </button>
@@ -28,11 +29,11 @@ function Copiavel({ rotulo, valor }: { rotulo: string; valor: string }) {
 
 function Chave({ rotulo, descricao, valor, onMudar }: { rotulo: string; descricao: ReactNode; valor: boolean; onMudar: (v: boolean) => void }) {
   return (
-    <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-black/[0.06] bg-white p-3">
-      <input type="checkbox" checked={valor} onChange={(e) => onMudar(e.target.checked)} className="mt-0.5 accent-[#e07a5f]" />
+    <label className="flex cursor-pointer items-start gap-3 rounded-[var(--rito-canto)] border border-linha bg-solido p-3">
+      <input type="checkbox" checked={valor} onChange={(e) => onMudar(e.target.checked)} className="mt-0.5 accent-[var(--rito-tinta)]" />
       <span>
-        <span className="block text-sm text-[#1c2026]">{rotulo}</span>
-        <span className="block text-[11px] text-neutral-500">{descricao}</span>
+        <span className="block text-sm text-tinta">{rotulo}</span>
+        <span className="block text-[13px] text-apoio">{descricao}</span>
       </span>
     </label>
   );
@@ -76,15 +77,15 @@ export function ConfigMeta({ sessao }: { sessao: SessaoRito }) {
   }
 
   if (!dono) {
-    return <p className="text-xs text-neutral-500">Só o responsável pelo escritório configura a integração com a Meta.</p>;
+    return <p className="text-[13px] text-apoio">Só o responsável pelo escritório configura a integração com a Meta.</p>;
   }
 
   return (
     <div className="space-y-4">
-      <section className="card-superficie space-y-4 rounded-[26px] p-6">
+      <section className="k-cartao gap-4">
         <div>
-          <h2 className="flex items-center gap-2 text-base font-semibold text-[#1c2026]"><PlugZap className="h-4 w-4 text-[#e07a5f]" /> App da Meta do escritório</h2>
-          <p className="mt-0.5 max-w-2xl text-xs text-neutral-500">
+          <h2 className="flex items-center gap-2 text-base font-semibold text-tinta"><PlugZap className="h-4 w-4 text-apoio" /> App da Meta do escritório</h2>
+          <p className="mt-0.5 max-w-2xl text-[13px] text-apoio">
             Um app só para o Direct do Instagram, o Lead Ads e o resultado das campanhas. Crie em developers.facebook.com (tipo Empresa), ligue a
             página do Facebook à conta profissional do Instagram e gere um token de usuário do sistema com as permissões
             <code className="mx-1">pages_show_list</code>, <code className="mr-1">pages_manage_metadata</code>, <code className="mr-1">pages_read_engagement</code>,
@@ -93,24 +94,24 @@ export function ConfigMeta({ sessao }: { sessao: SessaoRito }) {
           </p>
         </div>
 
-        {erro && <p className="rounded-2xl bg-red-50 px-3.5 py-2.5 text-xs text-red-800">{erro}</p>}
-        {aviso && <p className="rounded-2xl bg-[#dff2ea] px-3.5 py-2.5 text-xs text-[#174f3d]">{aviso}</p>}
+        {erro && <p className="rounded-[var(--rito-canto)] bg-vermelho/10 px-3.5 py-2.5 text-[13px] text-vermelho">{erro}</p>}
+        {aviso && <p className="rounded-[var(--rito-canto)] bg-verde/10 px-3.5 py-2.5 text-[13px] text-verde">{aviso}</p>}
 
         <form onSubmit={(e) => void salvar(e)} className="grid gap-3 md:grid-cols-2">
           <label className="space-y-1">
-            <span className="block text-xs font-medium text-neutral-600">Token de acesso {cfg?.tem_token && '(vazio = manter o guardado)'}</span>
+            <span className="block text-[13px] font-medium text-apoio">Token de acesso {cfg?.tem_token && '(vazio = manter o guardado)'}</span>
             <input type="password" value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off" className={CLASSE_INPUT} />
           </label>
           <label className="space-y-1">
-            <span className="block text-xs font-medium text-neutral-600">App Secret {cfg?.tem_app_secret && '(vazio = manter)'}</span>
+            <span className="block text-[13px] font-medium text-apoio">App Secret {cfg?.tem_app_secret && '(vazio = manter)'}</span>
             <input type="password" value={segredo} onChange={(e) => setSegredo(e.target.value)} autoComplete="off" className={CLASSE_INPUT} />
           </label>
           <label className="space-y-1">
-            <span className="block text-xs font-medium text-neutral-600">ID da página do Facebook</span>
+            <span className="block text-[13px] font-medium text-apoio">ID da página do Facebook</span>
             <input value={pagina} onChange={(e) => setPagina(e.target.value)} inputMode="numeric" placeholder="ex.: 100012345678901" className={CLASSE_INPUT} />
           </label>
           <label className="space-y-1">
-            <span className="block text-xs font-medium text-neutral-600">Conta de anúncios (opcional, para o resultado das campanhas)</span>
+            <span className="block text-[13px] font-medium text-apoio">Conta de anúncios (opcional, para o resultado das campanhas)</span>
             <input value={anuncios} onChange={(e) => setAnuncios(e.target.value)} placeholder="act_123456789" className={CLASSE_INPUT} />
           </label>
           <div className="flex flex-wrap gap-2 md:col-span-2">
@@ -125,22 +126,22 @@ export function ConfigMeta({ sessao }: { sessao: SessaoRito }) {
         </form>
 
         {teste && (
-          <div className="space-y-1 rounded-2xl bg-[#faf9f7] p-3.5 text-xs text-neutral-700">
+          <div className="space-y-1 rounded-[var(--rito-canto)] bg-recuo p-3.5 text-[13px] text-tinta">
             <p>Token: {teste.token ? <b>{teste.token}</b> : '—'}</p>
             <p>Página: {teste.pagina ? <b>{teste.pagina}</b> : '—'}</p>
             <p>Instagram: {teste.instagram ? <b>@{teste.instagram.usuario}</b> : '—'}</p>
             <p>Conta de anúncios: {teste.anuncios ? <b>{teste.anuncios}</b> : '—'}</p>
-            {teste.erros.map((x, i) => <p key={i} className="text-red-700">{x}</p>)}
+            {teste.erros.map((x, i) => <p key={i} className="text-vermelho">{x}</p>)}
           </div>
         )}
       </section>
 
       {cfg?.verify_token && (
-        <section className="card-superficie space-y-3 rounded-[26px] p-6">
-          <h2 className="text-base font-semibold text-[#1c2026]">Webhook (avisos da Meta em tempo real)</h2>
+        <section className="k-cartao gap-3">
+          <h2 className="text-base font-semibold text-tinta">Webhook (avisos da Meta em tempo real)</h2>
           {cfg.webhook_url ? (
             <>
-              <p className="max-w-2xl text-xs text-neutral-500">
+              <p className="max-w-2xl text-[13px] text-apoio">
                 No painel do app da Meta, em Webhooks, cadastre esta URL e o verify token nos objetos <b>Page</b> (campo <code>leadgen</code>) e
                 <b> Instagram</b> (campo <code>messages</code>). Depois clique em "Assinar a página no app".
               </p>
@@ -148,7 +149,7 @@ export function ConfigMeta({ sessao }: { sessao: SessaoRito }) {
               <Copiavel rotulo="Verify token" valor={cfg.verify_token} />
             </>
           ) : (
-            <p className="max-w-2xl text-xs text-[#8a5a00]">
+            <p className="max-w-2xl text-[13px] text-amarelo">
               Este servidor não tem endereço público (RITO_URL_PUBLICA), então a Meta não consegue avisar o Rito. O Lead Ads funciona pelo botão
               "Buscar leads agora"; o Direct do Instagram precisa do endereço público com HTTPS.
             </p>
@@ -157,8 +158,8 @@ export function ConfigMeta({ sessao }: { sessao: SessaoRito }) {
       )}
 
       {cfg?.configurado && (
-        <section className="card-superficie space-y-3 rounded-[26px] p-6">
-          <h2 className="text-base font-semibold text-[#1c2026]">O que a integração faz</h2>
+        <section className="k-cartao gap-3">
+          <h2 className="text-base font-semibold text-tinta">O que a integração faz</h2>
           <div className="grid gap-2 md:grid-cols-3">
             <Chave rotulo="Direct do Instagram na caixa da equipe" valor={cfg.instagram_ligado} onMudar={(v) => void alternar('instagram_ligado', v)}
               descricao={<><Instagram className="mr-1 inline h-3 w-3" />{cfg.instagram_usuario ? `@${cfg.instagram_usuario}` : 'conta ligada à página'}. Resposta só em texto, até 24 h depois da última mensagem.</>} />
@@ -171,7 +172,7 @@ export function ConfigMeta({ sessao }: { sessao: SessaoRito }) {
             <button type="button" disabled={!!ocupado} onClick={() => void acao('leads', metaApi.buscarLeads, 'Falha ao buscar os leads.').then((r) => r && setAviso(`${r.novos} lead(s) novo(s) em ${r.formularios} formulário(s)${r.ja_tinha ? ` · ${r.ja_tinha} já estavam no Rito` : ''}.`))} className={SECUNDARIO}>
               {ocupado === 'leads' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />} Buscar leads agora
             </button>
-            {cfg.leads_buscados_em && <span className="text-[11px] text-neutral-500">Última busca: {new Date(cfg.leads_buscados_em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</span>}
+            {cfg.leads_buscados_em && <span className="text-[13px] text-apoio">Última busca: {new Date(cfg.leads_buscados_em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: fusoDoEscritorio() })}</span>}
           </div>
         </section>
       )}
