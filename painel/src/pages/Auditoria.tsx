@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { Lock, RefreshCw, ShieldCheck } from 'lucide-react';
 import { auditoriaApi, ErroApi, type RegistroAuditoria } from '../lib/api';
 
-import { Botao, Busca, FalhaAoCarregar, Paginado } from '../ui/kit';
+import { Botao, Busca, FalhaAoCarregar, Paginado, emCartoes } from '../ui/kit';
 import { fusoDoEscritorio } from '../lib/format';
 const ROTULO_ACAO: Record<string, string> = {
   'auth.cadastro': 'Escritório criado',
@@ -186,7 +186,7 @@ export function PaginaAuditoria({ alvoAcoes, alvoMeio }: { alvoAcoes?: HTMLEleme
           </div>
         ) : (
           <div className="k-tabela-caixa">
-            <table className="k-tabela">
+            <table className="k-tabela" ref={emCartoes}>
               <thead>
                 <tr>
                   <th>Quando</th>
@@ -205,7 +205,7 @@ export function PaginaAuditoria({ alvoAcoes, alvoMeio }: { alvoAcoes?: HTMLEleme
                     <td className="whitespace-nowrap font-medium">
                       {r.usuario_nome || 'Sistema'}
                     </td>
-                    <td className="whitespace-nowrap font-semibold">
+                    <td className="whitespace-nowrap font-semibold k-principal">
                       {ROTULO_ACAO[r.acao] || r.acao}
                     </td>
                     <td className="whitespace-nowrap">
@@ -214,7 +214,7 @@ export function PaginaAuditoria({ alvoAcoes, alvoMeio }: { alvoAcoes?: HTMLEleme
                       </span>
                     </td>
                     <td className="text-apoio max-w-[320px] truncate">
-                      {r.depois ? JSON.stringify(r.depois) : '—'}
+                      <span className="max-md:line-clamp-4">{r.depois ? JSON.stringify(r.depois) : '—'}</span>
                     </td>
                   </tr>
                 ))}</Paginado>

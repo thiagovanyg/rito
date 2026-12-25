@@ -12,7 +12,7 @@ import { CONTRIBUIDORES } from '../lib/pedagio';
 import { AbaCrmContratos } from './CrmContratos';
 import { AbaConectarClaude } from './ConectarClaude';
 import { ConfigMeta } from '../components/ConfigMeta';
-import { Pagina, Topo, Modal as Janela } from '../ui/kit';
+import { Pagina, Topo, Modal as Janela, emCartoes } from '../ui/kit';
 import { FaturamentoConfig } from '../components/FaturamentoConfig';
 import { podeGerirCobranca } from '../lib/api-faturamento';
 import { Camera, ChevronDown, ExternalLink, Globe, ImagePlus, Wallet } from 'lucide-react';
@@ -1088,7 +1088,7 @@ function AbaWebhooks() {
                     {entregas.length === 0 ? (
                       <div className="text-[13px] text-apoio">Nenhuma entrega ainda.</div>
                     ) : (
-                      <table className="w-full text-[13px]">
+                      <table className="k-cartoes w-full text-[13px]" ref={emCartoes}>
                         <thead>
                           <tr className="text-left text-apoio">
                             <th className="font-medium pb-1.5">Evento</th>

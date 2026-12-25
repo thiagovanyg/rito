@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { ErroApi } from '../lib/api';
 import { metaApi } from '../lib/api-meta';
-import { dataBr } from '../ui/kit';
+import { dataBr, emCartoes } from '../ui/kit';
 
 const moeda = (v: number | null) => (v == null ? '—' : v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
 const num = (v: number | null) => (v == null ? '—' : v.toLocaleString('pt-BR'));
@@ -46,7 +46,7 @@ export function CampanhasMeta() {
             <p className="text-[13px] text-apoio">Nenhuma campanha no período.</p>
           ) : (
             <div className="k-tabela-caixa">
-              <table className="k-tabela">
+              <table className="k-tabela" ref={emCartoes}>
                 <thead>
                   <tr>{['Campanha', 'Gasto', 'Cliques', 'Leads (Meta)', 'Leads no Rito', 'Clientes', 'Com processo', 'Custo/lead', 'Custo/cliente'].map((h) => <th key={h} className="text-left">{h}</th>)}</tr>
                 </thead>

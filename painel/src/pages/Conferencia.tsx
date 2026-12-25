@@ -21,7 +21,7 @@ function ListaSo({ titulo, itens }: { titulo: string; itens: PublicacaoConferida
         colunas={[
           { id: 'data', titulo: 'Data', celula: (p) => formatarDataCurta(p.data), ordem: (p) => p.data },
           { id: 'trib', titulo: 'Tribunal', celula: (p) => p.tribunal || '—' },
-          { id: 'num', titulo: 'Processo', celula: (p) => <>{p.numero_cnj} {p.duvida && <Pilula tom="alerta">possível repetida</Pilula>}</> },
+          { id: 'num', titulo: 'Processo', classe: 'k-principal', celula: (p) => <>{p.numero_cnj} {p.duvida && <Pilula tom="alerta">possível repetida</Pilula>}</> },
         ]}
       />
     </div>

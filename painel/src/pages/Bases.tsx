@@ -5,7 +5,7 @@ import { basesApi, type AlvoBase, type BuscaOab, type PreviaImportacao } from '.
 import type { CampoFluxo, TipoCampo } from '../lib/api-fluxos';
 import { NOMES_TIPOS, TIPOS_COM_LISTA } from '../lib/fluxos';
 import { hojeIso, somarDiasIso } from '../lib/format';
-import { Abas, Botao, Grupo, Pilula, Vazio } from '../ui/kit';
+import { Abas, Botao, Grupo, Pilula, Vazio, emCartoes } from '../ui/kit';
 
 const falhou = (e: unknown) => (e instanceof Error ? e.message : 'Não foi possível.');
 const TIPOS_BASE: TipoCampo[] = ['texto_curto', 'texto_longo', 'selecao', 'data', 'numero', 'moeda', 'telefone', 'email', 'link', 'cpf_cnpj', 'declaracao'];
@@ -112,12 +112,12 @@ export function BuscaPorOab() {
             <Botao escuro disabled={!marcados.size} onClick={() => void cadastrar()}>Cadastrar {marcados.size || ''} marcado(s)</Botao>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-[13px]">
+            <table className="k-cartoes w-full text-[13px]" ref={emCartoes}>
               <thead><tr className="text-left"><th className="p-1" /><th className="p-1">Processo</th><th className="p-1">Tribunal e vara</th><th className="p-1">Classe</th><th className="p-1">Publicações</th><th className="p-1">Última</th><th className="p-1" /></tr></thead>
               <tbody>{lista.map((p) => (
                 <tr key={p.numero_limpo} className="border-t border-linha">
-                  <td className="p-1"><input type="checkbox" disabled={p.ja_cadastrado} checked={marcados.has(p.numero_limpo)} onChange={() => alternar(p.numero_limpo)} aria-label={`Marcar ${p.numero_cnj}`} /></td>
-                  <td className="p-1 font-mono">{p.numero_cnj}</td>
+                  <td className="p-1 k-marcar-celula"><input type="checkbox" disabled={p.ja_cadastrado} checked={marcados.has(p.numero_limpo)} onChange={() => alternar(p.numero_limpo)} aria-label={`Marcar ${p.numero_cnj}`} /></td>
+                  <td className="p-1 font-mono k-principal">{p.numero_cnj}</td>
                   <td className="p-1">{[p.tribunal, p.orgao].filter(Boolean).join(' · ')}</td>
                   <td className="p-1">{p.classe}</td>
                   <td className="p-1">{p.publicacoes}</td>

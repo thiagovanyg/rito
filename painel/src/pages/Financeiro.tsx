@@ -258,7 +258,7 @@ export function PaginaFinanceiro({ sessao, onAbrirCliente, filtroInicial = 'tudo
 
   const colunas: Coluna<Mov>[] = [
     { id: 'data', titulo: 'Data', largura: 84, celula: (m) => <span className="tabular-nums k-suave">{dataBr(m.data)}</span> },
-    { id: 'mov', titulo: 'Lançamento', celula: (m) => {
+    { id: 'mov', titulo: 'Lançamento', classe: 'k-principal', celula: (m) => {
       const I = TIPO[m.tipo].icone;
       return (
         <div className="k-celula-nome">

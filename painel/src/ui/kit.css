@@ -1329,3 +1329,49 @@ button.k-tarefa-certo:hover { border-color: var(--sem-verde); background: color-
 .k-esperado > small.k-texto-alerta { color: var(--sem-amarelo); }
 button.k-rank-nome { cursor: pointer; text-align: left; text-decoration: underline; text-decoration-color: var(--sl-linha); text-underline-offset: 3px; }
 button.k-rank-nome:hover { text-decoration-color: currentColor; }
+
+/* ---------- celular (E14b, passo 9): o mesmo corte da barra de baixo (MenuLateral.css) ---------- */
+@media (max-width: 767px) {
+  /* paginação dentro da tabela: quebra em vez de sair pela lateral */
+  .k-paginacao { flex-wrap: wrap; }
+  .k-paginas { flex-wrap: wrap; justify-content: flex-end; }
+
+  /* tabela "de fase para fase": é uma grade, não vira cartão; a primeira coluna fica presa ao arrastar */
+  .fx-grade-mov tr > th:first-child { position: sticky; left: 0; background: var(--rito-solido); z-index: 1; }
+}
+
+/* ---------- tabelas em cartões (celular) ----------
+   Vale para .k-tabela e para as tabelas à mão marcadas com .k-cartoes; o `ref={emCartoes}` (kit.tsx) põe o nome
+   da coluna em cada dado. A primeira coluna (ou .k-principal) é o título do cartão. */
+@media (max-width: 767px) {
+  :is(.k-tabela, .k-cartoes), :is(.k-tabela, .k-cartoes) > :is(thead, tbody) { display: block; width: 100%; }
+  :is(.k-tabela, .k-cartoes) > tbody > tr { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-top: 1px solid var(--sl-linha); }
+  :is(.k-tabela, .k-cartoes) > tbody > tr > :is(td, th) { display: block; width: auto; min-width: 0; max-width: none; height: auto; padding: 0; border: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+  /* cada dado: nome da coluna à esquerda, valor à direita dele, sempre alinhados */
+  :is(.k-tabela, .k-cartoes) > tbody > tr > td[data-rotulo] { display: grid; grid-template-columns: 104px minmax(0, 1fr); column-gap: 10px; align-items: start; justify-items: start; }
+  :is(.k-tabela, .k-cartoes) > tbody > tr > td[data-rotulo]::before { content: attr(data-rotulo); content: attr(data-rotulo) / ""; grid-column: 1; grid-row: 1 / span 3; font-size: 13px; color: var(--sl-suave); }
+  :is(.k-tabela, .k-cartoes) > tbody > tr > td[data-rotulo] > * { grid-column: 2; max-width: 100%; }
+  :is(.k-tabela, .k-cartoes) > tbody > tr > td.k-num { text-align: left; white-space: normal; }
+  :is(.k-tabela, .k-cartoes) > tbody > tr > :is(td, th):empty { display: none; }
+  /* título do cartão: a coluna principal (ou a primeira), sem o nome */
+  :is(.k-tabela, .k-cartoes) > tbody > tr > :is(td:first-child:not(.k-acao):not(:has(~ .k-principal)), .k-principal) { display: block; order: -1; font-size: 15px; margin-bottom: 4px; }
+  :is(.k-tabela, .k-cartoes) > tbody > tr > :is(td:first-child:not(.k-acao):not(:has(~ .k-principal)), .k-principal, .k-acao, .k-marcar-celula, .k-sem-rotulo)::before { content: none; }
+  /* botões por inteiro; a seta solta que só indicava "abre ao tocar" sai, o cartão já abre */
+  :is(.k-tabela, .k-cartoes) > tbody > tr > :is(.k-acao, .k-marcar-celula, .k-sem-rotulo) { display: block; width: auto; margin-top: 8px; }
+  :is(.k-tabela, .k-cartoes) > tbody > tr > .k-marcar-celula { order: -2; margin-top: 0; }
+  :is(.k-tabela, .k-cartoes) > tbody > tr > .k-acao:has(> svg:only-child) { display: none; }
+  :is(.k-tabela, .k-cartoes) > tbody > tr > :is(.k-acao, .k-sem-rotulo) > * { justify-content: flex-start; flex-wrap: wrap; }
+  :is(.k-tabela, .k-cartoes) > tbody > tr > td .k-celula-nome :is(b, small) { white-space: normal; overflow: visible; }
+  :is(.k-tabela, .k-cartoes) > tbody > tr > td :is(.truncate, .whitespace-nowrap) { white-space: normal; overflow: visible; text-overflow: clip; }
+  :is(.k-tabela, .k-cartoes) > tbody > tr[data-ativo='true'] { background: var(--k-hover); }
+
+  /* cabeçalho: os botões de ordenar viram uma fileira; os nomes sem ordem ficam só para o leitor de tela */
+  :is(.k-tabela, .k-cartoes) > thead > tr { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 14px; }
+  :is(.k-tabela, .k-cartoes) > thead > tr:not(:has(button)) { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  :is(.k-tabela, .k-cartoes) > thead > tr:has(button)::before { content: 'Ordenar'; font-size: 13px; color: var(--sl-suave); }
+  :is(.k-tabela, .k-cartoes) > thead > tr > th { display: block; width: auto !important; padding: 0; }
+  :is(.k-tabela, .k-cartoes) > thead > tr > th:not(:has(button)) { position: absolute; width: 1px !important; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .k-tabela .k-th-ordem { min-height: 40px; padding: 0 12px; border: 1px solid var(--rito-contorno); border-radius: var(--rito-canto); background: var(--rito-recuo); display: inline-flex; align-items: center; gap: 6px; }
+  .k-tabela .k-th-ordem[data-ativo='true'] { background: var(--rito-botao); color: var(--rito-botao-letra); border-color: transparent; }
+  .k-tabela .k-th-ordem span { opacity: 1; }
+}

@@ -1,4 +1,4 @@
-import { Pagina, Topo } from '../ui/kit';
+import { Pagina, Topo, emCartoes } from '../ui/kit';
 // WhatsApp do escritório: conversas (secretária + assistente), conexão por QR, secretária e fila de lembretes,
 // IA do assistente e simulador. Referência funcional: api/hud/whatsapp.html. Todo texto vindo da API entra como
 // texto do React (nunca como HTML).
@@ -508,7 +508,7 @@ function AbaSecretaria(props: { ehDono: boolean; onOk: (t: string) => void; onEr
           </p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+            <table className="k-cartoes w-full text-left text-sm" ref={emCartoes}>
               <thead>
                 <tr className="border-b border-linha text-[13px] uppercase tracking-wider text-apoio">
                   <th className="py-2 pr-2">Cliente</th>

@@ -45,7 +45,7 @@ import {
 } from '../lib/api-intimacoes';
 import { formatarDataCurta, hojeIso, somarDiasIso, fusoDoEscritorio } from '../lib/format';
 
-import { Abas, Botao, Busca, Chips, FalhaAoCarregar, Grupo, Tabela, Topo, Modal as Janela, Pilula } from '../ui/kit';
+import { Abas, Botao, Busca, Chips, FalhaAoCarregar, Grupo, Tabela, Topo, Modal as Janela, Pilula, emCartoes } from '../ui/kit';
 import { PilulaPrazo } from '../components/PilulaPrazo';
 import { PainelConferencia, PainelFontes } from './Conferencia';
 import { ConfigPje } from './ConfigPje';
@@ -574,7 +574,7 @@ function AbaIntimacoes({
                       linhas={itens} chave={(i) => i.id} rotulo="publicações" ativo={selecionada} onLinha={(i) => void abrir(i.id)} porPagina={50}
                       colunas={[
                         { id: 'trib', titulo: 'Tribunal', celula: (i) => <>{i.nova && <SeloNova />}{i.sigla_tribunal || '—'}</> },
-                        { id: 'num', titulo: 'Processo', celula: (i) => i.numero_cnj || '—' },
+                        { id: 'num', titulo: 'Processo', classe: 'k-principal', celula: (i) => i.numero_cnj || '—' },
                         { id: 'partes', titulo: 'Partes', celula: (i) => partesDe(i) || '—' },
                         { id: 'tipo', titulo: 'Tipo', celula: (i) => [i.tipo_comunicacao, i.tipo_documento].filter(Boolean).join(' · ') || 'Comunicação' },
                         { id: 'orgao', titulo: 'Órgão e classe', celula: (i) => [i.nome_orgao, i.nome_classe].filter(Boolean).join(' · ') || '—' },
@@ -1355,7 +1355,7 @@ function AbaOabs({
           />
         ) : (
           <div className="k-tabela-caixa">
-            <table className="k-tabela">
+            <table className="k-tabela" ref={emCartoes}>
               <thead>
                 <tr>
                   <th>OAB</th>
@@ -1387,7 +1387,7 @@ function AbaOabs({
                       )}
                     </td>
                     <td className="font-semibold">{Number(o.novas) || 0}</td>
-                    <td>
+                    <td className="k-sem-rotulo">
                       {podeAdvogar ? (
                         <div className="flex justify-end gap-2">
                           <button
@@ -1524,7 +1524,7 @@ function AbaConsulta({ buscaGlobal, setErro }: { buscaGlobal: string; setErro: A
             <Vazio icone={<Search className="w-8 h-8" />} titulo="Nenhuma publicação encontrada" texto="Tente outro período ou termo." />
           ) : (
             <div className="k-tabela-caixa">
-              <table className="k-tabela">
+              <table className="k-tabela" ref={emCartoes}>
                 <thead>
                   <tr>
                     <th>Processo</th>

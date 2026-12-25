@@ -299,10 +299,10 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
   });
 
   const colunasTabela: Coluna<Card>[] = [
-    { id: 'sel', titulo: '', largura: 36, celula: (c) => (
+    { id: 'sel', titulo: '', largura: 36, classe: 'k-marcar-celula', celula: (c) => (
       <input type="checkbox" aria-label={`Selecionar ${c.titulo}`} checked={marcados.has(c.id)} onClick={(e) => e.stopPropagation()}
         onChange={(e) => setMarcados((s) => { const n = new Set(s); if (e.target.checked) n.add(c.id); else n.delete(c.id); return n; })} />) },
-    { id: 'titulo', titulo: 'Título', celula: (c) => c.titulo, ordem: (c) => c.titulo },
+    { id: 'titulo', titulo: 'Título', classe: 'k-principal', celula: (c) => c.titulo, ordem: (c) => c.titulo },
     { id: 'fase', titulo: 'Fase', celula: (c) => c.fase_nome, ordem: (c) => fases.findIndex((f) => f.id === c.fase_id) },
     { id: 'resp', titulo: 'Responsável', celula: (c) => c.responsavel_nome || '—', ordem: (c) => c.responsavel_nome || '' },
     { id: 'prazo', titulo: 'Prazo', celula: (c) => <PrazoPilula card={c} {...desfecho(c.fase_id)} />, ordem: (c) => prazoQueVale(c) || '9999' },

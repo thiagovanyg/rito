@@ -193,6 +193,32 @@ export function Vazio({ icone: I = Inbox, titulo, children }: { icone?: Icone; t
 }
 
 // ---------- tabela com paginação ----------
+/**
+ * No celular a tabela vira uma pilha de cartões (kit.css). Este `ref` anota em cada dado o nome da coluna e repete os
+ * papéis de tabela, que alguns leitores de tela perdem quando o desenho muda. No computador não aparece nada.
+ */
+export function emCartoes(tabela: HTMLTableElement | null) {
+  if (!tabela) return;
+  const marcar = () => {
+    const papel = (seletor: string, nome: string) => tabela.querySelectorAll(seletor).forEach((e) => e.setAttribute('role', nome));
+    tabela.setAttribute('role', 'table');
+    papel(':scope > thead, :scope > tbody', 'rowgroup');
+    papel(':scope > * > tr', 'row');
+    papel(':scope > thead > tr > th', 'columnheader');
+    const titulos = [...tabela.querySelectorAll(':scope > thead > tr > th')].map((th) => (th.textContent || '').replace(/[↕↑↓]/g, '').trim());
+    tabela.querySelectorAll(':scope > tbody > tr').forEach((tr) => [...tr.children].forEach((c, i) => {
+      const celula = c as HTMLTableCellElement;
+      celula.setAttribute('role', 'cell');
+      if (titulos[i] && celula.colSpan === 1) celula.setAttribute('data-rotulo', titulos[i]);
+      else celula.removeAttribute('data-rotulo');
+    }));
+  };
+  marcar();
+  const olho = new MutationObserver(marcar);
+  olho.observe(tabela, { childList: true, subtree: true, characterData: true });
+  return () => olho.disconnect();
+}
+
 export interface Coluna<T> {
   id: string;
   titulo: ReactNode;
@@ -267,7 +293,7 @@ export function Tabela<T>({ colunas, linhas, chave, onLinha, ativo, vazio, porPa
       {linhas.length === 0 ? (vazio || <Vazio titulo="Nada por aqui" />) : (
         <>
           <div className="overflow-x-auto">
-            <table className="k-tabela">
+            <table className="k-tabela" ref={emCartoes}>
               <thead><tr>{colunas.map((c) => (
                 <th key={c.id} className={c.classe} style={{ width: c.largura }} aria-sort={ord?.id === c.id ? (ord.desc ? 'descending' : 'ascending') : undefined}>
                   {c.ordem ? (

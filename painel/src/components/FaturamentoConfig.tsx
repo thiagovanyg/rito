@@ -2,6 +2,7 @@
 import { HORAS_VISIVEIS } from '../lib/horas';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Check, Plus, Star } from 'lucide-react';
+import { emCartoes } from '../ui/kit';
 import { ErroApi, type SessaoRito } from '../lib/api';
 import {
   cobrancaApi,
@@ -298,7 +299,7 @@ function Equipe({ sessao, categorias, onAviso, onErro }: { sessao: SessaoRito; c
         </p>
       </div>
       <div className="overflow-x-auto">
-        <table className="w-full text-[13px]">
+        <table className="k-cartoes w-full text-[13px]" ref={emCartoes}>
           <thead>
             <tr className="text-left text-[13px] text-apoio">
               <th className="py-2 pr-3 font-medium">Pessoa</th>

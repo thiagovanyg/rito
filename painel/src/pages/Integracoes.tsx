@@ -6,7 +6,7 @@ import { AlertTriangle, Check, CheckCircle2, Copy, FileCheck2, FolderSync, Plug,
 import { googleApi, type CartaoIntegracao, type ConfigGoogle, type ItemFila, type LogIntegracao, type StatusIntegracoes } from '../lib/api-google';
 import { agentesApi, type ProvedorIa } from '../lib/api-agentes';
 import { mensagem } from '../components/fluxos/Modais';
-import { Abas, Botao, Campo, Pilula, Vazio } from '../ui/kit';
+import { Abas, Botao, Campo, Pilula, Vazio, emCartoes } from '../ui/kit';
 import { confirmar as querMesmo } from '../ui/perguntas';
 import { useAba } from '../lib/endereco';
 import { fusoDoEscritorio } from '../lib/format';
@@ -252,13 +252,13 @@ export function FilaDrive() {
         <>
           <p className="text-sm">Confira o tipo de cada documento, marque os que valem e envie em lote. O arquivo vai para a subpasta do cliente (ou do caso) no Drive do escritório.</p>
           <div className="overflow-x-auto">
-            <table className="k-tabela w-full text-sm">
+            <table className="k-tabela w-full text-sm" ref={emCartoes}>
               <thead><tr><th /><th>Documento</th><th>Cliente / cartão</th><th>Tipo</th><th>Subpasta</th><th>Situação</th><th /></tr></thead>
               <tbody>
                 {itens.map((i) => (
                   <tr key={i.id}>
-                    <td><input type="checkbox" aria-label={`Marcar ${i.nome_original}`} checked={!!escolha[i.id]?.marcado} onChange={(e) => setEscolha({ ...escolha, [i.id]: { ...escolha[i.id], marcado: e.target.checked } })} /></td>
-                    <td><b>{i.nome_original}</b>{i.legenda ? <div className="k-campo-dica">“{i.legenda}”</div> : null}{i.numero_pessoal && <div><Pilula tom="suave" semPonto>número pessoal</Pilula></div>}</td>
+                    <td className="k-marcar-celula"><input type="checkbox" aria-label={`Marcar ${i.nome_original}`} checked={!!escolha[i.id]?.marcado} onChange={(e) => setEscolha({ ...escolha, [i.id]: { ...escolha[i.id], marcado: e.target.checked } })} /></td>
+                    <td className="k-principal"><b>{i.nome_original}</b>{i.legenda ? <div className="k-campo-dica">“{i.legenda}”</div> : null}{i.numero_pessoal && <div><Pilula tom="suave" semPonto>número pessoal</Pilula></div>}</td>
                     <td>{i.cliente_nome || '—'}{i.card_titulo ? <div className="k-campo-dica">{i.card_titulo}</div> : null}</td>
                     <td>
                       <select className="k-input" aria-label="Tipo do documento" value={escolha[i.id]?.tipo ?? i.tipo_sugerido ?? 'Outro'} onChange={(e) => setEscolha({ ...escolha, [i.id]: { ...escolha[i.id], marcado: !!escolha[i.id]?.marcado, tipo: e.target.value } })}>
