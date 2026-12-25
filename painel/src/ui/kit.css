@@ -1357,8 +1357,12 @@ button.k-rank-nome:hover { text-decoration-color: currentColor; }
   .k-modal-fundo { padding: 8px; }
   .k-modal { max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); padding: 16px; scroll-padding-block: 72px; }
   .k-modal-cab { position: sticky; top: -16px; z-index: 5; margin: -16px -16px 12px; padding: 14px 16px 8px; background: var(--rito-solido); }
-  .k-modal :is(.k-modal-rodape, form > div.justify-end:last-child, form > div.justify-between:last-child) { position: sticky; bottom: -16px; z-index: 5; margin-inline: -16px; padding: 10px 16px; background: var(--rito-solido); border-top: 1px solid var(--sl-linha); }
+  .k-modal :is(.k-modal-rodape, .k-pe-preso, form > div.justify-end:last-child, form > div.justify-between:last-child) { position: sticky; bottom: -16px; z-index: 5; margin-inline: -16px; padding: 10px 16px; background: var(--rito-solido); border-top: 1px solid var(--sl-linha); }
   .k-modal form > button[type='submit']:last-child { position: sticky; bottom: -4px; z-index: 5; box-shadow: 0 0 0 6px var(--rito-solido); }
+
+  /* opções lado a lado que não cabem descem para a linha de baixo, em vez de empurrar a janela para o lado */
+  .k-segmento:not(.k-segmento-col) { flex-wrap: wrap; }
+  .k-editor-linha > .k-campo:has(> .k-segmento) { flex-basis: 100%; }
 
   /* toque: botões principais com cerca de 40 px */
   .k-botao, .sl-btn-escuro, .sl-btn-claro { min-height: 40px; }

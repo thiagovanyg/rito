@@ -238,7 +238,7 @@ function SubirModelo({ config, onFechar, onSalvo }: { config: ConfigPecas | null
             )}
           </div>
         </div>
-        <div className="flex flex-wrap justify-end gap-2 border-t border-linha pt-4">
+        <div className="k-pe-preso flex flex-wrap justify-end gap-2 border-t border-linha pt-4">
           <button type="button" onClick={onFechar} className={botaoSec}>Cancelar</button>
           <button type="button" disabled={!previa || ocupado} onClick={() => void salvar(false)} className={botaoSec}>Salvar modelo</button>
           <button type="button" disabled={!previa || ocupado} onClick={() => void salvar(true)} className={botaoPrimario}>{ocupado ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FilePlus2 className="h-3.5 w-3.5" />} Salvar e criar peça</button>
