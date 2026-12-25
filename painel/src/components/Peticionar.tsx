@@ -9,16 +9,16 @@ import { arquivoEmBase64 } from '../lib/api-pje';
 import { api } from '../lib/api';
 import { abrirPdf, peticoesApi, type ArquivoEnvio, type Peticao, type Preparo, type PrazoAberto, type SituacaoPeticao, type TipoDocumento } from '../lib/api-peticoes';
 import { FalhaAoCarregar, Pilula, Grupo, Botao, Modal } from '../ui/kit';
-import { diffDiasIso } from '../lib/format';
+import { diffDiasIso, fusoDoEscritorio, hojeIso } from '../lib/format';
 import { semaforoPorDias, type TomPilula } from '../lib/semaforo';
 import { confirmar as querMesmo } from '../ui/perguntas';
 
 const mensagem = (e: unknown, padrao: string) => (e instanceof ErroApi || e instanceof Error ? e.message : padrao);
-const dataHora = (iso: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '');
+// o que o Rito registrou segue o fuso do escritório; a data do protocolo é do tribunal e segue Brasília
+const dataHora = (iso: string | null, fuso = fusoDoEscritorio()) => (iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: fuso }) : '');
 export const dataCurta = (d: string | null | undefined) => (d ? d.slice(0, 10).split('-').reverse().join('/') : '');
 const tamanho = (n: number) => (n > 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 const LIMITE = 5 * 1024 * 1024;
-const hojeIso = () => new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
 
 export const SITUACAO: Record<SituacaoPeticao, [string, TomPilula]> = {
   rascunho: ['Rascunho', undefined],
@@ -27,10 +27,10 @@ export const SITUACAO: Record<SituacaoPeticao, [string, TomPilula]> = {
   recusada: ['Recusada', 'urgente'],
   incerta: ['Conferir no PJe', 'alerta'],
 };
-export const botaoSec = 'inline-flex items-center gap-1.5 rounded-full border border-black/10 bg-white px-3 py-1.5 text-xs font-medium text-neutral-700 hover:border-black/25 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
-const botaoPri = 'inline-flex items-center gap-1.5 rounded-full bg-[#1c2026] px-4 py-2 text-xs font-semibold text-white hover:bg-black transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
-const campo = 'w-full rounded-xl border border-black/10 bg-white px-3 py-2 text-xs outline-none focus:border-black/30';
-const icone = 'rounded-full p-1 text-neutral-400 hover:bg-black/5 hover:text-neutral-700 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed';
+export const botaoSec = 'k-botao k-botao-mini';
+const botaoPri = 'k-botao k-botao-escuro';
+const campo = 'k-input k-input-mini';
+const icone = 'k-botao k-botao-mini k-botao-icone';
 
 function SeletorTipo({ valor, tipos, onMudar }: { valor: string; tipos: TipoDocumento[]; onMudar: (v: string) => void }) {
   const conhecido = tipos.some((t) => t.codigo === valor);
@@ -44,7 +44,7 @@ function SeletorTipo({ valor, tipos, onMudar }: { valor: string; tipos: TipoDocu
         {tipos.map((t) => <option key={t.codigo} value={t.codigo}>{t.descricao || 'Sem nome'} ({t.codigo})</option>)}
         <option value="__outro">Outro código do PJe…</option>
       </select>
-      {livre && <input aria-label="Código do tipo no PJe" className={`${campo} w-28`} placeholder="Código" value={valor} onChange={(e) => onMudar(e.target.value.trim())} />}
+      {livre && <input aria-label="Código do tipo no PJe" className={`${campo} !w-28`} placeholder="Código" value={valor} onChange={(e) => onMudar(e.target.value.trim())} />}
     </div>
   );
 }
@@ -132,36 +132,36 @@ export function EditorPeticao({ processoId, peticao, onSalva, onFechar }: { proc
   }
 
   return (
-    <form onSubmit={salvar} className="space-y-3 rounded-2xl border border-black/[0.06] bg-[#faf9f7] p-3">
+    <form onSubmit={salvar} className="space-y-3 rounded-[var(--rito-canto)] border border-linha bg-recuo p-3">
       <div className="flex items-center justify-between">
-        <p className="text-xs font-semibold text-[#1c2026]">{peticao ? 'Editar petição' : 'Nova petição'}</p>
+        <p className="text-[13px] font-semibold text-tinta">{peticao ? 'Editar petição' : 'Nova petição'}</p>
         <button type="button" onClick={onFechar} aria-label="Fechar" className={icone}><X className="h-3.5 w-3.5" /></button>
       </div>
       <input className={campo} placeholder="Título (ex.: Manifestação sobre o laudo)" value={titulo} onChange={(e) => setTitulo(e.target.value)} maxLength={200} />
       <label className="block space-y-1">
-        <span className="flex items-center gap-1.5 text-[11px] font-medium text-neutral-600"><CalendarClock className="h-3.5 w-3.5" /> Cumpre o prazo</span>
+        <span className="flex items-center gap-1.5 text-[13px] font-medium text-apoio"><CalendarClock className="h-3.5 w-3.5" /> Cumpre o prazo</span>
         <select className={campo} value={prazoId ?? ''} onChange={(e) => setPrazoId(e.target.value ? Number(e.target.value) : null)}>
           <option value="">Nenhum prazo</option>
           {prazos.map((z) => <option key={z.id} value={z.id}>{z.descricao}{z.vencimento ? ` (vence ${dataCurta(z.vencimento)})` : ''}</option>)}
         </select>
-        {prazoId && <span className="block text-[11px] text-neutral-400">Protocolada a petição, o prazo é marcado como cumprido na data do protocolo.</span>}
+        {prazoId && <span className="block text-[13px] text-apoio">Protocolada a petição, o prazo é marcado como cumprido na data do protocolo.</span>}
       </label>
       {pecas.length > 0 && (
-        <label className="block space-y-1 text-[11px] text-neutral-500">Peça do Rito que deu origem ao PDF (opcional)
-          <select value={pecaId ?? ''} onChange={(e) => setPecaId(Number(e.target.value) || null)} className="w-full rounded-xl border border-black/10 bg-white px-3 py-2 text-xs">
+        <label className="block space-y-1 text-[13px] text-apoio">Peça do Rito que deu origem ao PDF (opcional)
+          <select value={pecaId ?? ''} onChange={(e) => setPecaId(Number(e.target.value) || null)} className={campo}>
             <option value="">Nenhuma</option>
             {pecas.map((x) => <option key={x.id} value={x.id}>{x.titulo}</option>)}
           </select>
         </label>
       )}
       {linhas.map((l, i) => (
-        <div key={l.chave} className="space-y-1.5 rounded-xl bg-white p-2.5 ring-1 ring-black/[0.05]">
-          <div className="flex items-center justify-between gap-2 text-[11px]">
-            <span className="flex min-w-0 items-center gap-1.5 font-medium text-[#1c2026]">
-              {i === 0 ? <FileText className="h-3.5 w-3.5 shrink-0 text-neutral-500" /> : <Paperclip className="h-3.5 w-3.5 shrink-0 text-neutral-400" />}
+        <div key={l.chave} className="space-y-1.5 rounded-[var(--rito-canto)] bg-solido p-2.5 ring-1 ring-linha">
+          <div className="flex items-center justify-between gap-2 text-[13px]">
+            <span className="flex min-w-0 items-center gap-1.5 font-medium text-tinta">
+              {i === 0 ? <FileText className="h-3.5 w-3.5 shrink-0 text-apoio" /> : <Paperclip className="h-3.5 w-3.5 shrink-0 text-apoio" />}
               <span className="truncate">{i === 0 ? 'Petição' : `Anexo ${i}`} · {l.nome}</span>
             </span>
-            <span className="flex shrink-0 items-center gap-0.5 text-neutral-400">
+            <span className="flex shrink-0 items-center gap-0.5 text-apoio">
               <span className="mr-1">{tamanho(l.tamanho)}{l.paginas ? ` · ${l.paginas} pág.` : ''}</span>
               <button type="button" aria-label="Subir" disabled={i === 0} onClick={() => mover(i, -1)} className={icone}><ArrowUp className="h-3.5 w-3.5" /></button>
               <button type="button" aria-label="Descer" disabled={i === linhas.length - 1} onClick={() => mover(i, 1)} className={icone}><ArrowDown className="h-3.5 w-3.5" /></button>
@@ -170,16 +170,16 @@ export function EditorPeticao({ processoId, peticao, onSalva, onFechar }: { proc
           </div>
           <input className={campo} placeholder="Descrição que aparece nos autos" value={l.descricao} maxLength={200} onChange={(e) => mudar(i, { descricao: e.target.value })} />
           <SeletorTipo valor={l.tipo} tipos={tipos} onMudar={(v) => mudar(i, { tipo: v })} />
-          {l.avisos.map((a) => <p key={a} className="flex gap-1 text-[11px] text-neutral-600"><AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" /> {a}</p>)}
+          {l.avisos.map((a) => <p key={a} className="flex gap-1 text-[13px] text-apoio"><AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" /> {a}</p>)}
         </div>
       ))}
       <input ref={entrada} type="file" accept="application/pdf,.pdf" multiple className="hidden" onChange={(e) => adicionar(e.target.files)} />
       <button type="button" onClick={() => entrada.current?.click()} className={`${botaoSec} w-full justify-center`}>
         <Plus className="h-3.5 w-3.5" /> {linhas.length ? 'Adicionar anexos (PDF)' : 'Escolher a petição em PDF'}
       </button>
-      {avisoTipos && <p className="text-[11px] text-neutral-600">{avisoTipos}</p>}
-      <p className="text-[11px] text-neutral-400">PDF de até 5 MB cada, 15 MB no total. O primeiro arquivo é a petição; os outros vão como anexos dela, nesta ordem. Ao salvar, cada PDF é conferido (protegido por senha, cortado ou danificado não passa).</p>
-      {erro && <p className="rounded-xl bg-[#f3f1ec] px-3 py-2 text-[11px] text-[var(--r-acento)]">{erro}</p>}
+      {avisoTipos && <p className="text-[13px] text-apoio">{avisoTipos}</p>}
+      <p className="text-[13px] text-apoio">PDF de até 5 MB cada, 15 MB no total. O primeiro arquivo é a petição; os outros vão como anexos dela, nesta ordem. Ao salvar, cada PDF é conferido (protegido por senha, cortado ou danificado não passa).</p>
+      {erro && <p className="k-aviso" data-tom="urgente" role="alert">{erro}</p>}
       <button type="submit" disabled={salvando} className={botaoPri}>{salvando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />} {peticao ? 'Salvar alterações' : 'Salvar rascunho'}</button>
     </form>
   );
@@ -214,26 +214,26 @@ export function ConfirmarProtocolo({ peticaoId, onFeito, onFechar }: { peticaoId
   return (
     <Modal titulo="Protocolar no tribunal" onFechar={() => { if (!enviando) onFechar(); }} largura={460}>
       <div className="space-y-4">
-        {!prep && !erro && <p className="flex items-center gap-2 text-xs text-neutral-400"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Conferindo certificado e arquivos…</p>}
+        {!prep && !erro && <p className="flex items-center gap-2 text-[13px] text-apoio"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Conferindo certificado e arquivos…</p>}
         {p && prep && (
           <>
-            <div className="space-y-1 rounded-2xl bg-[#faf9f7] p-3 text-xs text-neutral-700">
-              <p><b className="text-[#1c2026]">{p.titulo}</b></p>
-              <p className="flex items-center gap-1.5"><Landmark className="h-3.5 w-3.5 text-neutral-400" /> Processo {p.numero_cnj} · {prep.tribunal.sigla.toUpperCase()}{prep.tribunal.endereco ? ` (${prep.tribunal.endereco})` : ''}</p>
+            <div className="space-y-1 rounded-[var(--rito-canto)] bg-recuo p-3 text-[13px] text-tinta">
+              <p><b className="text-tinta">{p.titulo}</b></p>
+              <p className="flex items-center gap-1.5"><Landmark className="h-3.5 w-3.5 text-apoio" /> Processo {p.numero_cnj} · {prep.tribunal.sigla.toUpperCase()}{prep.tribunal.endereco ? ` (${prep.tribunal.endereco})` : ''}</p>
               <ul className="mt-1 space-y-0.5">
                 {p.arquivos.map((a) => (
                   <li key={a.ordem} className="flex items-center justify-between gap-2">
-                    <button type="button" onClick={() => void peticoesApi.arquivo(p.id, a.ordem).then((r) => abrirPdf(r.arquivo))} className="truncate text-left text-[#1c2026] hover:underline cursor-pointer">
+                    <button type="button" onClick={() => void peticoesApi.arquivo(p.id, a.ordem).then((r) => abrirPdf(r.arquivo))} className="truncate text-left text-tinta hover:underline cursor-pointer">
                       {a.ordem === 0 ? 'Petição' : `Anexo ${a.ordem}`}: {a.descricao}
                     </button>
-                    <span className="shrink-0 text-neutral-400">{a.paginas ? `${a.paginas} pág. · ` : ''}tipo {a.tipo_documento}</span>
+                    <span className="shrink-0 text-apoio">{a.paginas ? `${a.paginas} pág. · ` : ''}tipo {a.tipo_documento}</span>
                   </li>
                 ))}
               </ul>
-              {p.prazo && <p className="mt-1 flex items-center gap-1.5"><CalendarClock className="h-3.5 w-3.5 text-neutral-400" /> Cumpre o prazo “{p.prazo.descricao}”{p.prazo.vencimento ? `, vence ${dataCurta(p.prazo.vencimento)}` : ''}</p>}
+              {p.prazo && <p className="mt-1 flex items-center gap-1.5"><CalendarClock className="h-3.5 w-3.5 text-apoio" /> Cumpre o prazo “{p.prazo.descricao}”{p.prazo.vencimento ? `, vence ${dataCurta(p.prazo.vencimento)}` : ''}</p>}
             </div>
             {prep.assinante && (
-              <div className="flex gap-2 rounded-2xl bg-[#dff2ea] p-3 text-[11px] text-[#174f3d]">
+              <div className="flex gap-2 rounded-[var(--rito-canto)] bg-recuo p-3 text-[13px] text-tinta">
                 <ShieldCheck className="h-4 w-4 shrink-0" />
                 <div>
                   <p className="font-semibold">Assina: {prep.assinante.titular || 'titular do certificado'}</p>
@@ -241,24 +241,24 @@ export function ConfirmarProtocolo({ peticaoId, onFeito, onFechar }: { peticaoId
                 </div>
               </div>
             )}
-            {prep.titular && <p className="rounded-xl bg-[#f3f1ec] px-3 py-2 text-xs font-semibold text-[#1c2026]">Será assinado com o certificado de {prep.titular}.</p>}
-            {prep.impedimentos.map((x) => <p key={x} className="rounded-xl bg-[#f3f1ec] px-3 py-2 text-[11px] text-[var(--r-acento)]">{x}</p>)}
+            {prep.titular && <p className="rounded-[var(--rito-canto)] bg-recuo px-3 py-2 text-[13px] font-semibold text-tinta">Será assinado com o certificado de {prep.titular}.</p>}
+            {prep.impedimentos.map((x) => <p key={x} className="k-aviso" data-tom="alerta">{x}</p>)}
             {prep.avisos.length > 0 && (
-              <ul className="space-y-1 rounded-2xl bg-[#f3f1ec] p-3 text-[11px] text-neutral-600">
+              <ul className="space-y-1 rounded-[var(--rito-canto)] bg-recuo p-3 text-[13px] text-apoio">
                 {prep.avisos.map((x) => <li key={x} className="flex gap-1.5"><AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" /> {x}</li>)}
               </ul>
             )}
-            <p className="text-[11px] text-neutral-500">Cada arquivo é assinado com esse certificado e enviado ao PJe pelo MNI, em nome do titular. Depois de protocolada, a petição não pode ser retirada por aqui.</p>
+            <p className="text-[13px] text-apoio">Cada arquivo é assinado com esse certificado e enviado ao PJe pelo MNI, em nome do titular. Depois de protocolada, a petição não pode ser retirada por aqui.</p>
             {incerta && (
-              <div className="space-y-2 rounded-2xl bg-[#f3f1ec] p-3 text-[11px] text-neutral-600">
+              <div className="space-y-2 rounded-[var(--rito-canto)] bg-recuo p-3 text-[13px] text-apoio">
                 <p className="flex gap-1.5"><AlertTriangle className="h-3.5 w-3.5 shrink-0" /> No último envio a conexão caiu depois que a petição saiu: ela pode já estar nos autos. Confira no PJe antes de mandar de novo, para não protocolar em dobro.</p>
                 <label className="flex items-center gap-2 font-medium cursor-pointer"><input type="checkbox" checked={conferiPje} onChange={(e) => setConferiPje(e.target.checked)} /> Conferi no PJe: a petição não entrou</label>
               </div>
             )}
-            {!bloqueado && <label className="flex items-center gap-2 text-xs font-medium text-[#1c2026] cursor-pointer"><input type="checkbox" checked={conferi} onChange={(e) => setConferi(e.target.checked)} /> Conferi os arquivos, os tipos e o processo</label>}
+            {!bloqueado && <label className="flex items-center gap-2 text-[13px] font-medium text-tinta cursor-pointer"><input type="checkbox" checked={conferi} onChange={(e) => setConferi(e.target.checked)} /> Conferi os arquivos, os tipos e o processo</label>}
           </>
         )}
-        {erro && <p className="rounded-xl bg-[#f3f1ec] px-3 py-2 text-[11px] text-[var(--r-acento)]">{erro}</p>}
+        {erro && <p className="k-aviso" data-tom="urgente" role="alert">{erro}</p>}
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onFechar} disabled={enviando} className={botaoSec}>Cancelar</button>
           <button type="button" onClick={() => void protocolar()} disabled={bloqueado || !conferi || (incerta && !conferiPje) || enviando} className={botaoPri}>
@@ -284,26 +284,26 @@ export function CartaoPeticao({ p, advogado, aprova, mostrarProcesso, onEditar, 
     <div className="space-y-1.5">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="text-xs font-medium text-[#1c2026]">{p.titulo}</p>
+          <p className="text-[13px] font-medium text-tinta">{p.titulo}</p>
           {mostrarProcesso && (
             <button type="button" onClick={() => window.dispatchEvent(new CustomEvent('rito:abrir-processo', { detail: p.processo_id }))}
-              className="font-mono text-[11px] text-[#1c2026] hover:underline cursor-pointer">{p.numero_cnj}</button>
+              className="font-mono text-[13px] text-tinta hover:underline cursor-pointer">{p.numero_cnj}</button>
           )}
         </div>
         <Pilula tom={tom}>{rotulo}</Pilula>
       </div>
-      <p className="text-[11px] text-neutral-500">
+      <p className="text-[13px] text-apoio">
         {p.arquivos.length} arquivo{p.arquivos.length > 1 ? 's' : ''}{p.paginas ? `, ${p.paginas} pág.` : ''} · {p.situacao === 'protocolada'
-          ? `protocolo ${p.protocolo ?? '—'} em ${dataHora(p.data_protocolo)}${p.protocolado_por ? ` por ${p.protocolado_por}` : ''}`
+          ? `protocolo ${p.protocolo ?? '—'} em ${dataHora(p.data_protocolo, 'America/Sao_Paulo')}${p.protocolado_por ? ` por ${p.protocolado_por}` : ''}`
           : `criada ${dataHora(p.criado_em)}${p.criado_por ? ` por ${p.criado_por}` : ''}`}
       </p>
       {p.prazo && (
-        <p className={`flex items-center gap-1 text-[11px] ${corPrazo?.tom ? `k-texto-${corPrazo.tom}` : 'text-neutral-500'}`}>
+        <p className={`flex items-center gap-1 text-[13px] ${corPrazo?.tom ? `k-texto-${corPrazo.tom}` : 'text-apoio'}`}>
           <CalendarClock className="h-3 w-3" /> {p.prazo.situacao === 'cumprido' ? 'Cumpriu' : 'Cumpre'} “{p.prazo.descricao}”{p.prazo.vencimento ? ` · ${vencido ? 'venceu' : 'vence'} ${dataCurta(p.prazo.vencimento)}` : ''}{p.prazo.situacao === 'aberto' && corPrazo && p.prazo.vencimento ? ` (${corPrazo.rotulo.toLowerCase()})` : ''}
         </p>
       )}
-      {p.situacao !== 'protocolada' && <p className="text-[11px] text-neutral-500">{p.aprovacao ? `Versão final aprovada por ${p.aprovacao.por ?? 'advogado'}` : 'Aguardando aprovação de um advogado'}</p>}
-      {p.mensagem && p.situacao !== 'protocolada' && <p className="text-[11px] text-[var(--r-acento)]">{p.mensagem}</p>}
+      {p.situacao !== 'protocolada' && <p className="text-[13px] text-apoio">{p.aprovacao ? `Versão final aprovada por ${p.aprovacao.por ?? 'advogado'}` : 'Aguardando aprovação de um advogado'}</p>}
+      {p.mensagem && p.situacao !== 'protocolada' && <p className={`text-[13px] ${p.situacao === 'incerta' ? 'text-amarelo' : 'text-vermelho'}`}>{p.mensagem}</p>}
       <div className="flex flex-wrap gap-1.5">
         <button type="button" className={botaoSec} onClick={() => void peticoesApi.arquivo(p.id, 0).then((r) => abrirPdf(r.arquivo)).catch((e) => onErro(mensagem(e, 'Não abriu.')))}><FileText className="h-3.5 w-3.5" /> Ver petição</button>
         {p.tem_recibo && <button type="button" className={botaoSec} onClick={() => void peticoesApi.recibo(p.id).then((r) => abrirPdf(r.recibo)).catch((e) => onErro(mensagem(e, 'Não abriu.')))}><ShieldCheck className="h-3.5 w-3.5" /> Recibo</button>}
@@ -344,23 +344,23 @@ export function Peticionar({ processoId, advogado, aprova }: { processoId: numbe
   return (
     <Grupo icone={Send} titulo="Peticionar" className="k-pilha"
       extra={!editor ? <Botao icone={Plus} onClick={() => { setEditor('nova'); setAviso(null); }}>Nova petição</Botao> : undefined}>
-      <p className="text-[11px] text-neutral-500">Petição intermediária direto no PJe, assinada com certificado A1: o seu, ou o do responsável pelo escritório se ele autorizar.</p>
+      <p className="text-[13px] text-apoio">Petição intermediária direto no PJe, assinada com certificado A1: o seu, ou o do responsável pelo escritório se ele autorizar.</p>
       {editor && (
         <EditorPeticao key={editor === 'nova' ? 'nova' : editor.id} processoId={processoId} peticao={editor === 'nova' ? undefined : editor}
           onFechar={() => setEditor(null)} onSalva={(p) => { setEditor(null); trocar(p); }} />
       )}
-      {aviso && <p className="flex items-center gap-1.5 rounded-xl bg-[#dff2ea] px-3 py-2 text-[11px] text-[#174f3d]"><CheckCircle2 className="h-3.5 w-3.5 shrink-0" /> {aviso}</p>}
-      {erro && <p className="rounded-xl bg-[#f3f1ec] px-3 py-2 text-[11px] text-[var(--r-acento)]">{erro}</p>}
-      {lista === null && erro ? <FalhaAoCarregar oQue="as petições" onTentar={() => { setErro(null); void carregar(); }} /> : lista === null ? <p className="flex items-center gap-2 text-xs text-neutral-400"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Carregando…</p>
-        : lista.length === 0 && !editor ? <p className="text-xs text-neutral-500">Nenhuma petição por aqui ainda.</p>
+      {aviso && <p className="k-aviso" data-tom="ok" role="status"><CheckCircle2 className="h-3.5 w-3.5 shrink-0" /> {aviso}</p>}
+      {erro && <p className="k-aviso" data-tom="urgente" role="alert">{erro}</p>}
+      {lista === null && erro ? <FalhaAoCarregar oQue="as petições" onTentar={() => { setErro(null); void carregar(); }} /> : lista === null ? <p className="flex items-center gap-2 text-[13px] text-apoio"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Carregando…</p>
+        : lista.length === 0 && !editor ? <p className="text-[13px] text-apoio">Nenhuma petição por aqui ainda.</p>
         : lista.map((p) => (
-          <div key={p.id} className="border-t border-black/[0.05] pt-3 first:border-0 first:pt-0">
+          <div key={p.id} className="border-t border-linha pt-3 first:border-0 first:pt-0">
             <CartaoPeticao p={p} advogado={advogado} aprova={aprova} onAprovada={() => void carregar()} onErro={setErro}
               onEditar={() => { setAviso(null); setEditor(p); }} onApagar={() => void apagar(p)}
               onProtocolar={() => { setAviso(null); setErro(null); setConfirmar(p.id); }} />
           </div>
         ))}
-      {!advogado && <p className="text-[11px] text-neutral-400">Você monta o rascunho; um advogado da equipe confere e protocola.</p>}
+      {!advogado && <p className="text-[13px] text-apoio">Você monta o rascunho; um advogado da equipe confere e protocola.</p>}
       {confirmar && (
         <ConfirmarProtocolo peticaoId={confirmar} onFechar={() => { setConfirmar(null); void carregar(); }}
           onFeito={(p, msg) => { setConfirmar(null); setAviso(msg); trocar(p); }} />

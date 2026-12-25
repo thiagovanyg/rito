@@ -658,7 +658,7 @@ html.tema-escuro .k-pagina input[type='date'] { color-scheme: dark; }
 .k-pagina .k-wa-acoes select:not(.k-select) { height: 34px; font-size: 12.5px; border-radius: 999px; padding-left: 12px; max-width: 170px; text-overflow: ellipsis; }
 
 /* ---------- avisos em linha (erro) ---------- */
-.k-aviso-linha { border-radius: 16px; }
+.k-aviso-linha { border-radius: var(--rito-canto); font-size: 14px; }
 .k-aviso-linha[data-tom='urgente'] { background: color-mix(in srgb, var(--sem-vermelho) 10%, var(--sl-interno)); color: var(--sem-vermelho); }
 
 /* ---------- cargos (Equipe › Cargos) ---------- */

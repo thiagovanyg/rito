@@ -23,14 +23,14 @@ export function AutorizacoesCertificado() {
   }
 
   return (
-    <section className="rounded-[26px] card-superficie p-6 space-y-3">
-      <h2 className="text-base font-semibold text-[#1c2026]">Quem pode usar o meu certificado</h2>
-      <p className="text-xs text-neutral-500">A pessoa autorizada usa o certificado sem ver o arquivo nem a senha. O tribunal registra o ato como seu; o Rito registra quem clicou. Protocolar só sai depois que um advogado aprova a versão final.</p>
-      {erro && <p className="rounded-xl bg-[#f3f1ec] px-3 py-2 text-xs text-[var(--r-acento)]">{erro}</p>}
-      {pessoas && !pessoas.length && <p className="text-xs text-neutral-500">Não há ninguém na equipe que possa receber autorização.</p>}
+    <section className="k-cartao p-6 space-y-3">
+      <h2 className="text-base font-semibold text-tinta">Quem pode usar o meu certificado</h2>
+      <p className="text-[13px] text-apoio">A pessoa autorizada usa o certificado sem ver o arquivo nem a senha. O tribunal registra o ato como seu; o Rito registra quem clicou. Protocolar só sai depois que um advogado aprova a versão final.</p>
+      {erro && <p className="k-aviso" data-tom="urgente" role="alert">{erro}</p>}
+      {pessoas && !pessoas.length && <p className="text-[13px] text-apoio">Não há ninguém na equipe que possa receber autorização.</p>}
       {pessoas?.map((p) => (
-        <div key={p.id} className="flex flex-wrap items-center gap-4 border-t border-black/[0.05] pt-3 text-xs">
-          <div className="min-w-40 flex-1"><p className="font-medium text-[#1c2026]">{p.nome}</p><p className="text-neutral-500">{p.papel_rotulo}</p></div>
+        <div key={p.id} className="flex flex-wrap items-center gap-4 border-t border-linha pt-3 text-[13px]">
+          <div className="min-w-40 flex-1"><p className="font-medium text-tinta">{p.nome}</p><p className="text-apoio">{p.papel_rotulo}</p></div>
           <label className="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked={p.consultar} onChange={(e) => void mudar(p, 'consultar', e.target.checked)} /> Pode consultar processos</label>
           <label className="flex items-center gap-2 cursor-pointer" title={p.pode_receber_protocolar ? '' : 'Só advogado ou assistente jurídico'}>
             <input type="checkbox" checked={p.protocolar} disabled={!p.pode_receber_protocolar} onChange={(e) => void mudar(p, 'protocolar', e.target.checked)} /> Pode protocolar

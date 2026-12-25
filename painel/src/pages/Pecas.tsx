@@ -5,6 +5,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { contem } from '../lib/busca';
+import { fusoDoEscritorio, horaLocal } from '../lib/format';
 import {
   AlertTriangle,
   AlignCenter,
@@ -107,16 +108,16 @@ const SITUACOES: Record<SituacaoPeca, string> = {
   rascunho: 'Rascunho', revisao: 'Em revisão', pronta: 'Pronta', protocolada: 'Protocolada', arquivada: 'Arquivada',
 };
 const TOM_NIVEL: Record<NivelConferencia, string> = {
-  erro: 'bg-red-100 text-red-800',
-  atencao: 'bg-[#f3f1ec] text-neutral-600',
-  conferir: 'bg-[#f3f1ec] text-neutral-600',
-  ok: 'bg-[#dff2ea] text-[#174f3d]',
+  erro: 'bg-vermelho/10 text-vermelho',
+  atencao: 'bg-recuo text-apoio',
+  conferir: 'bg-recuo text-apoio',
+  ok: 'bg-verde/10 text-verde',
 };
-const quando = (v: string) => new Date(v).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+const quando = (v: string) => new Date(v).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: fusoDoEscritorio() });
 const mensagemDe = (e: unknown, padrao: string) => (e instanceof ErroApi || e instanceof Error ? e.message : padrao);
-const campoCls = 'w-full rounded-2xl border border-black/10 bg-[#faf9f7] px-3 py-2 text-sm focus:outline-none focus:border-black/30';
-const botaoPrimario = 'inline-flex items-center gap-1.5 rounded-full bg-[#1c2026] hover:bg-black text-white px-4 py-2 text-xs font-medium transition cursor-pointer shadow-xs disabled:opacity-50 disabled:cursor-not-allowed';
-const botaoSecundario = 'inline-flex items-center gap-1.5 rounded-full bg-white border border-black/[0.08] hover:border-black/25 text-[#1c2026] px-3.5 py-1.5 text-xs font-medium transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
+const campoCls = 'k-input k-input-mini';
+const botaoPrimario = 'k-botao k-botao-escuro k-botao-mini';
+const botaoSecundario = 'k-botao k-botao-mini';
 
 /** a folha já fechou: espera o que estiver sendo salvo, salva o resto e, se não der, avisa e deixa tentar de novo */
 async function salvarAoSair(id: number, dados: Pick<Parameters<typeof pecasApi.salvar>[1], 'titulo' | 'conteudo' | 'situacao'>,
@@ -244,28 +245,23 @@ export function PaginaPecas({ sessao, buscaGlobal, inicial = 'pecas' }: { sessao
 
 // ---------------------------------------------------------------- peças pequenas
 function Alerta({ tipo, children, onFechar }: { tipo: 'erro' | 'ok'; children: ReactNode; onFechar?: () => void }) {
-  return tipo === 'erro' ? (
-    <div className="flex items-start gap-2.5 rounded-2xl bg-red-50 border border-red-200 p-3.5 text-sm text-red-800">
-      <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
+  return (
+    <div className="k-aviso" data-tom={tipo === 'erro' ? 'urgente' : 'ok'} role={tipo === 'erro' ? 'alert' : 'status'}>
+      {tipo === 'erro' && <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />}
       <span className="flex-1">{children}</span>
-      {onFechar && <button type="button" onClick={onFechar} className="cursor-pointer"><X className="w-3.5 h-3.5" /></button>}
-    </div>
-  ) : (
-    <div className="flex items-center justify-between gap-3 rounded-2xl bg-[#dff2ea] border border-[#bde3d3] px-4 py-2.5 text-xs font-medium text-[#174f3d]">
-      <span>{children}</span>
-      {onFechar && <button type="button" onClick={onFechar} className="cursor-pointer"><X className="w-3.5 h-3.5" /></button>}
+      {onFechar && <button type="button" onClick={onFechar} aria-label="Fechar" className="cursor-pointer"><X className="w-3.5 h-3.5 mt-1" /></button>}
     </div>
   );
 }
 function BotaoBarra({ titulo, onAcao, children }: { titulo: string; onAcao: () => void; children: ReactNode }) {
   return (
     <button type="button" title={titulo} aria-label={titulo} onMouseDown={(e) => { e.preventDefault(); onAcao(); }}
-      className="grid h-8 min-w-8 place-items-center rounded-full px-2 text-sm text-neutral-600 hover:bg-[#f3f1ec] hover:text-[#1c2026] cursor-pointer">
+      className="grid h-8 min-w-8 place-items-center rounded-[var(--rito-canto-etiqueta)] px-2 text-sm text-apoio hover:bg-recuo-forte hover:text-tinta cursor-pointer">
       {children}
     </button>
   );
 }
-const Sep = () => <span className="mx-1 h-5 w-px bg-black/[0.08]" />;
+const Sep = () => <span className="mx-1 h-5 w-px bg-recuo-forte" />;
 
 // ---------------------------------------------------------------- editor (ocupa a janela inteira, sem tela cheia do navegador)
 type Aba = 'campos' | 'leis' | 'versoes' | 'formato' | 'modelo';
@@ -358,7 +354,7 @@ function Editor(props: {
       // texto mudado derruba a aprovação: a tela mostra a situação que o servidor guardou
       const gravada = (r as { peca?: { situacao?: SituacaoPeca } }).peca?.situacao;
       if (gravada && gravada !== 'arquivada') { setSituacao(gravada); situacaoRef.current = gravada; }
-      setEstado(`Salvo às ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} · versão ${r.versao}`);
+      setEstado(`Salvo às ${horaLocal(new Date().toISOString())} · versão ${r.versao}`);
     } catch (e) {
       if (e instanceof ErroApi && e.status === 409) {
         const quem = (e.dados as { atualizado_por?: string } | null)?.atualizado_por;
@@ -669,19 +665,19 @@ function Editor(props: {
   const alinhamentoImagem = (imagemSel?.dataset.alinhar as 'esquerda' | 'direita' | undefined) ?? 'centro';
 
   return (
-    <div className="rito-pecas fixed inset-0 z-40 flex flex-col bg-[#f6f5f2]">
+    <div className="rito-pecas fixed inset-0 z-40 flex flex-col bg-[var(--rito-fundo)]">
       <style>{paginaImpressa(config)}</style>
 
       {/* topo: voltar, título, estado e ações da peça */}
-      <header className="flex flex-wrap items-center gap-2 border-b border-black/[0.06] bg-white px-4 py-2">
+      <header className="flex flex-wrap items-center gap-2 border-b border-linha bg-solido px-4 py-2">
         <button type="button" onClick={async () => { await salvar(); onVoltar(); }} className={botaoSecundario} title="Voltar para a lista (salva antes)">
           <ArrowLeft className="w-3.5 h-3.5" /> Peças
         </button>
         <input value={titulo} onChange={(e) => { setTitulo(e.target.value); agendar(); }} maxLength={200} aria-label="Título da peça"
-          className="min-w-48 flex-1 rounded-full border border-transparent bg-transparent px-3 py-1.5 text-base font-semibold tracking-tight text-[#1c2026] hover:border-black/10 focus:border-black/30 focus:outline-none" />
-        <span className="text-[11px] text-neutral-500 whitespace-nowrap">{estado}</span>
+          className="min-w-48 flex-1 rounded-[var(--rito-canto-etiqueta)] border border-transparent bg-transparent px-3 py-1.5 text-base font-semibold tracking-tight text-tinta hover:border-apoio focus:border-apoio focus:outline-none" />
+        <span className="text-[13px] text-apoio whitespace-nowrap">{estado}</span>
         <select value={situacao} onChange={(e) => { const s = e.target.value as SituacaoPeca; setSituacao(s); situacaoRef.current = s; void salvar(s); }}
-          aria-label="Situação" className="rounded-full border border-black/10 bg-white px-3 py-1.5 text-xs">
+          aria-label="Situação" className="k-select">
           {(['rascunho', 'revisao', 'pronta', 'protocolada'] as const).filter((s) => s === 'rascunho' || s === 'revisao' || s === situacao)
             .map((s) => <option key={s} value={s}>{SITUACOES[s]}</option>)}
         </select>
@@ -694,8 +690,8 @@ function Editor(props: {
       </header>
 
       {/* barra de formatação */}
-      <div className="flex flex-wrap items-center gap-0.5 border-b border-black/[0.06] bg-white px-3 py-1.5">
-        <select value={estilo} onChange={(e) => trocarEstilo(e.target.value)} aria-label="Estilo do parágrafo" className="rounded-full border border-black/10 bg-[#faf9f7] px-3 py-1 text-xs mr-1">
+      <div className="flex flex-wrap items-center gap-0.5 border-b border-linha bg-solido px-3 py-1.5">
+        <select value={estilo} onChange={(e) => trocarEstilo(e.target.value)} aria-label="Estilo do parágrafo" className="k-select mr-1">
           <option value="p">Parágrafo</option><option value="h1">Título 1</option><option value="h2">Título 2</option>
           <option value="h3">Título 3</option><option value="blockquote">Citação longa (ABNT)</option>
         </select>
@@ -719,15 +715,15 @@ function Editor(props: {
         <div className="relative">
           <BotaoBarra titulo="Inserir campo a preencher" onAcao={() => setMenuCampos((v) => !v)}><Braces className="w-3.5 h-3.5" /></BotaoBarra>
           {menuCampos && (
-            <div className="absolute left-0 top-9 z-50 w-64 rounded-2xl border border-black/10 bg-white p-1.5 shadow-xl">
-              <div className="px-2.5 py-1 text-[11px] font-medium text-neutral-400">Inserir campo no cursor</div>
+            <div className="absolute left-0 top-9 z-50 w-64 rounded-[var(--rito-canto)] border border-contorno bg-solido p-1.5 shadow-xl">
+              <div className="px-2.5 py-1 text-[13px] font-medium text-apoio">Inserir campo no cursor</div>
               {CAMPOS_COMUNS.map((c) => (
                 <button key={c} type="button" onMouseDown={(e) => { e.preventDefault(); inserirCampo(c); }}
-                  className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs hover:bg-[#f3f1ec] cursor-pointer">
-                  <span>{rotuloCampo(c)}</span><span className="font-mono text-[10px] text-neutral-400">{c}</span>
+                  className="flex w-full items-center justify-between gap-2 rounded-[var(--rito-canto)] px-2.5 py-1.5 text-left text-[13px] hover:bg-recuo-forte cursor-pointer">
+                  <span>{rotuloCampo(c)}</span><span className="font-mono text-[13px] text-apoio">{c}</span>
                 </button>
               ))}
-              <button type="button" onMouseDown={(e) => { e.preventDefault(); outroCampo(); }} className="w-full rounded-xl px-2.5 py-1.5 text-left text-xs text-[#1c2026] hover:bg-[#f3f1ec] cursor-pointer">Outro campo…</button>
+              <button type="button" onMouseDown={(e) => { e.preventDefault(); outroCampo(); }} className="w-full rounded-[var(--rito-canto)] px-2.5 py-1.5 text-left text-[13px] text-tinta hover:bg-recuo-forte cursor-pointer">Outro campo…</button>
             </div>
           )}
         </div>
@@ -739,7 +735,7 @@ function Editor(props: {
         <BotaoBarra titulo="Refazer (Ctrl+Y)" onAcao={() => comando('redo')}><Redo2 className="w-3.5 h-3.5" /></BotaoBarra>
         <div className="ml-auto flex items-center gap-0.5">
           <BotaoBarra titulo="Diminuir zoom" onAcao={() => setZoom((z) => ZOOMS[Math.max(0, ZOOMS.indexOf(z) - 1)])}><ZoomOut className="w-3.5 h-3.5" /></BotaoBarra>
-          <button type="button" onClick={() => setZoom(1)} className="min-w-12 rounded-full px-2 py-1 text-[11px] tabular-nums text-neutral-600 hover:bg-[#f3f1ec] cursor-pointer" title="Voltar a 100%">{Math.round(zoom * 100)}%</button>
+          <button type="button" onClick={() => setZoom(1)} className="min-w-12 rounded-[var(--rito-canto-etiqueta)] px-2 py-1 text-[13px] tabular-nums text-apoio hover:bg-recuo-forte cursor-pointer" title="Voltar a 100%">{Math.round(zoom * 100)}%</button>
           <BotaoBarra titulo="Aumentar zoom" onAcao={() => setZoom((z) => ZOOMS[Math.min(ZOOMS.length - 1, ZOOMS.indexOf(z) + 1)])}><ZoomIn className="w-3.5 h-3.5" /></BotaoBarra>
         </div>
       </div>
@@ -747,23 +743,23 @@ function Editor(props: {
       {localizarAberto && folha.current && <Localizar folha={folha.current} onMudou={agendar} onFechar={() => setLocalizarAberto(false)} />}
 
       {imagemSel && (
-        <div className="flex flex-wrap items-center gap-3 border-b border-black/[0.06] bg-[#f3f1ec] px-4 py-1.5 text-xs text-[#1c2026]">
-          <span className="flex items-center gap-1.5 font-medium"><ImageIcon className="w-3.5 h-3.5 text-neutral-500" /> Imagem</span>
+        <div className="flex flex-wrap items-center gap-3 border-b border-linha bg-recuo px-4 py-1.5 text-[13px] text-tinta">
+          <span className="flex items-center gap-1.5 font-medium"><ImageIcon className="w-3.5 h-3.5 text-apoio" /> Imagem</span>
           <label className="flex items-center gap-2">Largura
-            <input type="range" min={10} max={100} step={5} value={Number(imagemSel.dataset.largura) || 60} onChange={(e) => mudarImagem({ largura: Number(e.target.value) })} className="accent-[#1c2026]" />
+            <input type="range" min={10} max={100} step={5} value={Number(imagemSel.dataset.largura) || 60} onChange={(e) => mudarImagem({ largura: Number(e.target.value) })} className="accent-tinta" />
             <span className="w-9 tabular-nums">{imagemSel.dataset.largura}%</span>
           </label>
           <div className="flex items-center gap-0.5">
             {([['esquerda', AlignLeft], ['centro', AlignCenter], ['direita', AlignRight]] as const).map(([a, Ic]) => (
               <button key={a} type="button" onClick={() => mudarImagem({ alinhar: a })} title={`Alinhar ${a === 'centro' ? 'ao centro' : `à ${a}`}`}
-                className={`grid h-7 w-7 place-items-center rounded-full cursor-pointer ${alinhamentoImagem === a ? 'bg-[#1c2026] text-white' : 'hover:bg-white'}`}>
+                className={`grid h-7 w-7 place-items-center rounded-[var(--rito-canto-etiqueta)] cursor-pointer ${alinhamentoImagem === a ? 'bg-botao text-botao-letra' : 'hover:bg-recuo-forte'}`}>
                 <Ic className="w-3.5 h-3.5" />
               </button>
             ))}
           </div>
-          <span className="text-neutral-500">Clique abaixo da imagem para escrever a legenda.</span>
-          <button type="button" onClick={removerImagem} className="ml-auto inline-flex items-center gap-1 rounded-full px-3 py-1 text-red-700 hover:bg-red-50 cursor-pointer"><Trash2 className="w-3.5 h-3.5" /> Remover</button>
-          <button type="button" onClick={() => selecionarImagem(null)} aria-label="Fechar" className="rounded-full p-1 hover:bg-white cursor-pointer"><X className="w-3.5 h-3.5" /></button>
+          <span className="text-apoio">Clique abaixo da imagem para escrever a legenda.</span>
+          <button type="button" onClick={removerImagem} className="ml-auto inline-flex items-center gap-1 rounded-[var(--rito-canto-etiqueta)] px-3 py-1 text-tinta hover:bg-recuo-forte cursor-pointer"><Trash2 className="w-3.5 h-3.5" /> Remover</button>
+          <button type="button" onClick={() => selecionarImagem(null)} aria-label="Fechar" className="rounded-[var(--rito-canto-etiqueta)] p-1 hover:bg-recuo-forte cursor-pointer"><X className="w-3.5 h-3.5" /></button>
         </div>
       )}
 
@@ -772,7 +768,7 @@ function Editor(props: {
           {aviso && <Alerta tipo="ok" onFechar={() => setAviso(null)}>{aviso}</Alerta>}
           {erro && <Alerta tipo="erro" onFechar={() => setErro(null)}>{erro}</Alerta>}
           {conflito && (
-            <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-red-50 border border-red-200 px-4 py-2.5 text-xs text-red-800">
+            <div className="k-aviso flex-wrap !items-center" data-tom="urgente" role="alert">
               <span className="flex-1">{conflito}</span>
               <button type="button" className={botaoSecundario} onClick={() => { void navigator.clipboard.writeText(folha.current?.innerText ?? ''); avisar('Texto copiado.'); }}>Copiar meu texto</button>
               <button type="button" className={botaoPrimario} onClick={() => void carregar()}>Abrir a versão atual</button>
@@ -802,13 +798,13 @@ function Editor(props: {
 
         {/* lateral */}
         {lateral && (
-          <aside className="flex w-[360px] shrink-0 flex-col border-l border-black/[0.06] bg-white">
-            <div className="m-3 grid grid-cols-5 gap-0.5 rounded-full bg-[#f3f1ec] p-1">
+          <aside className="flex w-[360px] shrink-0 flex-col border-l border-linha bg-solido">
+            <div className="m-3 grid grid-cols-5 gap-0.5 rounded-[var(--rito-canto-etiqueta)] bg-recuo p-1">
               {ABAS.map(([v, r, n]) => (
                 <button key={v} type="button" onClick={() => setAba(v)}
-                  className={`relative rounded-full px-1 py-1.5 text-[11px] font-medium cursor-pointer transition ${aba === v ? 'bg-white text-[#1c2026] shadow-xs' : 'text-neutral-500 hover:text-[#1c2026]'}`}>
+                  className={`relative rounded-[var(--rito-canto-etiqueta)] px-1 py-1.5 text-[13px] font-medium cursor-pointer transition ${aba === v ? 'bg-solido text-tinta ' : 'text-apoio hover:text-tinta'}`}>
                   {r}
-                  {n > 0 && <span className="absolute -top-1 -right-0.5 min-w-4 rounded-full bg-[#1c2026] px-1 text-[9px] font-semibold leading-4 text-white">{n}</span>}
+                  {n > 0 && <span className="absolute -top-1 -right-0.5 min-w-4 rounded-full bg-botao px-1 text-[13px] font-semibold leading-4 text-botao-letra">{n}</span>}
                 </button>
               ))}
             </div>
@@ -834,10 +830,10 @@ function Editor(props: {
               )}
               {aba === 'versoes' && (
                 <div>
-                  <p className="mb-2 text-xs text-neutral-500">O Rito guarda uma versão a cada 5 minutos de edição e sempre que outra pessoa edita.</p>
-                  {!versoes?.length ? <p className="text-xs text-neutral-500">Ainda não há versões anteriores.</p> : versoes.map((v) => (
-                    <div key={v.versao} className="flex items-center justify-between gap-2 border-t border-black/[0.06] py-2">
-                      <span className="text-xs"><b>v{v.versao}</b> <span className="text-neutral-500">{quando(v.criado_em)}{v.autor ? ` · ${v.autor}` : ''}</span></span>
+                  <p className="mb-2 text-[13px] text-apoio">O Rito guarda uma versão a cada 5 minutos de edição e sempre que outra pessoa edita.</p>
+                  {!versoes?.length ? <p className="text-[13px] text-apoio">Ainda não há versões anteriores.</p> : versoes.map((v) => (
+                    <div key={v.versao} className="flex items-center justify-between gap-2 border-t border-linha py-2">
+                      <span className="text-[13px]"><b>v{v.versao}</b> <span className="text-apoio">{quando(v.criado_em)}{v.autor ? ` · ${v.autor}` : ''}</span></span>
                       <button type="button" className={botaoSecundario} onClick={() => void restaurar(v.versao)}>Restaurar</button>
                     </div>
                   ))}
@@ -846,13 +842,13 @@ function Editor(props: {
               {aba === 'formato' && <Formato key={JSON.stringify(config)} config={config} padrao={props.padrao} podeFormatar={props.podeFormatar} onSalvar={salvarFormato} />}
               {aba === 'modelo' && (
                 <div className="space-y-2">
-                  <label className="block text-xs font-medium text-neutral-600">Salvar como modelo do escritório
+                  <label className="block text-[13px] font-medium text-apoio">Salvar como modelo do escritório
                     <input value={nomeModelo} onChange={(e) => setNomeModelo(e.target.value)} placeholder={titulo} maxLength={120} className={`${campoCls} mt-1`} />
                   </label>
                   <button type="button" className={botaoPrimario} onClick={() => void salvarModelo()}>Salvar como modelo novo</button>
                   {meusModelos.length > 0 && (
-                    <div className="space-y-1.5 border-t border-black/[0.06] pt-3">
-                      <label className="block text-xs font-medium text-neutral-600">Ou atualizar um modelo que já existe
+                    <div className="space-y-1.5 border-t border-linha pt-3">
+                      <label className="block text-[13px] font-medium text-apoio">Ou atualizar um modelo que já existe
                         <select value={modeloAlvo} onChange={(e) => setModeloAlvo(e.target.value)} className={`${campoCls} mt-1`}>
                           <option value="">Escolha o modelo</option>
                           {meusModelos.map((m) => <option key={String(m.id)} value={String(m.id)}>{m.nome}</option>)}
@@ -861,7 +857,7 @@ function Editor(props: {
                       <button type="button" className={botaoSecundario} disabled={!modeloAlvo} onClick={() => void atualizarModelo()}>Atualizar modelo com esta peça</button>
                     </div>
                   )}
-                  <p className="text-xs text-neutral-500">Dica: antes de salvar, troque os dados do caso por campos (botão <Braces className="inline w-3 h-3" /> na barra), como “Nome do cliente” ou “Número do processo”.</p>
+                  <p className="text-[13px] text-apoio">Dica: antes de salvar, troque os dados do caso por campos (botão <Braces className="inline w-3 h-3" /> na barra), como “Nome do cliente” ou “Número do processo”.</p>
                   <button type="button" className={`${botaoSecundario} mt-4`} onClick={() => void arquivar()}>Arquivar esta peça</button>
                 </div>
               )}
@@ -871,12 +867,12 @@ function Editor(props: {
       </div>
 
       {/* rodapé com os números da peça */}
-      <footer className="flex flex-wrap items-center gap-4 border-t border-black/[0.06] bg-white px-4 py-1.5 text-[11px] text-neutral-500">
+      <footer className="flex flex-wrap items-center gap-4 border-t border-linha bg-solido px-4 py-1.5 text-[13px] text-apoio">
         <span className="tabular-nums">{numeros.palavras.toLocaleString('pt-BR')} palavras</span>
         <span className="tabular-nums">{numeros.caracteres.toLocaleString('pt-BR')} caracteres</span>
         {campos.length > 0
-          ? <button type="button" onClick={() => { setLateral(true); setAba('campos'); }} className="text-[#1c2026] hover:underline cursor-pointer">{campos.length} campo(s) a preencher</button>
-          : <span className="text-[#174f3d]">Todos os campos preenchidos</span>}
+          ? <button type="button" onClick={() => { setLateral(true); setAba('campos'); }} className="text-tinta hover:underline cursor-pointer">{campos.length} campo(s) a preencher</button>
+          : <span className="text-verde">Todos os campos preenchidos</span>}
         <span className="ml-auto">Ctrl+S salva · Ctrl+F localiza · clique num campo (amarelo ou já preenchido) para preencher ou trocar</span>
       </footer>
 
@@ -899,16 +895,16 @@ function Editor(props: {
 function PopoverCampo({ chave, vezes, inicial, x, y, onAplicar, onFechar }: { chave: string; vezes: number; inicial?: string; x: number; y: number; onAplicar: (v: string) => void; onFechar: () => void }) {
   const [valor, setValor] = useState(inicial ?? '');
   return (
-    <div className="fixed z-50 w-80 rounded-2xl border border-black/10 bg-white p-3 shadow-xl" style={{ left: Math.max(8, x), top: Math.min(y, window.innerHeight - 140) }}>
+    <div className="fixed z-50 w-80 rounded-[var(--rito-canto)] border border-contorno bg-solido p-3 shadow-xl" style={{ left: Math.max(8, x), top: Math.min(y, window.innerHeight - 140) }}>
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-semibold text-[#1c2026]">{rotuloCampo(chave)}</span>
-        <button type="button" onClick={onFechar} aria-label="Fechar" className="rounded-full p-1 hover:bg-[#f3f1ec] cursor-pointer"><X className="w-3.5 h-3.5" /></button>
+        <span className="text-[13px] font-semibold text-tinta">{rotuloCampo(chave)}</span>
+        <button type="button" onClick={onFechar} aria-label="Fechar" className="rounded-[var(--rito-canto-etiqueta)] p-1 hover:bg-recuo-forte cursor-pointer"><X className="w-3.5 h-3.5" /></button>
       </div>
       <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); onAplicar(valor); }}>
         <input autoFocus onFocus={(e) => e.currentTarget.select()} value={valor} onChange={(e) => setValor(e.target.value)} placeholder="Digite e tecle Enter" className={campoCls} />
         <button type="submit" className={botaoPrimario} disabled={!valor.trim()}>OK</button>
       </form>
-      <p className="mt-1.5 text-[11px] text-neutral-500">Troca {vezes > 1 ? `os ${vezes} lugares` : 'o lugar'} deste campo.{padronizarCampo(chave, valor) !== valor.replace(/\s+/g, ' ').trim() && valor.trim() ? <> Vai como <b className="text-[#1c2026]">{padronizarCampo(chave, valor)}</b>.</> : null}</p>
+      <p className="mt-1.5 text-[13px] text-apoio">Troca {vezes > 1 ? `os ${vezes} lugares` : 'o lugar'} deste campo.{padronizarCampo(chave, valor) !== valor.replace(/\s+/g, ' ').trim() && valor.trim() ? <> Vai como <b className="text-tinta">{padronizarCampo(chave, valor)}</b>.</> : null}</p>
     </div>
   );
 }
@@ -923,14 +919,14 @@ function LinhaPreenchido({ chave, valor, vezes, onAplicar, onIr }: { chave: stri
   return (
     <div className="space-y-1">
       <div className="flex items-center justify-between gap-2">
-        <span className="flex items-center gap-1 text-xs font-medium text-[#1c2026]"><CheckCircle2 className="h-3 w-3 text-[#2f8f6d]" /> {rotuloCampo(chave)}</span>
-        <button type="button" onClick={() => onIr(chave)} className="text-[11px] text-[#1c2026] hover:underline cursor-pointer">{vezes > 1 ? `${vezes} lugares` : '1 lugar'} · ver</button>
+        <span className="flex items-center gap-1 text-[13px] font-medium text-tinta"><CheckCircle2 className="h-3 w-3 text-verde" /> {rotuloCampo(chave)}</span>
+        <button type="button" onClick={() => onIr(chave)} className="text-[13px] text-tinta hover:underline cursor-pointer">{vezes > 1 ? `${vezes} lugares` : '1 lugar'} · ver</button>
       </div>
       <div className="flex gap-1.5">
         <input value={novo} onChange={(e) => setNovo(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); aplicar(); } }} className={campoCls} aria-label={rotuloCampo(chave)} />
         <button type="button" className={botaoSecundario} disabled={!mudou} onClick={aplicar}>Trocar</button>
       </div>
-      {mudou && final !== novo.replace(/\s+/g, ' ').trim() && <p className="text-[11px] text-neutral-500">Vai como <b className="text-[#1c2026]">{final}</b></p>}
+      {mudou && final !== novo.replace(/\s+/g, ' ').trim() && <p className="text-[13px] text-apoio">Vai como <b className="text-tinta">{final}</b></p>}
     </div>
   );
 }
@@ -944,19 +940,19 @@ function PainelCampos({ campos, preenchidos, processo, cliente, podePreencherDoP
   const algum = campos.some((c) => valores[c.chave]?.trim());
   return (
     <div className="space-y-3">
-      <p className="text-xs text-neutral-500">
-        {processo ? <>Processo <b className="text-[#1c2026]">{processo}</b><br /></> : 'Sem processo ligado'}
-        {cliente && <>Cliente <b className="text-[#1c2026]">{cliente}</b></>}
+      <p className="text-[13px] text-apoio">
+        {processo ? <>Processo <b className="text-tinta">{processo}</b><br /></> : 'Sem processo ligado'}
+        {cliente && <>Cliente <b className="text-tinta">{cliente}</b></>}
       </p>
       {campos.length === 0 ? (
-        <div className="flex items-center gap-2 rounded-2xl bg-[#dff2ea] px-3 py-2 text-xs text-[#174f3d]"><CheckCircle2 className="w-3.5 h-3.5" /> Todos os campos preenchidos.</div>
+        <div className="k-aviso !items-center" data-tom="ok"><CheckCircle2 className="w-3.5 h-3.5" /> Todos os campos preenchidos.</div>
       ) : (
         <form className="space-y-2.5" onSubmit={(e) => { e.preventDefault(); onAplicarTodos(valores); setValores({}); }}>
           {campos.map(({ chave, vezes }) => (
             <div key={chave} className="space-y-1">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-[#1c2026]">{rotuloCampo(chave)}</span>
-                <button type="button" onClick={() => onIr(chave)} className="text-[11px] text-[#1c2026] hover:underline cursor-pointer">{vezes > 1 ? `${vezes} lugares` : '1 lugar'} · ver</button>
+                <span className="text-[13px] font-medium text-tinta">{rotuloCampo(chave)}</span>
+                <button type="button" onClick={() => onIr(chave)} className="text-[13px] text-tinta hover:underline cursor-pointer">{vezes > 1 ? `${vezes} lugares` : '1 lugar'} · ver</button>
               </div>
               <div className="flex gap-1.5">
                 <input value={valores[chave] ?? ''} onChange={(e) => setValores((v) => ({ ...v, [chave]: e.target.value }))}
@@ -971,13 +967,13 @@ function PainelCampos({ campos, preenchidos, processo, cliente, podePreencherDoP
         </form>
       )}
       {preenchidos.length > 0 && (
-        <div className="space-y-2.5 border-t border-black/[0.06] pt-3">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-neutral-400">Já preenchidos · dá para trocar</p>
+        <div className="space-y-2.5 border-t border-linha pt-3">
+          <p className="text-[13px] font-semibold uppercase tracking-wide text-apoio">Já preenchidos · dá para trocar</p>
           {preenchidos.map((p) => <LinhaPreenchido key={p.chave} {...p} onAplicar={onAplicar} onIr={onIr} />)}
         </div>
       )}
       <button type="button" className={botaoSecundario} disabled={!podePreencherDoProcesso} onClick={onPreencherDoProcesso}>Preencher de novo com os dados do processo</button>
-      <p className="text-xs text-neutral-500">Dica: clique num campo no texto (amarelo ou já preenchido, com sublinhado pontilhado) para preencher ou trocar ali mesmo. Os valores seguem o padrão: nome das partes e vara em CAIXA ALTA, cidade e advogado com iniciais maiúsculas, número CNJ, CPF/CNPJ, OAB e valor com máscara.</p>
+      <p className="text-[13px] text-apoio">Dica: clique num campo no texto (amarelo ou já preenchido, com sublinhado pontilhado) para preencher ou trocar ali mesmo. Os valores seguem o padrão: nome das partes e vara em CAIXA ALTA, cidade e advogado com iniciais maiúsculas, número CNJ, CPF/CNPJ, OAB e valor com máscara.</p>
     </div>
   );
 }
@@ -1010,18 +1006,18 @@ function Localizar({ folha, onMudou, onFechar }: { folha: HTMLElement; onMudou: 
     void avisarNaJanela({ titulo: n ? `${n} ocorrência(s) substituída(s).` : 'Nada encontrado.' });
   };
   return (
-    <div className="flex flex-wrap items-center gap-2 border-b border-black/[0.06] bg-[#faf9f7] px-4 py-1.5 text-xs">
-      <Search className="w-3.5 h-3.5 text-neutral-400" />
+    <div className="flex flex-wrap items-center gap-2 border-b border-linha bg-recuo px-4 py-1.5 text-[13px]">
+      <Search className="w-3.5 h-3.5 text-apoio" />
       <input autoFocus value={termo} onChange={(e) => { setTermo(e.target.value); setAtual(0); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); mostrar(atual + (e.shiftKey ? -1 : 1)); } }}
-        placeholder="Localizar" className="w-48 rounded-full border border-black/10 bg-white px-3 py-1 text-xs focus:outline-none focus:border-black/30" />
-      <span className="w-16 tabular-nums text-neutral-500">{termo ? (achados.length ? `${atual + 1} de ${achados.length}` : 'nada') : ''}</span>
-      <button type="button" onClick={() => mostrar(atual - 1)} disabled={!achados.length} className="rounded-full px-2 py-1 hover:bg-white disabled:opacity-40 cursor-pointer" title="Anterior (Shift+Enter)">↑</button>
-      <button type="button" onClick={() => mostrar(atual + 1)} disabled={!achados.length} className="rounded-full px-2 py-1 hover:bg-white disabled:opacity-40 cursor-pointer" title="Próximo (Enter)">↓</button>
-      <label className="flex items-center gap-1 text-neutral-600"><input type="checkbox" checked={diferenciar} onChange={(e) => setDiferenciar(e.target.checked)} /> Aa</label>
-      <input value={por} onChange={(e) => setPor(e.target.value)} placeholder="Substituir por" className="w-48 rounded-full border border-black/10 bg-white px-3 py-1 text-xs focus:outline-none focus:border-black/30" />
+        placeholder="Localizar" className="k-input k-input-mini !w-48" />
+      <span className="w-16 tabular-nums text-apoio">{termo ? (achados.length ? `${atual + 1} de ${achados.length}` : 'nada') : ''}</span>
+      <button type="button" onClick={() => mostrar(atual - 1)} disabled={!achados.length} className="rounded-[var(--rito-canto-etiqueta)] px-2 py-1 hover:bg-recuo-forte disabled:opacity-40 cursor-pointer" title="Anterior (Shift+Enter)">↑</button>
+      <button type="button" onClick={() => mostrar(atual + 1)} disabled={!achados.length} className="rounded-[var(--rito-canto-etiqueta)] px-2 py-1 hover:bg-recuo-forte disabled:opacity-40 cursor-pointer" title="Próximo (Enter)">↓</button>
+      <label className="flex items-center gap-1 text-apoio"><input type="checkbox" checked={diferenciar} onChange={(e) => setDiferenciar(e.target.checked)} /> Aa</label>
+      <input value={por} onChange={(e) => setPor(e.target.value)} placeholder="Substituir por" className="k-input k-input-mini !w-48" />
       <button type="button" onClick={trocarAtual} disabled={!achados.length} className={botaoSecundario}>Substituir</button>
       <button type="button" onClick={trocarTodos} disabled={!achados.length} className={botaoSecundario}>Substituir todos</button>
-      <button type="button" onClick={onFechar} aria-label="Fechar" className="ml-auto rounded-full p-1 hover:bg-white cursor-pointer"><X className="w-3.5 h-3.5" /></button>
+      <button type="button" onClick={onFechar} aria-label="Fechar" className="ml-auto rounded-[var(--rito-canto-etiqueta)] p-1 hover:bg-recuo-forte cursor-pointer"><X className="w-3.5 h-3.5" /></button>
     </div>
   );
 }
@@ -1039,42 +1035,42 @@ function ConferirCitacoes({ folha, onIr }: { folha: React.RefObject<HTMLDivEleme
     finally { setCarregando(false); }
   };
   return (
-    <div className="space-y-2 border-b border-black/[0.06] pb-4">
-      <div className="flex items-center gap-2 text-xs font-semibold text-[#1c2026]"><ShieldCheck className="w-4 h-4 text-neutral-500" /> Conferir citações da peça</div>
-      <p className="text-xs text-neutral-500">Confere cada artigo, lei, súmula e tema citado com o acervo: se existe, se foi revogado e se o trecho citado bate com a fonte. Não altera a peça.</p>
+    <div className="space-y-2 border-b border-linha pb-4">
+      <div className="flex items-center gap-2 text-[13px] font-semibold text-tinta"><ShieldCheck className="w-4 h-4 text-apoio" /> Conferir citações da peça</div>
+      <p className="text-[13px] text-apoio">Confere cada artigo, lei, súmula e tema citado com o acervo: se existe, se foi revogado e se o trecho citado bate com a fonte. Não altera a peça.</p>
       <button type="button" className={botaoPrimario} disabled={carregando} onClick={() => void conferir()}>{carregando ? 'Conferindo…' : 'Conferir citações'}</button>
-      {erro && <p className="text-xs text-red-700">{erro}</p>}
+      {erro && <p className="text-[13px] text-vermelho">{erro}</p>}
       {res && (res.citacoes.length === 0 ? (
-        <p className="text-xs text-neutral-500">Nenhuma citação de lei, súmula, tema ou julgado encontrada no texto.</p>
+        <p className="text-[13px] text-apoio">Nenhuma citação de lei, súmula, tema ou julgado encontrada no texto.</p>
       ) : (
         <>
           <div className="flex flex-wrap gap-1">
             {(Object.keys(NIVEIS) as NivelConferencia[]).filter((n) => res.resumo[n]).map((n) => (
-              <span key={n} className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${TOM_NIVEL[n]}`}>{res.resumo[n]} {NIVEIS[n].toLowerCase()}</span>
+              <span key={n} className={`rounded-[var(--rito-canto-etiqueta)] px-2.5 py-0.5 text-[13px] font-medium ${TOM_NIVEL[n]}`}>{res.resumo[n]} {NIVEIS[n].toLowerCase()}</span>
             ))}
           </div>
           {ordenarConferencia(res.citacoes).map((c, i) => {
             const fonte = fonteSegura(c.norma?.fonte ?? null);
             return (
-              <div key={`${c.codigo}#${c.bloco}#${c.trecho}#${i}`} className="space-y-1 border-t border-black/[0.06] py-2">
+              <div key={`${c.codigo}#${c.bloco}#${c.trecho}#${i}`} className="space-y-1 border-t border-linha py-2">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${TOM_NIVEL[c.nivel]}`}>{NIVEIS[c.nivel]}</span>
-                  <button type="button" title="Mostrar na peça" onClick={() => onIr(c.bloco, c.trecho)} className="text-left text-xs font-semibold text-[#1c2026] underline decoration-dotted cursor-pointer">{c.trecho}</button>
-                  {c.vezes > 1 && <span className="text-[11px] text-neutral-400">citado {c.vezes} vezes</span>}
+                  <span className={`rounded-[var(--rito-canto-etiqueta)] px-2 py-0.5 text-[13px] font-semibold ${TOM_NIVEL[c.nivel]}`}>{NIVEIS[c.nivel]}</span>
+                  <button type="button" title="Mostrar na peça" onClick={() => onIr(c.bloco, c.trecho)} className="text-left text-[13px] font-semibold text-tinta underline decoration-dotted cursor-pointer">{c.trecho}</button>
+                  {c.vezes > 1 && <span className="text-[13px] text-apoio">citado {c.vezes} vezes</span>}
                 </div>
-                <p className="text-xs text-neutral-700">{c.mensagem}</p>
-                {!!c.opcoes?.length && <p className="text-[11px] text-neutral-500">Opções: {c.opcoes.join('; ')}</p>}
+                <p className="text-[13px] text-tinta">{c.mensagem}</p>
+                {!!c.opcoes?.length && <p className="text-[13px] text-apoio">Opções: {c.opcoes.join('; ')}</p>}
                 {c.texto && (
-                  <details className="text-xs">
-                    <summary className="cursor-pointer text-[11px] text-neutral-500">{c.tipo === 'artigo' ? 'Texto do artigo no acervo' : 'Enunciado no acervo'}</summary>
-                    <p className="mt-1 whitespace-pre-line text-neutral-700">{c.texto}{c.truncado ? ' […]' : ''}</p>
+                  <details className="text-[13px]">
+                    <summary className="cursor-pointer text-[13px] text-apoio">{c.tipo === 'artigo' ? 'Texto do artigo no acervo' : 'Enunciado no acervo'}</summary>
+                    <p className="mt-1 whitespace-pre-line text-tinta">{c.texto}{c.truncado ? ' […]' : ''}</p>
                   </details>
                 )}
-                {fonte && <a href={fonte} target="_blank" rel="noopener noreferrer" className="text-xs text-[#1c2026] underline">Fonte oficial ↗</a>}
+                {fonte && <a href={fonte} target="_blank" rel="noopener noreferrer" className="text-[13px] text-tinta underline">Fonte oficial ↗</a>}
               </div>
             );
           })}
-          <p className="text-[11px] text-neutral-400">{res.aviso}</p>
+          <p className="text-[13px] text-apoio">{res.aviso}</p>
         </>
       ))}
     </div>
@@ -1104,44 +1100,44 @@ function BuscarLeis({ onCitar }: { onCitar: (texto: string, referencia: string) 
   const juris = escopo === 'jurisprudencia';
   return (
     <div className="space-y-2">
-      <div className="flex items-center gap-2 text-xs font-semibold text-[#1c2026]">
-        {juris ? <Scale className="w-4 h-4 text-neutral-500" /> : <BookOpen className="w-4 h-4 text-neutral-500" />}
+      <div className="flex items-center gap-2 text-[13px] font-semibold text-tinta">
+        {juris ? <Scale className="w-4 h-4 text-apoio" /> : <BookOpen className="w-4 h-4 text-apoio" />}
         {juris ? 'Buscar jurisprudência' : 'Buscar na legislação'}
       </div>
-      <div className="grid grid-cols-2 gap-0.5 rounded-full bg-[#f3f1ec] p-1" role="tablist" aria-label="O que buscar">
+      <div className="grid grid-cols-2 gap-0.5 rounded-[var(--rito-canto-etiqueta)] bg-recuo p-1" role="tablist" aria-label="O que buscar">
         {([['leis', 'Leis'], ['jurisprudencia', 'Jurisprudência']] as const).map(([v, r]) => (
           <button key={v} type="button" role="tab" aria-selected={escopo === v} onClick={() => trocarEscopo(v)}
-            className={`rounded-full py-1.5 text-[11px] font-medium cursor-pointer transition ${escopo === v ? 'bg-white text-[#1c2026] shadow-xs' : 'text-neutral-500 hover:text-[#1c2026]'}`}>{r}</button>
+            className={`rounded-[var(--rito-canto-etiqueta)] py-1.5 text-[13px] font-medium cursor-pointer transition ${escopo === v ? 'bg-solido text-tinta ' : 'text-apoio hover:text-tinta'}`}>{r}</button>
         ))}
       </div>
       <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); void buscar(); }}>
         <div className="relative">
-          <Search className="w-3.5 h-3.5 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-3.5 h-3.5 text-apoio absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input value={q} onChange={(e) => setQ(e.target.value)} maxLength={300} aria-label={juris ? 'Buscar jurisprudência' : 'Buscar lei'}
-            placeholder={juris ? 'ex.: súmula 385 STJ, dano moral negativação' : 'ex.: art. 186 CC, dano moral'} className={`${campoCls} pl-8`} />
+            placeholder={juris ? 'ex.: súmula 385 STJ, dano moral negativação' : 'ex.: art. 186 CC, dano moral'} className={`${campoCls} !pl-8`} />
         </div>
         {juris && (
           <div className="flex flex-wrap gap-1">
             {([null, ...TRIBUNAIS] as Array<Tribunal | null>).map((t) => (
               <button key={t ?? 'todos'} type="button" onClick={() => trocarTribunal(t)}
-                className={`rounded-full border px-2.5 py-0.5 text-[11px] cursor-pointer transition ${tribunal === t ? 'border-[#1c2026] bg-[#1c2026] text-white' : 'border-black/10 bg-white text-neutral-600 hover:border-black/25'}`}>
+                className={`rounded-[var(--rito-canto-etiqueta)] border px-2.5 py-0.5 text-[13px] cursor-pointer transition ${tribunal === t ? 'border-botao bg-botao text-botao-letra' : 'border-contorno bg-solido text-apoio hover:border-apoio'}`}>
                 {t ? ROTULO_TRIBUNAL[t] : 'Todos'}
               </button>
             ))}
           </div>
         )}
         <div className="flex items-center justify-between gap-2">
-          <label className="flex items-center gap-2 text-xs text-neutral-600"><input type="checkbox" checked={vigentes} onChange={(e) => setVigentes(e.target.checked)} /> {juris ? 'Esconder canceladas' : 'Esconder normas revogadas'}</label>
+          <label className="flex items-center gap-2 text-[13px] text-apoio"><input type="checkbox" checked={vigentes} onChange={(e) => setVigentes(e.target.checked)} /> {juris ? 'Esconder canceladas' : 'Esconder normas revogadas'}</label>
           <button type="submit" className={botaoSecundario} disabled={carregando}>{carregando ? 'Buscando…' : 'Buscar'}</button>
         </div>
       </form>
-      {erro ? <p className="text-xs text-red-700">{erro}</p>
-        : !res ? <p className="text-xs text-neutral-500">{juris
+      {erro ? <p className="text-[13px] text-vermelho">{erro}</p>
+        : !res ? <p className="text-[13px] text-apoio">{juris
           ? 'Súmulas, temas repetitivos e de repercussão geral, OJs do TST, PUIL da TNU e ações de controle do STF. Digite o número (“súmula 37 STJ”, “tema 1078”) ou o assunto. “Adicionar” põe o enunciado na peça com a referência.'
           : 'Busque por palavras ou pelo artigo (ex.: “art. 5º CF”, “art. 300 CPC”). “Adicionar” põe o artigo na peça como citação longa, com a referência.'}</p>
-        : !res.resultados.length ? <p className="text-xs text-neutral-500">Nada encontrado. Tente menos palavras{juris ? ', outro tribunal' : ' ou o número do artigo'}.</p>
+        : !res.resultados.length ? <p className="text-[13px] text-apoio">Nada encontrado. Tente menos palavras{juris ? ', outro tribunal' : ' ou o número do artigo'}.</p>
         : res.resultados.map((r, i) => <ResultadoDeLei key={`${r.caminho}#${r.artigo ?? ''}#${i}`} r={r} onCitar={onCitar} />)}
-      {res?.aviso && <p className="text-[11px] text-neutral-400">{res.aviso} Fonte: Jurídico Open (acervo ctresb/leis).</p>}
+      {res?.aviso && <p className="text-[13px] text-apoio">{res.aviso} Fonte: Jurídico Open (acervo ctresb/leis).</p>}
     </div>
   );
 }
@@ -1190,24 +1186,24 @@ function ResultadoDeLei({ r, onCitar }: { r: ResultadoLei; onCitar: (texto: stri
   };
 
   return (
-    <div className="space-y-1 border-t border-black/[0.06] py-2">
+    <div className="space-y-1 border-t border-linha py-2">
       <div className="flex items-start justify-between gap-2">
-        <b className="block text-xs text-[#1c2026]">{juris ? (r.titulo ?? r.referencia) : <>{nomeLei(r)}{r.artigo ? `, art. ${r.artigo}` : ' (ementa)'}</>}</b>
-        {r.tribunal && <span className="shrink-0 rounded-full bg-[#1c2026] px-2 py-0.5 text-[10px] font-semibold text-white">{r.tribunal}</span>}
+        <b className="block text-[13px] text-tinta">{juris ? (r.titulo ?? r.referencia) : <>{nomeLei(r)}{r.artigo ? `, art. ${r.artigo}` : ' (ementa)'}</>}</b>
+        {r.tribunal && <span className="shrink-0 rounded-[var(--rito-canto-etiqueta)] bg-botao px-2 py-0.5 text-[13px] font-semibold text-botao-letra">{r.tribunal}</span>}
       </div>
-      <span className={`block text-[11px] ${alerta ? 'text-red-700' : 'text-neutral-500'}`}>{detalhesLei(r)}</span>
+      <span className={`block text-[13px] ${alerta ? 'text-amarelo' : 'text-apoio'}`}>{detalhesLei(r)}</span>
       {juris ? (
-        <p className="whitespace-pre-line text-xs leading-relaxed text-neutral-800">{r.enunciado ? (r.enunciado.length > 600 && !aberto ? `${r.enunciado.slice(0, 600)}…` : r.enunciado) : <span className="text-neutral-500">Sem enunciado no acervo: confira na fonte.</span>}</p>
+        <p className="whitespace-pre-line text-[13px] leading-relaxed text-tinta">{r.enunciado ? (r.enunciado.length > 600 && !aberto ? `${r.enunciado.slice(0, 600)}…` : r.enunciado) : <span className="text-apoio">Sem enunciado no acervo: confira na fonte.</span>}</p>
       ) : (
-        <p className="text-xs leading-relaxed text-neutral-700">
-          {partesDoTrecho(r.trecho).map((p, i) => (p.destaque ? <mark key={i} className="rounded-sm bg-[#f3f1ec] px-0.5 text-[#1c2026]">{p.texto}</mark> : <span key={i}>{p.texto}</span>))}
+        <p className="text-[13px] leading-relaxed text-tinta">
+          {partesDoTrecho(r.trecho).map((p, i) => (p.destaque ? <mark key={i} className="rounded-sm bg-recuo px-0.5 text-tinta">{p.texto}</mark> : <span key={i}>{p.texto}</span>))}
         </p>
       )}
-      {erro && <p className="text-xs text-red-700">{erro}</p>}
+      {erro && <p className="text-[13px] text-vermelho">{erro}</p>}
       {aberto && artigo?.ocorrencias.map((o, i) => (
-        <div key={i} className="space-y-1 rounded-2xl bg-[#faf9f7] p-2.5">
-          {artigo.ocorrencias.length > 1 && <span className="block text-[11px] text-neutral-500">Ocorrência {i + 1}{o.secao ? ` · ${o.secao}` : ''}</span>}
-          <p className="whitespace-pre-line text-xs text-neutral-800">{o.texto}{o.truncado ? ' […]' : ''}</p>
+        <div key={i} className="space-y-1 rounded-[var(--rito-canto)] bg-recuo p-2.5">
+          {artigo.ocorrencias.length > 1 && <span className="block text-[13px] text-apoio">Ocorrência {i + 1}{o.secao ? ` · ${o.secao}` : ''}</span>}
+          <p className="whitespace-pre-line text-[13px] text-tinta">{o.texto}{o.truncado ? ' […]' : ''}</p>
           <button type="button" className={botaoSecundario} onClick={() => { onCitar(o.texto + (o.truncado ? ' […]' : ''), artigo.referencia); marcar(); }}><Plus className="w-3 h-3" /> Adicionar esta</button>
         </div>
       ))}
@@ -1217,7 +1213,7 @@ function ResultadoDeLei({ r, onCitar }: { r: ResultadoLei; onCitar: (texto: stri
         </button>
         {!juris && r.artigo && !aberto && <button type="button" className={botaoSecundario} disabled={ocupado} onClick={() => void verArtigo()}>Ver artigo</button>}
         {juris && (r.enunciado?.length ?? 0) > 600 && <button type="button" className={botaoSecundario} onClick={() => setAberto((v) => !v)}>{aberto ? 'Ver menos' : 'Ver tudo'}</button>}
-        {fonte && <a href={fonte} target="_blank" rel="noopener noreferrer" className="text-xs text-[#1c2026] underline">Fonte oficial ↗</a>}
+        {fonte && <a href={fonte} target="_blank" rel="noopener noreferrer" className="text-[13px] text-tinta underline">Fonte oficial ↗</a>}
       </div>
     </div>
   );
@@ -1227,12 +1223,12 @@ function ResultadoDeLei({ r, onCitar }: { r: ResultadoLei; onCitar: (texto: stri
 function Formato({ config, padrao, podeFormatar, onSalvar }: { config: ConfigPecas; padrao: ConfigPecas; podeFormatar: boolean; onSalvar: (c: Partial<ConfigPecas>) => Promise<void> }) {
   const [c, setC] = useState(config);
   const num = (v: string) => Number(v.replace(',', '.'));
-  if (!podeFormatar) return <p className="text-xs text-neutral-500">A formatação vale para todas as peças do escritório e só o responsável muda. Padrão: ABNT NBR 14724 e 10520.</p>;
-  const Campo = ({ rotulo, children }: { rotulo: string; children: ReactNode }) => <label className="grid gap-1 text-[11px] font-medium text-neutral-600">{rotulo}{children}</label>;
-  const entrada = 'w-full rounded-xl border border-black/10 bg-[#faf9f7] px-2.5 py-1.5 text-xs';
+  if (!podeFormatar) return <p className="text-[13px] text-apoio">A formatação vale para todas as peças do escritório e só o responsável muda. Padrão: ABNT NBR 14724 e 10520.</p>;
+  const Campo = ({ rotulo, children }: { rotulo: string; children: ReactNode }) => <label className="grid gap-1 text-[13px] font-medium text-apoio">{rotulo}{children}</label>;
+  const entrada = 'k-input k-input-mini';
   return (
     <form className="space-y-2.5" onSubmit={(e) => { e.preventDefault(); void onSalvar(c); }}>
-      <p className="text-xs text-neutral-500">Vale para todas as peças do escritório. Padrão: ABNT NBR 14724 e 10520.</p>
+      <p className="text-[13px] text-apoio">Vale para todas as peças do escritório. Padrão: ABNT NBR 14724 e 10520.</p>
       <div className="grid grid-cols-2 gap-2">
         <Campo rotulo="Fonte"><select className={entrada} value={c.fonte} onChange={(e) => setC({ ...c, fonte: e.target.value })}><option>Times New Roman</option><option>Arial</option></select></Campo>
         <Campo rotulo="Tamanho (pt)"><input className={entrada} type="number" min={10} max={14} step={0.5} value={c.tamanho} onChange={(e) => setC({ ...c, tamanho: num(e.target.value) })} /></Campo>
@@ -1248,7 +1244,7 @@ function Formato({ config, padrao, podeFormatar, onSalvar }: { config: ConfigPec
       </div>
       <Campo rotulo="Numeração dos títulos"><select className={entrada} value={c.numeracao_titulos} onChange={(e) => setC({ ...c, numeracao_titulos: e.target.value as ConfigPecas['numeracao_titulos'] })}>
         <option value="romanos">I, II · 1, 2</option><option value="arabicos">1, 1.1, 1.1.1 (NBR 6024)</option><option value="nenhuma">Sem numeração</option></select></Campo>
-      <label className="flex items-center gap-2 text-xs text-neutral-600"><input type="checkbox" checked={c.numerar_paginas} onChange={(e) => setC({ ...c, numerar_paginas: e.target.checked })} /> Número da página no canto superior direito</label>
+      <label className="flex items-center gap-2 text-[13px] text-apoio"><input type="checkbox" checked={c.numerar_paginas} onChange={(e) => setC({ ...c, numerar_paginas: e.target.checked })} /> Número da página no canto superior direito</label>
       <Campo rotulo="Cidade (para o fecho)"><input className={entrada} value={c.cidade} maxLength={80} onChange={(e) => setC({ ...c, cidade: e.target.value })} /></Campo>
       <Campo rotulo="Cabeçalho (timbrado)"><input className={entrada} value={c.cabecalho} maxLength={300} onChange={(e) => setC({ ...c, cabecalho: e.target.value })} /></Campo>
       <Campo rotulo="Rodapé"><input className={entrada} value={c.rodape} maxLength={300} onChange={(e) => setC({ ...c, rodape: e.target.value })} /></Campo>

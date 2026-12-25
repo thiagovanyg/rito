@@ -15,9 +15,9 @@ const mensagemDe = (e: unknown, padrao: string) => (e instanceof ErroApi || e in
 const TIPOS: Array<[string, string]> = [['peticao', 'Petição'], ['inicial', 'Petição inicial'], ['contestacao', 'Contestação'], ['recurso', 'Recurso'], ['manifestacao', 'Manifestação'], ['procuracao', 'Procuração'], ['contrato', 'Contrato'], ['outro', 'Outro']];
 const LIMITE = 5 * 1024 * 1024;
 const ACEITOS = '.docx,.txt,.md,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown';
-const botaoPrimario = 'inline-flex items-center gap-1.5 rounded-full bg-[#1c2026] hover:bg-black text-white px-4 py-2 text-xs font-medium transition cursor-pointer shadow-xs disabled:opacity-50 disabled:cursor-not-allowed';
-const botaoSec = 'inline-flex items-center gap-1.5 rounded-full bg-white border border-black/[0.08] hover:border-black/25 text-[#1c2026] px-3 py-1.5 text-xs font-medium transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
-const campoCls = 'w-full rounded-2xl border border-black/10 bg-[#faf9f7] px-3 py-2 text-sm focus:outline-none focus:border-black/30';
+const botaoPrimario = 'k-botao k-botao-escuro k-botao-mini';
+const botaoSec = 'k-botao k-botao-mini';
+const campoCls = 'k-input';
 
 const paraBase64 = (f: File) => new Promise<string>((ok, erro) => {
   const r = new FileReader();
@@ -59,8 +59,8 @@ export function ModelosPecas({ config, onFechar, onUsar }: { sessao: SessaoRito;
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-[#1c2026]">Modelos de peça</h1>
-          <p className="mt-0.5 text-xs text-neutral-500">Suba os modelos do escritório (Word .docx, .txt ou .md). Eles aparecem em “Nova peça”, já com os campos que o Rito preenche.</p>
+          <h1 className="text-2xl font-semibold tracking-tight text-tinta">Modelos de peça</h1>
+          <p className="mt-0.5 text-[13px] text-apoio">Suba os modelos do escritório (Word .docx, .txt ou .md). Eles aparecem em “Nova peça”, já com os campos que o Rito preenche.</p>
         </div>
         <div className="flex gap-2">
           <button type="button" onClick={onFechar} className={botaoSec}><X className="w-3.5 h-3.5" /> Voltar às peças</button>
@@ -68,16 +68,16 @@ export function ModelosPecas({ config, onFechar, onUsar }: { sessao: SessaoRito;
         </div>
       </div>
 
-      {aviso && <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#bde3d3] bg-[#dff2ea] px-4 py-2.5 text-xs font-medium text-[#174f3d]"><span>{aviso}</span><button type="button" onClick={() => setAviso(null)} className="cursor-pointer"><X className="w-3.5 h-3.5" /></button></div>}
-      {erro && <div className="flex items-start gap-2.5 rounded-2xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-800"><AlertTriangle className="mt-0.5 w-4 h-4 shrink-0" /><span className="flex-1">{erro}</span><button type="button" onClick={() => setErro(null)} className="cursor-pointer"><X className="w-3.5 h-3.5" /></button></div>}
+      {aviso && <div className="k-aviso !items-center justify-between" data-tom="ok" role="status"><span>{aviso}</span><button type="button" onClick={() => setAviso(null)} className="cursor-pointer"><X className="w-3.5 h-3.5" /></button></div>}
+      {erro && <div className="k-aviso" data-tom="urgente" role="alert"><AlertTriangle className="mt-0.5 w-4 h-4 shrink-0" /><span className="flex-1">{erro}</span><button type="button" onClick={() => setErro(null)} className="cursor-pointer"><X className="w-3.5 h-3.5" /></button></div>}
 
-      <section className="card-superficie space-y-3 rounded-[26px] p-5">
-        <h2 className="text-base font-semibold text-[#1c2026]">Do escritório <span className="text-sm font-normal text-neutral-400">{carregou && `(${doEscritorio.length})`}</span></h2>
+      <section className="k-cartao space-y-3 p-5">
+        <h2 className="text-base font-semibold text-tinta">Do escritório <span className="text-sm font-normal text-apoio">{carregou && `(${doEscritorio.length})`}</span></h2>
         {!carregou ? (
           <p className="k-suave">{erro ? 'Os modelos não carregaram.' : 'Carregando modelos…'}</p>
         ) : doEscritorio.length === 0 ? (
-          <button type="button" onClick={() => setSubindo(true)} className="w-full rounded-2xl border-2 border-dashed border-black/10 p-8 text-center text-sm text-neutral-500 transition hover:border-black/25 cursor-pointer">
-            <FileUp className="mx-auto mb-2 h-7 w-7 text-neutral-500" />
+          <button type="button" onClick={() => setSubindo(true)} className="w-full rounded-[var(--rito-canto)] border-2 border-dashed border-contorno p-8 text-center text-sm text-apoio transition hover:border-apoio cursor-pointer">
+            <FileUp className="mx-auto mb-2 h-7 w-7 text-apoio" />
             Nenhum modelo do escritório ainda. Clique para subir o seu primeiro modelo (.docx, .txt ou .md).
           </button>
         ) : (
@@ -87,8 +87,8 @@ export function ModelosPecas({ config, onFechar, onUsar }: { sessao: SessaoRito;
         )}
       </section>
 
-      <section className="card-superficie space-y-3 rounded-[26px] p-5">
-        <h2 className="text-base font-semibold text-[#1c2026]">Padrão do Rito <span className="text-sm font-normal text-neutral-400">{carregou && `(${padrao.length})`}</span></h2>
+      <section className="k-cartao space-y-3 p-5">
+        <h2 className="text-base font-semibold text-tinta">Padrão do Rito <span className="text-sm font-normal text-apoio">{carregou && `(${padrao.length})`}</span></h2>
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {padrao.map((m) => <CartaoModelo key={String(m.id)} m={m} onUsar={() => void onUsar(m.id, m.nome)} onVer={() => void ver(m)} />)}
         </div>
@@ -113,19 +113,19 @@ export function ModelosPecas({ config, onFechar, onUsar }: { sessao: SessaoRito;
 
 function CartaoModelo({ m, onUsar, onVer, onRenomear, onApagar }: { m: ModeloPeca; onUsar: () => void; onVer: () => void; onRenomear?: () => void; onApagar?: () => void }) {
   return (
-    <div className="flex flex-col justify-between gap-3 rounded-2xl border border-black/[0.06] bg-[#faf9f7] p-4">
+    <div className="flex flex-col justify-between gap-3 rounded-[var(--rito-canto)] border border-linha bg-recuo p-4">
       <div>
         <div className="flex items-start justify-between gap-2">
-          <b className="text-sm text-[#1c2026]">{m.nome}</b>
-          {m.tipo && <span className="shrink-0 rounded-full bg-white px-2 py-0.5 text-[10px] font-medium text-neutral-500">{TIPOS.find(([v]) => v === m.tipo)?.[1] ?? m.tipo}</span>}
+          <b className="text-sm text-tinta">{m.nome}</b>
+          {m.tipo && <span className="shrink-0 rounded-[var(--rito-canto-etiqueta)] bg-solido px-2 py-0.5 text-[13px] font-medium text-apoio">{TIPOS.find(([v]) => v === m.tipo)?.[1] ?? m.tipo}</span>}
         </div>
-        {m.descricao && <p className="mt-1 text-xs text-neutral-500">{m.descricao}</p>}
+        {m.descricao && <p className="mt-1 text-[13px] text-apoio">{m.descricao}</p>}
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
         <button type="button" onClick={onUsar} className={botaoPrimario}><FilePlus2 className="w-3.5 h-3.5" /> Usar</button>
         <button type="button" onClick={onVer} className={botaoSec}><Eye className="w-3.5 h-3.5" /> Ver</button>
         {onRenomear && <button type="button" onClick={onRenomear} className={botaoSec} title="Renomear"><Pencil className="w-3.5 h-3.5" /></button>}
-        {onApagar && <button type="button" onClick={onApagar} className={`${botaoSec} hover:border-red-300 hover:text-red-700`} title="Apagar"><Trash2 className="w-3.5 h-3.5" /></button>}
+        {onApagar && <button type="button" onClick={onApagar} className={botaoSec} title="Apagar"><Trash2 className="w-3.5 h-3.5" /></button>}
       </div>
     </div>
   );
@@ -137,7 +137,7 @@ function Folha({ conteudo, config }: { conteudo: Documento; config: ConfigPecas 
   useEffect(() => { if (ref.current) desenharDoc(ref.current, conteudo); }, [conteudo]);
   return (
     <div className="rito-pecas">
-      <div className="mesa max-h-[60vh] overflow-auto rounded-2xl p-4">
+      <div className="mesa max-h-[60vh] overflow-auto rounded-[var(--rito-canto)] p-4">
         <div style={{ zoom: 0.62 }}>
           <div ref={ref} className={`folha num-${config?.numeracao_titulos ?? 'romanos'}`} style={(config ? estiloDaFolha(config) : {}) as React.CSSProperties} />
         </div>
@@ -196,49 +196,49 @@ function SubirModelo({ config, onFechar, onSalvo }: { config: ConfigPecas | null
               onDragLeave={() => setArrastando(false)}
               onDrop={(e) => { e.preventDefault(); setArrastando(false); const f = e.dataTransfer.files[0]; if (f) void analisar(f); }}
               onClick={() => entrada.current?.click()}
-              className={`cursor-pointer rounded-2xl border-2 border-dashed p-6 text-center transition ${arrastando ? 'border-[#1c2026] bg-[#f3f1ec]' : 'border-black/10 hover:border-black/25'}`}
+              className={`cursor-pointer rounded-[var(--rito-canto)] border-2 border-dashed p-6 text-center transition ${arrastando ? 'border-botao bg-recuo' : 'border-contorno hover:border-apoio'}`}
             >
-              {ocupado && !previa ? <Loader2 className="mx-auto mb-2 h-6 w-6 animate-spin text-neutral-500" /> : <FileUp className="mx-auto mb-2 h-6 w-6 text-neutral-500" />}
-              <p className="text-sm font-medium text-[#1c2026]">{arquivo ? arquivo.name : 'Arraste o arquivo aqui ou clique para escolher'}</p>
-              <p className="mt-1 text-[11px] text-neutral-500">Word (.docx), texto (.txt) ou Markdown (.md), até 5 MB</p>
+              {ocupado && !previa ? <Loader2 className="mx-auto mb-2 h-6 w-6 animate-spin text-apoio" /> : <FileUp className="mx-auto mb-2 h-6 w-6 text-apoio" />}
+              <p className="text-sm font-medium text-tinta">{arquivo ? arquivo.name : 'Arraste o arquivo aqui ou clique para escolher'}</p>
+              <p className="mt-1 text-[13px] text-apoio">Word (.docx), texto (.txt) ou Markdown (.md), até 5 MB</p>
               <input ref={entrada} type="file" accept={ACEITOS} className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void analisar(f); }} />
             </div>
-            <label className="block text-xs font-medium text-neutral-600">Nome do modelo
+            <label className="block text-[13px] font-medium text-apoio">Nome do modelo
               <input value={nome} onChange={(e) => setNome(e.target.value)} maxLength={120} placeholder="ex.: Inicial — consumidor (negativação)" className={`${campoCls} mt-1`} />
             </label>
-            <label className="block text-xs font-medium text-neutral-600">Tipo
+            <label className="block text-[13px] font-medium text-apoio">Tipo
               <select value={tipo} onChange={(e) => setTipo(e.target.value)} className={`${campoCls} mt-1`}>{TIPOS.map(([v, r]) => <option key={v} value={v}>{r}</option>)}</select>
             </label>
-            <label className="flex items-start gap-2 text-xs text-neutral-600">
+            <label className="flex items-start gap-2 text-[13px] text-apoio">
               <input type="checkbox" className="mt-0.5" checked={converter} onChange={(e) => { setConverter(e.target.checked); if (arquivo) void analisar(arquivo, e.target.checked); }} />
               <span>Transformar marcadores em campos: <span className="font-mono">[NOME DO CLIENTE]</span>, <span className="font-mono">«VARA»</span>, <span className="font-mono">&lt;&lt;CPF&gt;&gt;</span> viram campos que o Rito preenche com os dados do processo.</span>
             </label>
-            {erro && <p className="flex items-start gap-1.5 text-xs text-red-700"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />{erro}</p>}
+            {erro && <p className="flex items-start gap-1.5 text-[13px] text-vermelho"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />{erro}</p>}
             {previa && (
-              <div className="space-y-2 rounded-2xl bg-[#faf9f7] p-3 text-xs">
-                <p className="flex items-center gap-1.5 font-medium text-[#174f3d]"><CheckCircle2 className="h-3.5 w-3.5" /> Lido: {previa.resumo.paragrafos} parágrafos, {previa.resumo.titulos} títulos, {previa.resumo.citacoes} citações, {previa.resumo.listas} listas{previa.resumo.imagens ? `, ${previa.resumo.imagens} imagens` : ''}.</p>
+              <div className="space-y-2 rounded-[var(--rito-canto)] bg-recuo p-3 text-[13px]">
+                <p className="flex items-center gap-1.5 font-medium text-verde"><CheckCircle2 className="h-3.5 w-3.5" /> Lido: {previa.resumo.paragrafos} parágrafos, {previa.resumo.titulos} títulos, {previa.resumo.citacoes} citações, {previa.resumo.listas} listas{previa.resumo.imagens ? `, ${previa.resumo.imagens} imagens` : ''}.</p>
                 {previa.campos.length > 0 ? (
                   <div>
-                    <p className="mb-1 text-neutral-500">Campos ({previa.campos.length}):</p>
-                    <div className="flex flex-wrap gap-1">{previa.campos.map((c) => <span key={c} className="rounded-full bg-[#fff3c4] px-2 py-0.5 text-[11px] text-[#7a4d0e]" title={`{{${c}}}`}>{rotuloCampo(c)}</span>)}</div>
+                    <p className="mb-1 text-apoio">Campos ({previa.campos.length}):</p>
+                    <div className="flex flex-wrap gap-1">{previa.campos.map((c) => <span key={c} className="rounded-[var(--rito-canto-etiqueta)] bg-amarelo/10 px-2 py-0.5 text-[13px] text-amarelo" title={`{{${c}}}`}>{rotuloCampo(c)}</span>)}</div>
                   </div>
-                ) : <p className="text-neutral-500">Nenhum campo. Depois de salvar, dá para inserir campos no editor (botão {'{ }'}).</p>}
+                ) : <p className="text-apoio">Nenhum campo. Depois de salvar, dá para inserir campos no editor (botão {'{ }'}).</p>}
                 {previa.trocas.length > 0 && (
-                  <details><summary className="cursor-pointer text-neutral-500">{previa.trocas.length} marcador(es) convertido(s)</summary>
-                    <ul className="mt-1 space-y-0.5 font-mono text-[11px] text-neutral-600">{previa.trocas.map(([de, para]) => <li key={de}>{de} → {para}</li>)}</ul>
+                  <details><summary className="cursor-pointer text-apoio">{previa.trocas.length} marcador(es) convertido(s)</summary>
+                    <ul className="mt-1 space-y-0.5 font-mono text-[13px] text-apoio">{previa.trocas.map(([de, para]) => <li key={de}>{de} → {para}</li>)}</ul>
                   </details>
                 )}
-                {previa.avisos.map((a) => <p key={a} className="flex items-start gap-1.5 text-neutral-600"><AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />{a}</p>)}
+                {previa.avisos.map((a) => <p key={a} className="flex items-start gap-1.5 text-apoio"><AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />{a}</p>)}
               </div>
             )}
           </div>
           <div className="min-h-0 md:col-span-3">
             {previa?.conteudo ? <Folha conteudo={previa.conteudo} config={config} /> : (
-              <div className="grid h-full min-h-64 place-items-center rounded-2xl bg-[#f6f5f2] p-6 text-center text-xs text-neutral-500">A prévia do modelo aparece aqui, já na formatação do escritório.</div>
+              <div className="grid h-full min-h-64 place-items-center rounded-[var(--rito-canto)] bg-recuo p-6 text-center text-[13px] text-apoio">A prévia do modelo aparece aqui, já na formatação do escritório.</div>
             )}
           </div>
         </div>
-        <div className="flex flex-wrap justify-end gap-2 border-t border-black/[0.06] pt-4">
+        <div className="flex flex-wrap justify-end gap-2 border-t border-linha pt-4">
           <button type="button" onClick={onFechar} className={botaoSec}>Cancelar</button>
           <button type="button" disabled={!previa || ocupado} onClick={() => void salvar(false)} className={botaoSec}>Salvar modelo</button>
           <button type="button" disabled={!previa || ocupado} onClick={() => void salvar(true)} className={botaoPrimario}>{ocupado ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FilePlus2 className="h-3.5 w-3.5" />} Salvar e criar peça</button>

@@ -261,14 +261,14 @@ export function PaginaDocumentos({ veDrive = false, noDrive = false }: { veDrive
   return (
     <div className="space-y-4">
       {aviso && (
-        <div className="k-aviso-linha flex items-center justify-between rounded-2xl">
+        <div className="k-aviso-linha flex items-center justify-between rounded-[var(--rito-canto)]">
           <span>{aviso}</span>
           <button type="button" onClick={() => setAviso(null)} className="cursor-pointer" aria-label="Fechar"><X className="w-3.5 h-3.5" /></button>
         </div>
       )}
       {erro && !(falhou && !(arquivos.length || docs.length)) && <div className="k-aviso" data-tom="urgente"><AlertTriangle className="w-4 h-4 mt-0.5" />{erro}</div>}
       {mensagemCobranca && (
-        <div className="rounded-[24px] p-5 bg-[var(--sl-interno)] space-y-2.5">
+        <div className="k-cartao p-5 space-y-2.5">
           <div className="flex items-center justify-between">
             <span className="text-[13px] font-medium">Mensagem pronta para enviar ao cliente</span>
             <div className="flex items-center gap-2">
@@ -278,7 +278,7 @@ export function PaginaDocumentos({ veDrive = false, noDrive = false }: { veDrive
               <button type="button" onClick={() => setMensagemCobranca(null)} className="sl-icone-btn" aria-label="Fechar"><X className="w-4 h-4" /></button>
             </div>
           </div>
-          <pre className="whitespace-pre-wrap font-sans text-[13px] bg-[var(--k-campo)] rounded-2xl p-3.5">{mensagemCobranca}</pre>
+          <pre className="whitespace-pre-wrap font-sans text-[13px] bg-recuo rounded-[var(--rito-canto)] p-3.5">{mensagemCobranca}</pre>
         </div>
       )}
       <Grupo pasta icone={FileText} titulo="Arquivos e pedidos"
@@ -317,34 +317,34 @@ export function PaginaDocumentos({ veDrive = false, noDrive = false }: { veDrive
         <Modal titulo={paiAdendo ? 'Anexar adendo imutável' : 'Subir documento privado'} onFechar={() => setModalUpload(false)} largura={460}>
           <div className="space-y-4">
             {paiAdendo && (
-              <div className="rounded-2xl bg-[#f3f1ec]/60 px-3.5 py-2.5 text-xs text-[#6f351e]">
+              <div className="rounded-[var(--rito-canto)] bg-recuo px-3.5 py-2.5 text-[13px] text-tinta">
                 Ligado ao original: <strong>{paiAdendo.titulo}</strong> (o documento original permanece intacto).
               </div>
             )}
             <form onSubmit={enviarArquivo} className="space-y-3.5">
               {erroModal && (
-                <div role="alert" className="rounded-2xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs text-red-700">
+                <div role="alert" className="k-aviso" data-tom="urgente">
                   {erroModal}
                 </div>
               )}
               <div>
-                <label className="block text-xs font-medium text-neutral-600 mb-1">Título</label>
+                <label className="block text-[14px] text-apoio mb-1.5">Título</label>
                 <input
                   required
                   value={tituloArq}
                   onChange={(e) => setTituloArq(e.target.value)}
                   placeholder="Ex.: Contrato de honorários assinado"
-                  className="w-full rounded-2xl border border-black/10 bg-[#faf9f7] px-3.5 py-2.5 text-sm"
+                  className="k-input"
                 />
               </div>
               {!paiAdendo && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-medium text-neutral-600 mb-1">Cliente</label>
+                    <label className="block text-[14px] text-apoio mb-1.5">Cliente</label>
                     <select
                       value={clienteArq}
                       onChange={(e) => setClienteArq(e.target.value)}
-                      className="w-full rounded-2xl border border-black/10 bg-[#faf9f7] px-3 py-2.5 text-sm"
+                      className="k-input"
                     >
                       <option value="">Selecione</option>
                       {clientes.map((c) => (
@@ -355,11 +355,11 @@ export function PaginaDocumentos({ veDrive = false, noDrive = false }: { veDrive
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-neutral-600 mb-1">Processo (opcional)</label>
+                    <label className="block text-[14px] text-apoio mb-1.5">Processo (opcional)</label>
                     <select
                       value={processoArq}
                       onChange={(e) => setProcessoArq(e.target.value)}
-                      className="w-full rounded-2xl border border-black/10 bg-[#faf9f7] px-3 py-2.5 text-sm"
+                      className="k-input"
                     >
                       <option value="">Nenhum</option>
                       {processos.map((p) => (
@@ -372,7 +372,7 @@ export function PaginaDocumentos({ veDrive = false, noDrive = false }: { veDrive
                 </div>
               )}
               <div>
-                <label className="block text-xs font-medium text-neutral-600 mb-1">
+                <label className="block text-[14px] text-apoio mb-1.5">
                   Arquivo (PDF, PNG, JPG, WEBP, DOCX ou TXT · máx. 5 MB)
                 </label>
                 <input
@@ -380,25 +380,25 @@ export function PaginaDocumentos({ veDrive = false, noDrive = false }: { veDrive
                   required
                   accept=".pdf,.png,.jpg,.jpeg,.webp,.docx,.txt"
                   onChange={(e) => setFileSel(e.target.files?.[0] || null)}
-                  className="w-full rounded-2xl border border-black/10 bg-[#faf9f7] px-3 py-2 text-xs"
+                  className="k-input !h-auto !py-2"
                 />
               </div>
               {!paiAdendo && (
-                <label className="flex items-center gap-2 text-xs text-neutral-700 cursor-pointer">
+                <label className="flex items-center gap-2 text-[13px] text-tinta cursor-pointer">
                   <input
                     type="checkbox"
                     checked={assinadoArq}
                     onChange={(e) => setAssinadoArq(e.target.checked)}
-                    className="accent-[#1c2026]"
+                    className="accent-tinta"
                   />
                   Documento assinado (trava imutável: não pode ser sobrescrito nem excluído)
                 </label>
               )}
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setModalUpload(false)} className="rounded-full border border-black/10 px-4 py-2 text-xs font-medium text-neutral-600 cursor-pointer">
+                <button type="button" onClick={() => setModalUpload(false)} className="k-botao">
                   Cancelar
                 </button>
-                <button type="submit" disabled={salvando} className="rounded-full bg-[#1c2026] text-white px-5 py-2 text-xs font-medium cursor-pointer disabled:opacity-60">
+                <button type="submit" disabled={salvando} className="k-botao k-botao-escuro">
                   {salvando ? 'Enviando...' : 'Salvar no cofre'}
                 </button>
               </div>
@@ -413,17 +413,17 @@ export function PaginaDocumentos({ veDrive = false, noDrive = false }: { veDrive
           <div className="space-y-4">
             <form onSubmit={solicitarDocumento} className="space-y-3.5">
               {erroModal && (
-                <div role="alert" className="rounded-2xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs text-red-700">
+                <div role="alert" className="k-aviso" data-tom="urgente">
                   {erroModal}
                 </div>
               )}
               <div>
-                <label className="block text-xs font-medium text-neutral-600 mb-1">Cliente</label>
+                <label className="block text-[14px] text-apoio mb-1.5">Cliente</label>
                 <select
                   required
                   value={clienteId}
                   onChange={(e) => setClienteId(e.target.value)}
-                  className="w-full rounded-2xl border border-black/10 bg-[#faf9f7] px-3.5 py-2.5 text-sm"
+                  className="k-input"
                 >
                   <option value="">Selecione o cliente</option>
                   {clientes.map((c) => (
@@ -434,29 +434,29 @@ export function PaginaDocumentos({ veDrive = false, noDrive = false }: { veDrive
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-medium text-neutral-600 mb-1">Documento</label>
+                <label className="block text-[14px] text-apoio mb-1.5">Documento</label>
                 <input
                   required
                   value={descricao}
                   onChange={(e) => setDescricao(e.target.value)}
                   placeholder="Ex.: Procuração assinada"
-                  className="w-full rounded-2xl border border-black/10 bg-[#faf9f7] px-3.5 py-2.5 text-sm"
+                  className="k-input"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-neutral-600 mb-1">Data limite (opcional)</label>
+                <label className="block text-[14px] text-apoio mb-1.5">Data limite (opcional)</label>
                 <input
                   type="date"
                   value={ate}
                   onChange={(e) => setAte(e.target.value)}
-                  className="w-full rounded-2xl border border-black/10 bg-[#faf9f7] px-3.5 py-2.5 text-sm"
+                  className="k-input"
                 />
               </div>
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setModalNovo(false)} className="rounded-full border border-black/10 px-4 py-2 text-xs font-medium text-neutral-600 cursor-pointer">
+                <button type="button" onClick={() => setModalNovo(false)} className="k-botao">
                   Cancelar
                 </button>
-                <button type="submit" disabled={salvando} className="rounded-full bg-[#1c2026] text-white px-5 py-2 text-xs font-medium cursor-pointer">
+                <button type="submit" disabled={salvando} className="k-botao k-botao-escuro">
                   {salvando ? 'Salvando...' : 'Salvar'}
                 </button>
               </div>

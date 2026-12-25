@@ -4,7 +4,7 @@
   --f-fonte: "Times New Roman", Times, serif; --f-tam: 12pt; --f-linha: 1.5; --f-recuo: 1.25cm;
   --m-sup: 3cm; --m-esq: 3cm; --m-inf: 2cm; --m-dir: 2cm; --c-recuo: 4cm; --c-tam: 10pt;
 }
-.rito-pecas .mesa { background: #ebe8e1; }
+.rito-pecas .mesa { background: var(--rito-recuo); }
 .rito-pecas .folha { margin-bottom: 0; }
 .rito-pecas .folha {
   width: 21cm; min-height: 29.7cm; margin: 0 auto 40px; background: #fff; color: #000; outline: none;

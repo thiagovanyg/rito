@@ -69,27 +69,27 @@ export function PaginaPeticoes({ sessao, embutida }: { sessao: SessaoRito; embut
         ))}
       </nav>
 
-      {aviso && <p className="flex items-center gap-1.5 rounded-xl bg-[#dff2ea] px-3 py-2 text-xs text-[#174f3d]"><CheckCircle2 className="h-3.5 w-3.5 shrink-0" /> {aviso}</p>}
-      {erro && lista !== null && <p className="rounded-xl bg-[#f3f1ec] px-3 py-2 text-xs text-[var(--r-acento)]">{erro}</p>}
+      {aviso && <p className="k-aviso" data-tom="ok" role="status"><CheckCircle2 className="h-4 w-4 mt-0.5 shrink-0" /> {aviso}</p>}
+      {erro && lista !== null && <p className="k-aviso" data-tom="urgente" role="alert">{erro}</p>}
 
       {editando && (
-        <section className="card-superficie rounded-[26px] p-5">
+        <section className="k-cartao p-5">
           <EditorPeticao key={editando.id} processoId={editando.processo_id} peticao={editando}
             onFechar={() => setEditando(null)} onSalva={() => { setEditando(null); void carregar(); }} />
         </section>
       )}
 
       {lista === null && erro ? <FalhaAoCarregar oQue="as petições" onTentar={() => void carregar()} /> : lista === null ? (
-        <p className="flex items-center gap-2 text-xs text-neutral-400"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Carregando…</p>
+        <p className="flex items-center gap-2 text-[13px] text-apoio"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Carregando…</p>
       ) : lista.length === 0 ? (
-        <section className="card-superficie rounded-[26px] p-6 text-center text-sm text-neutral-500">
+        <section className="k-cartao p-6 text-center text-sm text-apoio">
           {aba === 'pendentes' ? 'Nenhuma petição esperando. Para começar, abra um processo e use “Nova petição” no cartão Peticionar.' : 'Nenhuma petição protocolada nos últimos 60 dias.'}
         </section>
       ) : grupos.map((g) => (
-        <section key={g.titulo ?? 'todas'} className="card-superficie space-y-3 rounded-[26px] p-5">
-          {g.titulo && <h2 className="text-sm font-semibold text-[#1c2026]">{g.titulo} <span className="font-normal text-neutral-400">({g.itens.length})</span></h2>}
+        <section key={g.titulo ?? 'todas'} className="k-cartao space-y-3 p-5">
+          {g.titulo && <h2 className="text-sm font-semibold text-tinta">{g.titulo} <span className="font-normal text-apoio">({g.itens.length})</span></h2>}
           {g.itens.map((p) => (
-            <div key={p.id} className="border-t border-black/[0.05] pt-3 first:border-0 first:pt-0">
+            <div key={p.id} className="border-t border-linha pt-3 first:border-0 first:pt-0">
               <CartaoPeticao p={p} advogado={advogado} aprova={sessao.permissoes.aprova} onAprovada={() => void carregar()} mostrarProcesso onErro={setErro}
                 onEditar={() => { setAviso(null); setEditando(p); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
                 onApagar={() => void apagar(p)}
