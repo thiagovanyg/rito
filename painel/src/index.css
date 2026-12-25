@@ -1211,29 +1211,17 @@ html.tema-escuro main .bg-white {
   background-color: var(--rito-solido);
 }
 
-html.tema-escuro main .bg-\[\#faf9f7\],
-html.tema-escuro main .bg-\[\#f6f5f2\],
-html.tema-escuro main .bg-\[\#f3f1ec\] {
-  background-color: var(--rito-recuo);
-}
 
-html.tema-escuro main .text-\[\#1c2026\],
 html.tema-escuro main .text-\[\#15181e\] {
   color: var(--rito-tinta);
 }
 
 html.tema-escuro main .border-black\/\[0\.05\],
 html.tema-escuro main .border-black\/\[0\.06\],
-html.tema-escuro main .border-black\/\[0\.07\],
-html.tema-escuro main .border-black\/\[0\.08\],
-html.tema-escuro main .border-black\/10 {
+html.tema-escuro main .border-black\/\[0\.07\] {
   border-color: rgba(255, 255, 255, 0.08);
 }
 
-html.tema-escuro main .divide-black\/\[0\.05\] > :not([hidden]) ~ :not([hidden]),
-html.tema-escuro main .divide-black\/\[0\.06\] > :not([hidden]) ~ :not([hidden]) {
-  border-color: rgba(255, 255, 255, 0.07);
-}
 
 .scroll-suave::-webkit-scrollbar {
   width: 4px;
@@ -1698,44 +1686,6 @@ html.tema-escuro {
    Modo noturno: etiquetas e avisos coloridos (vermelho, âmbar, verde, azul)
    e o card "Recebido" de Honorários, que ficavam claros no escuro
    ========================================================= */
-html.tema-escuro main .bg-red-50,
-html.tema-escuro main .bg-rose-50,
-html.tema-escuro main .bg-red-100,
-html.tema-escuro main .bg-rose-100 { background-color: rgba(224, 96, 107, 0.13); }
-html.tema-escuro main .border-red-200,
-html.tema-escuro main .border-rose-200,
-html.tema-escuro main .border-red-300 { border-color: rgba(224, 96, 107, 0.3); }
-html.tema-escuro main .text-red-600,
-html.tema-escuro main .text-red-700,
-html.tema-escuro main .text-red-800,
-html.tema-escuro main .text-rose-600,
-html.tema-escuro main .text-rose-700,
-html.tema-escuro main .text-rose-800 { color: #f08a93; }
-html.tema-escuro main .bg-amber-50 { background-color: rgba(234, 165, 79, 0.12); }
-html.tema-escuro main .border-amber-200,
-html.tema-escuro main .border-amber-300 { border-color: rgba(234, 165, 79, 0.3); }
-html.tema-escuro main .text-amber-600,
-html.tema-escuro main .text-amber-700,
-html.tema-escuro main .text-amber-800,
-html.tema-escuro main .text-amber-900,
-html.tema-escuro main .text-amber-950 { color: #f0c27a; }
-html.tema-escuro main .bg-emerald-50,
-html.tema-escuro main .bg-emerald-100 { background-color: rgba(92, 184, 142, 0.13); }
-html.tema-escuro main .border-emerald-200 { border-color: rgba(92, 184, 142, 0.3); }
-html.tema-escuro main .text-emerald-600,
-html.tema-escuro main .text-emerald-700,
-html.tema-escuro main .text-emerald-800,
-html.tema-escuro main .text-emerald-950 { color: #7fd1ab; }
-html.tema-escuro main .bg-indigo-50,
-html.tema-escuro main .bg-indigo-100 { background-color: rgba(150, 165, 255, 0.12); }
-html.tema-escuro main .border-indigo-200 { border-color: rgba(150, 165, 255, 0.3); }
-html.tema-escuro main .text-indigo-500,
-html.tema-escuro main .text-indigo-600,
-html.tema-escuro main .text-indigo-700 { color: #b4c0ff; }
-html.tema-escuro main .bg-\[\#fdf0d5\],
-html.tema-escuro main .bg-\[\#fef3d6\] { background-color: rgba(234, 165, 79, 0.12); }
-html.tema-escuro main .text-\[\#8a5a00\] { color: #f0c27a; }
-html.tema-escuro main .bg-\[\#e3ecfb\] { background-color: rgba(150, 165, 255, 0.12); }
 /* Honorários: card "Recebido" (degradê creme) e barra "em aberto" (coral) no tom do painel */
 main .from-\[\#fef7dc\] { background: #ffffff; }
 main .from-\[\#e07a5f\]\/25 { background-image: linear-gradient(to top, rgba(23, 25, 30, 0.08), rgba(23, 25, 30, 0.02)); }
@@ -1758,48 +1708,12 @@ main h1.text-2xl + p { font-size: 14px; margin-top: 8px; }
 .sl-abertura.sl-abertura-linha { padding: 10px 20px 4px; }
 
 /* Modo noturno: cinzas e tons pastéis fixos das telas antigas ficavam ilegíveis no fundo escuro */
-html.tema-escuro main .text-neutral-800,
-html.tema-escuro main .text-neutral-700,
 html.tema-escuro main .text-\[\#17191e\] { color: #e9e8e4; }
 html.tema-escuro main .text-neutral-600 { color: #d2d4d9; }
 html.tema-escuro main .text-neutral-500 { color: #b4b8c0; }
 html.tema-escuro main .text-neutral-400 { color: #9da1aa; }
-html.tema-escuro main .text-neutral-300 { color: #80848d; }
-html.tema-escuro main .hover\:text-\[\#1c2026\]:hover,
 html.tema-escuro main .hover\:text-\[\#15181e\]:hover { color: #ffffff; }
-html.tema-escuro main .bg-neutral-50,
-html.tema-escuro main .bg-neutral-100,
-html.tema-escuro main .bg-\[\#faf9f6\],
 html.tema-escuro main .bg-\[\#f5f5f3\] { background-color: rgba(255, 255, 255, 0.07); }
-html.tema-escuro main .hover\:bg-neutral-50:hover,
-html.tema-escuro main .hover\:bg-neutral-100:hover,
-html.tema-escuro main .hover\:bg-\[\#f6f5f2\]:hover,
-html.tema-escuro main .hover\:bg-\[\#faf9f7\]:hover,
-html.tema-escuro main .hover\:bg-\[\#faf9f6\]:hover,
-html.tema-escuro main .hover\:bg-\[\#f3f1ec\]:hover { background-color: rgba(255, 255, 255, 0.1); }
-html.tema-escuro main .border-black\/20,
-html.tema-escuro main .border-neutral-200 { border-color: rgba(255, 255, 255, 0.18); }
-/* pílulas claras (ok, alerta, urgente, IA): fundo translúcido e texto claro do mesmo tom */
-html.tema-escuro main .bg-\[\#dff2ea\] { background-color: rgba(108, 194, 140, 0.16); }
-html.tema-escuro main .text-\[\#174f3d\],
-html.tema-escuro main .text-\[\#1e6a52\] { color: #8fd8aa; }
-html.tema-escuro main .border-\[\#bde3d3\] { border-color: rgba(108, 194, 140, 0.3); }
-html.tema-escuro main .bg-\[\#fde5dd\],
-html.tema-escuro main .bg-\[\#fff6f2\] { background-color: rgba(240, 122, 92, 0.16); }
-html.tema-escuro main .text-\[\#b54e35\],
-html.tema-escuro main .text-\[\#8a3f2c\],
-html.tema-escuro main .text-\[\#c46247\] { color: #f5a088; }
-html.tema-escuro main .bg-\[\#fef3d6\],
-html.tema-escuro main .bg-\[\#fdf0d5\] { background-color: rgba(234, 165, 79, 0.16); }
-html.tema-escuro main .text-\[\#8a5a00\] { color: #f0c07a; }
-html.tema-escuro main .bg-indigo-50 { background-color: rgba(160, 170, 255, 0.14); }
-html.tema-escuro main .text-indigo-700 { color: #c3c9ff; }
-html.tema-escuro main .bg-\[\#1c2026\] { background-color: #f1efeb; color: #16181d; }
-html.tema-escuro main .bg-\[\#1c2026\] .text-white\/75,
-html.tema-escuro main .bg-\[\#1c2026\] .text-white\/70,
-html.tema-escuro main .bg-\[\#1c2026\] .text-white\/60 { color: rgba(22, 24, 29, 0.7); }
-html.tema-escuro main .bg-\[\#1c2026\] .text-white { color: inherit; }
-html.tema-escuro main .hover\:bg-neutral-800:hover { background-color: #ffffff; }
 
 /* barra lateral aberta por cima do conteúdo: fundo quase opaco para o texto de trás não atrapalhar */
 html:not(.tema-escuro) .rito-sidebar[data-aberta='true'] { background: color-mix(in srgb, var(--rito-solido) 96%, transparent); }
