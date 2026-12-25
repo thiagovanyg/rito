@@ -3,6 +3,7 @@
 // Regra: o que não carregou aparece como falha, nunca como lista vazia ("Nada pendente"); e nenhum filtro esconde prazo
 // atrasado ou de hoje sem avisar.
 import { useEffect, useState } from 'react';
+import { contem } from '../lib/busca';
 import { AlertTriangle, Check, Lock } from 'lucide-react';
 import type { SessaoRito } from '../lib/api';
 import { afazeresApi, type NumerosDoDia } from '../lib/api-afazeres';
@@ -65,8 +66,8 @@ function Prazos({ sessao, onAtualizarResumo }: { sessao: SessaoRito; onAtualizar
   const { vista, tipo, ordem, quem } = escolhas;
   const hoje = dados?.hoje || '';
   const todos = dados?.itens || [];
-  const termo = busca.trim().toLowerCase();
-  const achou = (i: Afazer) => !termo || `${i.titulo} ${detalheDe(i)} ${i.responsavel?.nome || ''}`.toLowerCase().includes(termo);
+  const termo = busca.trim();
+  const achou = (i: Afazer) => contem(termo, `${i.titulo} ${detalheDe(i)} ${i.responsavel?.nome || ''}`);
   const passa = (i: Afazer) => doTipo[tipo](i) && daPessoa(quem)(i) && achou(i);
   const filtrados = ordenar(todos.filter(passa), ordem, hoje);
   const naLista = filtrados.filter((i) => !i.feito || antigos || diaLocal(i.feito_em) === hoje);

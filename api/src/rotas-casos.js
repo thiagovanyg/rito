@@ -3,6 +3,7 @@
 // Ver: equipe jurídica (estagiário inclusive). Criar/alterar/ligar processos: advogado.
 // A lista de processos de um caso passa pela RLS de processos: cada pessoa só vê os processos que já via antes.
 import { linha, linhas, query, transacao } from './db.js';
+import { contendo, semAcentoSql } from './busca.js';
 import { data, falha, inteiro, opcao, texto } from './http.js';
 import { exigirAdvogado, exigirJuridico, exigirMembro } from './auth.js';
 import { hoje } from './datas.js';
@@ -61,8 +62,8 @@ export async function rotasCasos(req, caminho, corpo, u, params) {
     if (sit !== 'todos') { vals.push(sit); where.push(`k.situacao = $${vals.length}`); }
     const busca = texto(params.get('busca'), { campo: 'busca', max: 100 });
     if (busca) {
-      vals.push(`%${busca.toLowerCase()}%`);
-      where.push(`(lower(k.titulo) LIKE $${vals.length} OR lower(coalesce(k.codigo, '')) LIKE $${vals.length} OR lower(c.nome) LIKE $${vals.length})`);
+      vals.push(contendo(busca));
+      where.push(`(${['k.titulo', 'k.codigo', 'c.nome'].map((col) => `${semAcentoSql(col)} LIKE $${vals.length}`).join(' OR ')})`);
     }
     const rows = await linhas(
       `${SELECT_CASO} ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY k.situacao = 'ativo' DESC, k.aberto_em DESC, k.id DESC LIMIT 300`,

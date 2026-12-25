@@ -5,6 +5,7 @@
 //   - Simulador de teste de atendimento (restrito ao modo simulador fora de produção)
 // Toda leitura e escrita respeita o isolamento por escritório (RLS) e a máscara de privacidade da secretaria.
 import { linha, linhas, query } from './db.js';
+import { semAcento, semAcentoSql } from './busca.js';
 import { falha, texto, inteiro, opcao, booleano } from './http.js';
 import { ehJuridico, exigirDono, exigirAdvogado } from './auth.js';
 import * as wa from './whatsapp.js';
@@ -335,7 +336,6 @@ export async function rotasAtendimentoWhatsapp(req, caminho, corpo, u) {
 
     let processos = [];
     if (juridico) {
-      const SEM_ACENTO = (col) => `translate(lower(${col}), 'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc')`;
       const nomes = [...new Set([cliente?.nome, c.nome].map((n) => String(n || '').trim()).filter((n) => n.split(/\s+/).length >= 2))];
       const achados = new Map();
       const marcar = (lista, motivo) => { for (const p of lista) if (!achados.has(p.id)) achados.set(p.id, { ...p, correlacao: motivo }); };
@@ -348,8 +348,8 @@ export async function rotasAtendimentoWhatsapp(req, caminho, corpo, u) {
       }
       if (nomes.length) {
         marcar(await linhas(`SELECT DISTINCT pp.processo_id AS id, pp.polo AS polo_mni FROM processo_partes pp
-          WHERE ${SEM_ACENTO('pp.nome')} = ANY($1::text[]) LIMIT 20`,
-        [nomes.map((n) => n.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''))]), 'nome');
+          WHERE ${semAcentoSql('pp.nome')} = ANY($1::text[]) LIMIT 20`,
+        [nomes.map(semAcento)]), 'nome');
       }
       const ids = [...achados.keys()];
       if (ids.length) {

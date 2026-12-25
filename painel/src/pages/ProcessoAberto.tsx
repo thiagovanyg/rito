@@ -4,6 +4,7 @@
  * Os dados vêm de GET /api/processos/:id/analise; capa, clientes e equipe reaproveitam as seções de ProcessoDetalhe.
  */
 import { HORAS_VISIVEIS } from '../lib/horas';
+import { contem } from '../lib/busca';
 import { api } from '../lib/api';
 import { CronogramaDoProcesso } from '../components/CronogramaDoProcesso';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -194,12 +195,12 @@ export function ProcessoAberto({ id, sessao, clientes, onVoltar, onArquivado, on
   const casoId = processo?.caso_id ?? null;
 
   const eventos = useMemo(() => {
-    const q = busca.trim().toLowerCase();
+    const q = busca.trim();
     return (an?.linha_do_tempo ?? []).filter((e) => {
       if (filtro === 'relevantes' && !e.relevante) return false;
       if (filtro === 'novos' && !e.nova) return false;
       if ((filtro === 'datajud' || filtro === 'djen') && e.origem !== filtro) return false;
-      return !q || `${e.nome} ${e.rotulo ?? ''} ${(e.complementos ?? []).join(' ')} ${e.resumo ?? ''} ${e.orgao ?? ''}`.toLowerCase().includes(q);
+      return contem(q, `${e.nome} ${e.rotulo ?? ''} ${(e.complementos ?? []).join(' ')} ${e.resumo ?? ''} ${e.orgao ?? ''}`);
     });
   }, [an, filtro, busca]);
 

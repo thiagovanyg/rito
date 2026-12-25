@@ -2,6 +2,7 @@
 // Só lê o que as rotas existentes já mostram, dentro da RLS do escritório (comConta) e com as mesmas
 // exigências de papel: financeiro = quem fatura; jurídico (processos, prazos, peças, documentos) = papel jurídico.
 import { linha, linhas } from './db.js';
+import { contendo, semAcentoSql } from './busca.js';
 import { data, falha, inteiro, texto } from './http.js';
 import { ehJuridico } from './auth.js';
 import { exigirFaturar } from './rotas-cobranca.js';
@@ -10,7 +11,6 @@ import { hoje } from './datas.js';
 import { prazosEmDia } from './prazos-em-dia.js';
 import { equipeDoPedido } from './rotas-equipes.js';
 
-const escLike = (s) => s.replace(/[%_\\]/g, '\\$&');
 const n = (v) => Number(v || 0);
 
 function periodo(params, mesesPadrao = 6) {
@@ -267,13 +267,13 @@ async function buscaGlobal(u, params) {
   const q = texto(params.get('q'), { campo: 'busca', max: 100 }) || '';
   const limite = inteiro(params.get('limite'), { campo: 'limite', min: 1, max: 20 }) || 6;
   if (q.trim().length < 2) return { q, grupos: [] };
-  const like = `%${escLike(q.trim())}%`;
+  const like = contendo(q);
   const dig = q.replace(/\D/g, '');
   const likeDig = dig.length >= 3 ? `%${dig}%` : null;
   const grupos = [];
 
   const clientes = await linhas(`SELECT id, nome, tipo_pessoa, cpf_cnpj, telefone, ativo FROM clientes
-    WHERE nome ILIKE $1 OR email ILIKE $1 OR ($2::text IS NOT NULL AND (regexp_replace(COALESCE(cpf_cnpj, ''), '\\D', '', 'g') LIKE $2 OR regexp_replace(COALESCE(telefone, ''), '\\D', '', 'g') LIKE $2))
+    WHERE ${semAcentoSql('nome')} LIKE $1 OR ${semAcentoSql('email')} LIKE $1 OR ($2::text IS NOT NULL AND (regexp_replace(COALESCE(cpf_cnpj, ''), '\\D', '', 'g') LIKE $2 OR regexp_replace(COALESCE(telefone, ''), '\\D', '', 'g') LIKE $2))
     ORDER BY ativo DESC, lower(nome) LIMIT $3`, [like, likeDig, limite]);
   if (clientes.length) grupos.push({ tipo: 'clientes', itens: clientes.map((c) => ({ id: c.id, titulo: c.nome, sub: [c.tipo_pessoa, c.cpf_cnpj, c.ativo ? null : 'inativo'].filter(Boolean).join(' · ') })) });
 
@@ -281,25 +281,25 @@ async function buscaGlobal(u, params) {
     const processos = await linhas(`SELECT p.id, p.numero_cnj, p.classe, upper(p.tribunal) AS tribunal,
         (SELECT string_agg(c.nome, ', ') FROM processo_clientes pc JOIN clientes c ON c.id = pc.cliente_id WHERE pc.processo_id = p.id) AS clientes
       FROM processos p
-      WHERE p.numero_cnj ILIKE $1 OR ($2::text IS NOT NULL AND p.numero_limpo LIKE $2) OR p.classe ILIKE $1
-        OR EXISTS (SELECT 1 FROM processo_clientes pc JOIN clientes c ON c.id = pc.cliente_id WHERE pc.processo_id = p.id AND c.nome ILIKE $1)
+      WHERE ${semAcentoSql('p.numero_cnj')} LIKE $1 OR ($2::text IS NOT NULL AND p.numero_limpo LIKE $2) OR ${semAcentoSql('p.classe')} LIKE $1
+        OR EXISTS (SELECT 1 FROM processo_clientes pc JOIN clientes c ON c.id = pc.cliente_id WHERE pc.processo_id = p.id AND ${semAcentoSql('c.nome')} LIKE $1)
       ORDER BY p.id DESC LIMIT $3`, [like, likeDig, limite]);
     if (processos.length) grupos.push({ tipo: 'processos', itens: processos.map((p) => ({ id: p.id, titulo: p.numero_cnj, sub: [p.tribunal, p.classe, p.clientes].filter(Boolean).join(' · ') })) });
 
     const prazos = await linhas(`SELECT z.id, z.descricao, z.vencimento, z.situacao, c.nome AS cliente_nome FROM prazos z
       LEFT JOIN clientes c ON c.id = z.cliente_id
-      WHERE z.descricao ILIKE $1 OR c.nome ILIKE $1
+      WHERE ${semAcentoSql('z.descricao')} LIKE $1 OR ${semAcentoSql('c.nome')} LIKE $1
       ORDER BY z.situacao = 'aberto' DESC, z.vencimento DESC LIMIT $2`, [like, limite]);
     if (prazos.length) grupos.push({ tipo: 'prazos', itens: prazos.map((z) => ({ id: z.id, titulo: z.descricao, sub: [String(z.vencimento instanceof Date ? z.vencimento.toISOString() : z.vencimento).slice(0, 10).split('-').reverse().join('/'), z.situacao, z.cliente_nome].filter(Boolean).join(' · ') })) });
 
-    const pecas = await linhas(`SELECT id, titulo, situacao FROM pecas WHERE titulo ILIKE $1 ORDER BY atualizado_em DESC NULLS LAST, id DESC LIMIT $2`, [like, limite]).catch(() => []);
+    const pecas = await linhas(`SELECT id, titulo, situacao FROM pecas WHERE ${semAcentoSql('titulo')} LIKE $1 ORDER BY atualizado_em DESC NULLS LAST, id DESC LIMIT $2`, [like, limite]).catch(() => []);
     if (pecas.length) grupos.push({ tipo: 'pecas', itens: pecas.map((p) => ({ id: p.id, titulo: p.titulo, sub: p.situacao })) });
 
     // anexo de cartão só aparece para quem vê o quadro dele
     const quadros = (await linhas('SELECT id, config FROM fluxos')).filter((f) => podeVerFluxo(u, f.config)).map((f) => f.id);
     const docs = await linhas(`SELECT d.id, d.titulo, d.nome_arquivo, c.nome AS cliente_nome FROM documentos_arquivos d
       LEFT JOIN clientes c ON c.id = d.cliente_id
-      WHERE (d.titulo ILIKE $1 OR d.nome_arquivo ILIKE $1)
+      WHERE (${semAcentoSql('d.titulo')} LIKE $1 OR ${semAcentoSql('d.nome_arquivo')} LIKE $1)
         AND (d.card_id IS NULL OR EXISTS (SELECT 1 FROM cards k WHERE k.id = d.card_id AND k.fluxo_id = ANY($3::int[])))
       ORDER BY d.id DESC LIMIT $2`, [like, limite, quadros]).catch(() => []);
     if (docs.length) grupos.push({ tipo: 'documentos', itens: docs.map((d) => ({ id: d.id, titulo: d.titulo, sub: [d.nome_arquivo, d.cliente_nome].filter(Boolean).join(' · ') })) });

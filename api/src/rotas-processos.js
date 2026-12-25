@@ -1,6 +1,7 @@
 // Rotas de processos e movimentações (monitoramento pelo DataJud).
 // Secretaria: vê número, tribunal e clientes do processo; NÃO vê movimentações, anotações nem prazos.
 import { linha, linhas, query, transacao } from './db.js';
+import { contendo, semAcentoSql } from './busca.js';
 import { FUSO_BRASILIA } from './fusos.js';
 import { valoresVisiveis } from './rotas-bases.js';
 import { falha, texto, inteiro, opcao, booleano, data, ErroHttp } from './http.js';
@@ -183,8 +184,8 @@ export async function rotasProcessos(req, caminho, corpo, u, params) {
     if (busca) {
       const dig = busca.replace(/\D/g, '');
       if (dig.length >= 4) add('p.numero_limpo LIKE ?', `%${dig}%`);
-      else add(`(p.classe ILIKE ? OR p.tribunal ILIKE $${valores.length + 1} OR EXISTS (SELECT 1 FROM processo_clientes pc JOIN clientes c ON c.id = pc.cliente_id
-        WHERE pc.processo_id = p.id AND c.nome ILIKE $${valores.length + 1}))`, `%${busca.replace(/[%_\\]/g, '\\$&')}%`);
+      else add(`(${semAcentoSql('p.classe')} LIKE ? OR lower(p.tribunal) LIKE $${valores.length + 1} OR EXISTS (SELECT 1 FROM processo_clientes pc JOIN clientes c ON c.id = pc.cliente_id
+        WHERE pc.processo_id = p.id AND ${semAcentoSql('c.nome')} LIKE $${valores.length + 1}))`, contendo(busca));
     }
     const limite = inteiro(params.get('limite'), { campo: 'limite', max: 500 }) || 50;
     const lista = await linhas(`${SELECT_PROCESSO} ${filtros.length ? `WHERE ${filtros.join(' AND ')}` : ''}

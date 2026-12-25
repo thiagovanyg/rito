@@ -2,6 +2,7 @@
 // Salas: o escritório todo, cada equipe da pessoa e conversa a dois. O texto fica cifrado no servidor
 // (api/src/chat-interno.js); conversa a dois, só os dois leem.
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { contem } from '../lib/busca';
 import { Building2, Send, Trash2, UsersRound } from 'lucide-react';
 import { chatApi, ErroApi, type MensagemChat, type SalaChat, type SessaoRito } from '../lib/api';
 import { Avatar, Busca, Pagina, Topo, Vazio } from '../ui/kit';
@@ -71,8 +72,8 @@ export function PaginaChatEquipe({ sessao, onLidas }: { sessao: SessaoRito; onLi
   }
 
   const atual = salas.find((s) => s.sala === sala);
-  const filtro = busca.trim().toLowerCase();
-  const visiveis = (tipo: SalaChat['tipo'][]) => salas.filter((s) => tipo.includes(s.tipo) && (!filtro || s.nome.toLowerCase().includes(filtro)));
+  const filtro = busca.trim();
+  const visiveis = (tipo: SalaChat['tipo'][]) => salas.filter((s) => tipo.includes(s.tipo) && (!filtro || contem(filtro, s.nome)));
   const blocos = useMemo(() => {
     const out: Array<{ dia: string; itens: MensagemChat[] }> = [];
     for (const m of msgs) {

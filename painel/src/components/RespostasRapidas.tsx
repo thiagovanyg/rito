@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { contem, semAcento } from '../lib/busca';
 import { Building2, Loader2, Pencil, Plus, Search, Trash2, UserRound, X, Zap } from 'lucide-react';
 import { ErroApi } from '../lib/api';
 import { atendimentoWhatsappApi, type WaRespostaDados, type WaRespostaRapida } from '../lib/api-atendimento';
@@ -10,12 +11,12 @@ import { Modal } from '../ui/kit';
 
 /** respostas que combinam com a busca: atalho e título primeiro, depois texto e categoria */
 export function filtrarRespostas(lista: WaRespostaRapida[], termo: string) {
-  const t = termo.trim().toLowerCase().replace(/^\//, '');
+  const t = semAcento(termo).trim().replace(/^\//, '');
   if (!t) return lista;
   const pontos = (r: WaRespostaRapida) =>
-    (r.atalho?.startsWith(t) ? 4 : 0) +
-    (r.titulo.toLowerCase().includes(t) ? 2 : 0) +
-    (r.texto.toLowerCase().includes(t) || (r.categoria || '').toLowerCase().includes(t) ? 1 : 0);
+    (semAcento(r.atalho).startsWith(t) ? 4 : 0) +
+    (contem(t, r.titulo) ? 2 : 0) +
+    (contem(t, r.texto, r.categoria) ? 1 : 0);
   return lista
     .map((r) => [r, pontos(r)] as const)
     .filter(([, p]) => p > 0)

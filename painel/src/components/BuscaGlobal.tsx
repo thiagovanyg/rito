@@ -1,6 +1,7 @@
 // Busca global (⌘K): procura em clientes, processos, prazos, peças e documentos de uma vez,
 // e também leva direto para qualquer tela do menu.
 import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
+import { contem } from '../lib/busca';
 import { ArrowRight, Briefcase, CalendarClock, CornerDownLeft, FileSignature, FileText, Search, Users } from 'lucide-react';
 import { relatoriosApi, type ResultadoBusca, type TipoBusca } from '../lib/api-relatorios';
 import '../ui/kit.css';
@@ -32,8 +33,8 @@ export function BuscaGlobal({ telas, onEscolher, onFechar }: { telas: AtalhoTela
   }, [q]);
 
   const itens = useMemo(() => {
-    const t = q.trim().toLowerCase();
-    const telasFiltradas = telas.filter((x) => !t || x.rotulo.toLowerCase().includes(t) || (x.area || '').toLowerCase().includes(t)).slice(0, t ? 4 : 8);
+    const t = q.trim();
+    const telasFiltradas = telas.filter((x) => contem(t, x.rotulo, x.area)).slice(0, t ? 4 : 8);
     const out: Array<{ grupo: string; chave: string; titulo: string; sub?: string; icone: Icone; escolha: EscolhaBusca }> = [];
     for (const g of res?.grupos || []) {
       for (const i of g.itens) out.push({ grupo: ROTULO[g.tipo], chave: `${g.tipo}-${i.id}`, titulo: i.titulo, sub: i.sub, icone: ICONE[g.tipo], escolha: { tipo: g.tipo, id: i.id } });

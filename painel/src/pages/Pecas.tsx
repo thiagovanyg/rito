@@ -4,6 +4,7 @@
  * O texto vai e volta como documento JSON (blocos e trechos), nunca HTML; o texto das leis entra na folha como texto.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { contem } from '../lib/busca';
 import {
   AlertTriangle,
   AlignCenter,
@@ -167,8 +168,8 @@ export function PaginaPecas({ sessao, buscaGlobal, inicial = 'pecas' }: { sessao
   const abrir = (id: number | null) => (id ? abrirItem('peca', id) : fecharItem('peca'));
 
   const filtradas = useMemo(() => {
-    const q = (buscaLocal || buscaGlobal).trim().toLowerCase();
-    return pecas.filter((p) => !q || `${p.titulo} ${p.numero_cnj ?? ''} ${p.cliente_nome ?? ''}`.toLowerCase().includes(q));
+    const q = buscaLocal || buscaGlobal;
+    return pecas.filter((p) => contem(q, `${p.titulo} ${p.numero_cnj ?? ''} ${p.cliente_nome ?? ''}`));
   }, [pecas, buscaGlobal, buscaLocal]);
 
   if (inicial === 'modelos') {

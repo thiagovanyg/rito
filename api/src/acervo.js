@@ -16,6 +16,7 @@
 // decisão, o processo e a página; resposta sem citação ou com número fora dos trechos é descartada.
 import crypto from 'node:crypto';
 import { linha, linhas, query, transacao } from './db.js';
+import { semAcentoSql } from './busca.js';
 import { falha, texto as validarTexto, inteiro } from './http.js';
 import { exigirJuridico, exigirAdvogado } from './auth.js';
 import { consultarProcessoMni, ErroMni } from './mni.js';
@@ -52,9 +53,8 @@ export const ehDecisao = (t) => t === 'sentenca' || t === 'acordao' || t === 'de
 // O mesmo critério de ehDecisao(tipoDoAto(descricao, tipo)) em SQL, para a importação em lote: se o SQL pegar um
 // documento que tipoDoAto recusa, ele vira erro (422) em toda volta. Sem acento nas maiúsculas também (lower() de
 // banco em locale C não baixa "Ó"); \y é a borda de palavra do Postgres (\b do JS).
-const SEM_ACENTO_SQL = (col) => `lower(translate(${col}, 'ÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇáàâãäéèêëíìîïóòôõöúùûüç', 'AAAAAEEEEIIIIOOOOOUUUUCaaaaaeeeeiiiiooooouuuuc'))`;
 export const FILTRO_DECISAO_SQL = (descricao, tipo) =>
-  `${SEM_ACENTO_SQL(`coalesce(${descricao}, '') || ' ' || coalesce(${tipo}, '')`)} ~ '(acordao|ementa|\\yvoto\\y|senten|decis|tutela|liminar)'`;
+  `${semAcentoSql(`coalesce(${descricao}, '') || ' ' || coalesce(${tipo}, '')`)} ~ '(acordao|ementa|\\yvoto\\y|senten|decis|tutela|liminar)'`;
 
 /** resultado lido no fim do texto (dispositivo); o mais específico primeiro */
 export function resultadoDoDispositivo(texto) {

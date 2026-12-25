@@ -1,11 +1,12 @@
 import { Chips, FalhaAoCarregar, Pagina, Pilula, Topo, Modal as Janela } from '../ui/kit';
+import { contem } from '../lib/busca';
 import { useAfazeres } from '../components/afazeres/Comum';
 import { FaixaDePrazos, FichaPrazo } from '../components/agenda/Prazos';
 import { separarPrazos } from '../lib/agenda-prazos';
 import { cargoPode } from '../lib/permissoes';
 import { semaforoPorDias } from '../lib/semaforo';
 import { SeletorCliente } from '../components/SeletorCliente';
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import {
   AlertTriangle,
   CalendarClock,
@@ -325,9 +326,9 @@ function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: P
   const dosPrazos = useAfazeres(undefined, filtroCliente ? { cliente: Number(filtroCliente) } : undefined);
   const prazos = useMemo(() => {
     if (!vePrazos || !dosPrazos.dados) return null;
-    const q = buscaGlobal.trim().toLowerCase();
+    const q = buscaGlobal.trim();
     const itens = !q ? dosPrazos.dados.itens : dosPrazos.dados.itens.filter((i) =>
-      [i.titulo, i.cliente?.nome, i.processo?.numero_cnj, i.responsavel?.nome, i.quadro].some((t) => t?.toLowerCase().includes(q)));
+      [i.titulo, i.cliente?.nome, i.processo?.numero_cnj, i.responsavel?.nome, i.quadro].some((t) => contem(q, t)));
     const de = visao === 'semana' ? inicioSemana : somarDiasIso(hoje, -7);
     const ate = visao === 'semana' ? somarDiasIso(inicioSemana, 7) : somarDiasIso(hoje, 61);
     return { hoje: dosPrazos.dados.hoje, ...separarPrazos(itens, dosPrazos.dados.hoje, de, ate, mostrarEncerrados) };
@@ -335,13 +336,13 @@ function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: P
   const temPrazoNaSemana = !!prazos && dias7(inicioSemana).some((d) => prazos.porDia.has(d));
 
   const filtrados = useMemo(() => {
-    const q = buscaGlobal.trim().toLowerCase();
+    const q = buscaGlobal.trim();
     return lista.filter((c) => {
       if (!mostrarEncerrados && (c.situacao === 'cancelado' || c.situacao === 'realizado')) return false;
       if (!q) return true;
       return [c.cliente_nome, c.numero_cnj, c.titulo, c.local, c.quando, ROTULO_TIPO[c.tipo], ROTULO_SITUACAO[c.situacao]]
         .filter(Boolean)
-        .some((s) => String(s).toLowerCase().includes(q));
+        .some((s) => contem(q, s));
     });
   }, [lista, buscaGlobal, mostrarEncerrados]);
 
@@ -604,7 +605,7 @@ function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: P
                   ))}
                 </div>
               )}
-              <div className="k-agenda-corpo" style={{ height: horas.length * HORA_PX }}>
+              <div className="k-agenda-corpo" style={{ height: horas.length * HORA_PX, '--k-hora': `${HORA_PX}px` } as CSSProperties}>
                 <div className="k-agenda-horas">
                   {horas.map((h) => <span key={h} style={{ top: (h - faixa.de) * HORA_PX }}>{String(h).padStart(2, '0')}:00</span>)}
                 </div>
@@ -980,12 +981,12 @@ function AbaTarefas({ sessao, buscaGlobal, clientes, processos, equipe }: PropsA
   const fecharTarefa = () => { setModal(null); trocarNoEndereco('tarefa', null); };
 
   const filtradas = useMemo(() => {
-    const q = buscaGlobal.trim().toLowerCase();
+    const q = buscaGlobal.trim();
     if (!q) return tarefas;
     return tarefas.filter((t) =>
       [t.titulo, t.descricao, t.cliente_nome, t.numero_cnj, t.responsavel_nome]
         .filter(Boolean)
-        .some((s) => String(s).toLowerCase().includes(q)),
+        .some((s) => contem(q, s)),
     );
   }, [tarefas, buscaGlobal]);
 

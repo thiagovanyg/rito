@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { contem } from '../lib/busca';
 import {
   AlertTriangle,
   Check,
@@ -205,8 +206,8 @@ export function PaginaDocumentos({ veDrive = false, noDrive = false }: { veDrive
     }
   }
 
-  const termo = busca.trim().toLowerCase();
-  const casa = (...v: Array<string | null | undefined>) => !termo || v.some((x) => (x || '').toLowerCase().includes(termo));
+  const termo = busca.trim();
+  const casa = (...v: Array<string | null | undefined>) => contem(termo, ...v);
   const linhasArq = agrupados.filter(({ orig, adendos }) => casa(orig.titulo, orig.cliente_nome, orig.numero_cnj, orig.nome_arquivo, ...adendos.map((d) => d.titulo)));
   const linhasPed = docs.filter((d) => casa(d.descricao, d.cliente_nome));
 

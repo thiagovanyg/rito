@@ -1,5 +1,6 @@
 // Formulário de um quadro: desenha cada tipo de campo e respeita a condição "só aparece se".
 import { useEffect, useState, type ReactNode } from 'react';
+import { contem, semAcento } from '../../lib/busca';
 import { Paperclip, X } from 'lucide-react';
 import { api, clientesApi, ErroApi, processosApi } from '../../lib/api';
 import { fluxosApi, type CampoFluxo, type ItemFormulario, type Valor, type Valores } from '../../lib/api-fluxos';
@@ -53,7 +54,7 @@ export function Vinculo({ tipo, valor, onChange, nomeAtual }: {
             .map((p) => ({ id: p.id, nome: p.numero_cnj || `Processo ${p.id}` }));
         } else {
           const r = await api<{ casos: Array<{ id: number; titulo: string }> }>('/api/casos?situacao=todos');
-          itens = r.casos.filter((c) => c.titulo.toLowerCase().includes(busca.trim().toLowerCase())).slice(0, 50)
+          itens = r.casos.filter((c) => contem(busca, c.titulo)).slice(0, 50)
             .map((c) => ({ id: c.id, nome: c.titulo }));
         }
         if (vivo) { setAchados({ busca, itens }); setErro(''); }
@@ -78,9 +79,9 @@ export function Vinculo({ tipo, valor, onChange, nomeAtual }: {
   const escolher = (o: Opcao | null) => { setUltimo(o); onChange(o?.id ?? null); setAberto(false); setBusca(''); setVariosPara(null); };
   /** Enter só escolhe quando não há dúvida: um achado, ou um só com o nome igual ao digitado */
   function escolherPeloTeclado() {
-    const t = busca.trim().toLowerCase();
+    const t = semAcento(busca).trim();
     if (!t || !lista) return;
-    const iguais = lista.filter((o) => o.nome.trim().toLowerCase() === t);
+    const iguais = lista.filter((o) => semAcento(o.nome).trim() === t);
     const certo = iguais.length === 1 ? iguais[0] : lista.length === 1 ? lista[0] : null;
     if (certo) escolher(certo); else setVariosPara(busca);
   }

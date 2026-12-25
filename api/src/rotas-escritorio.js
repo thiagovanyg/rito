@@ -1,6 +1,7 @@
 // Rotas do dia a dia do escritório: clientes, prazos, tarefas, leads e documentos pendentes.
 // Toda rota roda dentro da conta do escritório (RLS). Prazos são conteúdo jurídico: a secretaria não mexe neles.
 import { linha, linhas, query, transacao, comConta, banco } from './db.js';
+import { contendo, semAcentoSql } from './busca.js';
 import { podeVerFluxo } from './fluxos.js';
 import { falha, texto, inteiro, opcao, data, booleano } from './http.js';
 import { ehJuridico, ehAdvogado, exigirJuridico, exigirAdvogado, exigirMembro, excedeu, ipDe, veTarefasDaEquipe } from './auth.js';
@@ -36,7 +37,6 @@ function documento(v, tipo) {
   if (tipo === 'PJ' ? !cnpjValido(d) : !cpfValido(d)) falha(400, tipo === 'PJ' ? 'CNPJ inválido.' : 'CPF inválido.');
   return d;
 }
-const escLike = (s) => s.replace(/[%_\\]/g, '\\$&');
 
 // ---------- leitura de corpo de cada entidade ----------
 async function corpoCliente(c, u, parcial = false) {
@@ -98,8 +98,8 @@ export async function rotasEscritorio(req, caminho, corpo, u, params) {
     if (busca) {
       const dig = busca.replace(/\D/g, '');
       const doc = busca.toUpperCase().replace(/[^A-Z0-9]/g, '');
-      const iBusca = vals.push(`%${escLike(busca)}%`);
-      const conds = [`nome ILIKE $${iBusca}`, `email ILIKE $${iBusca}`];
+      const iBusca = vals.push(contendo(busca));
+      const conds = [`${semAcentoSql('nome')} LIKE $${iBusca}`, `${semAcentoSql('email')} LIKE $${iBusca}`];
       // só procura no documento se o termo tem algum algarismo: "ana" não deve trazer empresa cujo CNPJ contém "ANA"
       if (doc.length >= 3 && dig.length) {
         const iDoc = vals.push(`%${doc}%`);

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { contem } from '../lib/busca';
 import {
   ArrowRightLeft,
   BellRing,
@@ -272,7 +273,7 @@ export function PaginaAtendimentoWhatsapp({
   }, [detalhe?.conversa.id, detalhe?.mensagens.length, detalhe?.notas.length]);
 
   const filtradas = useMemo(() => {
-    const q = busca.trim().toLowerCase();
+    const q = busca.trim();
     return conversas.filter((c) => {
       if (vista === 'resolvidas') {
         if (c.status !== 'resolvida') return false;
@@ -289,8 +290,7 @@ export function PaginaAtendimentoWhatsapp({
       if (numeroFiltro === 'principal' && c.numero_id) return false;
       if (typeof numeroFiltro === 'number' && c.numero_id !== numeroFiltro) return false;
       if (q) {
-        const alvo = `${c.cliente_nome || ''} ${c.nome || ''} ${c.numero || ''} ${c.ultima_mensagem || ''}`.toLowerCase();
-        if (!alvo.includes(q)) return false;
+        if (!contem(q, `${c.cliente_nome || ''} ${c.nome || ''} ${c.numero || ''} ${c.ultima_mensagem || ''}`)) return false;
       }
       return true;
     });

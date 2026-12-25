@@ -4,6 +4,7 @@
 // Cartão ligado a processo segue a visibilidade do processo (RLS). Toda mudança num cartão vai para card_eventos;
 // mudança de configuração vai para a auditoria. As regras puras (tipos, obrigatórios) estão em src/fluxos.js.
 import { linha, linhas, query, transacao } from './db.js';
+import { contendo, semAcentoSql } from './busca.js';
 import { booleano, data, falha, inteiro, opcao, texto } from './http.js';
 import { ehAdvogado, ehJuridico, exigirAdvogado, exigirDono, exigirMembro } from './auth.js';
 import { registrarAuditoria } from './auditoria.js';
@@ -312,9 +313,9 @@ async function listarCards(fluxoId, u, params) {
   }
   const busca = texto(params.get('texto'), { campo: 'busca', max: 100 });
   if (busca) {
-    const termo = p(`%${busca.replace(/[\\%_]/g, '\\$&')}%`);
+    const termo = p(contendo(busca));
     const valores = escondeValores(u) ? `(c.valores - ${p(chavesDeMoeda(cat))}::text[])` : 'c.valores';
-    where.push(`(c.titulo ILIKE ${termo} OR ${valores}::text ILIKE ${termo})`);
+    where.push(`(${semAcentoSql('c.titulo')} LIKE ${termo} OR ${semAcentoSql(`${valores}::text`)} LIKE ${termo})`);
   }
   for (const [nome, bruto] of params) {
     if (!nome.startsWith('campo.')) continue;

@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { contem } from '../lib/busca';
 import { createPortal } from 'react-dom';
 import { AlertTriangle, Lock, RefreshCw, ShieldCheck } from 'lucide-react';
 import { auditoriaApi, ErroApi, type RegistroAuditoria } from '../lib/api';
@@ -199,7 +200,7 @@ export function PaginaAuditoria({ alvoAcoes, alvoMeio }: { alvoAcoes?: HTMLEleme
                 </tr>
               </thead>
               <tbody className="divide-y divide-black/[0.05]">
-                <Paginado itens={registros.filter((r) => { const q = busca.trim().toLowerCase(); return !q || `${r.usuario_nome ?? 'sistema'} ${ROTULO_ACAO[r.acao] || r.acao} ${r.entidade} ${r.depois ? JSON.stringify(r.depois) : ''}`.toLowerCase().includes(q); })} rotulo="registros" tabela porPagina={20} reiniciarCom={busca}>{(visRegistros) => visRegistros.map((r) => (
+                <Paginado itens={registros.filter((r) => { return contem(busca, `${r.usuario_nome ?? 'sistema'} ${ROTULO_ACAO[r.acao] || r.acao} ${r.entidade} ${r.depois ? JSON.stringify(r.depois) : ''}`); })} rotulo="registros" tabela porPagina={20} reiniciarCom={busca}>{(visRegistros) => visRegistros.map((r) => (
                   <tr key={r.id} className="hover:bg-[#faf9f7]">
                     <td className="py-3 pr-3 whitespace-nowrap text-neutral-500 tabular-nums">
                       {formatarDataHora(r.criado_em)}

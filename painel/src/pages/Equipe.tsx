@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { contem } from '../lib/busca';
 import { createPortal } from 'react-dom';
 import { Check, Copy, Plus, Shield, UserCheck, UserX, X } from 'lucide-react';
 import { cargosApi, equipeApi, ErroApi, type Cargo, type MembroEquipe } from '../lib/api';
@@ -129,7 +130,7 @@ export function PaginaEquipe({ alvoAcoes, alvoMeio }: { alvoAcoes?: HTMLElement 
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        <Paginado itens={equipe.filter((m) => !busca.trim() || `${m.nome} ${m.email} ${m.papel_rotulo} ${m.oab ?? ''}`.toLowerCase().includes(busca.trim().toLowerCase()))} rotulo="pessoas" reiniciarCom={busca}>{(visEquipe) => visEquipe.map((m) => (
+        <Paginado itens={equipe.filter((m) => contem(busca, `${m.nome} ${m.email} ${m.papel_rotulo} ${m.oab ?? ''}`))} rotulo="pessoas" reiniciarCom={busca}>{(visEquipe) => visEquipe.map((m) => (
           <section key={m.id} className={`k-cartao k-pessoa ${m.ativo ? '' : 'k-pessoa-inativa'}`}>
             <div className="k-pessoa-quem">
               <span className={`k-pessoa-avatar ${tomAvatar(m.nome)}`}>{iniciais(m.nome)}</span>

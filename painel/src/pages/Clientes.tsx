@@ -1,5 +1,6 @@
 // Clientes: tabela com busca, filtros e paginação; cada cliente abre a própria página.
 import { semaforoPorDias } from '../lib/semaforo';
+import { contem } from '../lib/busca';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   Archive, ArrowLeft, ArrowRight, Briefcase, Building2, CalendarClock, Check, Download, FileText, FolderOpen,
@@ -88,7 +89,7 @@ export function PaginaClientes({ sessao, onAtualizarResumo, onAbrirCaso, abaInic
   }, [lista]);
 
   const filtrados = useMemo(() => {
-    const t = busca.trim().toLowerCase();
+    const t = busca.trim();
     const dig = busca.replace(/\D/g, '');
     return daSituacao.filter((c) => {
       if (tipo !== 'todos' && c.tipo_pessoa !== tipo) return false;
@@ -98,7 +99,7 @@ export function PaginaClientes({ sessao, onAtualizarResumo, onAbrirCaso, abaInic
       if (segmento === 'sem-processo' && (c.processos_ativos || 0) > 0) return false;
       if (segmento === 'novos' && (c.criado_em || '').slice(0, 7) !== mesAtual) return false;
       if (!t) return true;
-      return c.nome.toLowerCase().includes(t) || (c.email || '').toLowerCase().includes(t)
+      return contem(t, c.nome, c.email)
         || (dig.length >= 3 && ((c.cpf_cnpj || '').replace(/\D/g, '').includes(dig) || (c.telefone || '').replace(/\D/g, '').includes(dig)));
     });
   }, [daSituacao, busca, tipo, resp, segmento, mesAtual]);
@@ -148,8 +149,8 @@ export function PaginaClientes({ sessao, onAtualizarResumo, onAbrirCaso, abaInic
     { id: 'abrir', titulo: '', classe: 'k-acao', celula: () => <ArrowRight className="w-4 h-4 k-suave" /> },
   ];
 
-  const tl = buscaLead.trim().toLowerCase();
-  const leadsVisiveis = leads.filter((l) => !tl || `${l.nome ?? ''} ${l.telefone ?? ''} ${l.email ?? ''} ${l.mensagem ?? ''}`.toLowerCase().includes(tl));
+  const tl = buscaLead.trim();
+  const leadsVisiveis = leads.filter((l) => !tl || contem(tl, `${l.nome ?? ''} ${l.telefone ?? ''} ${l.email ?? ''} ${l.mensagem ?? ''}`));
   const colLeads: Coluna<Lead>[] = [
     { id: 'nome', titulo: 'Contato', celula: (l) => (
       <div className="k-celula-nome"><Avatar nome={l.nome || l.telefone || '?'} /><div className="min-w-0"><b>{l.nome || 'Sem nome'}</b><small>{l.mensagem || '—'}</small></div></div>

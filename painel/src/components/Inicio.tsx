@@ -1,6 +1,7 @@
 // HOME (E14c, passo 4): os números do dia, "Prazos e tarefas", "Prazos em dia", a agenda de hoje e o gráfico.
 // Regra: o que não carregou aparece como falha ou bloco cinza, nunca como "0", "vazio" ou "em dia".
 import { useEffect, useState, type ReactNode } from 'react';
+import { contem } from '../lib/busca';
 import { AlertTriangle, CalendarClock, Check, FileCheck2, ListChecks, MessageCircle, UserCheck } from 'lucide-react';
 import { cargoPode, prazosApi, type PrazosEmDia, type SessaoRito } from '../lib/api';
 import { afazeresApi, type NumerosDoDia } from '../lib/api-afazeres';
@@ -66,10 +67,10 @@ export function Inicio({ sessao, buscaGlobal, onIrPara, onAtualizarResumo }: Pro
   const n = contar(todos, hoje);
   const urgentes = n.prazosAtrasados + n.prazosHoje;
 
-  const termo = buscaGlobal.trim().toLowerCase();
+  const termo = buscaGlobal.trim();
   const doFiltro = todos.filter((i) => (aba === 'tudo' || (aba === 'prazos') === ehFatal(i))
     && (!soMeus || i.responsavel?.id === sessao.usuario.id)
-    && (!termo || `${i.titulo} ${detalheDe(i)}`.toLowerCase().includes(termo)));
+    && contem(termo, `${i.titulo} ${detalheDe(i)}`));
   const abertos = ordenar(doFiltro.filter((i) => !i.feito), 'proximo', hoje);
   // nenhum atrasado nem de hoje fica fora da lista curta
   const obrigatorios = abertos.filter((i) => ['atrasado', 'hoje'].includes(colunaDe(i, hoje))).length;

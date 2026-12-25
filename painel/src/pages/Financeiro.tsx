@@ -1,6 +1,7 @@
 // Financeiro: UMA tela. Contratos, recebimentos, despesas, horas e faturas na mesma lista,
 // e tudo se faz aqui (novo contrato, receber, lançar despesa ou horas, aprovar, glosar, emitir fatura).
 import { HORAS_VISIVEIS } from '../lib/horas';
+import { contem } from '../lib/busca';
 import { VerContrato } from '../components/VerContrato';
 import { FaturaAberta } from '../components/VerFatura';
 import { Esperados } from '../components/financeiro/Esperados';
@@ -174,8 +175,7 @@ export function PaginaFinanceiro({ sessao, onAbrirCliente, filtroInicial = 'tudo
 
   const conta = (f: FiltroFin) => movs.filter((m) => passa(m, f)).length;
   const visiveis = useMemo(() => {
-    const t = busca.trim().toLowerCase();
-    return movs.filter((m) => passa(m, filtro) && (!t || `${m.titulo} ${m.sub} ${m.cliente_nome || ''}`.toLowerCase().includes(t)));
+    return movs.filter((m) => passa(m, filtro) && contem(busca, `${m.titulo} ${m.sub} ${m.cliente_nome || ''}`));
   }, [movs, filtro, busca]);
 
   async function aprovar(m: Mov) {

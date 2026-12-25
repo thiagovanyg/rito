@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { contem } from '../lib/busca';
 import { Check, ChevronDown, Search, Users } from 'lucide-react';
 import { Avatar } from '../ui/kit';
 
@@ -27,8 +28,8 @@ export function SeletorCliente({ clientes, valor, onChange, vazio = 'Todos os cl
     return () => { document.removeEventListener('mousedown', fora); document.removeEventListener('keydown', esc, true); };
   }, [aberto]);
 
-  const termo = q.trim().toLowerCase();
-  const lista = clientes.filter((c) => !termo || `${c.nome} ${c.documento ?? ''}`.toLowerCase().includes(termo));
+  const termo = q.trim();
+  const lista = clientes.filter((c) => contem(termo, `${c.nome} ${c.documento ?? ''}`));
   const escolher = (id: string) => { onChange(id); setAberto(false); setQ(''); };
 
   return (
