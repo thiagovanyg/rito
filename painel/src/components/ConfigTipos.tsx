@@ -165,7 +165,7 @@ export function TiposDespesa({ onAviso, onErro }: PropsSecao) {
         ))}
       </ul>
       <form onSubmit={criar} className="flex gap-2">
-        <input value={nome} onChange={(e) => setNome(e.target.value)} maxLength={80} placeholder="Novo tipo (ex.: Motoboy)" className={`${INPUT} flex-1`} aria-label="Nome do tipo de despesa" />
+        <input value={nome} onChange={(e) => setNome(e.target.value)} maxLength={80} placeholder="Novo tipo (ex.: Motoboy)" className={`${INPUT} flex-1 min-w-0`} aria-label="Nome do tipo de despesa" />
         <button type="submit" disabled={!nome.trim()} className={BOTAO}><Plus className="w-3.5 h-3.5" /> Adicionar</button>
       </form>
     </div>
