@@ -200,7 +200,7 @@ export function definirEnvio(fn) { enviarFn = fn; }
 export async function enviarProxima(contaId, { agora = new Date(), ignorarJanela = false } = {}) {
   const cfg = await lerConfig();
   if (!ignorarJanela && !dentroDaJanela(cfg, agora)) return null;
-  const hoje = Number((await linha(`SELECT count(*) AS n FROM wa_fila WHERE situacao = 'enviada' AND enviada_em > now() - interval '24 hours' AND tipo <> 'resposta'`)).n);
+  const hoje = Number((await linha(`SELECT count(*) AS n FROM wa_fila WHERE situacao IN ('enviada', 'incerta') AND enviada_em > now() - interval '24 hours' AND tipo <> 'resposta'`)).n);
   if (hoje >= cfg.limite_dia) return null;
   // a linha fica travada até o fim do envio: outra rodada (ou o "enviar agora") pula para a próxima
   return transacao(async () => {
@@ -233,10 +233,12 @@ export async function enviarProxima(contaId, { agora = new Date(), ignorarJanela
     }
     const r = await enviarFn(contaId, item);
     if (r.erro && r.desconectado) return { ...item, adiada: true }; // tenta de novo depois, sem gastar tentativa
+    // erro certo: tenta até 3 vezes. Sem confirmação (r.incerto): a mensagem pode ter chegado, então não repete sozinho;
+    // fica 'incerta' para a equipe conferir (enviada_em = hora da tentativa)
     return linha(`UPDATE wa_fila SET tentativas = tentativas + 1, mensagem_id = $2, erro = $3,
-        situacao = CASE WHEN $3::text IS NULL THEN 'enviada' WHEN tentativas + 1 >= 3 THEN 'erro' ELSE 'pendente' END,
-        enviada_em = CASE WHEN $3::text IS NULL THEN now() END
-      WHERE id = $1 RETURNING *`, [item.id, r.mensagem_id || null, r.erro || null]);
+        situacao = CASE WHEN $3::text IS NULL THEN 'enviada' WHEN $4 THEN 'incerta' WHEN tentativas + 1 >= 3 THEN 'erro' ELSE 'pendente' END,
+        enviada_em = CASE WHEN $3::text IS NULL OR $4 THEN now() END
+      WHERE id = $1 RETURNING *`, [item.id, r.mensagem_id || null, r.erro || null, !!r.incerto]);
   });
 }
 
@@ -251,9 +253,10 @@ export function interpretarLembrete(t) {
   return null;
 }
 
-// último lembrete enviado ao cliente cujo compromisso ainda está à espera de resposta
+// último lembrete enviado ao cliente cujo compromisso ainda está à espera de resposta (o sem confirmação entra: se o
+// cliente respondeu, ele chegou)
 export const lembreteSemResposta = (clienteId) => linha(`${SELECT_COMP}
-  JOIN wa_fila f ON f.compromisso_id = c.id AND f.situacao = 'enviada' AND f.tipo IN ('confirmacao', 'instrucoes')
+  JOIN wa_fila f ON f.compromisso_id = c.id AND f.situacao IN ('enviada', 'incerta') AND f.tipo IN ('confirmacao', 'instrucoes')
   WHERE c.cliente_id = $1 AND c.situacao = 'agendado' AND c.inicio > now() ORDER BY f.enviada_em DESC LIMIT 1`, [clienteId]);
 
 // trata 1/2/SAIR; devolve { texto da resposta, ... } ou null se a mensagem não era sobre lembrete
@@ -439,7 +442,7 @@ export async function rotasSecretaria(req, caminho, corpo, u, params) {
       if (!novo) falha(404, 'Compromisso não encontrado.');
       // mudou a data: o lembrete antigo perde o sentido (sai de novo na nova antecedência)
       if (c.inicio) {
-        await query(`UPDATE wa_fila SET situacao = 'cancelada', erro = 'Compromisso remarcado.' WHERE compromisso_id = $1 AND situacao IN ('pendente', 'enviada', 'erro')`, [id]);
+        await query(`UPDATE wa_fila SET situacao = 'cancelada', erro = 'Compromisso remarcado.' WHERE compromisso_id = $1 AND situacao IN ('pendente', 'enviada', 'erro', 'incerta')`, [id]);
         await query(`UPDATE compromissos SET situacao = 'agendado', confirmado_em = NULL, remarcar_em = NULL WHERE id = $1`, [id]);
         await enfileirarLembretes();
       }
@@ -454,7 +457,7 @@ export async function rotasSecretaria(req, caminho, corpo, u, params) {
       // manda o lembrete agora, sem esperar a antecedência (ex.: compromisso marcado de última hora)
       if (c.situacao !== 'agendado') falha(409, 'Só compromisso agendado (ainda sem resposta) recebe lembrete.');
       if (!c.whatsapp_autorizado) falha(409, 'O cliente não autorizou receber mensagens pelo WhatsApp.');
-      await query(`UPDATE wa_fila SET situacao = 'cancelada', erro = 'Substituído por um envio manual.' WHERE compromisso_id = $1 AND situacao = 'pendente'`, [id]);
+      await query(`UPDATE wa_fila SET situacao = 'cancelada', erro = 'Substituído por um envio manual.' WHERE compromisso_id = $1 AND situacao IN ('pendente', 'erro', 'incerta')`, [id]);
       const item = await enfileirar(c, await lerConfig());
       if (!item) falha(409, 'Este lembrete já foi enviado, ou o telefone do cliente é inválido.');
       return [202, { fila: item, aviso: 'Na fila: sai no próximo envio, dentro do horário permitido.' }];

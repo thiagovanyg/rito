@@ -36,7 +36,7 @@ export interface CerebroProcesso {
 /** Aviso automático ao cliente (fila da secretaria, tipo "atualizacao"). */
 export interface AvisoCliente {
   id: number;
-  situacao: 'revisao' | 'pendente' | 'enviada' | 'cancelada' | 'erro';
+  situacao: 'revisao' | 'pendente' | 'enviada' | 'cancelada' | 'erro' | 'incerta';
   texto: string;
   eventos: Array<{ id: number; data: string; tipo: string }> | null;
   criado_em: string;

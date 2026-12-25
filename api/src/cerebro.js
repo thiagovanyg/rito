@@ -266,7 +266,7 @@ export async function rotasCerebro(req, caminho, corpo, u, params) {
   if (caminho === '/api/whatsapp/avisos' && m === 'GET') {
     const { exigirJuridico } = await import('./auth.js');
     exigirJuridico(u);
-    const situacao = ['revisao', 'pendente', 'enviada', 'cancelada', 'erro'].includes(params?.get('situacao')) ? params.get('situacao') : null;
+    const situacao = ['revisao', 'pendente', 'enviada', 'cancelada', 'erro', 'incerta'].includes(params?.get('situacao')) ? params.get('situacao') : null;
     const avisos = await linhas(`SELECT f.id, f.situacao, f.texto, f.eventos, f.criado_em, f.enviada_em, f.erro, f.processo_id, p.numero_cnj,
         f.cliente_id, cl.nome AS cliente_nome
       FROM wa_fila f JOIN processos p ON p.id = f.processo_id LEFT JOIN clientes cl ON cl.id = f.cliente_id

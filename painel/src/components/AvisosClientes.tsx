@@ -9,6 +9,7 @@ const SITUACAO: Record<AvisoCliente['situacao'], { rotulo: string; tom: string }
   pendente: { rotulo: 'Na fila', tom: 'bg-azul/10 text-azul' },
   enviada: { rotulo: 'Enviado', tom: 'bg-verde/10 text-verde' },
   cancelada: { rotulo: 'Cancelado', tom: 'bg-recuo text-apoio' },
+  incerta: { rotulo: 'Envio não confirmado', tom: 'bg-amarelo/10 text-amarelo' },
   erro: { rotulo: 'Erro', tom: 'bg-vermelho/10 text-vermelho' },
 };
 const MODOS: Array<{ id: ModoAviso; rotulo: string; ajuda: string }> = [

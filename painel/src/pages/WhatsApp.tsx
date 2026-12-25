@@ -250,7 +250,9 @@ const MODELOS: Array<{ chave: ChaveModelo; rotulo: string }> = [
 ];
 const DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 const TIPO_FILA: Record<string, string> = { confirmacao: 'confirmação', instrucoes: 'instruções', resposta: 'resposta' };
+const ROTULO_FILA: Record<string, string> = { incerta: 'não confirmada' };
 const TOM_FILA: Record<string, string> = {
+  incerta: 'bg-amarelo/10 text-amarelo',
   pendente: 'bg-amarelo/10 text-amarelo',
   enviada: 'bg-verde/10 text-verde',
   cancelada: 'bg-recuo text-apoio',
@@ -524,7 +526,7 @@ function AbaSecretaria(props: { ehDono: boolean; onOk: (t: string) => void; onEr
                     <td className="py-2 px-2 text-[13px] text-apoio">{TIPO_FILA[x.tipo] ?? x.tipo}</td>
                     <td className="py-2 pl-2">
                       <span className={`rounded-[var(--rito-canto-etiqueta)] px-2 py-0.5 text-[13px] font-semibold ${TOM_FILA[x.situacao] ?? TOM_FILA.cancelada}`}>
-                        {x.situacao}
+                        {ROTULO_FILA[x.situacao] ?? x.situacao}
                       </span>
                       {x.erro && <div className="mt-0.5 text-[13px] text-apoio">{x.erro}</div>}
                     </td>

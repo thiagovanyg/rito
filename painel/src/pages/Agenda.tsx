@@ -86,6 +86,7 @@ const TOM_SITUACAO: Record<SituacaoCompromisso, 'suave' | 'azul' | 'alerta' | 'o
 const ROTULO_FILA: Record<string, string> = {
   pendente: 'Lembrete na fila',
   enviada: 'Lembrete enviado',
+  incerta: 'Lembrete não confirmado',
   erro: 'Lembrete com erro',
   cancelada: 'Lembrete cancelado',
 };
@@ -659,7 +660,7 @@ function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: P
                   </span>
                   <span className="k-agenda-item-lado">
                     <Pilula tom={TOM_SITUACAO[c!.situacao]}>{ROTULO_SITUACAO[c!.situacao]}</Pilula>
-                    {c!.lembrete && <small>{ROTULO_FILA[c!.lembrete] ?? c!.lembrete}</small>}
+                    {c!.lembrete && <small className={c!.lembrete === 'incerta' ? 'text-amarelo font-semibold' : c!.lembrete === 'erro' ? 'text-vermelho font-semibold' : undefined}>{ROTULO_FILA[c!.lembrete] ?? c!.lembrete}</small>}
                   </span>
                 </button>
               )))}
@@ -738,8 +739,8 @@ function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: P
                 {detalhe && detalhe.fila.length > 0 && (
                   <ul className="space-y-1">
                     {detalhe.fila.map((f) => (
-                      <li key={f.id} className="flex items-start justify-between gap-2 text-[13px] k-suave">
-                        <span>{ROTULO_FILA[f.situacao] ?? f.situacao}{f.erro ? ` — ${f.erro}` : ''}</span>
+                      <li key={f.id} className={`flex items-start justify-between gap-2 text-[13px] ${f.situacao === 'incerta' ? 'text-amarelo' : 'k-suave'}`}>
+                        <span>{ROTULO_FILA[f.situacao] ?? f.situacao}{f.situacao === 'incerta' ? ': pode ter chegado. Confira no celular antes de mandar de novo.' : f.erro ? ` — ${f.erro}` : ''}</span>
                         <span className="tabular-nums shrink-0">{formatarDataCurta(diaLocal(f.enviada_em ?? f.criado_em))} {horaCurta(f.enviada_em ?? f.criado_em)}</span>
                       </li>
                     ))}

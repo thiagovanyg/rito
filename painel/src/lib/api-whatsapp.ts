@@ -129,7 +129,8 @@ export interface ItemFila {
   compromisso_id: number | null;
   jid: string;
   texto: string;
-  situacao: 'pendente' | 'enviada' | 'cancelada' | 'erro';
+  /** incerta = o WhatsApp não confirmou: pode ter chegado, e o Rito não repete sozinho */
+  situacao: 'pendente' | 'enviada' | 'cancelada' | 'erro' | 'incerta';
   tentativas: number;
   erro: string | null;
   mensagem_id: number | null;

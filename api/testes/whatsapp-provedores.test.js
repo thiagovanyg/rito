@@ -206,6 +206,36 @@ test('Evolution e Meta: escritório escolhe o provedor, envia por ele, recebe pe
   assert.equal((await mandar('Agora foi')).status, 201);
   assert.deepEqual(await naFila(), [0, 'cliente', null]);
 
+  // lembrete: erro certo tenta de novo; sem confirmação NÃO repete, fica para a equipe conferir e o "1" do cliente vale
+  const lia = (await req('POST', '/api/clientes', { cookie: dona, corpo: { nome: 'Lia Lembrete', telefone: '11955554444', whatsapp_autorizado: true } })).dados.cliente;
+  const marcar = async (horas) => {
+    const x = await req('POST', '/api/compromissos', { cookie: dona, corpo: { tipo: 'atendimento', cliente_id: lia.id, inicio: new Date(Date.now() + horas * 3600000).toISOString() } });
+    assert.equal(x.status, 201, JSON.stringify(x.dados));
+    return x.dados.compromisso.id;
+  };
+  const disparar = async () => (await req('POST', '/api/whatsapp/fila/enviar', { cookie: dona, corpo: {} })).dados.tratados.map((x) => x.situacao);
+  const saidas = () => pedidos.filter((p) => p.url === '/message/sendText/escritorio' && /Lembrete/.test(p.corpo.text)).length;
+  const comp = await marcar(3);
+  estadoFalso.envio = 'cai';
+  assert.deepEqual(await disparar(), ['incerta']);
+  estadoFalso.envio = 'ok';
+  assert.deepEqual(await disparar(), [], 'não repete sozinho');
+  assert.equal(saidas(), 1);
+  let ficha = (await req('GET', `/api/compromissos/${comp}`, { cookie: dona })).dados;
+  assert.match(ficha.fila[0].erro, /Confira no celular/);
+  assert.equal((await req('POST', `/api/compromissos/${comp}/lembrete`, { cookie: dona, corpo: {} })).status, 202, 'a equipe conferiu e manda de novo');
+  estadoFalso.envio = 'cai';
+  assert.deepEqual(await disparar(), ['incerta']);
+  await req('POST', caminhoWebhook, { corpo: { ...msgEvo, data: { ...msgEvo.data, key: { remoteJid: '5511955554444@s.whatsapp.net', fromMe: false, id: 'EVO-LIA-1' }, message: { conversation: '1' } } } });
+  estadoFalso.envio = 'ok';
+  assert.ok(await esperar(async () => (await req('GET', `/api/compromissos/${comp}`, { cookie: dona })).dados.compromisso.situacao === 'confirmado'), 'o "1" confirma');
+  const outroComp = await marcar(4);
+  estadoFalso.envio = 'recusa';
+  assert.deepEqual(await disparar(), ['pendente', 'pendente', 'erro'], 'erro certo: três tentativas');
+  estadoFalso.envio = 'ok';
+  assert.equal((await req('POST', `/api/compromissos/${outroComp}/lembrete`, { cookie: dona, corpo: {} })).status, 202);
+  assert.deepEqual(await disparar(), ['enviada']);
+
   // vínculo manual com cliente: telefone precisa ser o da conversa
   const outro = await req('POST', '/api/clientes', { cookie: dona, corpo: { nome: 'Outra Pessoa', telefone: '11900001111' } });
   assert.equal(outro.status, 201, JSON.stringify(outro.dados));

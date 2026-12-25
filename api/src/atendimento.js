@@ -471,5 +471,5 @@ definirEnvio(async (contaId, item) => {
   [item.jid, item.jid.split('@')[0], ligar]);
   // aviso de processo é "modelo": a caixa de entrada mascara para quem não lê resumo de processo
   const m = await responder(contaId, conv, item.texto, { autor: item.tipo === 'atualizacao' ? 'modelo' : 'sistema' });
-  return { mensagem_id: m.id, erro: m.erro || null };
+  return { mensagem_id: m.id, erro: avisoDeFalha(m.erro) || null, incerto: envioIncerto(m.erro) };
 });
