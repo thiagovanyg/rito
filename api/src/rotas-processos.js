@@ -17,7 +17,8 @@ import { analisarProcesso, resumoComIa } from './analise.js';
 import { equipeDoPedido } from './rotas-equipes.js';
 import { contarPrazosAbertos, prazosSoNoCartao } from './rotas-afazeres.js';
 import { registrarAuditoria } from './auditoria.js';
-import { veValorDaCausa } from './cargos.js';
+import { comCargo, pode, veValorDaCausa } from './cargos.js';
+import { veHonorarios } from './rotas-cobranca.js';
 
 const POLOS = ['ativo', 'passivo', 'terceiro'];
 const LIMITE_MANUAL_MIN = 5;
@@ -65,6 +66,7 @@ async function clientesDoProcesso(ids) {
 }
 
 // o que cada papel vê de um processo
+const inteiroOuNulo = (v) => (v == null ? null : Number(v)); // bigint chega como texto
 const emCentavos = (reais) => (reais == null ? null : Math.round(Number(reais) * 100));
 
 function apresentar(p, u, clientes = []) {
@@ -255,6 +257,7 @@ export async function rotasProcessos(req, caminho, corpo, u, params) {
         resposta.processo.valores = await valoresVisiveis(u, 'processo', p.valores); resposta.processo.origem_id = p.origem_id ?? null;
         // ausente (e não nulo) para quem não pode ver: nulo quer dizer "sem valor cadastrado"
         if (veValorDaCausa(u)) resposta.processo.valor_causa_centavos = emCentavos(p.valor_causa);
+        if (await veHonorarios(u)) resposta.processo.honorarios_estimados_centavos = inteiroOuNulo(p.honorarios_estimados_centavos);
       }
       // abriu o processo que compartilharam com ele: sai do Radar
       if (!req.__mcp) await query('UPDATE processo_acessos SET visto_em = now() WHERE processo_id = $1 AND usuario_id = $2 AND visto_em IS NULL', [id, u.id]);
@@ -287,6 +290,12 @@ export async function rotasProcessos(req, caminho, corpo, u, params) {
         valorNovo = inteiro(corpo.valor_causa_centavos, { campo: 'o valor da causa', min: 1, max: 1e13 }); // vazio apaga
         vals.push(valorNovo === null ? null : (valorNovo / 100).toFixed(2)); sets.push(`valor_causa = $${vals.length}`);
       }
+      let estimadoNovo;
+      if (corpo.honorarios_estimados_centavos !== undefined) {
+        if (!(await veHonorarios(u)) || (comCargo(u) && !pode(u.cargo.permissoes, 'financeiro', 'editar'))) falha(403, 'Seu acesso não inclui os honorários.');
+        estimadoNovo = inteiro(corpo.honorarios_estimados_centavos, { campo: 'os honorários estimados', min: 1, max: 1e13 }); // vazio apaga
+        vals.push(estimadoNovo); sets.push(`honorarios_estimados_centavos = $${vals.length}`);
+      }
       if (!sets.length) falha(400, 'Nada para alterar.');
       await query(`UPDATE processos SET ${sets.join(', ')} WHERE id = $1`, vals);
       const atual = await linha(`${SELECT_PROCESSO} WHERE p.id = $1`, [id]);
@@ -294,8 +303,13 @@ export async function rotasProcessos(req, caminho, corpo, u, params) {
         await registrarAuditoria({ usuario: u, acao: 'processo.valor_causa', entidade: 'processo', entidadeId: id,
           antes: { valor_causa_centavos: emCentavos(p.valor_causa) }, depois: { valor_causa_centavos: valorNovo }, req });
       }
+      if (estimadoNovo !== undefined && estimadoNovo !== inteiroOuNulo(p.honorarios_estimados_centavos)) {
+        await registrarAuditoria({ usuario: u, acao: 'processo.honorarios_estimados', entidade: 'processo', entidadeId: id,
+          antes: { honorarios_estimados_centavos: inteiroOuNulo(p.honorarios_estimados_centavos) }, depois: { honorarios_estimados_centavos: estimadoNovo }, req });
+      }
       const apresentado = apresentar(atual, u, (await clientesDoProcesso([id])).get(id) || []);
       if (veValorDaCausa(u)) apresentado.valor_causa_centavos = emCentavos(atual.valor_causa);
+      if (await veHonorarios(u)) apresentado.honorarios_estimados_centavos = inteiroOuNulo(atual.honorarios_estimados_centavos);
       return [200, { processo: apresentado }];
     }
     if (m === 'DELETE') {

@@ -89,7 +89,7 @@ test('financeiro: totais, série por mês e lançamentos', async () => {
   assert.equal(t.combinado_centavos, 800000);
   assert.equal(t.recebido_centavos, 300000);
   assert.equal(t.a_receber_centavos, 500000);
-  assert.equal(t.atrasado_centavos, 500000, 'o contrato venceu e tem saldo');
+  assert.equal(t.atrasado_centavos, 100000, 'só o que falta da parcela vencida, não o saldo todo');
   assert.equal(t.recebido_mes_centavos, 300000);
   assert.equal(r.corpo.serie.length, 6, 'seis meses por padrão, inclusive os sem movimento');
   assert.equal(r.corpo.serie.at(-1).entradas_centavos, 300000);

@@ -21,6 +21,7 @@ import { automaticasNaHora, chaveTelefone, limiteAutomaticasHora, responder } fr
 import { limiteHoraPadrao } from './wa-numeros.js';
 import { cadastrarClienteDoCartao, lerConfigAtivacao, pedirDocumentosDoCartao, textoDaLista } from './ativacao.js';
 import { vencimentoAntesDe } from './prazo-cartao.js';
+import { levarHonorariosAoProcesso } from './honorarios-do-cartao.js';
 import { condicoesAtendidas, preencher, UNIDADES, valorDoModelo } from './automacoes-regras.js';
 
 export const NIVEL_MAX = 5;
@@ -399,6 +400,7 @@ const PASSOS = {
     const novo = await inserirCard({ ...colunas, fluxo_id: fluxo.id, fase_id: fase.id, titulo, valores });
     const mudancas = [];
     await registrar(mudancas, { id: novo.id, fluxo_id: fluxo.id }, 'criado', au.id, { para: fase.nome, dados: { fluxo_id: fluxo.id, fase_id: fase.id, origem: 'automacao', origem_card_id: amb.card?.id || null } });
+    if (colunas.processo_id && amb.card) await levarHonorariosAoProcesso(novo.id); // agora com a origem registrada
     return { texto: `Criou um cartão no quadro "${fluxo.nome}", fase "${fase.nome}".`, mudancas, cardId: novo.id };
   },
 

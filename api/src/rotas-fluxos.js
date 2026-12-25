@@ -11,6 +11,7 @@ import { registrarAuditoria } from './auditoria.js';
 import { exigirTrava, exigirQuemPodeFinalizar } from './travas.js';
 import { conversaNoAlcance } from './cargos.js';
 import { permissoesDe } from './rotas-cobranca.js';
+import { CAMPOS_DE_HONORARIOS, levarHonorariosAoProcesso } from './honorarios-do-cartao.js';
 import { hoje } from './datas.js';
 import {
   CAMPO_FATAL, CAMPOS_DE_PRAZO, espelharPrazoFatal, exigirPrazoConferido, ORDENS, ordenarCards, podeConferirPrazo, prazoResolvido,
@@ -249,7 +250,7 @@ async function colunasDoCard(corpo, u) {
 export async function gravar(cardId, colunas, extra = [], { conferindo = false, automacao = false } = {}) {
   // travas de fase (src/travas.js) e de prazo sem conferência (src/prazo-cartao.js): no ponto único por onde todo cartão
   // muda de fase, seja pessoa ou automação. "conferindo" = quem move está digitando o prazo e pode conferi-lo.
-  const antes = await linha('SELECT fase_id, prazo, valores FROM cards WHERE id = $1', [cardId]);
+  const antes = await linha('SELECT fase_id, prazo, valores, processo_id FROM cards WHERE id = $1', [cardId]);
   if (antes) colunas = await espelharPrazoFatal(antes, { ...colunas }, { automacao });
   if (colunas.fase_id !== undefined && antes?.fase_id !== colunas.fase_id) {
     await exigirTrava(cardId, colunas.fase_id);
@@ -260,6 +261,10 @@ export async function gravar(cardId, colunas, extra = [], { conferindo = false, 
   const sets = chaves.map((k, i) => `${k} = $${i + 2}`);
   const vals = chaves.map((k) => (k === 'valores' ? JSON.stringify(colunas[k]) : colunas[k]));
   await query(`UPDATE cards SET ${[...sets, ...extra, 'atualizado_em = now()'].join(', ')} WHERE id = $1`, [cardId, ...vals]);
+  // ligou o cartão a um processo, ou preencheu os honorários com ele já ligado
+  const processo = colunas.processo_id !== undefined ? colunas.processo_id : antes?.processo_id;
+  if (processo && (processo !== antes?.processo_id
+    || (colunas.valores && CAMPOS_DE_HONORARIOS.some((k) => (colunas.valores[k] ?? null) !== (antes.valores?.[k] ?? null))))) await levarHonorariosAoProcesso(cardId);
   if (colunas.fase_id !== undefined && antes && antes.fase_id !== colunas.fase_id && !(await fimDoCaminho(colunas.fase_id))) {
     await reabrirPrazosDoCartao(cardId);
   }
@@ -269,8 +274,10 @@ export async function inserirCard(c) {
   await exigirTrava(null, c.fase_id); // cartão novo ainda não tem peça: não nasce numa fase travada
   c = await espelharPrazoFatal({ prazo: null, valores: {} }, { ...c });
   const chaves = Object.keys(c);
-  return linha(`INSERT INTO cards (${chaves.join(', ')}) VALUES (${chaves.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING id`,
+  const novo = await linha(`INSERT INTO cards (${chaves.join(', ')}) VALUES (${chaves.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING id`,
     chaves.map((k) => (k === 'valores' ? JSON.stringify(c[k]) : c[k])));
+  if (c.processo_id) await levarHonorariosAoProcesso(novo.id);
+  return novo;
 }
 
 const exigirAtivo = (card) => { if (card.arquivado) falha(409, 'Este cartão está arquivado. Desarquive antes de mexer.'); };

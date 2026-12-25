@@ -11,6 +11,7 @@ import { linha, linhas, query, transacao } from './db.js';
 import { data, falha, inteiro, opcao, texto } from './http.js';
 import { exigirDono, veTodosProcessos } from './auth.js';
 import { hoje } from './datas.js';
+import { veValorDaCausa } from './cargos.js';
 import { registrarAuditoria } from './auditoria.js';
 
 export const PERMISSOES_EXTRAS = ['aprovar_horas', 'aprovar_horas_todos', 'faturar', 'gerir_cobranca'];
@@ -30,6 +31,10 @@ export async function exigirPermissao(u, ...algumaDe) {
 export async function exigirFaturar(u) {
   await exigirPermissao(u, 'faturar');
   if (!veTodosProcessos(u)) falha(403, 'Para faturar é preciso ter acesso a todos os processos (peça ao responsável pelo escritório).');
+}
+/** Quem vê contratos e honorários estimados: as duas exigências do Financeiro, e "ver valores" no cargo. */
+export async function veHonorarios(u) {
+  return veValorDaCausa(u) && veTodosProcessos(u) && (await permissoesDe(u)).has('faturar');
 }
 const exigirGerir = (u) => exigirPermissao(u, 'gerir_cobranca');
 const exigirVerValores = (u) => exigirPermissao(u, 'gerir_cobranca', 'faturar');

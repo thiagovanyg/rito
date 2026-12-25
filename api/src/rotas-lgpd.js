@@ -41,7 +41,9 @@ export async function rotasLgpd(req, caminho, corpo, u) {
       [id],
     );
     const honorarios = u.papel === 'dono'
-      ? await linhas(`SELECT id, descricao, modalidade, valor_total_centavos, situacao, vencimento, criado_em FROM honorarios WHERE cliente_id = $1`, [id])
+      ? await linhas(`SELECT id, descricao, modalidade, valor_total_centavos, situacao, vencimento, criado_em,
+          (SELECT json_agg(json_build_object('vencimento', pa.vencimento, 'valor_centavos', pa.valor_centavos) ORDER BY pa.numero)
+            FROM honorarios_parcelas pa WHERE pa.honorario_id = honorarios.id) AS parcelas FROM honorarios WHERE cliente_id = $1`, [id])
       : [];
     const conversas_whatsapp = await linhas(
       `SELECT id, numero, nome, ultima_entrada_em, ultima_saida_em, criado_em

@@ -6,6 +6,7 @@
 // Uso:
 //   npm run banco-local   # terminal 1
 //   npm run seed          # terminal 2
+import { dividir, gravarParcelas } from '../src/parcelas.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { abrirBanco, banco, comConta, fecharBanco, linha, query, transacao } from '../src/db.js';
@@ -276,6 +277,7 @@ async function popular() {
              VALUES ($1, $2, 'Honorários ação revisional', 'parcelado', 800000, 4, $3, $4) RETURNING id`,
             [clienteIds[0], procIds[0], isoOffset(10), esc1.donoId],
           );
+          await gravarParcelas(h1.id, dividir(800000, 4), isoOffset(10));
           await query(
             `INSERT INTO honorarios_pagamentos (honorario_id, valor_centavos, forma, criado_por) VALUES ($1, 600000, 'pix', $2)`,
             [h1.id, esc1.donoId],
@@ -285,6 +287,7 @@ async function popular() {
              VALUES ($1, $2, 'Defesa trabalhista empresarial', 'parcelado', 1850000, 3, $3, $4) RETURNING id`,
             [clienteIds[9], procIds[3], isoOffset(-2), esc1.donoId],
           );
+          await gravarParcelas(h2.id, dividir(1850000, 3), isoOffset(-2));
           await query(
             `INSERT INTO honorarios_pagamentos (honorario_id, valor_centavos, forma, criado_por) VALUES ($1, 1200000, 'transferencia', $2)`,
             [h2.id, esc1.donoId],

@@ -1,6 +1,7 @@
 // Visões só de leitura do painel: financeiro único, relatórios e busca global.
 // Só lê o que as rotas existentes já mostram, dentro da RLS do escritório (comConta) e com as mesmas
 // exigências de papel: financeiro = quem fatura; jurídico (processos, prazos, peças, documentos) = papel jurídico.
+import { parceladosEmAberto } from './parcelas.js';
 import { linha, linhas } from './db.js';
 import { contendo, semAcentoSql } from './busca.js';
 import { data, falha, inteiro, texto } from './http.js';
@@ -46,6 +47,16 @@ const porMes = (meses, rows, campo = 'total') => {
 // referência, nunca somado a ele: o êxito (percentual × valor da causa, só se ganhar) e o valor das causas. O que não dá
 // para calcular é contado à parte, para a soma nunca parecer completa. Sem nada para somar, o valor é nulo, nunca zero.
 async function esperados() {
+  // honorário estimado: o que alguém digitou no processo (ou veio do cartão). Nunca somado ao "a receber" nem ao êxito possível.
+  // Do estimado sai o êxito já recebido (o que passou da parte fixa dos contratos de êxito do processo).
+  const est = await linha(`
+    WITH c AS (SELECT h.processo_id, bool_or(h.situacao = 'aberto' OR h.valor_total_centavos > 0) AS tem,
+        sum(GREATEST(0, COALESCE((SELECT sum(pg.valor_centavos) FROM honorarios_pagamentos pg WHERE pg.honorario_id = h.id), 0) - h.valor_total_centavos))::bigint AS recebido
+      FROM honorarios h WHERE h.modalidade = 'exito' AND h.processo_id IS NOT NULL AND h.situacao <> 'cancelado' GROUP BY 1)
+    SELECT count(*) FILTER (WHERE p.honorarios_estimados_centavos IS NOT NULL)::int AS processos,
+      count(*) FILTER (WHERE p.honorarios_estimados_centavos IS NULL AND c.tem)::int AS sem_estimativa,
+      sum(GREATEST(0, p.honorarios_estimados_centavos - COALESCE(c.recebido, 0)))::bigint AS soma
+    FROM processos p LEFT JOIN c ON c.processo_id = p.id WHERE p.arquivado_em IS NULL`);
   const contratos = await linhas(`
     SELECT h.valor_total_centavos::bigint AS fixo, h.percentual_exito, h.processo_id, p.id AS achado, p.valor_causa, p.arquivado_em,
       COALESCE((SELECT sum(pg.valor_centavos) FROM honorarios_pagamentos pg WHERE pg.honorario_id = h.id), 0)::bigint AS recebido
@@ -73,6 +84,8 @@ async function esperados() {
     FROM processos WHERE arquivado_em IS NULL`);
   return {
     exito,
+    // sem_estimativa: processos com contrato de êxito e nenhum honorário estimado
+    estimado: { processos: est.processos, sem_estimativa: est.sem_estimativa, valor_centavos: est.processos ? n(est.soma) : null },
     causas: {
       processos: p.processos, com_valor: p.com_valor, sem_valor: p.processos - p.com_valor,
       valor_causa_centavos: p.com_valor ? Math.round(n(p.soma) * 100) : null,
@@ -88,15 +101,19 @@ async function financeiro(u, params) {
   const contratos = await linha(`
     WITH h AS (
       SELECT h.id, h.situacao, h.valor_total_centavos::bigint AS total, h.vencimento,
+        EXISTS (SELECT 1 FROM honorarios_parcelas pa WHERE pa.honorario_id = h.id) AS com_parcelas,
         COALESCE((SELECT sum(pg.valor_centavos) FROM honorarios_pagamentos pg WHERE pg.honorario_id = h.id), 0)::bigint AS recebido
       FROM honorarios h WHERE h.situacao <> 'cancelado')
     SELECT count(*)::int AS contratos,
       COALESCE(sum(total), 0)::bigint AS combinado,
       COALESCE(sum(recebido), 0)::bigint AS recebido,
       COALESCE(sum(GREATEST(total - recebido, 0)) FILTER (WHERE situacao = 'aberto'), 0)::bigint AS a_receber,
-      COALESCE(sum(GREATEST(total - recebido, 0)) FILTER (WHERE situacao = 'aberto' AND vencimento < $1::date), 0)::bigint AS atrasado,
-      count(*) FILTER (WHERE situacao = 'aberto' AND vencimento < $1::date AND total > recebido)::int AS contratos_atrasados
+      COALESCE(sum(GREATEST(total - recebido, 0)) FILTER (WHERE situacao = 'aberto' AND vencimento < $1::date AND NOT com_parcelas), 0)::bigint AS atrasado,
+      count(*) FILTER (WHERE situacao = 'aberto' AND vencimento < $1::date AND total > recebido AND NOT com_parcelas)::int AS contratos_atrasados
     FROM h`, [hojeIso]);
+  // parcelado e mensal: só a parcela vencida está em atraso, não o saldo inteiro
+  const parcelados = await parceladosEmAberto(hojeIso);
+  const atrasados = [...parcelados.values()].filter((p) => p.atrasado_centavos > 0);
 
   const entradasMes = await linhas(`SELECT to_char(data_pagamento, 'YYYY-MM') AS mes, sum(valor_centavos)::bigint AS total
     FROM honorarios_pagamentos WHERE data_pagamento BETWEEN $1 AND $2 GROUP BY 1`, [de, ate]);
@@ -150,9 +167,9 @@ async function financeiro(u, params) {
       combinado_centavos: n(contratos.combinado),
       recebido_centavos: n(contratos.recebido),
       a_receber_centavos: n(contratos.a_receber),
-      atrasado_centavos: n(contratos.atrasado),
+      atrasado_centavos: n(contratos.atrasado) + atrasados.reduce((s, p) => s + p.atrasado_centavos, 0),
       contratos: contratos.contratos,
-      contratos_atrasados: contratos.contratos_atrasados,
+      contratos_atrasados: contratos.contratos_atrasados + atrasados.length,
       recebido_mes_centavos: doMes(entradasMes),
       despesas_mes_centavos: doMes(saidasMes),
       faturado_mes_centavos: doMes(faturadoMes),
@@ -169,10 +186,11 @@ async function financeiro(u, params) {
       faturado_centavos: porMes(meses, faturadoMes)[i].valor,
     })),
     lancamentos: lancamentos.map((l) => ({ ...l, valor: n(l.valor), data: String(l.data instanceof Date ? l.data.toISOString() : l.data).slice(0, 10) })),
-    a_receber: aReceber.map((r) => ({
-      ...r, saldo: n(r.saldo), vencimento: r.vencimento ? String(r.vencimento instanceof Date ? r.vencimento.toISOString() : r.vencimento).slice(0, 10) : null,
-      atrasado: !!r.vencimento && String(r.vencimento instanceof Date ? r.vencimento.toISOString() : r.vencimento).slice(0, 10) < hojeIso,
-    })).filter((r) => r.saldo > 0),
+    a_receber: aReceber.map((r) => {
+      const vencimento = parcelados.has(r.id) ? parcelados.get(r.id).proximo_vencimento
+        : r.vencimento ? String(r.vencimento instanceof Date ? r.vencimento.toISOString() : r.vencimento).slice(0, 10) : null;
+      return { ...r, saldo: n(r.saldo), vencimento, atrasado: !!vencimento && vencimento < hojeIso };
+    }).filter((r) => r.saldo > 0),
   };
 }
 
