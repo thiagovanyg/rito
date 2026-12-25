@@ -229,6 +229,8 @@ export async function receber(contaId, { jid, numero = null, nome = null, texto,
       const triagem = await assistenteDeAtendimento(contaId, conv, texto, { fetchFn });
       if (triagem) return { lead_id: reg.lead.lead_id, ...triagem };
       if (!reg.lead.avisar) return { acao: 'lead', lead_id: reg.lead.lead_id };
+      // o "recebemos sua mensagem" não é atendimento: a conversa continua em "Sua vez" e na Fila até uma pessoa responder
+      await paraEquipe(conv.id);
       const fora = foraDoExpediente(cfg) ? ` ${preencher(cfg.modelos.fora_expediente, { expediente: expedienteTexto(cfg) })}` : '';
       return { acao: 'lead', lead_id: reg.lead.lead_id, resposta: await responder(contaId, conv, AVISO_LEAD(await nomeEscritorio()) + fora, { autor: 'sistema' }) };
     }

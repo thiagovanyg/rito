@@ -67,6 +67,17 @@ test('assistente pelo WhatsApp: desligado segue a mensagem fixa; ligado entende,
   let r = await zap('21944440010', 'Oi, queria falar com um advogado', 'Ana Exemplo');
   assert.equal(r.dados.acao, 'lead');
   assert.match(r.dados.resposta.texto, /Recebemos sua mensagem/);
+  // o aviso automático não é atendimento: o contato continua em "Sua vez" e na Fila até uma pessoa responder
+  const fila = async () => {
+    const i = (await req('GET', '/api/whatsapp/inbox', { cookie: dona })).dados;
+    const c = i.conversas.find((x) => x.nome === 'Ana Exemplo');
+    return { id: c.id, na: i.contadores.aguardando, espera: !!c.aguardando_equipe_desde };
+  };
+  const antes = await fila();
+  assert.deepEqual([antes.na, antes.espera], [1, true]);
+  assert.equal((await req('POST', `/api/whatsapp/conversas/${antes.id}/responder`, { cookie: dona, corpo: { texto: 'Bom dia, Ana!' } })).status, 201);
+  const depois = await fila();
+  assert.deepEqual([depois.na, depois.espera], [0, false]);
 
   // ligado no botão: o contato novo já é atendido e triado sozinho
   assert.equal((await req('PUT', '/api/whatsapp/assistente', { cookie: dona, corpo: { ativo: true } })).status, 200);
