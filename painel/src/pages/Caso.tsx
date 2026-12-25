@@ -183,7 +183,7 @@ function AbaResumo({ sessao, caso, onSalvo, onErro }: { sessao: SessaoRito; caso
         </label>
         <label className="block text-[13px] text-apoio space-y-1">
           <span>Responsável</span>
-          <select value={responsavel} onChange={(e) => setResponsavel(e.target.value)} disabled={!pode} className={INPUT}>
+          <select value={responsavel} onChange={(e) => setResponsavel(e.target.value)} disabled={!pode} className="k-select w-full">
             {responsaveis.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
           </select>
         </label>
@@ -261,7 +261,7 @@ function AbaProcessos({
     <div className={`${CARTAO} space-y-3`}>
       {pode && (
         <div className="flex flex-col sm:flex-row gap-2">
-          <select value={escolhido} onChange={(e) => setEscolhido(e.target.value)} className={`${INPUT} sm:flex-1`} aria-label="Processo do cliente">
+          <select value={escolhido} onChange={(e) => setEscolhido(e.target.value)} className="k-select w-full sm:flex-1" aria-label="Processo do cliente">
             <option value="">{candidatos.length ? 'Ligar um processo do cliente…' : 'Nenhum outro processo deste cliente'}</option>
             {candidatos.map((p) => (
               <option key={p.id} value={p.id}>{p.numero_cnj}{p.classe ? ` · ${p.classe}` : ''}{p.caso_id ? ' (em outro caso)' : ''}</option>
