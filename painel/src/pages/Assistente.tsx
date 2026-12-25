@@ -136,8 +136,12 @@ function ConversasAssistente({ nomeAssistente }: { nomeAssistente: string }) {
   const carregar = useCallback(async () => {
     try { setLista((await triagemApi.conversas()).conversas); setErro(null); } catch (e) { setErro(mensagem(e, 'Não foi possível carregar as conversas.')); }
   }, []);
+  const abertaRef = useRef(aberta);
+  abertaRef.current = aberta;
   const abrir = useCallback(async (id: number) => {
-    try { setMsgs((await atendimentoWhatsappApi.detalhe(id)).mensagens); } catch (e) { setErro(mensagem(e, 'Não foi possível abrir a conversa.')); }
+    // resposta atrasada de outra conversa não entra na que está na tela
+    try { const d = await atendimentoWhatsappApi.detalhe(id); if (abertaRef.current === id) setMsgs(d.mensagens); }
+    catch (e) { if (abertaRef.current === id) setErro(mensagem(e, 'Não foi possível abrir a conversa.')); }
   }, []);
   useEffect(() => { void carregar(); }, [carregar]);
   useEffect(() => { setMsgs([]); if (aberta) void abrir(aberta); }, [aberta, abrir]);

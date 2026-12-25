@@ -43,9 +43,11 @@ export function PaginaChatEquipe({ sessao, onLidas }: { sessao: SessaoRito; onLi
     if (!s) return;
     try {
       const r = await chatApi.mensagens(s);
+      if (salaAberta.current !== s) return; // chegou atrasada: a pessoa já está em outra sala
       setMsgs((antes) => (antes.length === r.mensagens.length && antes.at(-1)?.id === r.mensagens.at(-1)?.id && antes.at(-1)?.apagada === r.mensagens.at(-1)?.apagada ? antes : r.mensagens));
       onLidas?.();
     } catch (e) {
+      if (salaAberta.current !== s) return;
       setErro(e instanceof ErroApi ? e.message : 'Não foi possível abrir a conversa.');
     }
   }
