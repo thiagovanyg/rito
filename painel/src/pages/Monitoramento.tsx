@@ -2,9 +2,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { monitoramentoApi, type RelatorioConsultas } from '../lib/api-intimacoes';
 import { Botao, Grupo, Pilula, Tabela, Vazio } from '../ui/kit';
+import { fusoDoEscritorio } from '../lib/format';
 
 const falhou = (e: unknown) => (e instanceof Error ? e.message : 'Não foi possível.');
-const quando = (v: string | null) => (v ? new Date(v).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'nunca');
+const quando = (v: string | null) => (v ? new Date(v).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: fusoDoEscritorio() }) : 'nunca');
 
 type Aviso = (m: string | null) => void;
 
@@ -24,9 +25,9 @@ export function ConsultarAgora({ setAviso, setErro }: { setAviso: Aviso; setErro
   };
   return (
     <Grupo titulo="Consultar o DJEN agora">
-      <p className="text-xs mb-3">Consulta todas as OABs e todos os nomes monitorados, sem esperar o horário automático.</p>
+      <p className="text-[14px] mb-3">Consulta todas as OABs e todos os nomes monitorados, sem esperar o horário automático.</p>
       <Botao escuro onClick={() => void consultar()} disabled={ocupado}>Consultar agora</Botao>
-      <p className="text-xs mt-3">
+      <p className="text-[14px] mt-3">
         <strong>Outras fontes (como o Publijus) não podem ser consultadas daqui:</strong> elas só enviam publicações para o
         Rito quando querem. O último envio de cada uma está no Relatório das Consultas.
       </p>
@@ -58,17 +59,17 @@ export function RelatorioDasConsultas({ setErro }: { setErro: Aviso }) {
             { id: 'nome', titulo: 'O que é consultado', celula: (a) => a.nome },
             { id: 'ultima', titulo: 'Última vez que deu certo', celula: (a) => (a.consultando ? 'consultando agora' : quando(a.consultado_em)) },
             { id: 'proxima', titulo: 'Próxima', celula: (a) => (r.rotina.ligada ? quando(a.proxima_consulta) : '—') },
-            { id: 'erro', titulo: 'Situação', celula: (a) => (a.ultimo_erro ? <><Pilula tom="urgente">erro</Pilula> {a.ultimo_erro}</> : <Pilula tom="ok">sem erro</Pilula>) },
+            { id: 'erro', titulo: 'Situação', celula: (a) => (a.ultimo_erro ? <><Pilula tom="urgente">erro</Pilula> {a.ultimo_erro}</> : <Pilula tom="suave">sem erro</Pilula>) },
           ]}
         />
-        <p className="text-xs mt-2">
+        <p className="text-[14px] mt-2">
           Processos acompanhados um a um: {r.processos.monitorados}; última consulta {quando(r.processos.ultima_consulta)}
           {r.processos.com_erro ? `; ${r.processos.com_erro} com erro (abra o processo para ver)` : ''}.
         </p>
       </Grupo>
 
       <Grupo titulo="Fontes que enviam publicações">
-        {r.fontes.length === 0 ? <p className="text-xs">Nenhuma fonte além do DJEN.</p> : (
+        {r.fontes.length === 0 ? <p className="text-[14px]">Nenhuma fonte além do DJEN.</p> : (
           <Tabela
             linhas={r.fontes} chave={(f) => f.id} rotulo="fontes"
             colunas={[
@@ -82,7 +83,7 @@ export function RelatorioDasConsultas({ setErro }: { setErro: Aviso }) {
 
       <Grupo titulo="Histórico (as 200 mais recentes)">
         <div className="flex flex-wrap gap-2 mb-2">
-          <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={soErros} onChange={(e) => setSoErros(e.target.checked)} /> Só com erro</label>
+          <label className="flex items-center gap-2 text-[14px]"><input type="checkbox" checked={soErros} onChange={(e) => setSoErros(e.target.checked)} /> Só com erro</label>
           <Botao onClick={carregar}>Atualizar</Botao>
         </div>
         <Tabela
