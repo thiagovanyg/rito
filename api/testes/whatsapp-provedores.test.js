@@ -14,7 +14,7 @@ import { lerWebhook, assinaturaMetaValida } from '../src/wa-provedores.js';
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 let pglite, socket, servidor, base, fecharBanco, falso, baseFalso;
 const pedidos = [];
-const estadoFalso = { evolutionConectada: true };
+const estadoFalso = { evolutionConectada: true, envio: 'ok' };
 
 async function req(metodo, caminho, { corpo, cookie, bruto, cabecalhos = {} } = {}) {
   const res = await fetch(`${base}${caminho}`, {
@@ -47,6 +47,8 @@ before(async () => {
       if (rq.headers.apikey !== 'chave-evo') return json(401, { message: 'Unauthorized' });
       if (rq.url === '/instance/connectionState/escritorio') return json(200, { instance: { instanceName: 'escritorio', state: estadoFalso.evolutionConectada ? 'open' : 'close' } });
       if (rq.url === '/instance/connect/escritorio') return json(200, { code: '2@abc', base64: 'data:image/png;base64,iVBORw0KGgo=' });
+      if (rq.url === '/message/sendText/escritorio' && estadoFalso.envio === 'recusa') return json(400, { message: 'numero invalido' });
+      if (rq.url === '/message/sendText/escritorio' && estadoFalso.envio === 'cai') return rq.socket.destroy();
       if (rq.url === '/message/sendText/escritorio') return json(201, { key: { id: 'EVO123', fromMe: true } });
       if (rq.url === '/webhook/set/escritorio') return json(201, { webhook: rq.headers ? 'ok' : '' });
       if (rq.url === '/message/sendMedia/escritorio' || rq.url === '/message/sendWhatsAppAudio/escritorio') return json(201, { key: { id: 'EVO-MIDIA-1' } });
@@ -178,6 +180,31 @@ test('Evolution e Meta: escritório escolhe o provedor, envia por ele, recebe pe
   await req('PATCH', `/api/whatsapp/inbox/${conversa.id}`, { cookie: dona, corpo: { status: 'resolvida' } });
   await req('POST', caminhoWebhook, { corpo: { ...msgEvo, data: { ...msgEvo.data, key: { ...msgEvo.data.key, id: 'EVO-IN-2' }, message: { conversation: 'oi de novo' } } } });
   assert.ok(await esperar(async () => (await req('GET', `/api/whatsapp/inbox/${conversa.id}`, { cookie: dona })).dados.conversa.status === 'aberta'), 'reabriu');
+
+  // resposta que falha no envio não tira o cliente da fila; sem confirmação do provedor, a tela não afirma que não saiu
+  const naFila = async () => {
+    const inbox = (await req('GET', '/api/whatsapp/inbox', { cookie: dona })).dados;
+    const c = inbox.conversas.find((x) => x.id === conversa.id);
+    assert.equal('ultimo_erro' in c, false, 'o motivo da falha não vai na lista');
+    return [inbox.contadores.aguardando, c.vez, c.ultima_falha];
+  };
+  const mandar = (texto) => req('POST', `/api/whatsapp/conversas/${conversa.id}/responder`, { cookie: dona, corpo: { texto } });
+  assert.deepEqual(await naFila(), [1, 'escritorio', null]);
+  estadoFalso.envio = 'recusa';
+  r = await mandar('Recusada');
+  assert.equal(r.status, 409);
+  assert.match(r.dados.erro, /respondeu HTTP 400/);
+  assert.deepEqual(await naFila(), [1, 'escritorio', 'falhou']);
+  estadoFalso.envio = 'cai';
+  r = await mandar('Sem confirmação');
+  assert.equal(r.status, 409);
+  assert.match(r.dados.erro, /Envio não confirmado.*Confira no celular/);
+  assert.deepEqual(await naFila(), [1, 'escritorio', 'incerta']);
+  const comFalha = (await req('GET', `/api/whatsapp/inbox/${conversa.id}`, { cookie: dona })).dados.mensagens.filter((x) => x.erro);
+  assert.deepEqual(comFalha.map((x) => x.envio_incerto), [false, true]);
+  estadoFalso.envio = 'ok';
+  assert.equal((await mandar('Agora foi')).status, 201);
+  assert.deepEqual(await naFila(), [0, 'cliente', null]);
 
   // vínculo manual com cliente: telefone precisa ser o da conversa
   const outro = await req('POST', '/api/clientes', { cookie: dona, corpo: { nome: 'Outra Pessoa', telefone: '11900001111' } });

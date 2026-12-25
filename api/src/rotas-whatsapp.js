@@ -3,7 +3,7 @@ import { linha, linhas, query } from './db.js';
 import { falha, texto, inteiro, booleano } from './http.js';
 import { exigirAdvogado } from './auth.js';
 import * as wa from './whatsapp.js';
-import { receber, respostaDaEquipe, responder, conversaDoCliente, apresentarMensagem, ultimaMensagemVisivel } from './atendimento.js';
+import { receber, respostaDaEquipe, responder, conversaDoCliente, apresentarMensagem, ultimaMensagemVisivel, avisoDeFalha } from './atendimento.js';
 import { resumoParaCliente, RODAPE } from './resumo.js';
 import { lerIa, apresentarIa, PROVEDORES, gerarTexto, SISTEMA_RESUMO, respostaConfiavel } from './ia.js';
 import { cifrar, podeGuardarSegredos, CONTEXTO } from './segredos.js';
@@ -162,7 +162,7 @@ export async function rotasWhatsapp(req, caminho, corpo, u, params) {
     const t = texto(corpo.texto, { campo: 'a mensagem', max: 4000, obrigatorio: true });
     const msg = await respostaDaEquipe(u.conta_id, Number(r[1]), t, u.id);
     if (!msg) falha(404, 'Conversa não encontrada.');
-    if (msg.erro) falha(409, msg.erro, { mensagem: msg });
+    if (msg.erro) falha(409, avisoDeFalha(msg.erro), { mensagem: msg });
     return [201, { mensagem: msg, saiu_do_radar: true }];
   }
   if ((r = caminho.match(/^\/api\/whatsapp\/conversas\/(\d+)\/assistente$/)) && m === 'POST') {
@@ -219,7 +219,7 @@ export async function rotasWhatsapp(req, caminho, corpo, u, params) {
     const { registrarAuditoria } = await import('./auditoria.js');
     await registrarAuditoria({ usuario: u, acao: 'whatsapp.avisar_cliente', entidade: 'processo', entidadeId: pid,
       depois: { cliente_id: clienteId, mensagem_id: msg.id, erro: !!msg.erro }, req });
-    if (msg.erro) falha(409, msg.erro, { mensagem: msg });
+    if (msg.erro) falha(409, avisoDeFalha(msg.erro), { mensagem: msg });
     return [201, { mensagem: msg, conversa_id: conv.id }];
   }
   return null;

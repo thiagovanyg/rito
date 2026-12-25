@@ -118,7 +118,8 @@ export function requisitar(url, { method = 'GET', headers = {}, corpo, prazoMs =
     req.on('timeout', () => req.destroy(new ErroProvedor('O provedor não respondeu a tempo.', 504)));
     req.on('error', (e) => fim(erro, e instanceof ErroProvedor ? e : new ErroProvedor(e.code === 'EINTERNO'
       ? 'O endereço do provedor aponta para a rede interna (use WA_GATEWAY_PERMITIR_LOCAL=1 se o gateway roda na mesma máquina).'
-      : 'Sem conexão com o provedor.', e.code === 'EINTERNO' ? 400 : 502)));
+      // caiu com o pedido já a caminho: não dá para dizer que não saiu (src/atendimento.js, envioIncerto)
+      : ['ECONNRESET', 'EPIPE'].includes(e.code) ? 'A conexão com o provedor caiu.' : 'Sem conexão com o provedor.', e.code === 'EINTERNO' ? 400 : 502)));
     req.on('close', () => fim(erro, new ErroProvedor('A conexão com o provedor caiu.')));
     req.end(dados || undefined);
   });

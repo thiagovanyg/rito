@@ -178,9 +178,9 @@ export async function rotasCrm(req, caminho, corpo, u) {
     if (!conv) falha(404, 'Este cartão não tem conversa de WhatsApp.');
     if (comCargo(u) && !pode(u.cargo.permissoes, 'whatsapp', 'criar')) falha(403, 'Seu cargo não permite responder no WhatsApp.');
     const t = texto(corpo.texto, { campo: 'a mensagem', max: 4000, obrigatorio: true });
-    const { respostaDaEquipe } = await import('./atendimento.js');
+    const { respostaDaEquipe, avisoDeFalha } = await import('./atendimento.js');
     const msg = await respostaDaEquipe(u.conta_id, conv.id, t, u.id);
-    if (msg.erro) falha(409, msg.erro, { mensagem: msg });
+    if (msg.erro) falha(409, avisoDeFalha(msg.erro), { mensagem: msg });
     await registrarAuditoria({ usuario: u, acao: 'crm.cartao.mensagem', entidade: 'card', entidadeId: card.id, depois: { conversa_id: conv.id }, req });
     return [201, { mensagem: msg }];
   }

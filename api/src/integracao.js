@@ -66,6 +66,8 @@ async function propagarErro(mensagemIds, erro) {
   const ids = mensagemIds.filter(Boolean);
   if (!ids.length) return;
   await query('UPDATE wa_mensagens SET erro = $2 WHERE id = ANY($1::int[]) AND erro IS NULL', [ids, erro]);
+  await query(`UPDATE wa_conversas c SET ultima_saida_em = (SELECT max(m.criado_em) FROM wa_mensagens m WHERE m.conversa_id = c.id AND m.direcao = 'saida' AND m.erro IS NULL)
+    WHERE c.id IN (SELECT conversa_id FROM wa_mensagens WHERE id = ANY($1::int[]))`, [ids]);
   await query(`UPDATE wa_fila SET situacao = 'erro', erro = $2, enviada_em = NULL WHERE mensagem_id = ANY($1::int[]) AND situacao = 'enviada'`, [ids, erro]);
 }
 

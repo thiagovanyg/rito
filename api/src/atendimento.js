@@ -29,7 +29,16 @@ import { atenderNovoContato, iaDoAssistente } from './triagem.js';
 // quem é jurídico E vê todos os processos. Secretaria e quem vê só processos selecionados veem que saiu, sem o texto.
 export const podeLerResumo = (u) => ehJuridico(u) && veTodosProcessos(u);
 const ehResumo = (autor, resumo) => ['ia', 'modelo'].includes(autor) || resumo === true;
-export const apresentarMensagem = (m, u) => (podeLerResumo(u) || m.direcao === 'entrada' || !ehResumo(m.autor, m.resumo_processo)
+// O provedor recebeu o pedido e não confirmou (demora, conexão que caiu no meio): a mensagem PODE ter chegado. A tela pede
+// para conferir no celular antes de repetir, em vez de afirmar que não saiu. Textos de src/wa-provedores.js, src/meta.js e src/integracao.js.
+export const envioIncerto = (erro) => /não respondeu a tempo|conexão com o provedor caiu|cortou a resposta|A Meta não respondeu agora|sem confirmação do painel/i.test(String(erro || ''));
+export const AVISO_ENVIO_INCERTO = 'Envio não confirmado: a mensagem pode ter chegado. Confira no celular antes de mandar de novo.';
+export const avisoDeFalha = (erro) => (envioIncerto(erro) ? AVISO_ENVIO_INCERTO : erro);
+// na lista de conversas: a última mensagem é nossa e não saiu (ou não dá para saber)
+export const falhaDaUltima = (erro) => (!erro ? null : envioIncerto(erro) ? 'incerta' : 'falhou');
+const comFalha = (m) => (m.erro ? { ...m, envio_incerto: envioIncerto(m.erro) } : m);
+export const apresentarMensagem = (m, u) => comFalha(mascararMensagem(m, u));
+const mascararMensagem = (m, u) => (podeLerResumo(u) || m.direcao === 'entrada' || !ehResumo(m.autor, m.resumo_processo)
   ? m : { ...m, texto: '[resumo do processo enviado ao cliente]' });
 // última mensagem na lista de conversas (ultimo_autor + ultimo_resumo vêm da consulta)
 export const ultimaMensagemVisivel = (c, u) => (podeLerResumo(u) || !ehResumo(c.ultimo_autor, c.ultimo_resumo) ? c.ultima_mensagem : '[resumo do processo]');
@@ -111,7 +120,8 @@ export async function responder(contaId, conversa, texto, { autor, usuarioId = n
     await query('UPDATE wa_mensagens SET erro = $2 WHERE id = $1', [m.id, e.message]);
     m.erro = e.message;
   }
-  await query('UPDATE wa_conversas SET ultima_saida_em = now() WHERE id = $1', [conversa.id]);
+  // só o que saiu conta como resposta: com falha, a conversa continua na fila ("Sua vez")
+  if (!m.erro) await query('UPDATE wa_conversas SET ultima_saida_em = now() WHERE id = $1', [conversa.id]);
   return m;
 }
 
@@ -399,8 +409,10 @@ export async function respostaMidiaDaEquipe(contaId, conversaId, midia, usuarioI
     await query('UPDATE wa_mensagens SET erro = $2 WHERE id = $1', [m.id, e.message]);
     m.erro = e.message;
   }
-  await query('UPDATE wa_conversas SET ultima_saida_em = now() WHERE id = $1', [conv.id]);
-  if (!m.erro) await depoisDaEquipeResponder(conv, usuarioId);
+  if (!m.erro) {
+    await query('UPDATE wa_conversas SET ultima_saida_em = now() WHERE id = $1', [conv.id]);
+    await depoisDaEquipeResponder(conv, usuarioId);
+  }
   return { ...m, midia: md };
 }
 

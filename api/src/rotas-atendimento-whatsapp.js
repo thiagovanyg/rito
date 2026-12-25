@@ -9,7 +9,7 @@ import { semAcento, semAcentoSql } from './busca.js';
 import { falha, texto, inteiro, opcao, booleano } from './http.js';
 import { ehJuridico, exigirDono, exigirAdvogado } from './auth.js';
 import * as wa from './whatsapp.js';
-import { receber, garantirSetoresPadrao, chaveTelefone, respostaMidiaDaEquipe, apresentarMensagem, ultimaMensagemVisivel } from './atendimento.js';
+import { receber, garantirSetoresPadrao, chaveTelefone, respostaMidiaDaEquipe, apresentarMensagem, ultimaMensagemVisivel, avisoDeFalha, falhaDaUltima } from './atendimento.js';
 import { prepararMidia, caminhoArquivo } from './wa-midia.js';
 import { registrarAuditoria } from './auditoria.js';
 
@@ -136,10 +136,13 @@ export async function rotasAtendimentoWhatsapp(req, caminho, corpo, u) {
           c.status, c.resolvida_em, c.setor_id, s.nome AS setor_nome, s.cor AS setor_cor,
           c.responsavel_id, resp.nome AS responsavel_nome, c.nao_lidas,
           c.numero_id, num.nome AS numero_nome, num.cor AS numero_cor,
-          ult.texto AS ultima_mensagem, ult.autor AS ultimo_autor, ult.direcao AS ultima_direcao, ult.resumo_processo AS ultimo_resumo,
+          ult.texto AS ultima_mensagem, ult.autor AS ultimo_autor, ult.direcao AS ultima_direcao, ult.resumo_processo AS ultimo_resumo, ult.erro AS ultimo_erro,
+          valeu.direcao AS ultima_direcao_valida,
           (SELECT count(*)::int FROM wa_notas_internas n WHERE n.conversa_id = c.id) AS notas_qtd
        FROM recentes c
-       LEFT JOIN LATERAL (SELECT w.texto, w.autor, w.direcao, w.resumo_processo FROM wa_mensagens w WHERE w.conversa_id = c.id ORDER BY w.id DESC LIMIT 1) ult ON true
+       LEFT JOIN LATERAL (SELECT w.texto, w.autor, w.direcao, w.resumo_processo, w.erro FROM wa_mensagens w WHERE w.conversa_id = c.id ORDER BY w.id DESC LIMIT 1) ult ON true
+       -- de quem é a vez: a resposta que falhou no envio não conta (o cliente continua esperando)
+       LEFT JOIN LATERAL (SELECT w.direcao FROM wa_mensagens w WHERE w.conversa_id = c.id AND (w.direcao = 'entrada' OR w.erro IS NULL) ORDER BY w.id DESC LIMIT 1) valeu ON true
        LEFT JOIN clientes cl ON cl.id = c.cliente_id
        LEFT JOIN wa_setores s ON s.id = c.setor_id
        LEFT JOIN usuarios resp ON resp.id = c.responsavel_id
@@ -147,10 +150,11 @@ export async function rotasAtendimentoWhatsapp(req, caminho, corpo, u) {
        ORDER BY GREATEST(c.ultima_entrada_em, c.ultima_saida_em, c.criado_em) DESC NULLS LAST`,
     );
 
-    const conversas = lista.map((c) => ({
+    const conversas = lista.map(({ ultimo_erro: erro, ultima_direcao_valida: direcao, ...c }) => ({
       ...c,
       ultima_mensagem: ultimaMensagemVisivel(c, u),
-      vez: c.ultima_direcao === 'entrada' ? 'escritorio' : c.ultima_direcao === 'saida' ? 'cliente' : null,
+      vez: direcao === 'entrada' ? 'escritorio' : direcao === 'saida' ? 'cliente' : null,
+      ultima_falha: c.ultima_direcao === 'saida' ? falhaDaUltima(erro) : null,
     }));
 
     // contadores sobre TODAS as conversas (a lista acima para em 200)
@@ -391,7 +395,7 @@ export async function rotasAtendimentoWhatsapp(req, caminho, corpo, u) {
     if (!msg) falha(404, 'Conversa não encontrada.');
     await registrarAuditoria({ usuario: u, acao: 'whatsapp.midia_enviar', entidade: 'wa_conversa', entidadeId: Number(r[1]),
       depois: { midia_id: msg.midia.id, tipo: msg.midia.tipo, tamanho: msg.midia.tamanho, erro: !!msg.erro }, req });
-    if (msg.erro) falha(409, msg.erro, { mensagem: msg });
+    if (msg.erro) falha(409, avisoDeFalha(msg.erro), { mensagem: msg });
     return [201, { mensagem: msg }];
   }
   // GET /api/whatsapp/midias/:id → o arquivo (imagem, áudio e vídeo abrem no navegador; documento baixa)

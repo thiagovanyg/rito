@@ -17,7 +17,7 @@ import { decifrar, CONTEXTO } from './segredos.js';
 import { assinar, postar, validarUrl } from './webhooks.js';
 import { validarValor, valorEmTexto, VINCULOS } from './fluxos.js';
 import { catalogo, fasesDe, gravar, inserirCard } from './rotas-fluxos.js';
-import { automaticasNaHora, chaveTelefone, limiteAutomaticasHora, responder } from './atendimento.js';
+import { automaticasNaHora, chaveTelefone, limiteAutomaticasHora, responder, envioIncerto, AVISO_ENVIO_INCERTO } from './atendimento.js';
 import { limiteHoraPadrao } from './wa-numeros.js';
 import { cadastrarClienteDoCartao, lerConfigAtivacao, pedirDocumentosDoCartao, textoDaLista } from './ativacao.js';
 import { vencimentoAntesDe } from './prazo-cartao.js';
@@ -626,7 +626,7 @@ const PASSOS = {
       throw new Adiar(Math.max(1, intervalo), `Aguardando o intervalo entre mensagens do número "${numero.nome}".`);
     }
     const m = await responder(contaId, conversa, texto.slice(0, 2000), { autor: 'sistema', resumoProcesso: !!amb.card?.processo_id, modelo: modeloMeta });
-    if (m.erro) falha(409, `A mensagem não saiu: ${m.erro}`);
+    if (m.erro) falha(409, envioIncerto(m.erro) ? AVISO_ENVIO_INCERTO : `A mensagem não saiu: ${m.erro}`);
     return { texto: `Mensagem enviada pelo número "${numero.nome}" para o contato de final ${String(conversa.numero || '').slice(-4)}.`,
       extra: { conversa_id: conversa.id, marca, ...(origem ? { origem } : {}) } };
   },
