@@ -9,12 +9,13 @@ import { mensagem } from '../components/fluxos/Modais';
 import { Abas, Botao, Campo, Pilula, Vazio } from '../ui/kit';
 import { confirmar as querMesmo } from '../ui/perguntas';
 import { useAba } from '../lib/endereco';
+import { fusoDoEscritorio } from '../lib/format';
 
 type Aba = 'geral' | 'google' | 'registro';
 type Aviso = { tom: 'ok' | 'erro'; texto: string } | null;
 
-const CAIXA = 'rounded-[22px] bg-[var(--sl-interno)] p-4 space-y-3';
-const quando = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—');
+const CAIXA = 'k-cartao gap-3';
+const quando = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: fusoDoEscritorio() }) : '—');
 const ROTULO_INTEGRACAO: Record<string, string> = {
   google: 'Google (conexão)', google_drive: 'Google Drive', google_agenda: 'Google Agenda', zapsign: 'ZapSign', whatsapp: 'WhatsApp', ia: 'Inteligência artificial',
 };
@@ -70,7 +71,7 @@ function Geral({ status, irPara }: { status: StatusIntegracoes | null; irPara: (
           <div className="space-y-2">
             <span className="k-campo-dica">Últimas falhas (abra o cartão no quadro para ver o passo exato):</span>
             {a.falhas.map((f) => (
-              <div key={f.id} className="rounded-xl bg-white/60 p-3 text-sm">
+              <div key={f.id} className="rounded-[var(--rito-canto)] bg-solido p-3 text-sm">
                 <b>{f.automacao}</b> · {quando(f.criado_em)}{f.card_id ? ` · cartão ${f.card_id}` : ''}
                 <div>{f.erro || 'Sem detalhe.'}</div>
               </div>
@@ -303,15 +304,15 @@ function Registro({ inicial }: { inicial?: string }) {
       {!logs ? <p className="k-sub">Carregando…</p> : logs.length === 0 ? <Vazio icone={ScrollText} titulo="Nada registrado ainda">Aqui aparece cada tentativa das integrações, com a dica de como resolver quando algo falha.</Vazio> : (
         <ul className="space-y-2">
           {logs.map((l) => (
-            <li key={l.id} className="rounded-2xl bg-[var(--sl-interno)] p-3 text-sm space-y-1">
+            <li key={l.id} className="rounded-[var(--rito-canto)] bg-solido p-3 text-sm space-y-1">
               <div className="flex flex-wrap items-center gap-2">
-                {l.nivel === 'erro' ? <AlertTriangle className="w-4 h-4 text-[var(--sem-vermelho,#b3261e)]" /> : <CheckCircle2 className="w-4 h-4 text-[var(--sem-verde,#2e7d32)]" />}
+                {l.nivel === 'erro' ? <AlertTriangle className="w-4 h-4 text-vermelho" /> : <CheckCircle2 className="w-4 h-4 text-verde" />}
                 <b>{ROTULO_INTEGRACAO[l.integracao] || l.integracao}</b> <span className="k-campo-dica">{quando(l.criado_em)}{l.usuario_nome ? ` · ${l.usuario_nome}` : ''}</span>
                 <Pilula tom={l.nivel === 'erro' ? 'urgente' : l.nivel === 'aviso' ? 'alerta' : 'suave'} semPonto>{l.nivel === 'erro' ? 'Erro' : l.nivel === 'aviso' ? 'Aviso' : 'Normal'}</Pilula>
               </div>
               <div><b>Onde:</b> {l.etapa}</div>
               <div>{l.mensagem}</div>
-              {l.dica && l.nivel !== 'info' && <div className="rounded-xl bg-white/70 p-2"><b>Como resolver:</b> {l.dica}</div>}
+              {l.dica && l.nivel !== 'info' && <div className="rounded-[var(--rito-canto)] bg-solido p-2"><b>Como resolver:</b> {l.dica}</div>}
               {Object.keys(l.detalhe || {}).length > 0 && <div className="k-campo-dica">{Object.entries(l.detalhe).map(([k, v]) => `${k}: ${String(v)}`).join(' · ')}</div>}
             </li>
           ))}

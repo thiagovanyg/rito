@@ -17,6 +17,7 @@
   --color-amarelo: var(--sem-amarelo);
   --color-azul: var(--sem-azul);
   --color-verde: var(--sem-verde);
+  --color-caixinha: #cf2a1e; /* caixinha de notificação: a mesma nos dois temas */
 }
 
 @font-face {
@@ -1805,7 +1806,6 @@ html:not(.tema-escuro) .rito-sidebar[data-aberta='true'] { background: color-mix
 html.tema-escuro .rito-sidebar[data-aberta='true'] { background: color-mix(in srgb, var(--rito-solido) 96%, transparent); }
 
 /* ---------- base visual (E14c): topo, e cinzas fracos das telas antigas ---------- */
-html.tema-escuro .bg-\[var\(--r-acento\)\] { background-color: #cf2a1e; }
 .rito-topbar :is(.rito-input, .rito-btn-circulo, .rito-chip-suave, .btn-primario-rito, .seletor-equipe),
 .rito-topbar .k-botao { border-radius: var(--rito-canto); }
 html .rito-topbar :is(.rito-input, .rito-btn-circulo, .rito-chip-suave, .seletor-equipe:not([data-ativo='true'])) {

@@ -9,6 +9,7 @@ import {
 import { Abas, Botao, Campo, Modal, Pilula, Vazio } from '../ui/kit';
 import { mensagem } from '../components/fluxos/Modais';
 import { confirmar } from '../ui/perguntas';
+import { fusoDoEscritorio } from '../lib/format';
 
 const DIAS_SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 const OPERADORES: Record<string, string> = {
@@ -27,7 +28,7 @@ const NOMES_VARIAVEIS: Record<string, string> = {
   'contato.telefone': 'telefone do contato', 'mensagem.texto': 'mensagem recebida', 'intimacao.processo': 'número do processo',
   'intimacao.tribunal': 'tribunal', 'intimacao.tipo': 'tipo da intimação', 'intimacao.data': 'data da publicação',
 };
-const quando = (iso: string) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+const quando = (iso: string) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: fusoDoEscritorio() });
 
 export function AbaAutomacoes({ detalhe }: { detalhe: DetalheFluxo }) {
   const fluxoId = detalhe.fluxo.id;

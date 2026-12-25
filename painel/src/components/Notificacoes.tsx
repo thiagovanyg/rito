@@ -5,7 +5,7 @@ import {
   Bell, BellOff, Briefcase, CalendarClock, CheckCheck, FileText, Gavel, Hourglass, MessageCircle, Receipt, UserPlus, X,
 } from 'lucide-react';
 import { type Notificacao } from '../lib/api';
-import { diffDiasIso } from '../lib/format';
+import { diffDiasIso, fusoDoEscritorio } from '../lib/format';
 import { corDoItem } from '../lib/semaforo';
 import { carregarNotificacoes, marcarNotificacoes, useNotificacoes } from '../lib/notificacoes-estado';
 
@@ -23,7 +23,7 @@ function quandoTexto(q?: string | null): string {
   const min = Math.round((Date.now() - d.getTime()) / 60000);
   if (min >= 0 && min < 60) return min <= 1 ? 'agora' : `${min} min`;
   if (min >= 60 && min < 24 * 60) return `${Math.round(min / 60)} h`;
-  return d.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' }).replace('.', '');
+  return d.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', timeZone: fusoDoEscritorio() }).replace('.', '');
 }
 
 export function Notificacoes({ onAbrir, versao }: { onAbrir: (item: Notificacao) => void; versao?: number }) {
@@ -68,11 +68,11 @@ export function Notificacoes({ onAbrir, versao }: { onAbrir: (item: Notificacao)
         title="Notificações"
         aria-label={naoLidas ? `Notificações (${naoLidas} não lidas)` : 'Notificações'}
         aria-expanded={aberto}
-        className="relative w-9 h-9 rounded-full bg-white rito-btn-circulo border border-black/[0.07] flex items-center justify-center text-neutral-600 hover:border-black/20 hover:text-[#15181e] transition cursor-pointer shrink-0 shadow-[0_1px_2px_rgba(21,24,30,0.03)]"
+        className="relative w-9 h-9 rounded-full bg-solido rito-btn-circulo border border-linha flex items-center justify-center text-apoio hover:border-contorno hover:text-tinta transition cursor-pointer shrink-0 shadow-[0_1px_2px_rgba(21,24,30,0.03)]"
       >
         <Bell className="w-4 h-4" />
         {naoLidas > 0 && (
-          <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-[var(--r-acento)] text-white text-[9.5px] font-bold tabular-nums flex items-center justify-center ring-2 ring-[#f5f5f3] [html.tema-escuro_&]:ring-[#0b0d12]">
+          <span className="absolute -top-1 -right-1 min-w-[19px] h-[19px] px-1 rounded-full bg-caixinha text-white text-[13px] font-bold tabular-nums flex items-center justify-center ring-2 ring-[var(--rito-fundo)]">
             {naoLidas > 99 ? '99+' : naoLidas}
           </span>
         )}

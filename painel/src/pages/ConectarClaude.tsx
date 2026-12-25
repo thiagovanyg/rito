@@ -5,10 +5,11 @@ import { Check, Copy, KeyRound, Plus, Trash2 } from 'lucide-react';
 import { claudeApi, type AcessoClaude, type AcessoCriado, type ConfigClaude } from '../lib/api-mcp';
 import { Botao, Campo, Modal, Pilula } from '../ui/kit';
 import { mensagem } from '../components/fluxos/Modais';
+import { fusoDoEscritorio } from '../lib/format';
 
-const CAIXA = 'rounded-[22px] bg-[var(--sl-interno)] p-4 space-y-3';
+const CAIXA = 'k-cartao gap-3';
 const ROTULO_PAPEL: Record<string, string> = { advogado: 'Advogados', assistente: 'Assistentes jurídicos', estagiario: 'Estagiários', secretaria: 'Secretaria / recepção' };
-const data = (iso?: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : 'nunca');
+const data = (iso?: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: fusoDoEscritorio() }) : 'nunca');
 
 function Copiar({ texto, rotulo = 'Copiar' }: { texto: string; rotulo?: string }) {
   const [feito, setFeito] = useState(false);
@@ -69,7 +70,7 @@ export function AbaConectarClaude({ ehDono }: { ehDono: boolean }) {
     setRevogar(null);
   }
 
-  if (!cfg) return <div className="text-sm text-neutral-500">{msg ? <div className="k-aviso" data-tom="erro">{msg.texto}</div> : 'Carregando...'}</div>;
+  if (!cfg) return <div className="text-sm text-apoio">{msg ? <div className="k-aviso" data-tom="erro">{msg.texto}</div> : 'Carregando...'}</div>;
   const endereco = cfg.endereco ?? '(defina RITO_URL_PUBLICA no servidor)';
   const linhaClaudeCode = novo
     ? `claude mcp add --transport http rito ${endereco} --header "Authorization: Bearer ${novo.token}"`
@@ -77,12 +78,12 @@ export function AbaConectarClaude({ ehDono }: { ehDono: boolean }) {
   const alterouLiberacao = JSON.stringify([...papeis].sort()) !== JSON.stringify([...(cfg.papeis ?? [])].sort()) || JSON.stringify([...cargos].sort()) !== JSON.stringify([...(cfg.cargos ?? [])].sort());
 
   const lista = (itens: AcessoClaude[], comPessoa: boolean) => (
-    <div className="divide-y divide-black/[0.06]">
+    <div className="divide-y divide-linha">
       {itens.map((a) => (
         <div key={a.id} className="py-2.5 flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
-            <div className="text-sm font-semibold">{a.nome}{comPessoa && <span className="font-normal text-neutral-500"> · {a.pessoa}</span>}</div>
-            <div className="text-[11px] text-neutral-500">termina em ••••{a.fim} · criado {data(a.criado_em)} · vence {data(a.expira_em)} · último uso {data(a.ultimo_uso)}</div>
+            <div className="text-sm font-semibold">{a.nome}{comPessoa && <span className="font-normal text-apoio"> · {a.pessoa}</span>}</div>
+            <div className="text-[13px] text-apoio">termina em ••••{a.fim} · criado {data(a.criado_em)} · vence {data(a.expira_em)} · último uso {data(a.ultimo_uso)}</div>
           </div>
           <Botao icone={Trash2} onClick={() => setRevogar(a)}>Revogar</Botao>
         </div>
@@ -149,17 +150,17 @@ export function AbaConectarClaude({ ehDono }: { ehDono: boolean }) {
       </section>
 
       {novo && (
-        <section className="rounded-[22px] p-4 bg-[#dff2ea]/60 border border-[#bde3d3] space-y-2.5">
-          <div className="text-xs font-semibold text-[#174f3d]">Acesso “{novo.acesso.nome}” criado — copie agora: ele não aparece de novo</div>
-          <div className="text-xs text-[#174f3d]">{novo.aviso}</div>
-          <code className="block bg-white px-3 py-1.5 rounded-xl font-mono text-xs border border-black/[0.06] break-all select-all">{novo.token}</code>
+        <section className="rounded-[var(--rito-canto-painel)] p-4 bg-verde/10 border border-verde/30 space-y-2.5">
+          <div className="text-[13px] font-semibold text-verde">Acesso “{novo.acesso.nome}” criado — copie agora: ele não aparece de novo</div>
+          <div className="text-[13px] text-verde">{novo.aviso}</div>
+          <code className="block bg-solido px-3 py-1.5 rounded-[var(--rito-canto)] font-mono text-[13px] border border-linha break-all select-all">{novo.token}</code>
           <div className="flex flex-wrap gap-2">
             <Copiar texto={novo.token} rotulo="Copiar o acesso" />
             <Copiar texto={`Bearer ${novo.token}`} rotulo="Copiar com “Bearer” (claude.ai)" />
             <Botao onClick={() => setNovo(null)}>Já guardei</Botao>
           </div>
-          <div className="text-xs font-semibold text-[#174f3d] pt-1">No Claude Code, cole no terminal:</div>
-          <code className="block bg-white px-3 py-1.5 rounded-xl font-mono text-xs border border-black/[0.06] break-all select-all">{linhaClaudeCode}</code>
+          <div className="text-[13px] font-semibold text-verde pt-1">No Claude Code, cole no terminal:</div>
+          <code className="block bg-solido px-3 py-1.5 rounded-[var(--rito-canto)] font-mono text-[13px] border border-linha break-all select-all">{linhaClaudeCode}</code>
           <Copiar texto={linhaClaudeCode} rotulo="Copiar o comando" />
         </section>
       )}
@@ -186,7 +187,7 @@ export function AbaConectarClaude({ ehDono }: { ehDono: boolean }) {
         <ol className="list-decimal pl-5 text-sm space-y-1.5">
           <li>Crie um acesso acima e copie o texto que aparece (só aparece uma vez).</li>
           <li><b>Claude Code</b> (terminal): cole o comando mostrado ao criar o acesso.</li>
-          <li><b>claude.ai ou Claude Desktop</b>: Configurações › Conectores › Adicionar conector personalizado. Em “URL”, coloque <code className="font-mono text-xs">{endereco}</code>; em “Cabeçalhos de solicitação”, nome <code className="font-mono text-xs">Authorization</code> e valor <code className="font-mono text-xs">Bearer</code>, um espaço e o acesso.</li>
+          <li><b>claude.ai ou Claude Desktop</b>: Configurações › Conectores › Adicionar conector personalizado. Em “URL”, coloque <code className="font-mono text-[13px]">{endereco}</code>; em “Cabeçalhos de solicitação”, nome <code className="font-mono text-[13px]">Authorization</code> e valor <code className="font-mono text-[13px]">Bearer</code>, um espaço e o acesso.</li>
           <li>Pergunte, por exemplo: “quais prazos vencem esta semana?”.</li>
         </ol>
         <p className="k-campo-dica">Quem tiver o acesso vê o que você vê. Em plano de equipe (Team ou Enterprise), o conector é compartilhado por todos da organização: use o Claude Code, ou uma conta individual. Se perder o acesso, revogue e crie outro.</p>

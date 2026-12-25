@@ -119,7 +119,7 @@ export function SeletorEquipe() {
           onClick={() => escolher(null)}
           aria-label="Limpar o filtro de equipe"
           title="Limpar o filtro (todas as equipes)"
-          className="rounded-full p-1 hover:bg-recuo-forte cursor-pointer"
+          className="rounded-[var(--rito-canto)] p-1 hover:bg-recuo-forte cursor-pointer"
         >
           <X className="w-3 h-3" />
         </button>

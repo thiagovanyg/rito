@@ -216,7 +216,7 @@ export function CobrancaDoCaso({ sessao, caso, onAviso, onErro }: { sessao: Sess
               <>
                 <input value={v.valor} onChange={(e) => setValores(valores.map((x, j) => (j === i ? { ...x, valor: e.target.value } : x)))} inputMode="decimal" className={`${INPUT} w-32! text-right tabular-nums`} aria-label={`Valor da hora de ${v.usuario_nome}`} />
                 <span className="text-apoio">/h</span>
-                <button type="button" onClick={() => setValores(valores.filter((_, j) => j !== i))} className="p-1.5 rounded-full hover:bg-vermelho/10 text-apoio cursor-pointer" aria-label={`Remover ${v.usuario_nome}`}><Trash2 className="w-3.5 h-3.5" /></button>
+                <button type="button" onClick={() => setValores(valores.filter((_, j) => j !== i))} className="p-1.5 rounded-[var(--rito-canto)] hover:bg-recuo text-apoio cursor-pointer" aria-label={`Remover ${v.usuario_nome}`}><Trash2 className="w-3.5 h-3.5" /></button>
               </>
             ) : (
               <span className="tabular-nums">{formatarReais(lerReais(v.valor))}/h</span>

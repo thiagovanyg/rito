@@ -12,7 +12,7 @@ import { mensagem } from '../components/fluxos/Modais';
 import { confirmar } from '../ui/perguntas';
 import { dataDoMomento } from '../lib/format';
 
-const CAIXA = 'rounded-[22px] bg-[var(--sl-interno)] p-4 space-y-3';
+const CAIXA = 'k-cartao gap-3';
 const ROTULO_ORIGEM: Record<string, string> = { teste: 'Teste', automacao: 'Automação', manual: 'Manual', whatsapp: 'WhatsApp' };
 const ROTULO_SITUACAO: Record<string, string> = { ok: 'Concluída', erro: 'Com erro', recusada: 'Recusada pela IA', rodando: 'Rodando' };
 const DICA_TIPO: Record<TipoAgente, string> = {
@@ -175,7 +175,7 @@ function EditorAgente({ agente, opcoes, dono, onMudouProvedor, onFechar, onSalvo
         {passo === 0 && (
           <div className="grid gap-3">
             {(Object.keys(opcoes.tipos) as TipoAgente[]).map((t) => (
-              <button key={t} type="button" data-ativo={tipo === t} onClick={() => escolherTipo(t)} className="text-left rounded-2xl border border-black/10 p-4 data-[ativo=true]:border-black data-[ativo=true]:bg-white">
+              <button key={t} type="button" data-ativo={tipo === t} onClick={() => escolherTipo(t)} className="text-left rounded-[var(--rito-canto)] border border-contorno p-4 data-[ativo=true]:border-tinta data-[ativo=true]:bg-recuo">
                 <b>{opcoes.tipos[t]}</b><br /><span className="k-campo-dica">{DICA_TIPO[t]}</span>
               </button>
             ))}
@@ -442,7 +442,7 @@ function Resultado({ r }: { r: ResultadoAgente }) {
               <ul className="text-[13px] list-disc pl-5">{naoVerif.map((n, i) => <li key={i}><code>{n.trecho}</code> — {n.motivo}</li>)}</ul>
             </div>
           ) : <p className="k-campo-dica">Todas as citações encontradas foram conferidas.</p>}
-          <details><summary className="text-[13px] cursor-pointer">Ver o início do texto</summary><pre className="whitespace-pre-wrap text-[12.5px] mt-2">{r.texto}</pre></details>
+          <details><summary className="text-[13px] cursor-pointer">Ver o início do texto</summary><pre className="whitespace-pre-wrap text-[13px] mt-2">{r.texto}</pre></details>
         </>
       )}
       {r.saidaTipo === 'resposta' && (

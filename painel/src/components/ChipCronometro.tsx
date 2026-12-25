@@ -10,9 +10,9 @@ export function ChipCronometro({ usuarioId, onAbrir }: { usuarioId: number; onAb
       type="button"
       onClick={onAbrir}
       title={crono.rodando ? 'Cronômetro rodando: abrir Horas' : 'Cronômetro pausado: abrir Horas'}
-      className="inline-flex items-center gap-1.5 rounded-full bg-white border border-black/[0.07] px-3 h-9 text-xs font-semibold tabular-nums text-[#1c2026] hover:border-[#e07a5f] transition cursor-pointer"
+      className="inline-flex items-center gap-1.5 rounded-full bg-solido border border-linha px-3 h-9 text-[13px] font-semibold tabular-nums text-tinta hover:border-tinta transition cursor-pointer"
     >
-      <Timer className={`w-3.5 h-3.5 ${crono.rodando ? 'text-[#e07a5f] animate-pulse' : 'text-neutral-400'}`} />
+      <Timer className={`w-3.5 h-3.5 ${crono.rodando ? 'text-apoio animate-pulse' : 'text-apoio'}`} />
       {formatarRelogio(crono.ms)}
     </button>
   );
