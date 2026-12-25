@@ -1961,6 +1961,7 @@ test('clientes: CNPJ alfanumérico (IN RFB 2.229/2024) e numérico na criação,
   assert.deepEqual(b2.map((c) => c.id), [pj.corpo.cliente.id]);
 });
 
+// as datas seguem o "hoje" do escritório (Manaus): com o do banco (UTC), falhava das 20h à meia-noite
 test('jurimetria da carteira: agrega números, respeita o papel e não vaza nome/CPF nem detalhe', async () => {
   // escritório próprio, para números determinísticos (a RLS isola dos outros escritórios dos testes)
   const J = sessao();
@@ -1982,7 +1983,7 @@ test('jurimetria da carteira: agrega números, respeita o papel e não vaza nome
   async function proc(n, { tribunal, classe, valor, sigilo, ajuiz, arquivado = null, criado }) {
     const [p] = await comoDono(
       `INSERT INTO processos (conta_id, numero_cnj, numero_limpo, segmento, tribunal, classe_codigo, valor_causa, nivel_sigilo, data_ajuizamento, arquivado_em, criado_em)
-       VALUES ($1, $2, $3, 4, $4, $5, $6, $7, current_date - $8::int, ${arquivado}, now() - ($9::int * interval '1 day')) RETURNING id`,
+       VALUES ($1, $2, $3, 4, $4, $5, $6, $7, (now() AT TIME ZONE 'America/Manaus')::date - $8::int, ${arquivado}, now() - ($9::int * interval '1 day')) RETURNING id`,
       [contaJ, `J-${n}`, `J000000000000000000${n}`, tribunal, classe, valor, sigilo, ajuiz, criado]);
     return p.id;
   }
@@ -2003,12 +2004,12 @@ test('jurimetria da carteira: agrega números, respeita o papel e não vaza nome
 
   // prazos: 2 cumpridos, 1 perdido (2/3 = 66,7% no prazo); abertos vencendo em +3, +20 e +40 dias
   await comoDono(`INSERT INTO prazos (conta_id, processo_id, descricao, vencimento, situacao) VALUES
-    ($1, $2, 'Contestação', current_date - 5, 'cumprido'),
-    ($1, $2, 'Réplica', current_date - 2, 'cumprido'),
-    ($1, $2, 'Recurso perdido', current_date - 1, 'perdido'),
-    ($1, $2, 'Vence em 3', current_date + 3, 'aberto'),
-    ($1, $2, 'Vence em 20', current_date + 20, 'aberto'),
-    ($1, $2, 'Vence em 40', current_date + 40, 'aberto')`, [contaJ, p1]);
+    ($1, $2, 'Contestação', (now() AT TIME ZONE 'America/Manaus')::date - 5, 'cumprido'),
+    ($1, $2, 'Réplica', (now() AT TIME ZONE 'America/Manaus')::date - 2, 'cumprido'),
+    ($1, $2, 'Recurso perdido', (now() AT TIME ZONE 'America/Manaus')::date - 1, 'perdido'),
+    ($1, $2, 'Vence em 3', (now() AT TIME ZONE 'America/Manaus')::date + 3, 'aberto'),
+    ($1, $2, 'Vence em 20', (now() AT TIME ZONE 'America/Manaus')::date + 20, 'aberto'),
+    ($1, $2, 'Vence em 40', (now() AT TIME ZONE 'America/Manaus')::date + 40, 'aberto')`, [contaJ, p1]);
 
   r = await J('GET', '/api/jurimetria');
   assert.equal(r.status, 200, JSON.stringify(r.corpo));

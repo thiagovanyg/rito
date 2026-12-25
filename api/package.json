@@ -14,7 +14,7 @@
     "backup": "node --env-file-if-exists=.env scripts/backup.js",
     "restaurar": "node --env-file-if-exists=.env scripts/restaurar.js",
     "seed": "node --env-file-if-exists=.env scripts/seed.js",
-    "test": "node --test --test-concurrency=1 \"testes/*.test.js\"",
+    "test": "node --import ./testes/sem-rede.mjs --test --test-concurrency=1 \"testes/*.test.js\"",
     "banco-local": "node scripts/banco-local.js",
     "legislacao": "node --env-file-if-exists=.env scripts/baixar-legislacao.js",
     "segredos:trocar": "node --env-file-if-exists=.env scripts/trocar-chave-segredos.js"
