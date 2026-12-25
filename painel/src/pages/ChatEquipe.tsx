@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { contem } from '../lib/busca';
 import { Building2, Send, Trash2, UsersRound, ArrowLeft } from 'lucide-react';
 import { useCelular } from '../lib/celular';
+import { usePorConversa } from '../lib/porConversa';
 import { abrirItem, fecharItem, useTextoDoItem } from '../lib/endereco';
 import { chatApi, ErroApi, type MensagemChat, type SalaChat, type SessaoRito } from '../lib/api';
 import { Avatar, Busca, Pagina, Topo, Vazio } from '../ui/kit';
@@ -26,7 +27,10 @@ export function PaginaChatEquipe({ sessao, onLidas }: { sessao: SessaoRito; onLi
   const sala = celular ? noEndereco : salaEscolhida;
   const abrirSala = (s: string) => (celular ? abrirItem('conversa', s) : setSala(s));
   const [msgs, setMsgs] = useState<MensagemChat[]>([]);
-  const [textoMsg, setTextoMsg] = useState('');
+  // o que ainda não saiu fica preso à sala em que foi escrito (lib/porConversa.ts)
+  const [textoMsg, setTextoMsg] = usePorConversa(sala, '');
+  const salaAberta = useRef(sala);
+  salaAberta.current = sala;
   const [busca, setBusca] = useState('');
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
@@ -64,7 +68,8 @@ export function PaginaChatEquipe({ sessao, onLidas }: { sessao: SessaoRito; onLi
     setErro(null);
     try {
       const r = await chatApi.enviar(sala, t);
-      setMsgs((m) => [...m, r.mensagem]);
+      // trocou de sala enquanto enviava: a mensagem não entra na conversa errada
+      if (salaAberta.current === sala) setMsgs((m) => [...m, r.mensagem]);
       setTextoMsg('');
       void carregarSalas();
     } catch (err) {

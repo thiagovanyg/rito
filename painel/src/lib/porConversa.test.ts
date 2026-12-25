@@ -26,3 +26,9 @@ test('anexo tirado fica vazio, sem voltar ao anterior', () => {
   const m = trocarDe(trocarDe<string | null>({}, 1, 'contrato.pdf', null), 1, null, null);
   assert.equal(daConversa(m, 1, null), null);
 });
+
+test('no chat interno cada sala guarda o seu', () => {
+  const m = trocarDe({}, 'escritorio', 'para todos', '');
+  assert.equal(daConversa(m, 'escritorio', ''), 'para todos');
+  assert.equal(daConversa(m, 'p:2', ''), '');
+});
