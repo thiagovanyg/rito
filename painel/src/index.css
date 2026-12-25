@@ -1211,9 +1211,7 @@ html.tema-escuro main .bg-white {
 }
 
 html.tema-escuro main .bg-\[\#faf9f7\],
-html.tema-escuro main .bg-\[\#f7f6f3\],
 html.tema-escuro main .bg-\[\#f6f5f2\],
-html.tema-escuro main .bg-\[\#f5f4f1\],
 html.tema-escuro main .bg-\[\#f3f1ec\] {
   background-color: var(--rito-recuo);
 }
@@ -1712,16 +1710,13 @@ html.tema-escuro main .bg-rose-100 { background-color: rgba(224, 96, 107, 0.13);
 html.tema-escuro main .border-red-200,
 html.tema-escuro main .border-rose-200,
 html.tema-escuro main .border-red-300 { border-color: rgba(224, 96, 107, 0.3); }
-html.tema-escuro main .text-red-500,
 html.tema-escuro main .text-red-600,
 html.tema-escuro main .text-red-700,
 html.tema-escuro main .text-red-800,
-html.tema-escuro main .text-red-900,
 html.tema-escuro main .text-rose-600,
 html.tema-escuro main .text-rose-700,
 html.tema-escuro main .text-rose-800 { color: #f08a93; }
-html.tema-escuro main .bg-amber-50,
-html.tema-escuro main .bg-amber-100 { background-color: rgba(234, 165, 79, 0.12); }
+html.tema-escuro main .bg-amber-50 { background-color: rgba(234, 165, 79, 0.12); }
 html.tema-escuro main .border-amber-200,
 html.tema-escuro main .border-amber-300 { border-color: rgba(234, 165, 79, 0.3); }
 html.tema-escuro main .text-amber-600,
@@ -1741,38 +1736,14 @@ html.tema-escuro main .bg-indigo-100 { background-color: rgba(150, 165, 255, 0.1
 html.tema-escuro main .border-indigo-200 { border-color: rgba(150, 165, 255, 0.3); }
 html.tema-escuro main .text-indigo-500,
 html.tema-escuro main .text-indigo-600,
-html.tema-escuro main .text-indigo-700,
-html.tema-escuro main .text-blue-800 { color: #b4c0ff; }
+html.tema-escuro main .text-indigo-700 { color: #b4c0ff; }
 html.tema-escuro main .bg-\[\#fdf0d5\],
-html.tema-escuro main .bg-\[\#fef3d6\],
-html.tema-escuro main .bg-\[\#fdf6e7\],
-html.tema-escuro main .bg-\[\#fef0d7\],
-html.tema-escuro main .bg-\[\#fff3c4\],
-html.tema-escuro main .bg-\[\#fef7dc\] { background-color: rgba(234, 165, 79, 0.12); }
-html.tema-escuro main .text-\[\#8a5a10\],
-html.tema-escuro main .text-\[\#8a5a00\],
-html.tema-escuro main .text-\[\#7a4d0e\] { color: #f0c27a; }
-html.tema-escuro main .border-\[\#f1dfb5\],
-html.tema-escuro main .border-\[\#f6d49b\] { border-color: rgba(234, 165, 79, 0.3); }
-html.tema-escuro main .bg-\[\#dde9fb\],
-html.tema-escuro main .bg-\[\#e3ecfb\],
-html.tema-escuro main .bg-\[\#e4e9fb\],
-html.tema-escuro main .bg-\[\#eef2ff\],
-html.tema-escuro main .bg-\[\#eef4fd\] { background-color: rgba(150, 165, 255, 0.12); }
-html.tema-escuro main .text-\[\#28538e\],
-html.tema-escuro main .text-\[\#24457a\],
-html.tema-escuro main .text-\[\#2f3f8f\],
-html.tema-escuro main .text-\[\#1f4276\] { color: #b4c0ff; }
-html.tema-escuro main .border-\[\#bdd4f7\],
-html.tema-escuro main .border-\[\#bfd3f3\],
-html.tema-escuro main .bg-\[\#bdd4f7\],
-html.tema-escuro main .bg-\[\#bfd3f3\] { border-color: rgba(150, 165, 255, 0.3); }
+html.tema-escuro main .bg-\[\#fef3d6\] { background-color: rgba(234, 165, 79, 0.12); }
+html.tema-escuro main .text-\[\#8a5a00\] { color: #f0c27a; }
+html.tema-escuro main .bg-\[\#e3ecfb\] { background-color: rgba(150, 165, 255, 0.12); }
 /* Honorários: card "Recebido" (degradê creme) e barra "em aberto" (coral) no tom do painel */
 main .from-\[\#fef7dc\] { background: #ffffff; }
-html.tema-escuro main .from-\[\#fef7dc\] { background: rgba(255, 255, 255, 0.035); border-color: rgba(255, 255, 255, 0.07); }
 main .from-\[\#e07a5f\]\/25 { background-image: linear-gradient(to top, rgba(23, 25, 30, 0.08), rgba(23, 25, 30, 0.02)); }
-html.tema-escuro main .from-\[\#e07a5f\]\/25 { background-image: linear-gradient(to top, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02)); }
-html.tema-escuro main .from-emerald-500\/20 { background-image: linear-gradient(to top, rgba(92, 184, 142, 0.18), rgba(92, 184, 142, 0.04)); }
 
 /* =========================================================
    Redesign dez/2026: títulos das telas antigas no tamanho do kit (ui/kit.css)
@@ -1794,20 +1765,16 @@ main h1.text-2xl + p { font-size: 14px; margin-top: 8px; }
 /* Modo noturno: cinzas e tons pastéis fixos das telas antigas ficavam ilegíveis no fundo escuro */
 html.tema-escuro main .text-neutral-800,
 html.tema-escuro main .text-neutral-700,
-html.tema-escuro main .text-\[\#17191e\],
-html.tema-escuro main .text-\[\#4d5363\] { color: #e9e8e4; }
+html.tema-escuro main .text-\[\#17191e\] { color: #e9e8e4; }
 html.tema-escuro main .text-neutral-600 { color: #d2d4d9; }
 html.tema-escuro main .text-neutral-500 { color: #b4b8c0; }
 html.tema-escuro main .text-neutral-400 { color: #9da1aa; }
 html.tema-escuro main .text-neutral-300 { color: #80848d; }
 html.tema-escuro main .hover\:text-\[\#1c2026\]:hover,
-html.tema-escuro main .hover\:text-\[\#17191e\]:hover,
 html.tema-escuro main .hover\:text-\[\#15181e\]:hover { color: #ffffff; }
 html.tema-escuro main .bg-neutral-50,
 html.tema-escuro main .bg-neutral-100,
 html.tema-escuro main .bg-\[\#faf9f6\],
-html.tema-escuro main .bg-\[\#f1efe9\],
-html.tema-escuro main .bg-\[\#f3f2ee\],
 html.tema-escuro main .bg-\[\#f5f5f3\] { background-color: rgba(255, 255, 255, 0.07); }
 html.tema-escuro main .hover\:bg-neutral-50:hover,
 html.tema-escuro main .hover\:bg-neutral-100:hover,
@@ -1823,25 +1790,20 @@ html.tema-escuro main .text-\[\#174f3d\],
 html.tema-escuro main .text-\[\#1e6a52\] { color: #8fd8aa; }
 html.tema-escuro main .border-\[\#bde3d3\] { border-color: rgba(108, 194, 140, 0.3); }
 html.tema-escuro main .bg-\[\#fde5dd\],
-html.tema-escuro main .bg-\[\#fff6f2\],
-html.tema-escuro main .bg-\[\#f8eadc\] { background-color: rgba(240, 122, 92, 0.16); }
+html.tema-escuro main .bg-\[\#fff6f2\] { background-color: rgba(240, 122, 92, 0.16); }
 html.tema-escuro main .text-\[\#b54e35\],
 html.tema-escuro main .text-\[\#8a3f2c\],
-html.tema-escuro main .text-\[\#6f351e\],
 html.tema-escuro main .text-\[\#c46247\] { color: #f5a088; }
 html.tema-escuro main .bg-\[\#fef3d6\],
 html.tema-escuro main .bg-\[\#fdf0d5\] { background-color: rgba(234, 165, 79, 0.16); }
-html.tema-escuro main .text-\[\#8a5a00\],
-html.tema-escuro main .text-\[\#7a4d0e\] { color: #f0c07a; }
+html.tema-escuro main .text-\[\#8a5a00\] { color: #f0c07a; }
 html.tema-escuro main .bg-indigo-50 { background-color: rgba(160, 170, 255, 0.14); }
 html.tema-escuro main .text-indigo-700 { color: #c3c9ff; }
-html.tema-escuro main .bg-\[\#1c2026\],
-html.tema-escuro main .bg-\[\#17191e\] { background-color: #f1efeb; color: #16181d; }
+html.tema-escuro main .bg-\[\#1c2026\] { background-color: #f1efeb; color: #16181d; }
 html.tema-escuro main .bg-\[\#1c2026\] .text-white\/75,
 html.tema-escuro main .bg-\[\#1c2026\] .text-white\/70,
 html.tema-escuro main .bg-\[\#1c2026\] .text-white\/60 { color: rgba(22, 24, 29, 0.7); }
-html.tema-escuro main .bg-\[\#1c2026\] .text-white,
-html.tema-escuro main .bg-\[\#17191e\] .text-white { color: inherit; }
+html.tema-escuro main .bg-\[\#1c2026\] .text-white { color: inherit; }
 html.tema-escuro main .hover\:bg-neutral-800:hover { background-color: #ffffff; }
 
 /* barra lateral aberta por cima do conteúdo: fundo quase opaco para o texto de trás não atrapalhar */
