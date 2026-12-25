@@ -234,6 +234,8 @@ export interface ProcessoResumo {
   id: number;
   /** só vem na tela do processo, para quem vê o valor; null = ninguém preencheu */
   valor_causa_centavos?: number | null;
+  /** só vem na tela do processo, para quem vê o Financeiro; null = ninguém preencheu */
+  honorarios_estimados_centavos?: number | null;
   /** equipe do escritório (setor) em que o processo está; null = sem equipe */
   equipe_id?: number | null;
   /** o mais recente entre o DataJud e a publicação no DJEN (só na lista) */
@@ -371,6 +373,17 @@ export interface MembroEquipe {
   cargo_cor?: string | null;
 }
 
+/** uma parcela do contrato parcelado ou um mês do mensal; valores nulos quando o cargo não vê dinheiro */
+export interface Cobranca {
+  id: number;
+  ordem: number;
+  valor_centavos: number;
+  vencimento: string | null;
+  pago_centavos: number;
+  falta_centavos: number;
+  situacao: 'paga' | 'aberta' | 'atrasada' | 'cancelada';
+}
+
 export interface Honorario {
   id: number;
   cliente_id: number;
@@ -378,7 +391,7 @@ export interface Honorario {
   processo_id: number | null;
   numero_cnj: string | null;
   descricao: string;
-  modalidade: 'fixo' | 'parcelado' | 'exito' | 'fatura';
+  modalidade: 'fixo' | 'parcelado' | 'mensal' | 'exito' | 'fatura';
   valor_total_centavos: number;
   recebido_centavos: number;
   em_aberto_centavos: number;
@@ -388,6 +401,11 @@ export interface Honorario {
   vencimento: string | null;
   situacao: 'aberto' | 'quitado' | 'cancelado';
   atrasado: boolean;
+  /** só o que já venceu (num parcelado, não é o saldo todo) */
+  atrasado_centavos: number;
+  proximo_vencimento: string | null;
+  /** só parcelado e mensal */
+  cobrancas: Cobranca[] | null;
   observacoes: string | null;
   criado_em: string;
 }
@@ -398,6 +416,8 @@ export interface ResumoHonorarios {
   em_aberto_centavos: number;
   atrasado_centavos: number;
   percentual_recebido: number;
+  /** há mais contratos do que os que vieram na lista */
+  lista_incompleta?: boolean;
 }
 
 export interface DocumentoArquivo {
@@ -834,12 +854,23 @@ export const honorariosApi = {
     api<{ honorarios: Honorario[]; resumo: ResumoHonorarios }>(
       `/api/honorarios${clienteId ? `?cliente=${clienteId}` : ''}`,
     ),
+  doProcesso: (processoId: number) => api<{ honorarios: Honorario[] }>(`/api/honorarios?processo=${processoId}`),
+  obter: (id: number) => api<{ honorario: Honorario }>(`/api/honorarios/${id}`),
+  editar: (id: number, dados: { descricao?: string; percentual_exito?: number | null; valor_total_centavos?: number; vencimento?: string | null; situacao?: 'cancelado' }) =>
+    api<{ honorario: Honorario }>(`/api/honorarios/${id}`, { method: 'PATCH', body: dados }),
+  mudarParcela: (id: number, parcelaId: number, dados: { valor_centavos?: number; vencimento?: string }) =>
+    api<{ honorario: Honorario }>(`/api/honorarios/${id}/parcelas/${parcelaId}`, { method: 'PATCH', body: dados }),
+  acrescentarMeses: (id: number, dados: { meses: number; valor_centavos?: number }) =>
+    api<{ honorario: Honorario }>(`/api/honorarios/${id}/parcelas`, { method: 'POST', body: dados }),
+  encerrar: (id: number, dados: { a_partir_de: string }) => api<{ honorario: Honorario }>(`/api/honorarios/${id}/encerrar`, { method: 'POST', body: dados }),
   criar: (dados: {
     cliente_id: number;
     processo_id?: number;
     descricao: string;
-    modalidade: 'fixo' | 'parcelado' | 'exito';
-    valor_total_centavos: number;
+    modalidade: 'fixo' | 'parcelado' | 'mensal' | 'exito';
+    valor_total_centavos?: number;
+    /** mensal: o valor de cada mês (o total é a soma) */
+    valor_parcela_centavos?: number;
     parcelas?: number;
     percentual_exito?: number;
     vencimento?: string;
@@ -849,6 +880,7 @@ export const honorariosApi = {
     id: number,
     dados: {
       valor_centavos: number;
+      parcela_id?: number;
       data_pagamento?: string;
       forma?: 'pix' | 'transferencia' | 'boleto' | 'cartao' | 'dinheiro' | 'outro';
       observacoes?: string;

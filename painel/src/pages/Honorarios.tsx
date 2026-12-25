@@ -28,7 +28,7 @@ function formatarReais(centavos: number): string {
 
 const ROTULO_MODALIDADE: Record<Honorario['modalidade'], string> = {
   fixo: 'Fixo',
-  parcelado: 'Parcelado',
+  parcelado: 'Parcelado', mensal: 'Mensal',
   exito: 'Êxito',
   fatura: 'Fatura',
 };

@@ -76,7 +76,7 @@ test('nenhuma permissão muda: cada tela antiga abre para quem abria, e só para
 /** tudo o que se alcança clicando no menu desta pessoa (itens e abas) */
 const noMenu = (s: Sessao) => new Set(itensDoMenu(montarMenu(s, [{ id: 1, nome: 'Q', setor: 'comercial' }])).flatMap((i) => i.telas));
 // telas que se alcançam por dentro de outra (botão ou aba interna)
-const POR_DENTRO: Partial<Record<SecaoDestino, SecaoDestino>> = { peticoes: 'pecas', despesas: 'recebimentos', faturamento: 'recebimentos' };
+const POR_DENTRO: Partial<Record<SecaoDestino, SecaoDestino>> = { peticoes: 'pecas', recebimentos: 'financeiro', despesas: 'financeiro', faturamento: 'financeiro' };
 
 test('tudo o que a pessoa via continua alcançável pelo menu, e o menu não mostra o que ela não abre', () => {
   for (const [nome, s] of CENARIOS) {
@@ -99,7 +99,7 @@ test('o menu de cada papel', () => {
     ['Controladoria', 'Publicações: intimacoes'],
     ['Comercial', 'Atendimento: whatsapp assistente contatos'],
     ['Operacional', 'Jurisprudência: jurisprudencia'],
-    ['Financeiro', 'Visão geral: financeiro', 'Contratos e honorários: honorarios', 'Recebimentos e despesas: recebimentos'],
+    ['Financeiro', 'Visão geral: financeiro', 'Contratos e honorários: honorarios'],
     ['Administrativo', 'Gerenciar usuários: equipes equipe cargos auditoria', 'Quadros e automações: quadros', 'Integrações: integracoes',
       'Inteligência artificial: agentes ia-assistente ia-atendimento'],
     ['Configurações'],
@@ -131,8 +131,8 @@ test('endereços que mudaram de lugar marcam o item certo do menu', () => {
   const m = montarMenu(sessao('dono'), []);
   const onde: Array<[SecaoDestino, string]> = [
     ['bases', 'processos'], ['peticoes', 'documentos'], ['drive', 'documentos'], ['campanhas', 'dashboards'], ['jurimetria', 'dashboards'],
-    ['contatos', 'atendimento'], ['atendimento-whatsapp', 'atendimento'], ['prazos', 'prazos'], ['despesas', 'recebimentos'],
-    ['faturamento', 'recebimentos'], ['conexoes', 'integracoes'], ['pedagio', 'configuracoes'], ['equipe', 'usuarios'],
+    ['contatos', 'atendimento'], ['atendimento-whatsapp', 'atendimento'], ['prazos', 'prazos'], ['despesas', 'financeiro'], ['recebimentos', 'financeiro'],
+    ['faturamento', 'financeiro'], ['conexoes', 'integracoes'], ['pedagio', 'configuracoes'], ['equipe', 'usuarios'],
   ];
   for (const [tela, chave] of onde) assert.equal(itemDaTela(m, tela)?.chave, chave, tela);
   assert.equal(itemDaTela(m, 'conta'), null);

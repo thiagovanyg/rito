@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import {
   BookOpen, Bot, Briefcase, BriefcaseBusiness, Building2, CalendarDays, ChartNoAxesCombined, ChevronDown, FileSignature, FileText,
-  Handshake, House, Landmark, ListChecks, LogOut, Menu as IconeMenu, MessageCircle, MessagesSquare, Newspaper, Plug, Receipt, Scale,
+  Handshake, House, Landmark, ListChecks, LogOut, Menu as IconeMenu, MessageCircle, MessagesSquare, Newspaper, Plug, Scale,
   Settings, ShieldCheck, SquareKanban, TriangleAlert, UserCog, Users, Wallet, Workflow, X,
 } from 'lucide-react';
 import { caixinhaDaSecao, itensDoMenu, secaoTemItem, type Caixinha, type ChaveSecao, type ItemMenu, type Menu, type SecaoMenu } from '../lib/menu';
@@ -16,7 +16,7 @@ type Icone = ComponentType<{ className?: string }>;
 const ICONE_ITEM: Record<string, Icone> = {
   home: House, dashboards: ChartNoAxesCombined, agenda: CalendarDays, prazos: ListChecks,
   clientes: Users, processos: Scale, documentos: FileText, chat: MessagesSquare, publicacoes: Newspaper,
-  atendimento: MessageCircle, jurisprudencia: BookOpen, financeiro: Wallet, contratos: FileSignature, recebimentos: Receipt,
+  atendimento: MessageCircle, jurisprudencia: BookOpen, financeiro: Wallet, contratos: FileSignature,
   usuarios: UserCog, quadros: Workflow, integracoes: Plug, ia: Bot, configuracoes: Settings,
 };
 export const iconeDoItem = (i: ItemMenu): Icone => (i.quadro !== undefined ? DESENHO_DO_QUADRO[i.icone ?? 'quadro'] : ICONE_ITEM[i.chave] ?? SquareKanban);

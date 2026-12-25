@@ -105,7 +105,7 @@ export const processosExtraApi = {
     api<{ ok: boolean }>(`/api/processos/${id}/clientes/${clienteId}`, json('DELETE')),
 
   /** exigirAdvogado */
-  editar: (id: number, dados: { anotacoes?: string | null; responsavel_id?: number; monitorar?: boolean; valor_causa_centavos?: number | null }) =>
+  editar: (id: number, dados: { anotacoes?: string | null; responsavel_id?: number; monitorar?: boolean; valor_causa_centavos?: number | null; honorarios_estimados_centavos?: number | null }) =>
     api<{ processo: ProcessoResumo }>(`/api/processos/${id}`, json('PATCH', dados)),
   /** exigirAdvogado — arquiva (para de monitorar, guarda o histórico) */
   arquivar: (id: number) => api<{ ok: boolean; arquivado: boolean }>(`/api/processos/${id}`, json('DELETE')),

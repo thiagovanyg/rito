@@ -9,7 +9,7 @@ const quantia = (v: number | null | undefined) => (v === null || v === undefined
 
 export function Esperados({ aReceber, esperados }: { aReceber: number | null | undefined; esperados: ResumoFinanceiro['esperados'] }) {
   if (!esperados) return null;
-  const { exito, causas } = esperados;
+  const { exito, estimado, causas } = esperados;
   const fora = [
     exito.sem_percentual && `${plural(exito.sem_percentual, 'contrato', 'contratos')} sem o percentual`,
     exito.sem_processo && `${plural(exito.sem_processo, 'contrato', 'contratos')} sem processo ligado`,
@@ -18,7 +18,7 @@ export function Esperados({ aReceber, esperados }: { aReceber: number | null | u
   ].filter(Boolean) as string[];
   return (
     <Grupo cartao icone={TrendingUp} titulo="Honorários esperados e valor das causas">
-      <div className="k-grade k-g3">
+      <div className="k-grade k-g4">
         <div className="k-esperado">
           <span>A receber (combinado)</span>
           <b>{quantia(aReceber)}</b>
@@ -32,6 +32,13 @@ export function Esperados({ aReceber, esperados }: { aReceber: number | null | u
           )}
           {fora.length > 0 && <small className="k-texto-alerta">Fora da estimativa: {fora.join(' · ')}.</small>}
         </div>
+        {/* servidor ainda na versão anterior: sem este quadro, em vez de derrubar a tela */}
+        {estimado && <div className="k-esperado">
+          <span>Êxito estimado</span>
+          <b>{quantia(estimado.valor_centavos)}</b>
+          <small>{estimado.processos === 0 ? 'Preencha “Honorários estimados” na tela do processo.' : `O que se espera na prática, em ${plural(estimado.processos, 'processo', 'processos')}. Não entra no “a receber”.`}</small>
+          {estimado.sem_estimativa > 0 && <small className="k-texto-alerta">{plural(estimado.sem_estimativa, 'processo', 'processos')} com êxito sem estimativa.</small>}
+        </div>}
         <div className="k-esperado">
           <span>Valor das causas</span>
           <b>{quantia(causas.valor_causa_centavos)}</b>

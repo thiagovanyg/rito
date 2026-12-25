@@ -4,13 +4,18 @@ import { HORAS_VISIVEIS } from '../lib/horas';
 import { contem } from '../lib/busca';
 import { VerContrato } from '../components/VerContrato';
 import { FaturaAberta } from '../components/VerFatura';
+import { Contratos, soExito } from '../components/financeiro/Contratos';
 import { Esperados } from '../components/financeiro/Esperados';
+import { ErroForm, exigir, FORMA, Rodape, useForm, type Feito } from '../components/financeiro/form';
+import { FormContrato } from '../components/financeiro/FormContrato';
+import { FormRecebimento } from '../components/financeiro/FormRecebimento';
+import { comoCobra, emAberto } from '../lib/parcelas';
 import { cargoPode, veValores } from '../lib/permissoes';
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle, ArrowDownLeft, ArrowUpRight, Check, ChevronDown, Clock, Download, Eye, FileText, Plus, Receipt, TrendingUp, Wallet, X,
 } from 'lucide-react';
-import { clientesApi, ErroApi, honorariosApi, processosApi, type Cliente, type Honorario, type ProcessoResumo, type SessaoRito } from '../lib/api';
+import { ErroApi, honorariosApi, type Honorario, type SessaoRito } from '../lib/api';
 import {
   despesasApi, faturasApi, formatarDuracao, horasApi, lerDuracao, lerReais, podeFaturar, podeRevisar, tiposDespesaApi,
   type Apontamento, type CasoParaLancar, type Despesa, type Fatura, type PreFatura, type TipoDespesa,
@@ -22,18 +27,14 @@ import {
   Ranking, rotuloMes, Tabela, Topo, Vazio, FalhaAoCarregar, type Coluna,
 } from '../ui/kit';
 
-export type FiltroFin = 'tudo' | 'pendente' | 'receber' | 'recebido' | 'contratos' | 'despesa' | 'horas' | 'fatura' | 'recebimentos';
-
-// Recebimentos e despesas: o que se recebe (com as faturas) e o que se gasta. Despesas e Faturas são recortes dela.
-const DA_TELA_DE_RECEBIMENTOS: FiltroFin[] = ['recebimentos', 'despesa', 'fatura'];
+export type FiltroFin = 'tudo' | 'pendente' | 'receber' | 'recebido' | 'contratos' | 'despesa' | 'horas' | 'fatura';
 
 // submódulos: cada um é um recorte da mesma lista
 const SUB: Partial<Record<FiltroFin, { titulo: string; sub: string }>> = {
-  contratos: { titulo: 'Contratos e honorários', sub: 'Honorários combinados, parcelas a receber e o que já entrou.' },
+  contratos: { titulo: 'Contratos e honorários', sub: 'O que foi combinado com cada cliente, com as parcelas e a situação.' },
   horas: { titulo: 'Horas', sub: 'Horas lançadas pela equipe, para aprovar e faturar.' },
-  recebimentos: { titulo: 'Recebimentos e despesas', sub: 'O que entrou, o que falta receber, as faturas e os gastos dos casos.' },
 };
-export type AcaoFin = { acao: 'horas' | 'despesa' | 'contrato' | 'recebimento' | 'fatura'; caso?: number; processo?: number | null };
+export type AcaoFin = { acao: 'horas' | 'despesa' | 'contrato' | 'recebimento' | 'fatura'; caso?: number; processo?: number | null; parcela?: number };
 
 type Periodo = '1' | '3' | '6' | '12';
 const inicio = (meses: number) => {
@@ -42,8 +43,6 @@ const inicio = (meses: number) => {
   return d.toISOString().slice(0, 10);
 };
 const erroMsg = (e: unknown, p: string) => (e instanceof ErroApi ? e.message : p);
-const FORMA: Record<string, string> = { pix: 'Pix', boleto: 'Boleto', transferencia: 'Transferência', dinheiro: 'Dinheiro', cartao: 'Cartão', outro: 'Outro' };
-const MODALIDADE: Record<string, string> = { fixo: 'Fixo', parcelado: 'Parcelado', exito: 'Êxito', fatura: 'Fatura' };
 
 type Tipo = 'contrato' | 'recebimento' | 'despesa' | 'horas' | 'fatura';
 interface Mov {
@@ -59,6 +58,9 @@ interface Mov {
   sinal: 1 | -1 | 0;
   situacao: { rotulo: string; tom?: 'ok' | 'urgente' | 'alerta' | 'azul' | 'suave' };
   pendente: boolean;
+  /** parcela que ainda vai demorar: só em "A receber", para não encobrir os lançamentos do período */
+  futura?: boolean;
+  parcela?: number;
   bruto: Honorario | Despesa | Apontamento | Fatura | null;
 }
 const TIPO: Record<Tipo, { rotulo: string; icone: typeof Wallet }> = {
@@ -72,8 +74,10 @@ const situacaoRevisao = (s: string): Mov['situacao'] =>
   s === 'aberto' ? { rotulo: 'A aprovar', tom: 'alerta' } : s === 'aprovado' ? { rotulo: 'Aprovada', tom: 'azul' }
     : s === 'glosado' ? { rotulo: 'Glosada', tom: 'suave' } : { rotulo: 'Faturada', tom: 'azul' };
 
-export function PaginaFinanceiro({ sessao, onAbrirCliente, filtroInicial = 'tudo', acaoInicial }: {
+export function PaginaFinanceiro({ sessao, onAbrirCliente, filtroInicial = 'tudo', acaoInicial, cliente = null, onAbrirContratos }: {
   sessao: SessaoRito; onAbrirCliente: (id: number) => void; filtroInicial?: FiltroFin; acaoInicial?: (AcaoFin & { n: number }) | null;
+  /** Contratos aberto só com os deste cliente */
+  cliente?: { id: number; nome: string } | null; onAbrirContratos: (cliente: { id: number; nome: string } | null) => void;
 }) {
   const fatura = sessao.permissoes.admin || podeFaturar(sessao);
   const revisa = sessao.permissoes.admin || podeRevisar(sessao);
@@ -87,8 +91,10 @@ export function PaginaFinanceiro({ sessao, onAbrirCliente, filtroInicial = 'tudo
   const [faturas, setFaturas] = useState<Fatura[]>([]);
   const [carregado, setCarregado] = useState(false);
   const [filtro, setFiltro] = useState<FiltroFin>(filtroInicial);
-  const daTela = DA_TELA_DE_RECEBIMENTOS.includes(filtroInicial);
-  const sub = SUB[daTela ? 'recebimentos' : filtroInicial];
+  const emContratos = filtroInicial === 'contratos';
+  const sub = SUB[filtroInicial];
+  const [incompleta, setIncompleta] = useState(false);
+  const lancamentos = useRef<HTMLDivElement>(null);
   const [busca, setBusca] = useState('');
   const [contratoAberto, setContratoAberto] = useState<Honorario | null>(null);
   const [faturaAberta, setFaturaAberta] = useState<number | null>(null);
@@ -100,6 +106,9 @@ export function PaginaFinanceiro({ sessao, onAbrirCliente, filtroInicial = 'tudo
 
   useEffect(() => { setFiltro(filtroInicial); }, [filtroInicial]);
   useEffect(() => { if (acaoInicial) setModal(acaoInicial); }, [acaoInicial]);
+  // #despesas e #faturamento: a Visão geral já filtrada, na altura da lista
+  const direto = carregado && (filtroInicial === 'despesa' || filtroInicial === 'fatura');
+  useEffect(() => { if (direto) lancamentos.current?.scrollIntoView({ block: 'start' }); }, [direto, filtroInicial]);
 
   const carregar = useCallback(async () => {
     const de = inicio(Number(periodo));
@@ -111,7 +120,7 @@ export function PaginaFinanceiro({ sessao, onAbrirCliente, filtroInicial = 'tudo
     });
     const [r, c, d, h, f] = await Promise.all([
       fatura ? tenta('o resumo', relatoriosApi.financeiro(de), null) : Promise.resolve(null),
-      fatura ? tenta('os contratos', honorariosApi.listar().then((x) => x.honorarios), []) : Promise.resolve([]),
+      fatura ? tenta('os contratos', honorariosApi.listar().then((x) => { setIncompleta(!!x.resumo.lista_incompleta); return x.honorarios; }), []) : Promise.resolve([]),
       tenta('as despesas', despesasApi.listar({ de, situacao: 'todos' }).then((x) => x.despesas), []),
       HORAS_VISIVEIS ? tenta('as horas', horasApi.listar({ de, situacao: 'todos' }).then((x) => x.apontamentos), []) : Promise.resolve([]),
       fatura ? tenta('as faturas', faturasApi.listar({ situacao: 'todas' }).then((x) => x.faturas), []) : Promise.resolve([]),
@@ -128,12 +137,25 @@ export function PaginaFinanceiro({ sessao, onAbrirCliente, filtroInicial = 'tudo
     const out: Mov[] = [];
     for (const h of contratos) {
       if (h.situacao === 'cancelado') continue;
-      const soExito = h.modalidade === 'exito' && h.valor_total_centavos === 0;
+      const abertas = emAberto(h);
+      // cada parcela é uma cobrança; a próxima de cada contrato (e as vencidas) aparecem em tudo
+      const proxima = abertas.find((c) => c.situacao === 'aberta');
+      for (const c of abertas) {
+        const atrasada = c.situacao === 'atrasada';
+        out.push({
+          chave: `parcela-${c.id}`, tipo: 'contrato', id: h.id, parcela: c.id, data: (c.vencimento || h.criado_em || '').slice(0, 10), titulo: h.descricao,
+          sub: `${h.modalidade === 'mensal' ? 'mês' : 'parcela'} ${c.ordem} de ${h.parcelas}${c.vencimento ? '' : ' · sem data'}`,
+          cliente_nome: h.cliente_nome, cliente_id: h.cliente_id, valor: c.falta_centavos, sinal: 0,
+          situacao: atrasada ? { rotulo: 'Atrasado', tom: 'urgente' } : { rotulo: 'A receber', tom: 'azul' }, pendente: atrasada, futura: !atrasada && c !== proxima, bruto: h,
+        });
+      }
+      if (abertas.length) continue;
+      const so = soExito(h);
       out.push({
-        chave: `contrato-${h.id}`, tipo: 'contrato', id: h.id, data: (h.vencimento || h.criado_em || '').slice(0, 10),
-        titulo: h.descricao, sub: `${MODALIDADE[h.modalidade] || h.modalidade}${h.parcelas > 1 ? ` em ${h.parcelas}x` : ''}${soExito ? (h.percentual_exito ? ` de ${h.percentual_exito}%` : '') : h.valor_total_centavos == null ? '' : ` · combinado ${reais(h.valor_total_centavos)}`}`,
-        cliente_nome: h.cliente_nome, cliente_id: h.cliente_id, valor: soExito ? null : h.situacao === 'quitado' ? h.valor_total_centavos : h.em_aberto_centavos, sinal: 0,
-        situacao: h.situacao === 'quitado' ? { rotulo: 'Quitado', tom: 'ok' } : h.atrasado ? { rotulo: 'Atrasado', tom: 'urgente' } : soExito ? { rotulo: 'Só se ganhar', tom: 'suave' } : { rotulo: 'A receber', tom: 'azul' },
+        chave: `contrato-${h.id}`, tipo: 'contrato', id: h.id, data: (h.proximo_vencimento || h.vencimento || h.criado_em || '').slice(0, 10),
+        titulo: h.descricao, sub: `${comoCobra(h)}${h.valor_total_centavos ? ` · combinado ${reais(h.valor_total_centavos)}` : ''}`,
+        cliente_nome: h.cliente_nome, cliente_id: h.cliente_id, valor: so ? null : h.situacao === 'quitado' ? h.valor_total_centavos : h.em_aberto_centavos, sinal: 0,
+        situacao: h.situacao === 'quitado' ? { rotulo: 'Quitado', tom: 'ok' } : h.atrasado ? { rotulo: 'Atrasado', tom: 'urgente' } : so ? { rotulo: 'Só se ganhar', tom: 'suave' } : { rotulo: 'A receber', tom: 'azul' },
         pendente: h.situacao === 'aberto' && h.atrasado, bruto: h,
       });
     }
@@ -175,7 +197,9 @@ export function PaginaFinanceiro({ sessao, onAbrirCliente, filtroInicial = 'tudo
 
   const conta = (f: FiltroFin) => movs.filter((m) => passa(m, f)).length;
   const visiveis = useMemo(() => {
-    return movs.filter((m) => passa(m, filtro) && contem(busca, `${m.titulo} ${m.sub} ${m.cliente_nome || ''}`));
+    const lista = movs.filter((m) => passa(m, filtro) && contem(busca, `${m.titulo} ${m.sub} ${m.cliente_nome || ''}`));
+    // a receber: o que vence antes vem primeiro
+    return filtro === 'receber' ? lista.reverse() : lista;
   }, [movs, filtro, busca]);
 
   async function aprovar(m: Mov) {
@@ -202,10 +226,10 @@ export function PaginaFinanceiro({ sessao, onAbrirCliente, filtroInicial = 'tudo
         .map(([nome, a]) => ({ nome, valor: a.v, nota: nota?.(nome, a.n), x: a.x }));
     };
     const soNomes = <T,>(l: Array<{ nome: string; valor: number; nota?: string; x: T }>) => l.map(({ x: _, ...i }) => i);
-    // por id: dois clientes de mesmo nome não se somam; o nome abre a ficha de quem tem o módulo Clientes
+    // por id: dois clientes de mesmo nome não se somam; o nome abre os contratos dele
     const porCliente = <T extends { cliente_id: number | null; cliente_nome: string | null }>(lista: T[], valor: (x: T) => number, nota?: (k: string, n: number) => string) =>
       soma(lista, (x) => String(x.cliente_id ?? ''), valor, nota).map(({ x, nome: chave, ...i }) => ({
-        ...i, chave, nome: x.cliente_nome || 'Sem cliente', abrir: abreCliente && x.cliente_id ? () => onAbrirCliente(x.cliente_id!) : undefined,
+        ...i, chave, nome: x.cliente_nome || 'Sem cliente', abrir: x.cliente_id ? () => onAbrirContratos({ id: x.cliente_id!, nome: x.cliente_nome || 'Sem nome' }) : undefined,
       }));
     const meses = new Map<string, number>();
     for (const a of horas) meses.set(a.data.slice(0, 7), (meses.get(a.data.slice(0, 7)) || 0) + a.minutos);
@@ -224,7 +248,7 @@ export function PaginaFinanceiro({ sessao, onAbrirCliente, filtroInicial = 'tudo
       horasPessoa: soNomes(soma(horas.filter((a) => a.situacao !== 'glosado'), (a) => a.usuario_nome, (a) => a.minutos)),
       horasMes: listaMeses,
     };
-  }, [resumo, contratos, despesas, horas, periodo, abreCliente, onAbrirCliente]);
+  }, [resumo, contratos, despesas, horas, periodo, onAbrirContratos]);
 
   const t = resumo?.totais;
   const pendentes = movs.filter((m) => m.pendente);
@@ -260,7 +284,7 @@ export function PaginaFinanceiro({ sessao, onAbrirCliente, filtroInicial = 'tudo
         return (
           <div className="flex gap-1.5 justify-end">
             <button type="button" className="sl-icone-btn k-icone-borda" title="Ver contrato" aria-label="Ver contrato" onClick={() => setContratoAberto(h)}><Eye className="w-3.5 h-3.5" /></button>
-            {h.situacao === 'aberto' && fatura && <button type="button" className="sl-btn-escuro sl-btn-mini" onClick={() => setModal({ acao: 'recebimento', caso: m.id })}><Plus className="w-3.5 h-3.5" /> Receber</button>}
+            {h.situacao === 'aberto' && fatura && <button type="button" className="sl-btn-escuro sl-btn-mini" onClick={() => setModal({ acao: 'recebimento', caso: m.id, parcela: m.parcela })}><Plus className="w-3.5 h-3.5" /> Receber</button>}
           </div>
         );
       }
@@ -285,7 +309,7 @@ export function PaginaFinanceiro({ sessao, onAbrirCliente, filtroInicial = 'tudo
 
   const opcoesNovo: Array<{ acao: AcaoFin['acao']; rotulo: string; sub: string; so?: boolean }> = [
     { acao: 'recebimento', rotulo: 'Recebimento', sub: 'o cliente pagou', so: true },
-    { acao: 'contrato', rotulo: 'Contrato de honorários', sub: 'fixo, parcelado ou êxito', so: true },
+    { acao: 'contrato', rotulo: 'Contrato de honorários', sub: 'fixo, parcelado, mensal ou êxito', so: true },
     { acao: 'despesa', rotulo: 'Despesa', sub: 'custas, cartório, deslocamento' },
     ...(HORAS_VISIVEIS ? [{ acao: 'horas' as const, rotulo: 'Horas trabalhadas', sub: 'tempo num caso' }] : []),
     { acao: 'fatura', rotulo: 'Fatura de um caso', sub: HORAS_VISIVEIS ? 'horas + despesas do período' : 'o que há para cobrar no período', so: true },
@@ -313,15 +337,15 @@ export function PaginaFinanceiro({ sessao, onAbrirCliente, filtroInicial = 'tudo
   return (
     <Pagina>
       <Topo
-        lado={<span className="k-suave text-[14px]">{dataBr(inicio(Number(periodo)))} a {dataBr(hojeIso())}</span>}
+        lado={!emContratos && <span className="k-suave text-[14px]">{dataBr(inicio(Number(periodo)))} a {dataBr(hojeIso())}</span>}
         titulo={sub ? sub.titulo : 'Financeiro'}
         sub={sub ? sub.sub : HORAS_VISIVEIS ? 'Contratos, recebimentos, despesas, horas e faturas: tudo aqui, numa lista só.' : 'Contratos, recebimentos, despesas e faturas: tudo aqui, numa lista só.'}
         acoes={<>
-          <div className="sl-segmento">
+          {!emContratos && <div className="sl-segmento">
             {(['1', '3', '6', '12'] as Periodo[]).map((p) => (
               <button key={p} type="button" data-ativo={periodo === p} onClick={() => setPeriodo(p)}>{p === '1' ? 'Este mês' : `${p} meses`}</button>
             ))}
-          </div>
+          </div>}
           <MenuNovo aberto={menuNovo} setAberto={setMenuNovo} opcoes={opcoesNovo.filter((o) => !o.so || fatura)} onEscolher={(a) => setModal({ acao: a })} />
         </>}
       />
@@ -367,7 +391,7 @@ export function PaginaFinanceiro({ sessao, onAbrirCliente, filtroInicial = 'tudo
           </Grupo>
         )}
         {fatura ? (
-          <Grupo cartao icone={Receipt} titulo="Recebido por cliente" extra={<span className="k-suave text-[13px]">no período</span>} destaque={((n) => reais(n, true))(graf.recebidoCliente.reduce((s, i) => s + i.valor, 0))}>
+          <Grupo cartao icone={Receipt} titulo={<button type="button" className="k-rank-nome" title="Abrir Contratos e honorários" onClick={() => onAbrirContratos(null)}>Recebido por cliente</button>} extra={<span className="k-suave text-[13px]">no período</span>} destaque={((n) => reais(n, true))(graf.recebidoCliente.reduce((s, i) => s + i.valor, 0))}>
             <Ranking itens={graf.recebidoCliente} formatar={(n) => reais(n, true)} />
           </Grupo>
         ) : (
@@ -379,7 +403,7 @@ export function PaginaFinanceiro({ sessao, onAbrirCliente, filtroInicial = 'tudo
 
       {fatura && (
         <div className={HORAS_VISIVEIS ? 'k-grade k-g3' : 'k-grade k-g2'}>
-          <Grupo cartao icone={AlertTriangle} titulo="A receber por cliente" destaque={((n) => reais(n, true))(graf.receberCliente.reduce((s, i) => s + i.valor, 0))}>
+          <Grupo cartao icone={AlertTriangle} titulo={<button type="button" className="k-rank-nome" title="Abrir Contratos e honorários" onClick={() => onAbrirContratos(null)}>A receber por cliente</button>} destaque={((n) => reais(n, true))(graf.receberCliente.reduce((s, i) => s + i.valor, 0))}>
             <Ranking itens={graf.receberCliente} formatar={(n) => reais(n, true)} tom="azul" />
           </Grupo>
           <Grupo cartao icone={ArrowUpRight} titulo="Despesas por tipo" destaque={((n) => reais(n, true))(graf.despesaTipo.reduce((s, i) => s + i.valor, 0))}>
@@ -394,17 +418,6 @@ export function PaginaFinanceiro({ sessao, onAbrirCliente, filtroInicial = 'tudo
       )}
 
       </>)}
-      {filtroInicial === 'contratos' && fatura && valores && resumo && <Esperados aReceber={resumo.totais.a_receber_centavos} esperados={resumo.esperados} />}
-      {filtroInicial === 'contratos' && fatura && valores && (
-        <div className="k-grade k-g2">
-          <Grupo cartao icone={AlertTriangle} titulo="A receber por cliente" destaque={((n) => reais(n, true))(graf.receberCliente.reduce((s, i) => s + i.valor, 0))}>
-            <Ranking itens={graf.receberCliente} formatar={(n) => reais(n, true)} tom="azul" />
-          </Grupo>
-          <Grupo cartao icone={Receipt} titulo="Recebido por cliente" extra={<span className="k-suave text-[13px]">no período</span>} destaque={((n) => reais(n, true))(graf.recebidoCliente.reduce((s, i) => s + i.valor, 0))}>
-            <Ranking itens={graf.recebidoCliente} formatar={(n) => reais(n, true)} />
-          </Grupo>
-        </div>
-      )}
       {filtroInicial === 'horas' && (
         <div className="k-grade k-g-2-1">
           <Grupo cartao icone={Clock} titulo="Horas por mês">
@@ -417,7 +430,12 @@ export function PaginaFinanceiro({ sessao, onAbrirCliente, filtroInicial = 'tudo
         </div>
       )}
 
-      <Grupo pasta icone={Wallet} titulo={sub ? sub.titulo : 'Lançamentos'} extra={
+      {emContratos && fatura && (<>
+        {incompleta && <div className="k-aviso"><AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />Há mais contratos do que cabem nesta lista. Os totais do topo contam todos; use a ficha do cliente para ver os dele.</div>}
+        <Contratos contratos={contratos} cliente={cliente} onTirarCliente={() => onAbrirContratos(null)} onVer={setContratoAberto}
+          onReceber={cargoPode(sessao, 'financeiro', 'criar') ? (h) => setModal({ acao: 'recebimento', caso: h.id }) : undefined} onAbrirCliente={abreCliente ? onAbrirCliente : undefined} />
+      </>)}
+      {!emContratos && <div ref={lancamentos} className="scroll-mt-24"><Grupo pasta icone={Wallet} titulo={sub ? sub.titulo : 'Lançamentos'} extra={
         <button type="button" className="sl-btn-claro sl-btn-mini" onClick={() => baixarCsv(`financeiro-${hojeIso()}.csv`,
           ['Data', 'Tipo', 'Lançamento', 'Detalhe', 'Cliente', 'Situação', 'Valor (R$)'],
           visiveis.map((m) => [dataBr(m.data), TIPO[m.tipo].rotulo, m.titulo, m.sub, m.cliente_nome, m.situacao.rotulo, m.valor == null ? '' : ((m.sinal || 1) * m.valor / 100).toFixed(2).replace('.', ',')]))}>
@@ -425,17 +443,8 @@ export function PaginaFinanceiro({ sessao, onAbrirCliente, filtroInicial = 'tudo
         </button>
       } meio={<Busca valor={busca} onChange={setBusca} placeholder="Descrição, caso ou cliente" />}>
         <div className="k-barra mb-2">
-          {daTela && <Chips valor={filtro} onChange={setFiltro} opcoes={[
-            { id: 'recebimentos', rotulo: 'Tudo', qtd: conta('recebimentos') },
-            ...(fatura ? [
-              { id: 'receber' as FiltroFin, rotulo: 'A receber', qtd: conta('receber') },
-              { id: 'recebido' as FiltroFin, rotulo: 'Recebido', qtd: conta('recebido') },
-              { id: 'fatura' as FiltroFin, rotulo: 'Faturas', qtd: conta('fatura') },
-            ] : []),
-            { id: 'despesa', rotulo: 'Despesas', qtd: conta('despesa') },
-          ]} />}
-          {!sub && !daTela && <Chips valor={filtro} onChange={setFiltro} opcoes={[
-            { id: 'tudo', rotulo: 'Tudo', qtd: movs.length },
+          {!sub && <Chips valor={filtro} onChange={setFiltro} opcoes={[
+            { id: 'tudo', rotulo: 'Tudo', qtd: conta('tudo') },
             { id: 'pendente', rotulo: 'Pendentes', qtd: conta('pendente') },
             ...(fatura ? [
               { id: 'receber' as FiltroFin, rotulo: 'A receber', qtd: conta('receber') },
@@ -455,23 +464,18 @@ export function PaginaFinanceiro({ sessao, onAbrirCliente, filtroInicial = 'tudo
           <Tabela colunas={colunas} linhas={visiveis} chave={(m) => m.chave} porPagina={20} reiniciarCom={`${filtro}|${busca}|${periodo}`} rotulo="lançamentos"
             vazio={<Vazio icone={Wallet} titulo="Nada aqui">Use “Novo” para lançar um recebimento{HORAS_VISIVEIS ? ', uma despesa ou horas' : ' ou uma despesa'}.</Vazio>} />
         )}
-      </Grupo>
+      </Grupo></div>}
 
 
-      {daTela && valores && despesas.length > 0 && (
-        <Grupo cartao icone={ArrowUpRight} titulo="Despesas por tipo" destaque={((n) => reais(n, true))(graf.despesaTipo.reduce((s, i) => s + i.valor, 0))}>
-          <Ranking itens={graf.despesaTipo} formatar={(n) => reais(n, true)} />
-        </Grupo>
-      )}
       {modal?.acao === 'contrato' && <FormContrato onFechar={() => setModal(null)} onFeito={feito} />}
       {modal?.acao === 'recebimento' && (
-        <FormRecebimento contratos={contratos.filter((c) => c.situacao === 'aberto')} contratoId={modal.caso} onFechar={() => setModal(null)} onFeito={feito} />
+        <FormRecebimento contratos={contratos.filter((c) => c.situacao === 'aberto')} contratoId={modal.caso} parcelaId={modal.parcela} onFechar={() => setModal(null)} onFeito={feito} />
       )}
       {modal?.acao === 'despesa' && <FormDespesa casoId={modal.caso} processoId={modal.processo} onFechar={() => setModal(null)} onFeito={feito} />}
       {modal?.acao === 'horas' && <FormHoras casoId={modal.caso} processoId={modal.processo} onFechar={() => setModal(null)} onFeito={feito} />}
       {modal?.acao === 'fatura' && <FormFatura casoId={modal.caso} onFechar={() => setModal(null)} onFeito={feito} />}
       {modal?.acao === 'glosar' && <FormGlosa mov={modal.mov} onFechar={() => setModal(null)} onFeito={feito} />}
-      {contratoAberto && <VerContrato contrato={contratoAberto} onFechar={() => setContratoAberto(null)} />}
+      {contratoAberto && <VerContrato contrato={contratoAberto} sessao={sessao} onFechar={() => setContratoAberto(null)} onMudou={() => carregar()} />}
       {faturaAberta !== null && (
         <FaturaAberta id={faturaAberta} onFechar={() => setFaturaAberta(null)}
           onCancelada={(fat) => { setFaturaAberta(null); void feito(`Fatura nº ${fat.numero} cancelada. A conta dela também foi cancelada.`); }} />
@@ -481,12 +485,10 @@ export function PaginaFinanceiro({ sessao, onAbrirCliente, filtroInicial = 'tudo
 }
 
 function passa(m: Mov, f: FiltroFin) {
-  if (f === 'tudo') return true;
+  if (f === 'tudo') return !m.futura;
   if (f === 'pendente') return m.pendente;
   if (f === 'receber') return m.tipo === 'contrato' && (m.bruto as Honorario).situacao === 'aberto';
   if (f === 'recebido') return m.tipo === 'recebimento';
-  if (f === 'contratos') return m.tipo === 'contrato' || m.tipo === 'recebimento';
-  if (f === 'recebimentos') return m.tipo === 'recebimento' || m.tipo === 'despesa' || m.tipo === 'fatura' || (m.tipo === 'contrato' && (m.bruto as Honorario).situacao === 'aberto');
   return m.tipo === f;
 }
 
@@ -521,29 +523,6 @@ function MenuNovo({ aberto, setAberto, opcoes, onEscolher }: {
 }
 
 // ---------------- formulários (modais) ----------------
-type Feito = (msg: string) => Promise<void>;
-
-function Rodape({ salvando, rotulo, onFechar, desabilitado }: { salvando: boolean; rotulo: string; onFechar: () => void; desabilitado?: boolean }) {
-  return (
-    <div className="k-modal-rodape">
-      <button type="button" className="sl-btn-claro border border-[var(--sl-linha)]" onClick={onFechar}>Cancelar</button>
-      <button type="submit" className="sl-btn-escuro" disabled={salvando || desabilitado}>{salvando ? 'Salvando…' : rotulo}</button>
-    </div>
-  );
-}
-function useForm(onFeito: Feito) {
-  const [salvando, setSalvando] = useState(false);
-  const [erro, setErro] = useState<string | null>(null);
-  const enviar = (fn: () => Promise<string>) => async (e: FormEvent) => {
-    e.preventDefault();
-    setErro(null); setSalvando(true);
-    try { await onFeito(await fn()); } catch (err) { setErro(err instanceof Error ? err.message : 'Não foi possível salvar.'); } finally { setSalvando(false); }
-  };
-  return { salvando, erro, enviar, setErro };
-}
-const exigir = (cond: unknown, msg: string) => { if (!cond) throw new Error(msg); };
-const ErroForm = ({ erro }: { erro: string | null }) => (erro ? <div className="k-modal-erro">{erro}</div> : null);
-
 function useCasos() {
   const [casos, setCasos] = useState<CasoParaLancar[] | null>([]); // nulo: não carregou
   useEffect(() => { horasApi.casos().then((r) => setCasos(r.casos)).catch(() => setCasos(null)); }, []);
@@ -557,115 +536,6 @@ function SeletorCaso({ casos, valor, onChange }: { casos: CasoParaLancar[] | nul
         {(casos || []).map((c) => <option key={c.id} value={c.id}>{c.cliente_nome} — {c.titulo}{c.codigo ? ` (${c.codigo})` : ''}</option>)}
       </select>
     </Campo>
-  );
-}
-
-function FormContrato({ onFechar, onFeito }: { onFechar: () => void; onFeito: Feito }) {
-  const [clientes, setClientes] = useState<Cliente[] | null>([]); // nulo: não carregou
-  const [cliente, setCliente] = useState('');
-  const [descricao, setDescricao] = useState('');
-  const [modalidade, setModalidade] = useState<'fixo' | 'parcelado' | 'exito'>('fixo');
-  const [valor, setValor] = useState('');
-  const [parcelas, setParcelas] = useState('2');
-  const [percentual, setPercentual] = useState('');
-  const [vencimento, setVencimento] = useState('');
-  const [processo, setProcesso] = useState('');
-  const [processos, setProcessos] = useState<ProcessoResumo[] | null>([]); // nulo: não carregou
-  const f = useForm(onFeito);
-  useEffect(() => {
-    setProcesso(''); setProcessos([]);
-    if (!cliente) return;
-    let vivo = true;
-    processosApi.doCliente(Number(cliente)).then((r) => { if (vivo) setProcessos(r.processos); }).catch(() => { if (vivo) setProcessos(null); });
-    return () => { vivo = false; };
-  }, [cliente]);
-  useEffect(() => { clientesApi.listar('', 'ativos', 500).then((r) => setClientes(r.clientes)).catch(() => setClientes(null)); }, []);
-  return (
-    <Modal titulo="Novo contrato de honorários" sub="O que foi combinado com o cliente." onFechar={onFechar} largura={600}>
-      <form className="k-form" onSubmit={f.enviar(async () => {
-        exigir(cliente, 'Escolha o cliente.');
-        exigir(descricao.trim(), 'Descreva o contrato.');
-        const v = modalidade === 'exito' && !valor.trim() ? 0 : lerReais(valor);
-        exigir(v != null && (modalidade === 'exito' || v > 0), 'Informe o valor combinado.');
-        exigir(modalidade !== 'exito' || v! > 0 || Number(percentual.replace(',', '.')) > 0, 'Informe o percentual de êxito.');
-        await honorariosApi.criar({
-          cliente_id: Number(cliente), processo_id: processo ? Number(processo) : undefined, descricao: descricao.trim(), modalidade, valor_total_centavos: v!,
-          parcelas: modalidade === 'parcelado' ? Number(parcelas) || 2 : undefined,
-          percentual_exito: modalidade === 'exito' && percentual ? Number(percentual.replace(',', '.')) : undefined,
-          vencimento: vencimento || undefined,
-        });
-        return 'Contrato cadastrado.';
-      })}>
-        <Campo rotulo="Cliente">
-          <select className="k-input" value={cliente} onChange={(e) => setCliente(e.target.value)}>
-            <option value="">Escolha o cliente…</option>
-            {!clientes && <option value="" disabled>Não consegui carregar os clientes. Feche e abra de novo.</option>}
-            {(clientes || []).map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
-          </select>
-        </Campo>
-        {cliente && (
-          <Campo rotulo="Processo (opcional)">
-            <select className="k-input" value={processo} onChange={(e) => setProcesso(e.target.value)}>
-              <option value="">Sem processo</option>
-              {!processos && <option value="" disabled>Não consegui carregar os processos. Feche e abra de novo.</option>}
-              {(processos || []).map((p) => <option key={p.id} value={p.id}>{p.numero_cnj}{p.classe ? ` · ${p.classe}` : ''}</option>)}
-            </select>
-          </Campo>
-        )}
-        <Campo rotulo="Descrição"><input className="k-input" value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Ex.: Ação revisional — honorários iniciais" /></Campo>
-        <Chips valor={modalidade} onChange={setModalidade} opcoes={[{ id: 'fixo', rotulo: 'Fixo' }, { id: 'parcelado', rotulo: 'Parcelado' }, { id: 'exito', rotulo: 'Êxito' }]} />
-        <div className="k-form k-form-2">
-          <Campo rotulo={modalidade === 'exito' ? 'Valor fixo, ganhando ou não (opcional)' : 'Valor combinado (R$)'}><input className="k-input" inputMode="decimal" value={valor} onChange={(e) => setValor(e.target.value)} placeholder="0,00" /></Campo>
-          {modalidade === 'parcelado' && <Campo rotulo="Parcelas"><input className="k-input" inputMode="numeric" value={parcelas} onChange={(e) => setParcelas(e.target.value)} /></Campo>}
-          {modalidade === 'exito' && <Campo rotulo="Percentual de êxito (%)"><input className="k-input" inputMode="decimal" value={percentual} onChange={(e) => setPercentual(e.target.value)} /></Campo>}
-          <Campo rotulo={modalidade === 'parcelado' ? '1º vencimento' : 'Vencimento'}><input className="k-input" type="date" value={vencimento} onChange={(e) => setVencimento(e.target.value)} /></Campo>
-        </div>
-        {modalidade === 'exito' && <p className="k-suave text-[13px]">Para o êxito entrar na estimativa, ligue o processo e preencha o valor da causa na tela dele.</p>}
-        <ErroForm erro={f.erro} />
-        <Rodape salvando={f.salvando} rotulo="Cadastrar contrato" onFechar={onFechar} />
-      </form>
-    </Modal>
-  );
-}
-
-function FormRecebimento({ contratos, contratoId, onFechar, onFeito }: { contratos: Honorario[]; contratoId?: number; onFechar: () => void; onFeito: Feito }) {
-  const [id, setId] = useState(contratoId ? String(contratoId) : '');
-  const sel = contratos.find((c) => String(c.id) === id);
-  const [valor, setValor] = useState('');
-  const [data, setData] = useState(hojeIso());
-  const [forma, setForma] = useState<'pix' | 'transferencia' | 'boleto' | 'cartao' | 'dinheiro' | 'outro'>('pix');
-  const f = useForm(onFeito);
-  useEffect(() => {
-    // sem valor combinado (êxito) ou sem acesso a valores: não há o que sugerir
-    if (!sel || !sel.em_aberto_centavos) { setValor(''); return; }
-    const sugestao = sel.parcelas > 1 ? Math.min(sel.em_aberto_centavos, Math.ceil(sel.valor_total_centavos / sel.parcelas)) : sel.em_aberto_centavos;
-    setValor((sugestao / 100).toFixed(2).replace('.', ','));
-  }, [sel]);
-  return (
-    <Modal titulo="Registrar recebimento" sub="Dinheiro que o cliente pagou." onFechar={onFechar}>
-      {contratos.length === 0 ? <div className="k-vazio">Nenhum contrato em aberto. Cadastre um contrato primeiro.</div> : (
-        <form className="k-form" onSubmit={f.enviar(async () => {
-          exigir(sel, 'Escolha o contrato.');
-          const v = lerReais(valor); exigir(v != null && v > 0, 'Informe o valor recebido.');
-          await honorariosApi.registrarPagamento(sel!.id, { valor_centavos: v!, data_pagamento: data, forma });
-          return `Recebimento de ${reais(v!)} registrado.`;
-        })}>
-          <Campo rotulo="Contrato">
-            <select className="k-input" value={id} onChange={(e) => setId(e.target.value)}>
-              <option value="">Escolha o contrato…</option>
-              {contratos.map((c) => <option key={c.id} value={c.id}>{c.cliente_nome} — {c.descricao}{c.em_aberto_centavos ? ` (falta ${reais(c.em_aberto_centavos)})` : c.modalidade === 'exito' ? ' (êxito)' : ''}</option>)}
-            </select>
-          </Campo>
-          <div className="k-form k-form-2">
-            <Campo rotulo="Valor (R$)"><input className="k-input" inputMode="decimal" value={valor} onChange={(e) => setValor(e.target.value)} /></Campo>
-            <Campo rotulo="Data"><input className="k-input" type="date" value={data} onChange={(e) => setData(e.target.value)} /></Campo>
-          </div>
-          <Chips valor={forma} onChange={setForma} opcoes={(['pix', 'transferencia', 'boleto', 'cartao', 'dinheiro', 'outro'] as const).map((x) => ({ id: x, rotulo: FORMA[x] }))} />
-          <ErroForm erro={f.erro} />
-          <Rodape salvando={f.salvando} rotulo="Registrar" onFechar={onFechar} />
-        </form>
-      )}
-    </Modal>
   );
 }
 

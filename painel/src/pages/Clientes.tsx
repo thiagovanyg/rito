@@ -19,6 +19,8 @@ import { CamposPersonalizados } from '../components/CamposPersonalizados';
 import { CampanhasMeta } from '../components/CampanhasMeta';
 import { PaginaDocumentos } from './Documentos';
 import { VerContrato } from '../components/VerContrato';
+import { SituacaoContrato } from '../components/financeiro/Contratos';
+import { comoCobra } from '../lib/parcelas';
 import { abrirItem, fecharItem, useItem, useLugarDaLista } from '../lib/endereco';
 import { ehFatal, ordenar } from '../lib/afazeres';
 import { abrirAfazer, useAcoes, useAfazeres } from '../components/afazeres/Comum';
@@ -426,12 +428,12 @@ function PaginaDoCliente({ id, sessao, onVoltar, onEditar, onAbrirCaso, recarreg
                 <div className="k-lista">
                   {honorarios.map((h) => (
                     <button type="button" key={h.id} className="k-linha k-linha-clicavel w-full text-left" onClick={() => setContratoAberto(h)}>
-                      <span className="k-linha-corpo"><b>{h.descricao}</b><small>{h.modalidade} · combinado {reais(h.valor_total_centavos)}{h.vencimento ? ` · vence ${dataBr(h.vencimento)}` : ''}</small></span>
+                      <span className="k-linha-corpo"><b>{h.descricao}</b><small>{comoCobra(h)}{h.valor_total_centavos ? ` · combinado ${reais(h.valor_total_centavos)}` : ''}{h.proximo_vencimento ? ` · vence ${dataBr(h.proximo_vencimento)}` : ''}</small></span>
                       <span className="text-right">
                         <span className="block tabular-nums text-[14px]">{reais(h.em_aberto_centavos)}</span>
                         <span className="block text-[12px] k-suave">em aberto</span>
                       </span>
-                      {h.situacao === 'quitado' ? <Pilula tom="ok">Quitado</Pilula> : h.atrasado ? <Pilula tom="urgente">Atrasado</Pilula> : <Pilula tom="azul">Em aberto</Pilula>}
+                      <SituacaoContrato h={h} />
                     </button>
                   ))}
                 </div>
@@ -514,7 +516,7 @@ function PaginaDoCliente({ id, sessao, onVoltar, onEditar, onAbrirCaso, recarreg
       {form && form !== 'novo' && (
         <FormCliente cliente={form} onFechar={fecharForm} onSalvo={async () => { fecharForm(); setAviso('Cadastro atualizado.'); await carregar(); await recarregarLista(); }} />
       )}
-      {contratoAberto && <VerContrato contrato={contratoAberto} onFechar={() => setContratoAberto(null)} />}
+      {contratoAberto && <VerContrato contrato={contratoAberto} sessao={sessao} onFechar={() => setContratoAberto(null)} onMudou={() => carregar()} />}
     </Pagina>
   );
 }

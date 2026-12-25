@@ -37,6 +37,8 @@ export interface ResumoFinanceiro {
   a_receber: Array<{ id: number; descricao: string; vencimento: string | null; modalidade: string; cliente_nome: string | null; cliente_id: number; saldo: number; atrasado: boolean }>;
   esperados?: {
     exito: { contratos: number; estimados: number; valor_centavos: number | null; sem_percentual: number; sem_processo: number; sem_valor_causa: number; processo_arquivado: number };
+    /** o que alguém digitou no processo (ou veio do cartão do CRM); sem_estimativa: com contrato de êxito e nada preenchido */
+    estimado: { processos: number; sem_estimativa: number; valor_centavos: number | null };
     causas: { processos: number; com_valor: number; sem_valor: number; valor_causa_centavos: number | null };
   };
 }

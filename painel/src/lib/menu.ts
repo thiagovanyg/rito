@@ -125,7 +125,6 @@ const SECOES: Array<{ chave: ChaveSecao; rotulo: string; itens: Array<ItemMenu |
   { chave: 'financeiro', rotulo: 'Financeiro', itens: [
     item('financeiro', 'Visão geral', 'financeiro'),
     item('contratos', 'Contratos e honorários', 'honorarios'),
-    item('recebimentos', 'Recebimentos e despesas', 'recebimentos'),
   ] },
   { chave: 'administrativo', rotulo: 'Administrativo', itens: [
     item('usuarios', 'Gerenciar usuários', 'equipes', 'equipe', 'cargos', 'auditoria'),
@@ -160,7 +159,9 @@ export const itensDoMenu = (m: Menu) => [...m.topo, ...m.secoes.flatMap((s) => s
 
 /** telas que não são item nem aba: a qual item elas pertencem */
 const PERTENCE: Partial<Record<SecaoDestino, SecaoDestino>> = {
-  peticoes: 'pecas', drive: 'documentos', despesas: 'recebimentos', faturamento: 'recebimentos', horas: 'financeiro',
+  peticoes: 'pecas', drive: 'documentos', horas: 'financeiro',
+  // repetiam a Visão geral: abrem nela, já filtrada
+  recebimentos: 'financeiro', despesas: 'financeiro', faturamento: 'financeiro',
   conexoes: 'integracoes', pedagio: 'configuracoes', 'atendimento-whatsapp': 'whatsapp',
 };
 /** a aba que fica marcada quando a tela aberta é esta */

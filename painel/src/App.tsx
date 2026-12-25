@@ -67,10 +67,10 @@ const ICONE_TELA: Record<SecaoDestino, ComponentType<{ className?: string }>> = 
   configuracoes: Settings, pedagio: HeartHandshake, conta: UserRound,
 };
 // endereços que só repetem outra tela (ou que estão escondidos): não entram na busca
-const FORA_DA_BUSCA: SecaoDestino[] = ['despesas', 'atendimento-whatsapp', 'conexoes', 'horas'];
+const FORA_DA_BUSCA: SecaoDestino[] = ['recebimentos', 'atendimento-whatsapp', 'conexoes', 'horas'];
 
 const FILTRO_FIN: Partial<Record<SecaoDestino, FiltroFin>> = {
-  recebimentos: 'recebimentos', despesas: 'despesa', faturamento: 'fatura', honorarios: 'contratos', horas: HORAS_VISIVEIS ? 'horas' : 'tudo',
+  despesas: 'despesa', faturamento: 'fatura', honorarios: 'contratos', horas: HORAS_VISIVEIS ? 'horas' : 'tudo',
 };
 
 const secaoDoEndereco = () => telaDoEndereco(window.location.hash);
@@ -184,6 +184,8 @@ export function App() {
     return () => { window.removeEventListener('popstate', voltar); window.removeEventListener('hashchange', voltar); };
   }, []);
 
+  /** cliente escolhido em "Recebido por cliente": Contratos abre só com os dele */
+  const [clienteDosContratos, setClienteDosContratos] = useState<{ id: number; nome: string } | null>(null);
   const [paleta, setPaleta] = useState(false);
   const cartaoNoEndereco = useItem('cartao');
   const prazoNoEndereco = useItem('prazo');
@@ -194,7 +196,7 @@ export function App() {
     return () => window.removeEventListener(EVENTO_NOVA_PECA, abrir);
   }, []);
 
-  function irPara(s: SecaoDestino) {
+  function irPara(s: SecaoDestino, clienteContratos: { id: number; nome: string } | null = null) {
     const destino = sessao ? telaPermitida(sessao, s) : s;
     setMenuAberto(false);
     sePuder(semItens(window.location.href, destino), () => {
@@ -202,6 +204,7 @@ export function App() {
       if (daArea) marcarNotificacoes(daArea);
       setCasoAberto(null);
       setAcaoFin(null);
+      setClienteDosContratos(clienteContratos);
       irParaTela(destino);
       setSecao(destino);
     });
@@ -634,6 +637,8 @@ export function App() {
                   filtroInicial={FILTRO_FIN[tela] || 'tudo'}
                   acaoInicial={acaoFin}
                   onAbrirCliente={(id) => abrirItem('cliente', id, 'clientes')}
+                  cliente={clienteDosContratos}
+                  onAbrirContratos={(cliente) => irPara('honorarios', cliente)}
                 />
               )}
               {tela === 'relatorios' && <PaginaRelatorios sessao={sessao} />}

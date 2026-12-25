@@ -43,6 +43,7 @@ import { abrirAfazer, useAcoes, useAfazeres } from '../components/afazeres/Comum
 import { ListaAfazeres } from '../components/afazeres/Lista';
 import { ProximoPrazo } from '../components/afazeres/ProximoPrazo';
 import { useAba } from '../lib/endereco';
+import { HonorariosDoProcesso } from '../components/financeiro/HonorariosDoProcesso';
 import { TrabalhoDoProcesso } from '../components/TrabalhoDoProcesso';
 
 const mensagemDe = (e: unknown, padrao: string) => (e instanceof ErroApi || e instanceof Error ? e.message : padrao);
@@ -389,6 +390,9 @@ export function ProcessoAberto({ id, sessao, clientes, onVoltar, onArquivado, on
                 </span>
                 {advogado && <Botao onClick={() => setModalEditar(true)}>{processo.valor_causa_centavos === null ? 'Preencher' : 'Alterar'}</Botao>}
               </div>
+            )}
+            {aba === 'capa' && juridico && processo && processo.honorarios_estimados_centavos !== undefined && (
+              <HonorariosDoProcesso processo={processo} sessao={sessao} podeEditar={advogado} onAlterado={async () => { await carregar(); }} />
             )}
             {aba === 'capa' && juridico && <SecaoCapa processoId={id} podeEditar={advogado} />}
             {aba === 'clientes' && processo && (
