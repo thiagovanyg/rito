@@ -48,7 +48,8 @@ import { TrabalhoDoProcesso } from '../components/TrabalhoDoProcesso';
 
 const mensagemDe = (e: unknown, padrao: string) => (e instanceof ErroApi || e instanceof Error ? e.message : padrao);
 const dataBr = (iso: string | null | undefined) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '—');
-const horaBr = (ts?: string) => (ts ? new Date(ts).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '');
+// hora de andamento e publicação: tribunais e DJEN seguem Brasília, não o fuso do escritório nem o do computador
+const horaBr = (ts?: string) => (ts ? new Date(ts).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }) : '');
 function relativo(ts: string | null) {
   if (!ts) return '—';
   const min = Math.round((Date.now() - new Date(ts).getTime()) / 60000);

@@ -39,7 +39,7 @@ export function EquipeDoProcesso({ processoId, equipeId, podeAlterar, onAlterado
             value={equipeId ?? ''}
             disabled={salvando || equipes.length === 0}
             onChange={(e) => void trocar(e.target.value)}
-            className="rito-input rounded-full border border-black/10 bg-white px-3 py-1.5 text-[12px] cursor-pointer disabled:opacity-50"
+            className="k-select"
           >
             <option value="">Sem equipe</option>
             {equipes.map((e) => (
@@ -47,10 +47,10 @@ export function EquipeDoProcesso({ processoId, equipeId, podeAlterar, onAlterado
             ))}
           </select>
         ) : (
-          <span className="text-[12px] text-neutral-500">{atual ? atual.nome : 'Sem equipe'}</span>
+          <span className="text-[13px] text-apoio">{atual ? atual.nome : 'Sem equipe'}</span>
         )}
       </div>
-      {erro && <p className="text-[12px] text-red-700">{erro}</p>}
+      {erro && <p className="text-[13px] text-vermelho">{erro}</p>}
     </div>
   );
 }

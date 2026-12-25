@@ -36,7 +36,7 @@ import {
   type ResumoCliente,
   type SituacaoMonitoramento,
 } from '../lib/api-processos-extra';
-import { formatarDataCurta, formatarDataDiaMes, iniciais, tomAvatar } from '../lib/format';
+import { formatarDataCurta, formatarDataDiaMes, fusoDoEscritorio, iniciais, tomAvatar } from '../lib/format';
 import { CamposPersonalizados } from '../components/CamposPersonalizados';
 import { confirmar } from '../ui/perguntas';
 import { Modal as Janela } from '../ui/kit';
@@ -44,19 +44,15 @@ import { lerReais, reaisParaCampo } from '../lib/api-faturamento';
 
 const msgErro = (err: unknown, padrao: string) => (err instanceof ErroApi ? err.message : padrao);
 
-const BTN_PRIMARIO =
-  'inline-flex items-center gap-1.5 rounded-full bg-[#1c2026] hover:bg-black text-white px-4 py-2 text-xs font-medium transition cursor-pointer disabled:opacity-60';
-const BTN_SECUNDARIO =
-  'inline-flex items-center gap-1.5 rounded-full border border-black/10 px-3 py-1.5 text-xs font-medium text-neutral-700 hover:border-black/25 cursor-pointer disabled:opacity-60';
-const INPUT =
-  'w-full rounded-2xl border border-black/10 bg-[#faf9f7] px-3.5 py-2.5 text-sm focus:outline-none focus:bg-white focus:border-black/30';
+const BTN_PRIMARIO = 'k-botao k-botao-escuro k-botao-mini';
+const BTN_SECUNDARIO = 'k-botao k-botao-mini';
 const ROTULO_POLO: Record<string, string> = { ativo: 'Polo ativo', passivo: 'Polo passivo', terceiro: 'Terceiro' };
 
 function Erro({ texto }: { texto: string | null }) {
   if (!texto) return null;
   return (
-    <div className="flex items-start gap-2.5 rounded-2xl bg-red-50 border border-red-200 p-3 text-xs text-red-800">
-      <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+    <div className="k-aviso" data-tom="urgente" role="alert">
+      <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
       <span>{texto}</span>
     </div>
   );
@@ -65,7 +61,7 @@ function Erro({ texto }: { texto: string | null }) {
 function Sucesso({ texto, onFechar }: { texto: string | null; onFechar: () => void }) {
   if (!texto) return null;
   return (
-    <div className="flex items-center justify-between gap-2 rounded-2xl bg-[#dff2ea] border border-[#bde3d3] px-3.5 py-2.5 text-xs font-medium text-[#174f3d]">
+    <div className="k-aviso !items-center justify-between" data-tom="ok" role="status">
       <span>{texto}</span>
       <button type="button" onClick={onFechar} className="cursor-pointer">
         <X className="w-3.5 h-3.5" />
@@ -77,7 +73,7 @@ function Sucesso({ texto, onFechar }: { texto: string | null; onFechar: () => vo
 function Titulo({ icone, children, extra }: { icone: ReactNode; children: ReactNode; extra?: ReactNode }) {
   return (
     <div className="flex items-center justify-between gap-2">
-      <h3 className="flex items-center gap-1.5 text-sm font-semibold text-[#1c2026]">
+      <h3 className="flex items-center gap-1.5 text-sm font-semibold text-tinta">
         {icone}
         {children}
       </h3>
@@ -88,9 +84,9 @@ function Titulo({ icone, children, extra }: { icone: ReactNode; children: ReactN
 
 function Campo({ rotulo, valor }: { rotulo: string; valor: ReactNode }) {
   return (
-    <div className="rounded-2xl bg-[#faf9f7] border border-black/[0.05] px-3.5 py-2.5">
-      <div className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400">{rotulo}</div>
-      <div className="text-xs text-[#1c2026] mt-0.5 break-words">{valor || '—'}</div>
+    <div className="rounded-[var(--rito-canto)] bg-recuo border border-linha px-3.5 py-2.5">
+      <div className="text-[13px] font-semibold uppercase tracking-wider text-apoio">{rotulo}</div>
+      <div className="text-[13px] text-tinta mt-0.5 break-words">{valor || '—'}</div>
     </div>
   );
 }
@@ -136,7 +132,7 @@ export function SecaoCapa({ processoId, podeEditar = false }: { processoId: numb
       <CamposPersonalizados alvo="processo" id={processoId} podeEditar={podeEditar} comoGrupo={false} />
       {capa && (
         <div className="space-y-2.5">
-          <Titulo icone={<Gavel className="w-4 h-4 text-neutral-500" />}>Capa</Titulo>
+          <Titulo icone={<Gavel className="w-4 h-4 text-apoio" />}>Capa</Titulo>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <Campo rotulo="Classe" valor={capa.classe ? `${capa.classe.nome}${capa.classe.codigo ? ` (${capa.classe.codigo})` : ''}` : null} />
             <Campo rotulo="Órgão julgador" valor={capa.orgao_julgador} />
@@ -156,14 +152,14 @@ export function SecaoCapa({ processoId, podeEditar = false }: { processoId: numb
           {capa.assuntos.length > 0 && (
             <div className="flex flex-wrap gap-1.5">
               {capa.assuntos.map((a, i) => (
-                <span key={`${a.codigo}-${i}`} className="rounded-full bg-[var(--r-sup-3)] text-[var(--r-tinta)] px-2.5 py-0.5 text-[11px] font-medium">
+                <span key={`${a.codigo}-${i}`} className="rounded-[var(--rito-canto-etiqueta)] bg-recuo text-tinta px-2.5 py-0.5 text-[13px] font-medium">
                   {a.nome}
                   {a.codigo ? ` · ${a.codigo}` : ''}
                 </span>
               ))}
             </div>
           )}
-          <p className="text-[11px] text-neutral-500">
+          <p className="text-[13px] text-apoio">
             Fontes: {capa.fontes.join(', ')}. Não disponível nas fontes públicas: {capa.nao_disponivel.join(', ')}.
           </p>
         </div>
@@ -171,18 +167,18 @@ export function SecaoCapa({ processoId, podeEditar = false }: { processoId: numb
 
       {envolvidos && (
         <div className="space-y-2.5">
-          <Titulo icone={<Users className="w-4 h-4 text-neutral-500" />}>Partes e advogados</Titulo>
+          <Titulo icone={<Users className="w-4 h-4 text-apoio" />}>Partes e advogados</Titulo>
           {envolvidos.aviso && (
-            <div className="rounded-2xl border border-dashed border-black/10 p-4 text-center text-xs text-neutral-500">
+            <div className="rounded-[var(--rito-canto)] border border-dashed border-contorno p-4 text-center text-[13px] text-apoio">
               {envolvidos.aviso}
             </div>
           )}
           {envolvidos.partes.length > 0 && (
             <ul className="space-y-1.5">
               {envolvidos.partes.map((p, i) => (
-                <li key={`${p.nome}-${i}`} className="flex items-center justify-between gap-2 rounded-2xl bg-[#faf9f7] border border-black/[0.05] px-3.5 py-2 text-xs">
-                  <span className="font-medium text-[#1c2026] truncate">{p.nome}</span>
-                  <span className="text-[11px] text-neutral-500 shrink-0">
+                <li key={`${p.nome}-${i}`} className="flex items-center justify-between gap-2 rounded-[var(--rito-canto)] bg-recuo border border-linha px-3.5 py-2 text-[13px]">
+                  <span className="font-medium text-tinta truncate">{p.nome}</span>
+                  <span className="text-[13px] text-apoio shrink-0">
                     {p.polo ? ROTULO_POLO[p.polo] ?? p.polo : 'Polo não informado'} · {p.publicacoes} publ.
                   </span>
                 </li>
@@ -192,14 +188,14 @@ export function SecaoCapa({ processoId, podeEditar = false }: { processoId: numb
           {envolvidos.advogados.length > 0 && (
             <ul className="space-y-1.5">
               {envolvidos.advogados.map((a, i) => (
-                <li key={`${a.oab ?? a.nome}-${i}`} className="flex items-center justify-between gap-2 rounded-2xl border border-black/[0.06] px-3.5 py-2 text-xs">
-                  <span className="text-[#1c2026] truncate">{a.nome || 'Advogado(a)'}</span>
-                  <span className="text-[11px] text-neutral-500 shrink-0 font-mono">{a.oab ? `OAB ${a.oab}` : 'sem OAB'}</span>
+                <li key={`${a.oab ?? a.nome}-${i}`} className="flex items-center justify-between gap-2 rounded-[var(--rito-canto)] border border-linha px-3.5 py-2 text-[13px]">
+                  <span className="text-tinta truncate">{a.nome || 'Advogado(a)'}</span>
+                  <span className="text-[13px] text-apoio shrink-0 font-mono">{a.oab ? `OAB ${a.oab}` : 'sem OAB'}</span>
                 </li>
               ))}
             </ul>
           )}
-          <p className="text-[11px] text-neutral-500">Fonte: {envolvidos.fonte}.</p>
+          <p className="text-[13px] text-apoio">Fonte: {envolvidos.fonte}.</p>
         </div>
       )}
     </div>
@@ -208,7 +204,7 @@ export function SecaoCapa({ processoId, podeEditar = false }: { processoId: numb
 
 function Carregando() {
   return (
-    <div className="py-8 flex items-center justify-center text-xs text-neutral-400 gap-2">
+    <div className="py-8 flex items-center justify-center text-[13px] text-apoio gap-2">
       <Loader2 className="w-4 h-4 animate-spin" /> Carregando...
     </div>
   );
@@ -275,26 +271,26 @@ export function SecaoClientes({
 
   return (
     <div className="space-y-3">
-      <Titulo icone={<Users className="w-4 h-4 text-neutral-500" />}>Clientes do processo ({vinculados.length})</Titulo>
+      <Titulo icone={<Users className="w-4 h-4 text-apoio" />}>Clientes do processo ({vinculados.length})</Titulo>
       <Sucesso texto={aviso} onFechar={() => setAviso(null)} />
       <Erro texto={erro} />
 
       {vinculados.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-black/10 p-4 text-center text-xs text-neutral-500">
+        <div className="rounded-[var(--rito-canto)] border border-dashed border-contorno p-4 text-center text-[13px] text-apoio">
           Nenhum cliente vinculado.
         </div>
       ) : (
         <ul className="space-y-2">
           {vinculados.map((c) => (
-            <li key={c.id} className="rounded-2xl bg-[#faf9f7] border border-black/[0.05] px-3.5 py-2.5">
+            <li key={c.id} className="rounded-[var(--rito-canto)] bg-recuo border border-linha px-3.5 py-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
-                  <span className={`w-7 h-7 rounded-full text-[10px] font-semibold flex items-center justify-center shrink-0 ${tomAvatar(c.nome)}`}>
+                  <span className={`w-7 h-7 rounded-full text-[13px] font-semibold flex items-center justify-center shrink-0 ${tomAvatar(c.nome)}`}>
                     {iniciais(c.nome)}
                   </span>
                   <div className="min-w-0">
-                    <div className="text-xs font-semibold text-[#1c2026] truncate">{c.nome}</div>
-                    <div className="text-[11px] text-neutral-500">
+                    <div className="text-[13px] font-semibold text-tinta truncate">{c.nome}</div>
+                    <div className="text-[13px] text-apoio">
                       {ROTULO_POLO[c.polo] ?? c.polo}
                       {c.whatsapp_autorizado === false && ' · sem aceite do WhatsApp'}
                       {c.whatsapp_autorizado === true && ' · aceitou o WhatsApp'}
@@ -313,13 +309,13 @@ export function SecaoClientes({
                       'Erro ao desvincular cliente.',
                     );
                   }}
-                  className="p-1.5 rounded-full text-neutral-400 hover:text-red-700 hover:bg-red-50 cursor-pointer disabled:opacity-60"
+                  className="k-botao k-botao-mini k-botao-icone"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
               </div>
               {advogado ? (
-                <label className="mt-2 flex items-center gap-2 text-[11px] text-neutral-600 cursor-pointer">
+                <label className="mt-2 flex items-center gap-2 text-[13px] text-apoio cursor-pointer">
                   <input
                     type="checkbox"
                     disabled={ocupado}
@@ -333,21 +329,21 @@ export function SecaoClientes({
                         'Erro ao alterar a consulta pelo WhatsApp.',
                       )
                     }
-                    className="accent-[#1c2026]"
+                    className="accent-tinta"
                   />
                   Pode consultar este processo pelo WhatsApp
                 </label>
               ) : (
-                c.whatsapp_consulta && <div className="mt-1.5 text-[11px] text-[#174f3d]">Consulta pelo WhatsApp liberada</div>
+                c.whatsapp_consulta && <div className="mt-1.5 text-[13px] text-apoio">Consulta pelo WhatsApp liberada</div>
               )}
             </li>
           ))}
         </ul>
       )}
 
-      <form onSubmit={vincular} className="rounded-2xl border border-black/[0.06] p-3 space-y-2">
+      <form onSubmit={vincular} className="rounded-[var(--rito-canto)] border border-linha p-3 space-y-2">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          <select value={clienteId} onChange={(e) => setClienteId(e.target.value)} className="w-full rounded-2xl border border-black/10 bg-[#faf9f7] px-3 py-2 text-xs">
+          <select value={clienteId} onChange={(e) => setClienteId(e.target.value)} className="k-input k-input-mini">
             <option value="">Escolha um cliente...</option>
             {disponiveis.map((c) => (
               <option key={c.id} value={c.id}>
@@ -355,7 +351,7 @@ export function SecaoClientes({
               </option>
             ))}
           </select>
-          <select value={polo} onChange={(e) => setPolo(e.target.value as Polo)} className="w-full rounded-2xl border border-black/10 bg-[#faf9f7] px-3 py-2 text-xs">
+          <select value={polo} onChange={(e) => setPolo(e.target.value as Polo)} className="k-input k-input-mini">
             <option value="ativo">Polo ativo (autor)</option>
             <option value="passivo">Polo passivo (réu)</option>
             <option value="terceiro">Terceiro</option>
@@ -363,8 +359,8 @@ export function SecaoClientes({
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2">
           {advogado ? (
-            <label className="flex items-center gap-2 text-[11px] text-neutral-600 cursor-pointer">
-              <input type="checkbox" checked={consulta} onChange={(e) => setConsulta(e.target.checked)} className="accent-[#1c2026]" />
+            <label className="flex items-center gap-2 text-[13px] text-apoio cursor-pointer">
+              <input type="checkbox" checked={consulta} onChange={(e) => setConsulta(e.target.checked)} className="accent-tinta" />
               Liberar consulta pelo WhatsApp
             </label>
           ) : (
@@ -440,7 +436,7 @@ export function SecaoResumoCliente({ processoId }: { processoId: number }) {
   return (
     <div className="space-y-3">
       <Titulo
-        icone={<MessageCircle className="w-4 h-4 text-neutral-500" />}
+        icone={<MessageCircle className="w-4 h-4 text-apoio" />}
         extra={
           <button type="button" disabled={gerando} onClick={() => void gerar()} className={BTN_SECUNDARIO}>
             {gerando ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileText className="w-3.5 h-3.5" />}
@@ -450,7 +446,7 @@ export function SecaoResumoCliente({ processoId }: { processoId: number }) {
       >
         Resumo para o cliente
       </Titulo>
-      <p className="text-[11px] text-neutral-500">
+      <p className="text-[13px] text-apoio">
         Rascunho em linguagem simples com os fatos do DataJud e do DJEN. Revise antes de enviar. O envio pelo WhatsApp só
         funciona se o cliente deu o aceite (marcado no cadastro dele) e o WhatsApp do escritório estiver conectado.
       </p>
@@ -461,25 +457,25 @@ export function SecaoResumoCliente({ processoId }: { processoId: number }) {
         <div className="space-y-2.5">
           <div className="flex flex-wrap items-center gap-2">
             <span
-              className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
-                resumo.fonte === 'ia' ? 'bg-[var(--r-sup-3)] text-[var(--r-tinta)]' : 'bg-[#f1efe9] text-neutral-600'
+              className={`rounded-full px-2.5 py-0.5 text-[13px] font-semibold uppercase tracking-wider ${
+                resumo.fonte === 'ia' ? 'bg-recuo text-tinta' : 'bg-recuo text-apoio'
               }`}
             >
               {resumo.fonte === 'ia' ? 'Reescrito pela IA' : 'Texto-modelo (sem IA)'}
             </span>
             {resumo.sigilo && (
-              <span className="rounded-full bg-[#f3f1ec] text-[var(--r-acento)] px-2.5 py-0.5 text-[10px] font-semibold">
+              <span className="rounded-[var(--rito-canto-etiqueta)] bg-amarelo/10 text-amarelo px-2.5 py-0.5 text-[13px] font-semibold">
                 Segredo de justiça
               </span>
             )}
           </div>
-          <div className={`rounded-2xl px-3.5 py-2.5 text-xs ${resumo.sigilo ? 'bg-red-50 border border-red-200 text-red-800' : 'bg-[#f8eadc]/60 text-[var(--r-acento)]'}`}>
+          <div className={`rounded-[var(--rito-canto)] px-3.5 py-2.5 text-[13px] ${resumo.sigilo ? 'bg-amarelo/10 text-amarelo' : 'bg-recuo text-apoio'}`}>
             {resumo.aviso}
           </div>
-          <textarea rows={8} value={texto} onChange={(e) => setTexto(e.target.value)} className={INPUT} />
+          <textarea rows={8} value={texto} onChange={(e) => setTexto(e.target.value)} className="k-textarea" />
 
           {resumo.clientes.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-black/10 p-3 text-center text-xs text-neutral-500">
+            <div className="rounded-[var(--rito-canto)] border border-dashed border-contorno p-3 text-center text-[13px] text-apoio">
               Vincule um cliente ao processo para poder enviar.
             </div>
           ) : (
@@ -490,7 +486,7 @@ export function SecaoResumoCliente({ processoId }: { processoId: number }) {
                   setClienteId(e.target.value);
                   setConfirmando(false);
                 }}
-                className="w-full rounded-2xl border border-black/10 bg-[#faf9f7] px-3 py-2 text-xs"
+                className="k-input k-input-mini"
               >
                 {resumo.clientes.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -500,7 +496,7 @@ export function SecaoResumoCliente({ processoId }: { processoId: number }) {
                 ))}
               </select>
               {escolhido && !escolhido.pode_enviar && (
-                <p className="text-[11px] text-[var(--r-acento)]">
+                <p className="text-[13px] text-amarelo">
                   Envio provavelmente recusado: {escolhido.motivo ?? 'cliente não pode receber'}.
                 </p>
               )}
@@ -517,8 +513,8 @@ export function SecaoResumoCliente({ processoId }: { processoId: number }) {
                   </button>
                 </div>
               ) : (
-                <div className="rounded-2xl border border-black/20 bg-[#f8eadc]/45 p-3 space-y-2">
-                  <p className="text-xs text-[#1c2026]">
+                <div className="rounded-[var(--rito-canto)] border border-contorno bg-recuo p-3 space-y-2">
+                  <p className="text-[13px] text-tinta">
                     Enviar este texto agora para <strong>{escolhido?.nome}</strong> pelo WhatsApp do escritório? A mensagem
                     não pode ser desfeita depois de enviada.
                   </p>
@@ -623,7 +619,7 @@ export function SecaoEquipe({ processoId, sessao }: { processoId: number; sessao
   if (carregando) return <Carregando />;
   return (
     <div className="space-y-3">
-      <Titulo icone={<Share2 className="w-4 h-4 text-neutral-500" />}>Quem vê este processo</Titulo>
+      <Titulo icone={<Share2 className="w-4 h-4 text-apoio" />}>Quem vê este processo</Titulo>
       <Sucesso texto={aviso} onFechar={() => setAviso(null)} />
       <Erro texto={erro} />
       <ul className="space-y-1.5">
@@ -633,14 +629,14 @@ export function SecaoEquipe({ processoId, sessao }: { processoId: number; sessao
             a.motivo === 'compartilhado' &&
             (sessao.usuario.papel === 'dono' || a.concedido_por === sessao.usuario.id || a.id === sessao.usuario.id);
           return (
-            <li key={a.id} className="flex items-center justify-between gap-2 rounded-2xl bg-[#faf9f7] border border-black/[0.05] px-3.5 py-2">
+            <li key={a.id} className="flex items-center justify-between gap-2 rounded-[var(--rito-canto)] bg-recuo border border-linha px-3.5 py-2">
               <div className="flex items-center gap-2 min-w-0">
-                <span className={`w-7 h-7 rounded-full text-[10px] font-semibold flex items-center justify-center shrink-0 ${tomAvatar(a.nome)}`}>
+                <span className={`w-7 h-7 rounded-full text-[13px] font-semibold flex items-center justify-center shrink-0 ${tomAvatar(a.nome)}`}>
                   {iniciais(a.nome)}
                 </span>
                 <div className="min-w-0">
-                  <div className="text-xs font-semibold text-[#1c2026] truncate">{a.nome}</div>
-                  <div className="text-[11px] text-neutral-500 truncate">
+                  <div className="text-[13px] font-semibold text-tinta truncate">{a.nome}</div>
+                  <div className="text-[13px] text-apoio truncate">
                     {ROTULO_MOTIVO[a.motivo ?? ''] ?? a.motivo ?? '—'}
                     {a.concedido_por_nome && ` por ${a.concedido_por_nome}`}
                     {a.mensagem && ` · "${a.mensagem}"`}
@@ -658,15 +654,15 @@ export function SecaoEquipe({ processoId, sessao }: { processoId: number; sessao
       </ul>
 
       {advogado && (
-        <form onSubmit={compartilhar} className="rounded-2xl border border-black/[0.06] p-3 space-y-2">
-          <div className="text-xs font-medium text-neutral-600">Compartilhar com um advogado da equipe</div>
+        <form onSubmit={compartilhar} className="rounded-[var(--rito-canto)] border border-linha p-3 space-y-2">
+          <div className="text-[13px] font-medium text-apoio">Compartilhar com um advogado da equipe</div>
           {alvos.length === 0 ? (
-            <p className="text-[11px] text-neutral-500">
+            <p className="text-[13px] text-apoio">
               Nenhum outro advogado disponível. Estagiários são liberados pelo responsável do escritório em Equipe.
             </p>
           ) : (
             <>
-              <select value={usuarioId} onChange={(e) => setUsuarioId(e.target.value)} className="w-full rounded-2xl border border-black/10 bg-[#faf9f7] px-3 py-2 text-xs">
+              <select value={usuarioId} onChange={(e) => setUsuarioId(e.target.value)} className="k-input k-input-mini">
                 <option value="">Escolha um advogado...</option>
                 {alvos.map((m) => (
                   <option key={m.id} value={m.id}>
@@ -679,7 +675,7 @@ export function SecaoEquipe({ processoId, sessao }: { processoId: number; sessao
                 maxLength={500}
                 onChange={(e) => setMensagem(e.target.value)}
                 placeholder="Mensagem (opcional)"
-                className="w-full rounded-2xl border border-black/10 bg-[#faf9f7] px-3 py-2 text-xs focus:outline-none focus:bg-white focus:border-black/30"
+                className="k-input k-input-mini"
               />
               <div className="flex justify-end">
                 <button type="submit" disabled={ocupado || !usuarioId} className={BTN_PRIMARIO}>
@@ -769,8 +765,8 @@ export function ModalEditarProcesso({
       <p className="font-mono text-[14px] font-semibold">{processo.numero_cnj}</p>
       <Erro texto={erro} />
       <form onSubmit={salvar} className="k-form">
-        <label className={`flex items-start gap-2.5 rounded-[var(--rito-canto)] border border-[var(--sl-linha)] p-3 ${processo.tribunal ? 'cursor-pointer' : 'opacity-60'}`}>
-          <input type="checkbox" checked={monitorar} disabled={!processo.tribunal && !monitorar} onChange={(e) => setMonitorar(e.target.checked)} className="mt-0.5 accent-[var(--sl-tinta)]" />
+        <label className={`flex items-start gap-2.5 rounded-[var(--rito-canto)] border border-linha p-3 ${processo.tribunal ? 'cursor-pointer' : 'opacity-60'}`}>
+          <input type="checkbox" checked={monitorar} disabled={!processo.tribunal && !monitorar} onChange={(e) => setMonitorar(e.target.checked)} className="mt-0.5 accent-tinta" />
           <span>
             <span className="block text-[14px] font-medium">Monitorar no DataJud</span>
             <span className="block text-[13px] k-suave">
@@ -817,8 +813,8 @@ export function ModalEditarProcesso({
       </form>
 
       {confirmarArquivo && (
-        <div className="rounded-2xl bg-red-50 border border-red-200 p-3.5 space-y-2.5">
-          <p className="text-xs text-red-800">
+        <div className="rounded-[var(--rito-canto)] bg-amarelo/10 p-3.5 space-y-2.5">
+          <p className="text-[13px] text-tinta">
             Arquivar este processo? Ele sai da lista e para de ser monitorado no DataJud e no DJEN. Movimentações,
             prazos e clientes ficam guardados no histórico.
           </p>
@@ -830,7 +826,7 @@ export function ModalEditarProcesso({
               type="button"
               disabled={salvando}
               onClick={() => void arquivar()}
-              className="inline-flex items-center gap-1.5 rounded-full bg-red-700 hover:bg-red-800 text-white px-4 py-2 text-xs font-medium cursor-pointer disabled:opacity-60"
+              className={BTN_PRIMARIO}
             >
               <Archive className="w-3.5 h-3.5" />
               Sim, arquivar
@@ -876,7 +872,7 @@ export function ModalImportar({ onFechar, onImportado }: { onFechar: () => void;
       {!resultado ? (
         <form onSubmit={importar} className="space-y-3.5">
           <div>
-            <label className="block text-xs font-medium text-neutral-600 mb-1">
+            <label className="block text-[13px] font-medium text-apoio mb-1">
               Um número CNJ por linha (até 500). A rotina de monitoramento faz a primeira consulta de cada um.
             </label>
             <textarea
@@ -884,12 +880,12 @@ export function ModalImportar({ onFechar, onImportado }: { onFechar: () => void;
               value={texto}
               onChange={(e) => setTexto(e.target.value)}
               placeholder={'0000000-00.0000.8.26.0100\n0000000-00.0000.5.02.0001'}
-              className={`${INPUT} font-mono`}
+              className="k-textarea font-mono"
             />
-            <div className="text-[11px] text-neutral-500 mt-1">{numeros.length} {numeros.length === 1 ? 'linha' : 'linhas'}</div>
+            <div className="text-[13px] text-apoio mt-1">{numeros.length} {numeros.length === 1 ? 'linha' : 'linhas'}</div>
           </div>
           <div className="flex justify-end gap-2">
-            <button type="button" onClick={onFechar} className="rounded-full border border-black/10 px-4 py-2 text-xs font-medium text-neutral-600 cursor-pointer">
+            <button type="button" onClick={onFechar} className="k-botao k-botao-mini">
               Cancelar
             </button>
             <button type="submit" disabled={enviando || !numeros.length || numeros.length > 500} className={BTN_PRIMARIO}>
@@ -901,17 +897,17 @@ export function ModalImportar({ onFechar, onImportado }: { onFechar: () => void;
       ) : (
         <div className="space-y-3">
           <div className="grid grid-cols-3 gap-2 text-center">
-            <div className="rounded-2xl bg-[#dff2ea] text-[#174f3d] p-3">
+            <div className="rounded-[var(--rito-canto)] bg-verde/10 text-verde p-3">
               <div className="text-xl font-semibold tabular-nums">{resultado.cadastrados.length}</div>
-              <div className="text-[11px]">cadastrados</div>
+              <div className="text-[13px]">cadastrados</div>
             </div>
-            <div className="rounded-2xl bg-[#f1efe9] text-neutral-700 p-3">
+            <div className="rounded-[var(--rito-canto)] bg-recuo text-tinta p-3">
               <div className="text-xl font-semibold tabular-nums">{resultado.repetidos.length}</div>
-              <div className="text-[11px]">já existiam</div>
+              <div className="text-[13px]">já existiam</div>
             </div>
-            <div className="rounded-2xl bg-red-50 text-red-800 p-3">
+            <div className="rounded-[var(--rito-canto)] bg-vermelho/10 text-vermelho p-3">
               <div className="text-xl font-semibold tabular-nums">{resultado.invalidos.length}</div>
-              <div className="text-[11px]">inválidos</div>
+              <div className="text-[13px]">inválidos</div>
             </div>
           </div>
           <ListaImportacao titulo="Cadastrados" itens={resultado.cadastrados.map((c) => ({ numero: c.numero, extra: c.monitorado ? 'monitorado' : 'sem DataJud' }))} />
@@ -935,10 +931,10 @@ function ListaImportacao({ titulo, itens, erro }: { titulo: string; itens: Array
   if (!itens.length) return null;
   return (
     <div>
-      <div className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400 mb-1">{titulo}</div>
+      <div className="text-[13px] font-semibold uppercase tracking-wider text-apoio mb-1">{titulo}</div>
       <ul className="max-h-40 overflow-y-auto space-y-1">
         {itens.map((i, idx) => (
-          <li key={`${i.numero}-${idx}`} className={`rounded-xl px-3 py-1.5 text-[11px] ${erro ? 'bg-red-50 text-red-800' : 'bg-[#faf9f7] text-neutral-700'}`}>
+          <li key={`${i.numero}-${idx}`} className={`rounded-[var(--rito-canto)] px-3 py-1.5 text-[13px] ${erro ? 'bg-vermelho/10 text-vermelho' : 'bg-recuo text-tinta'}`}>
             <span className="font-mono">{i.numero}</span>
             {i.extra && <span className="ml-1.5">· {i.extra}</span>}
           </li>
@@ -950,7 +946,7 @@ function ListaImportacao({ titulo, itens, erro }: { titulo: string; itens: Array
 
 // ---------------------------------------------------------------- Card de monitoramento (exigirJuridico)
 const dataHora = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
+  iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: fusoDoEscritorio() }) : '—';
 
 export function CardMonitoramento({ atualizarEm }: { atualizarEm: number }) {
   const [dados, setDados] = useState<SituacaoMonitoramento | null>(null);
@@ -973,36 +969,36 @@ export function CardMonitoramento({ atualizarEm }: { atualizarEm: number }) {
   const comFalha = Number(n.com_falha || 0);
 
   return (
-    <div className="card-superficie rounded-[26px] p-4 space-y-2.5">
+    <div className="k-cartao p-4 space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <span className="w-9 h-9 rounded-2xl bg-[#dff2ea] text-[#174f3d] flex items-center justify-center">
+          <span className="w-9 h-9 rounded-[var(--rito-canto)] bg-recuo text-apoio flex items-center justify-center">
             <Activity className={`w-4 h-4 ${dados.rotina.rodando ? 'animate-pulse' : ''}`} />
           </span>
           <div>
-            <div className="text-xs font-semibold text-[#1c2026]">
+            <div className="text-[13px] font-semibold text-tinta">
               Rotina de monitoramento {dados.rotina.rodando ? '· rodando agora' : ''}
             </div>
-            <div className="text-[11px] text-neutral-500">
+            <div className="text-[13px] text-apoio">
               Última rodada {dataHora(dados.rotina.ultima_rodada)} · próxima {dataHora(dados.rotina.proxima_rodada)} · última
               sincronização {dataHora(n.ultima_sincronizacao)}
             </div>
           </div>
         </div>
-        <div className="flex flex-wrap gap-1.5 text-[11px] font-medium">
-          <span className="rounded-full bg-[var(--r-sup-3)] text-[var(--r-tinta)] px-2.5 py-0.5">{Number(n.monitorados)} monitorados</span>
-          <span className="rounded-full bg-[#f1efe9] text-neutral-600 px-2.5 py-0.5">{Number(n.na_fila)} na fila</span>
+        <div className="flex flex-wrap gap-1.5 text-[13px] font-medium">
+          <span className="rounded-[var(--rito-canto-etiqueta)] bg-recuo text-tinta px-2.5 py-0.5">{Number(n.monitorados)} monitorados</span>
+          <span className="rounded-[var(--rito-canto-etiqueta)] bg-recuo text-apoio px-2.5 py-0.5">{Number(n.na_fila)} na fila</span>
           {Number(n.nao_encontrados) > 0 && (
-            <span className="rounded-full bg-[#f8eadc] text-[var(--r-acento)] px-2.5 py-0.5">{Number(n.nao_encontrados)} fora do DataJud</span>
+            <span className="rounded-[var(--rito-canto-etiqueta)] bg-recuo text-apoio px-2.5 py-0.5">{Number(n.nao_encontrados)} fora do DataJud</span>
           )}
           {Number(n.sem_datajud) > 0 && (
-            <span className="rounded-full bg-[#f1efe9] text-neutral-600 px-2.5 py-0.5">{Number(n.sem_datajud)} sem DataJud</span>
+            <span className="rounded-[var(--rito-canto-etiqueta)] bg-recuo text-apoio px-2.5 py-0.5">{Number(n.sem_datajud)} sem DataJud</span>
           )}
           {comFalha > 0 && (
             <button
               type="button"
               onClick={() => setAbrirFalhas((v) => !v)}
-              className="rounded-full bg-[#f3f1ec] text-[var(--r-acento)] px-2.5 py-0.5 cursor-pointer"
+              className="rounded-[var(--rito-canto-etiqueta)] bg-vermelho/10 text-vermelho px-2.5 py-0.5 cursor-pointer"
             >
               {comFalha} com falha
             </button>
@@ -1012,7 +1008,7 @@ export function CardMonitoramento({ atualizarEm }: { atualizarEm: number }) {
       {abrirFalhas && dados.falhas.length > 0 && (
         <ul className="space-y-1">
           {dados.falhas.map((f) => (
-            <li key={f.id} className="rounded-xl bg-red-50 border border-red-200 px-3 py-1.5 text-[11px] text-red-800">
+            <li key={f.id} className="rounded-[var(--rito-canto)] bg-vermelho/10 border border-vermelho/30 px-3 py-1.5 text-[13px] text-vermelho">
               <span className="font-mono">{f.numero_cnj}</span> · {f.falhas_seguidas} falhas seguidas
               {f.ultimo_erro && ` · ${f.ultimo_erro}`} · nova tentativa {dataHora(f.proxima_sincronizacao)}
             </li>

@@ -147,14 +147,14 @@ export function PaginaProcessos({ sessao, buscaGlobal, onAtualizarResumo, onAbri
     { id: 'cnj', titulo: 'Processo', celula: (p) => (
       <div className="min-w-0 max-w-[290px]">
         <b className="k-mono block font-medium">{p.numero_cnj}</b>
-        <small className="block text-[12.5px] k-suave truncate">{[p.tribunal ? p.tribunal.toUpperCase() : null, p.classe, p.orgao_julgador].filter(Boolean).join(' · ') || 'aguardando DataJud'}</small>
+        <small className="block text-[13px] k-suave truncate">{[p.tribunal ? p.tribunal.toUpperCase() : null, p.classe, p.orgao_julgador].filter(Boolean).join(' · ') || 'aguardando DataJud'}</small>
       </div>
     ) },
     { id: 'cli', titulo: 'Cliente', celula: (p) => (p.clientes[0]
       ? <div className="k-celula-nome"><Avatar nome={p.clientes[0].nome} tamanho={28} /><span className="truncate max-w-[150px]">{p.clientes[0].nome}{p.clientes.length > 1 ? ` +${p.clientes.length - 1}` : ''}</span></div>
       : <span className="k-suave">—</span>) },
     { id: 'and', titulo: 'Último andamento', celula: (p) => (p.ultimo_andamento
-      ? <div className="min-w-0 max-w-[210px]"><span className="block truncate text-[13px]">{p.ultimo_andamento.nome}</span><small className="k-suave text-[12px]">{dataBr(p.ultimo_andamento.data)}</small></div>
+      ? <div className="min-w-0 max-w-[210px]"><span className="block truncate text-[13px]">{p.ultimo_andamento.nome}</span><small className="k-suave text-[13px]">{dataBr(p.ultimo_andamento.data)}</small></div>
       : <span className="k-suave text-[13px]">{p.monitoramento?.sincronizando ? 'consultando…' : '—'}</span>) },
     { id: 'nov', titulo: 'Novidades', classe: 'k-num', celula: (p) => (Number(p.movimentacoes_novas || 0) ? <Pilula tom="alerta">{Number(p.movimentacoes_novas)} {Number(p.movimentacoes_novas) === 1 ? 'nova' : 'novas'}</Pilula> : <span className="k-suave">—</span>) },
     { id: 'prz', titulo: 'Prazos', classe: 'k-num', celula: (p) => (p.prazos_atrasados
@@ -219,14 +219,14 @@ export function PaginaProcessos({ sessao, buscaGlobal, onAtualizarResumo, onAbri
         <Modal titulo="Cadastrar processo pelo CNJ" onFechar={() => { setModalNovo(false); setErroModal(null); }} largura={520}>
           <div className="space-y-4">
             {erroModal && (
-              <div role="alert" className="flex items-start gap-2 rounded-2xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
+              <div role="alert" className="k-aviso" data-tom="urgente">
                 <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
                 <span>{erroModal}</span>
               </div>
             )}
             <form onSubmit={cadastrarProcesso} className="space-y-3.5">
               <div>
-                <label className="block text-xs font-medium text-neutral-600 mb-1">
+                <label className="block text-[14px] text-apoio mb-1.5">
                   Número CNJ (validação automática de dígito verificador)
                 </label>
                 <input
@@ -234,17 +234,17 @@ export function PaginaProcessos({ sessao, buscaGlobal, onAtualizarResumo, onAbri
                   value={numeroCnj}
                   onChange={(e) => setNumeroCnj(e.target.value)}
                   placeholder="0000000-00.0000.8.26.0100"
-                  className="w-full rounded-2xl border border-black/10 bg-[#faf9f7] px-3.5 py-2.5 font-mono text-sm focus:outline-none focus:bg-white focus:border-black/30"
+                  className="k-input font-mono"
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-neutral-600 mb-1">Cliente</label>
+                  <label className="block text-[14px] text-apoio mb-1.5">Cliente</label>
                   <select
                     value={clienteId}
                     onChange={(e) => setClienteId(e.target.value)}
-                    className="w-full rounded-2xl border border-black/10 bg-[#faf9f7] px-3 py-2.5 text-sm"
+                    className="k-input"
                   >
                     <option value="">Vincular depois</option>
                     {clientes.map((c) => (
@@ -255,11 +255,11 @@ export function PaginaProcessos({ sessao, buscaGlobal, onAtualizarResumo, onAbri
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-neutral-600 mb-1">Polo do cliente</label>
+                  <label className="block text-[14px] text-apoio mb-1.5">Polo do cliente</label>
                   <select
                     value={polo}
                     onChange={(e) => setPolo(e.target.value as 'ativo' | 'passivo' | 'terceiro')}
-                    className="w-full rounded-2xl border border-black/10 bg-[#faf9f7] px-3 py-2.5 text-sm"
+                    className="k-input"
                   >
                     <option value="ativo">Polo ativo (autor)</option>
                     <option value="passivo">Polo passivo (réu)</option>
@@ -270,14 +270,14 @@ export function PaginaProcessos({ sessao, buscaGlobal, onAtualizarResumo, onAbri
 
               {clienteId && (
                 <div>
-                  <label className="block text-xs font-medium text-neutral-600 mb-1">Caso (pasta de cobrança)</label>
+                  <label className="block text-[14px] text-apoio mb-1.5">Caso (pasta de cobrança)</label>
                   {!casosDoCliente ? (
-                    <p className="text-[11px] k-texto-urgente">Não consegui carregar os casos deste cliente. Escolha o cliente de novo ou ligue o processo depois.</p>
+                    <p className="text-[13px] k-texto-urgente">Não consegui carregar os casos deste cliente. Escolha o cliente de novo ou ligue o processo depois.</p>
                   ) : casosDoCliente.length ? (
                     <select
                       value={casoNovo}
                       onChange={(e) => setCasoNovo(e.target.value)}
-                      className="w-full rounded-2xl border border-black/10 bg-[#faf9f7] px-3 py-2.5 text-sm"
+                      className="k-input"
                     >
                       <option value="">Ligar depois</option>
                       {casosDoCliente.map((k) => (
@@ -287,13 +287,13 @@ export function PaginaProcessos({ sessao, buscaGlobal, onAtualizarResumo, onAbri
                       ))}
                     </select>
                   ) : (
-                    <p className="text-[11px] text-neutral-500">Este cliente ainda não tem caso aberto. Crie em Clientes › ficha do cliente › Casos e ligue o processo depois.</p>
+                    <p className="text-[13px] text-apoio">Este cliente ainda não tem caso aberto. Crie em Clientes › ficha do cliente › Casos e ligue o processo depois.</p>
                   )}
                 </div>
               )}
 
               <div>
-                <label className="block text-xs font-medium text-neutral-600 mb-1">
+                <label className="block text-[14px] text-apoio mb-1.5">
                   Observações / parte contrária (opcional)
                 </label>
                 <textarea
@@ -301,7 +301,7 @@ export function PaginaProcessos({ sessao, buscaGlobal, onAtualizarResumo, onAbri
                   value={anotacoes}
                   onChange={(e) => setAnotacoes(e.target.value)}
                   placeholder="Área, resumo do caso ou parte contrária..."
-                  className="w-full rounded-2xl border border-black/10 bg-[#faf9f7] px-3.5 py-2.5 text-sm focus:outline-none focus:bg-white focus:border-black/30"
+                  className="k-textarea"
                 />
               </div>
 
@@ -309,14 +309,14 @@ export function PaginaProcessos({ sessao, buscaGlobal, onAtualizarResumo, onAbri
                 <button
                   type="button"
                   onClick={() => setModalNovo(false)}
-                  className="rounded-full border border-black/10 px-4 py-2 text-xs font-medium text-neutral-600 cursor-pointer"
+                  className="k-botao"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
                   disabled={salvando}
-                  className="rounded-full bg-[#1c2026] hover:bg-black text-white px-5 py-2 text-xs font-medium transition cursor-pointer disabled:opacity-60"
+                  className="k-botao k-botao-escuro"
                 >
                   {salvando ? 'Validando...' : 'Cadastrar e monitorar'}
                 </button>

@@ -190,7 +190,7 @@ function ModalDatas({ etapa, onFechar, onSalvar, erro }: {
         )}
       </div>
       {erro && <div className="k-aviso-linha mt-3" data-tom="urgente">{erro}</div>}
-      <p className="k-suave text-[12.5px] mt-3">Mudar a prevista empurra as etapas seguintes. A planejada não muda: ela mostra quanto o processo andou do plano.</p>
+      <p className="k-suave text-[13px] mt-3">Mudar a prevista empurra as etapas seguintes. A planejada não muda: ela mostra quanto o processo andou do plano.</p>
     </Modal>
   );
 }
