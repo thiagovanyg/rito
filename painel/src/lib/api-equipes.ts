@@ -22,6 +22,8 @@ export interface Equipe {
 }
 
 export const EVENTO_EQUIPE = 'rito:equipe';
+/** uma equipe foi criada, renomeada ou desativada: quem mostra a lista relê */
+export const EVENTO_EQUIPES_MUDARAM = 'rito:equipes-mudaram';
 
 export const equipesApi = {
   listar: () => api<{ equipes: Equipe[]; processos_sem_equipe: number }>('/api/equipes'),

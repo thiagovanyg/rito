@@ -3,7 +3,6 @@
 import { iconesDosQuadros, type IconeQuadro, type QuadroComIcone } from './icones-quadro.ts';
 import type { SessaoRito } from './api';
 import { HORAS_VISIVEIS } from './horas.ts';
-import { CONTRIBUIDORES } from './pedagio.ts';
 import { cargoPode, podeFaturar, verFaturamento } from './permissoes.ts';
 
 /** todas as telas que têm endereço (#clientes, #prazos...). Os nomes antigos continuam valendo. */
@@ -66,12 +65,12 @@ export const TELAS: Record<SecaoDestino, { rotulo: string; pode: Regra }> = {
   // Integrações reúne abas que qualquer pessoa já abria em Configurações (WhatsApp, tokens, Claude);
   // as que são só do responsável continuam escondidas lá dentro
   integracoes: { rotulo: 'Integrações', pode: sempre },
+  pedagio: { rotulo: 'Configurações', pode: sempre }, // a aba saiu: o endereço antigo abre as Configurações
   conexoes: { rotulo: 'Conexões do WhatsApp', pode: sempre },
   agentes: { rotulo: 'Agentes de IA', pode: juridico('pecas') },
   'ia-assistente': { rotulo: 'Assistente: configurar e testar', pode: com('whatsapp') },
   'ia-atendimento': { rotulo: 'IA do assistente', pode: com('whatsapp') },
   configuracoes: { rotulo: 'Configurações', pode: sempre },
-  pedagio: { rotulo: 'Pedágio', pode: () => CONTRIBUIDORES.length > 0 },
   conta: { rotulo: 'Minha conta', pode: sempre },
 };
 

@@ -118,7 +118,7 @@ export async function rotasChat(req, caminho, corpo, u, params) {
   if ((r = caminho.match(/^\/api\/chat\/salas\/([a-zA-Z0-9:%]{1,40})\/mensagens$/)) && m === 'POST') {
     const sala = salaDaRota(r[1]);
     await exigirSala(u, sala);
-    if (!podeGuardarSegredos()) falha(409, 'Para usar o chat da equipe, defina RITO_CHAVE_SEGREDOS no servidor (as mensagens ficam cifradas).');
+    if (!podeGuardarSegredos()) falha(409, 'O chat ainda não foi ativado neste servidor: falta a chave que protege as mensagens. Peça a quem cuida da instalação para preencher RITO_CHAVE_SEGREDOS.');
     const t = texto(corpo.texto, { campo: 'a mensagem', max: MAX_TEXTO, obrigatorio: true });
     if (excedeu(u.id)) falha(429, 'Muitas mensagens em pouco tempo. Espere um minuto.');
     const nova = await linha(`INSERT INTO chat_mensagens (sala, autor_id, texto) VALUES ($1, $2, $3) RETURNING *`,

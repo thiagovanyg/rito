@@ -3,6 +3,7 @@
 import { linhas, query } from './db.js';
 import { inteiro, texto } from './http.js';
 import { exigirDono, ipDe } from './auth.js';
+import { comNomes } from './auditoria-nomes.js';
 
 export async function registrarAuditoria({ usuario, acao, entidade, entidadeId = null, antes = null, depois = null, req = null, obrigatoria = false }) {
   try {
@@ -45,7 +46,7 @@ export async function rotasAuditoria(req, caminho, _corpo, u, params) {
        LIMIT ${limite}`,
       vals,
     );
-    return [200, { registros }];
+    return [200, { registros: await comNomes(registros) }];
   }
   return null;
 }

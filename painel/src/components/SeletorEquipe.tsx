@@ -4,9 +4,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, Filter, Users, X } from 'lucide-react';
 import { equipeEscolhida } from '../lib/api';
-import { equipesApi, escolherEquipe, EVENTO_EQUIPE, type Equipe } from '../lib/api-equipes';
+import { equipesApi, escolherEquipe, EVENTO_EQUIPE, EVENTO_EQUIPES_MUDARAM, type Equipe } from '../lib/api-equipes';
 
 export function SeletorEquipe() {
+  const [versao, setVersao] = useState(0); // equipes criadas ou renomeadas: relê a lista
   const [equipes, setEquipes] = useState<Equipe[]>([]);
   const [atual, setAtual] = useState<number | null>(equipeEscolhida());
   const [aberto, setAberto] = useState(false);
@@ -37,6 +38,12 @@ export function SeletorEquipe() {
     return () => {
       vivo = false;
     };
+  }, [versao]);
+
+  useEffect(() => {
+    const mudaram = () => setVersao((v) => v + 1);
+    window.addEventListener(EVENTO_EQUIPES_MUDARAM, mudaram);
+    return () => window.removeEventListener(EVENTO_EQUIPES_MUDARAM, mudaram);
   }, []);
 
   // a equipe pode ser trocada/limpa em outro lugar (ex.: o X do aviso): o seletor acompanha

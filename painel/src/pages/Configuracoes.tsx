@@ -5,10 +5,8 @@ import { AbaIdentidade } from './IdentidadeVisual';
 import { CamposDasBases, ImportarInfinitum } from './Bases';
 import { CertificadoEPje, ConfiguracoesTribunais } from './Intimacoes';
 import { IntegracoesGoogle } from './Integracoes';
-import { PaginaPedagio } from './Pedagio';
 import { pode } from '../lib/menu';
 import { HORAS_VISIVEIS } from '../lib/horas';
-import { CONTRIBUIDORES } from '../lib/pedagio';
 import { AbaCrmContratos } from './CrmContratos';
 import { AbaConectarClaude } from './ConectarClaude';
 import { ConfigMeta } from '../components/ConfigMeta';
@@ -59,12 +57,12 @@ import { fusoDoEscritorio } from '../lib/format';
 
 // ---------------------------------------------------------------- utilidades e peças visuais
 
-type Aba = 'conta' | 'pje' | 'radar' | 'campos' | 'importar' | 'pedagio' | 'google' | 'whatsapp' | 'meta' | 'site' | 'tribunais' | 'tokens' | 'claude' | 'webhooks' | 'integracoes' | 'cobranca' | 'identidade' | 'crm';
+type Aba = 'conta' | 'pje' | 'radar' | 'campos' | 'importar' | 'google' | 'whatsapp' | 'meta' | 'site' | 'tribunais' | 'tokens' | 'claude' | 'webhooks' | 'integracoes' | 'cobranca' | 'identidade' | 'crm';
 /** `geral`: Configurações; `integracoes`: Administrativo › Integrações; `conta`: pela foto da pessoa */
 export type ModoConfiguracoes = 'geral' | 'integracoes' | 'conta';
 const TITULO: Record<ModoConfiguracoes, string> = { geral: 'Configurações', integracoes: 'Integrações', conta: 'Minha conta' };
 const CURTO: Record<Aba, string> = {
-  conta: 'Meus dados', pje: 'Certificado e PJe', cobranca: 'Cobrança', radar: 'Horário e Radar', campos: 'Campos', importar: 'Importar', pedagio: 'Pedágio',
+  conta: 'Meus dados', pje: 'Certificado e PJe', cobranca: 'Cobrança', radar: 'Horário e Radar', campos: 'Campos', importar: 'Importar',
   google: 'Google e situação', tribunais: 'Tribunais e OABs',
   whatsapp: 'WhatsApp', meta: 'Instagram', site: 'Site', tokens: 'Tokens', claude: 'Claude', webhooks: 'Webhooks', integracoes: 'Serviços conectados', identidade: 'Identidade', crm: 'CRM e contratos',
 };
@@ -251,7 +249,6 @@ export function PaginaConfiguracoes({
       item('radar', 'Radar, horário e feriados', <Gauge className="w-4 h-4" />, 'Fuso horário do escritório, feriados locais e quando cada coisa vira urgente.'),
       pode(sessao, 'bases') && item('campos', 'Campos de clientes e processos', <Pencil className="w-4 h-4" />, 'Campos a mais nas fichas.'),
       pode(sessao, 'bases') && ehDono && item('importar', 'Importar do Infinitum', <Send className="w-4 h-4" />, 'Trazer as bases de clientes e processos.'),
-      CONTRIBUIDORES.length > 0 && item('pedagio', 'Pedágio', <Gauge className="w-4 h-4" />, 'Quem construiu o Rito.'),
     ],
     integracoes: [
       sessao.permissoes.admin && item('google', 'Google e situação', <Plug className="w-4 h-4" />, 'Google Drive, Google Agenda e o registro das integrações.'),
@@ -268,8 +265,7 @@ export function PaginaConfiguracoes({
   const itens = porModo[modo].filter((i): i is ItemAba => !!i);
   // o que o endereço pede de saída (atalho do WhatsApp, endereços antigos) vale até a pessoa escolher outra seção
   const deSaida: Aba | '' = destinoWhatsapp ? 'whatsapp'
-    : window.location.hash === '#pedagio' ? 'pedagio'
-      : modo === 'integracoes' && window.location.hash.includes('google=') ? 'google' : '';
+    : modo === 'integracoes' && window.location.hash.includes('google=') ? 'google' : '';
   const [escolhida, setAba] = useAba<Aba | ''>(Object.keys(CURTO) as Aba[], deSaida);
   useEffect(() => {
     if (destinoWhatsapp) setAba('whatsapp');
@@ -306,7 +302,6 @@ export function PaginaConfiguracoes({
             {aba === 'pje' && ehDono && <CertificadoEPje sessao={sessao} />}
             {aba === 'campos' && <CamposDasBases />}
             {aba === 'importar' && ehDono && <ImportarInfinitum />}
-            {aba === 'pedagio' && <PaginaPedagio />}
             {aba === 'site' && <AbaSite />}
             {aba === 'identidade' && ehDono && <AbaIdentidade />}
             {aba === 'crm' && ehDono && <AbaCrmContratos />}

@@ -145,11 +145,12 @@ export async function garantirSetoresPadrao() {
 // sugestão de setor pelas palavras da mensagem (a equipe pode transferir depois)
 export function classificarSetorPorTexto(txt, setores) {
   const t = String(txt || '').toLowerCase();
-  const achar = (re) => setores.find((x) => re.test(x.nome.toLowerCase()));
+  // o nome da equipe vale primeiro; a descrição mantém a triagem quando o escritório muda o nome
+  const achar = (re, naDescricao = re) => setores.find((x) => re.test(x.nome.toLowerCase())) || setores.find((x) => naDescricao.test(String(x.descricao || '').toLowerCase()));
   if (/(trabalh|clt|rescis|fgts|demiss|hora extra)/.test(t)) return achar(/trabalh/) || null;
-  if (/(boleto|pix|pagar|pagamento|honor[áa]rio|fatura|parcela|quanto custa)/.test(t)) return achar(/financ/) || null;
-  if (/(pens[ãa]o|div[óo]rcio|guarda|invent[áa]rio|contrato|processo|andamento|despacho|juiz)/.test(t)) return achar(/c[íi]vel|fam[íi]lia/) || null;
-  return achar(/recep/) || setores[0] || null;
+  if (/(boleto|pix|pagar|pagamento|honor[áa]rio|fatura|parcela|quanto custa)/.test(t)) return achar(/financ/, /financ|honor[áa]rio|boleto/) || null;
+  if (/(pens[ãa]o|div[óo]rcio|guarda|invent[áa]rio|contrato|processo|andamento|despacho|juiz)/.test(t)) return achar(/c[íi]vel|fam[íi]lia/, /c[íi]ve(l|is)|fam[íi]lia/) || null;
+  return achar(/recep/, /recep|triagem/) || setores[0] || null;
 }
 
 // Respostas automáticas por conversa e por hora: mensagem forjada ou em laço não vira enxurrada para o cliente nem gasta
@@ -202,7 +203,7 @@ export async function receber(contaId, { jid, numero = null, nome = null, texto,
       }
       if (!setorId && !numeroId) {
         await garantirSetoresPadrao();
-        setorId = classificarSetorPorTexto(texto, await linhas('SELECT id, nome FROM wa_setores WHERE ativo ORDER BY ordem, id'))?.id || null;
+        setorId = classificarSetorPorTexto(texto, await linhas('SELECT id, nome, descricao FROM wa_setores WHERE ativo ORDER BY ordem, id'))?.id || null;
       }
       conv = await linha(`UPDATE wa_conversas SET nao_lidas = nao_lidas + 1, status = 'aberta', resolvida_em = NULL, setor_id = $2
         WHERE id = $1 RETURNING *`, [conv.id, setorId]);

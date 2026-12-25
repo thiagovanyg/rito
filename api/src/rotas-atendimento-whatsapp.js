@@ -43,7 +43,13 @@ export function preencherResposta(modelo, { contato = '', atendente = '', escrit
   }).replace(/[ \t]+([,.!?])/g, '$1').replace(/[ \t]{2,}/g, ' ');
 }
 
-// resumo de processo enviado ao cliente: a mesma máscara de /api/whatsapp/conversas (apresentarMensagem, atendimento.js)
+/** equipe com nome repetido: aviso claro em vez de erro do banco */
+async function comNomeLivre(gravar) {
+  try { return await gravar(); } catch (e) {
+    if (e.code === '23505') falha(409, 'Já existe uma equipe com esse nome (confira também as desativadas).');
+    throw e;
+  }
+}
 
 export async function rotasAtendimentoWhatsapp(req, caminho, corpo, u) {
   if (!['/api/whatsapp/setores', '/api/whatsapp/inbox', '/api/whatsapp/respostas', '/api/whatsapp/equipe', '/api/whatsapp/midias'].some((x) => caminho.startsWith(x))
@@ -68,16 +74,16 @@ export async function rotasAtendimentoWhatsapp(req, caminho, corpo, u) {
     const cor = /^#[0-9a-fA-F]{6}$/.test(String(corpo.cor || '')) ? String(corpo.cor) : '#4f46e5';
     const descricao = texto(corpo.descricao, { campo: 'a descrição', max: 200 });
     const maxOrdem = Number((await linha('SELECT COALESCE(max(ordem), 0)::int AS m FROM wa_setores')).m);
-    const setor = await linha(
+    const setor = await comNomeLivre(() => linha(
       `INSERT INTO wa_setores (nome, cor, descricao, ordem) VALUES ($1, $2, $3, $4) RETURNING *`,
       [nome, cor, descricao, maxOrdem + 1],
-    );
+    ));
     await registrarAuditoria({
       usuario: u,
       acao: 'whatsapp.setor_criar',
       entidade: 'wa_setor',
       entidadeId: setor.id,
-      depois: { setor_id: setor.id, ativo: setor.ativo },
+      depois: { setor_id: setor.id, nome: setor.nome },
       req,
     });
     return [201, { setor }];
@@ -105,14 +111,17 @@ export async function rotasAtendimentoWhatsapp(req, caminho, corpo, u) {
       sets.push(`ativo = $${vals.length}`);
     }
     if (!sets.length) falha(400, 'Nada para alterar.');
-    const setor = await linha(`UPDATE wa_setores SET ${sets.join(', ')} WHERE id = $1 RETURNING *`, vals);
+    const antes = await linha('SELECT nome, ativo, descricao, cor FROM wa_setores WHERE id = $1', [id]);
+    if (!antes) falha(404, 'Setor não encontrado.');
+    const setor = await comNomeLivre(() => linha(`UPDATE wa_setores SET ${sets.join(', ')} WHERE id = $1 RETURNING *`, vals));
     if (!setor) falha(404, 'Setor não encontrado.');
     await registrarAuditoria({
       usuario: u,
       acao: 'whatsapp.setor_editar',
       entidade: 'wa_setor',
       entidadeId: setor.id,
-      depois: { setor_id: setor.id, ativo: setor.ativo },
+      antes: { nome: antes.nome, ativo: antes.ativo, descricao: antes.descricao, cor: antes.cor },
+      depois: { setor_id: setor.id, nome: setor.nome, ativo: setor.ativo, descricao: setor.descricao, cor: setor.cor },
       req,
     });
     return [200, { setor }];

@@ -213,4 +213,6 @@ export const atendimentoWhatsappApi = {
     }),
   criarSetor: (dados: { nome: string; cor: string; descricao?: string }) =>
     api<{ setor: WaSetor }>('/api/whatsapp/setores', { method: 'POST', body: dados }),
+  editarSetor: (id: number, dados: { nome?: string; cor?: string; descricao?: string; ativo?: boolean }) =>
+    api<{ setor: WaSetor }>(`/api/whatsapp/setores/${id}`, { method: 'PATCH', body: dados }),
 };
