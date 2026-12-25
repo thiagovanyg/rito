@@ -147,14 +147,16 @@ export function Abas<T extends string>({ opcoes, valor, onChange }: {
   );
 }
 
-export function Pilula({ tom, children, semPonto, completo }: {
+export function Pilula({ tom, children, semPonto, completo, prazo }: {
   tom?: 'ok' | 'urgente' | 'urgente-cheio' | 'laranja' | 'alerta' | 'azul' | 'suave'; children: ReactNode; semPonto?: boolean;
   /** frase inteira quando o texto da etiqueta é curto: aparece ao parar o mouse e é o que o leitor de tela lê */
   completo?: string;
+  /** tarja de prazo numa lista: letra de 11 px (decisão do usuário) */
+  prazo?: boolean;
 }) {
   const curto = !!completo && completo !== children;
   return (
-    <span className="k-pilula" data-tom={tom} data-sem-ponto={semPonto} title={curto ? completo : undefined}>
+    <span className="k-pilula" data-tom={tom} data-sem-ponto={semPonto} data-prazo={prazo || undefined} title={curto ? completo : undefined}>
       {curto ? <><span aria-hidden="true">{children}</span><span className="sr-only">{completo}</span></> : children}
     </span>
   );

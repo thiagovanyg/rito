@@ -23,7 +23,7 @@ export function ListaAfazeres({ itens, hoje, curta, concluindo, onCumprir, onAbr
         const tipo = TIPOS[i.tipo];
         return (
           <li key={i.chave} className="k-afazer" data-feito={i.feito || concluindo.has(i.chave)}>
-            <span className="k-afazer-situacao"><Pilula tom={e.tom} completo={e.completo}>{e.rotulo}</Pilula></span>
+            <span className="k-afazer-situacao"><Pilula prazo tom={e.tom} completo={e.completo}>{e.rotulo}</Pilula></span>
             <div className="k-afazer-oque">
               <button type="button" onClick={() => onAbrir(i)}><b>{i.titulo}</b></button>
               <small>

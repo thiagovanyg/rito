@@ -244,6 +244,8 @@ button.k-kpi:hover { transform: translateY(-2px); border-color: color-mix(in srg
   background: color-mix(in srgb, var(--cor) var(--sem-pf), var(--rito-solido));
 }
 :is(.sl-tribuna, .k-grupo-escuro) .k-pilula { background: color-mix(in srgb, var(--cor) var(--sem-pf), transparent); }
+/* tarja de prazo nas listas: 11 px, exceção ao mínimo de 13 (decisão do usuário, 25/12/2026) */
+.k-pilula[data-prazo] { font-size: 11px; }
 .k-pilula::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .k-pilula[data-tom='ok'] { --cor: var(--sem-verde); }
 .k-pilula[data-tom='urgente'] { --cor: var(--sem-vermelho); }
@@ -1087,7 +1089,7 @@ p.k-pessoa-tarefas { cursor: default; color: var(--sl-suave); }
 .k-cartao-prazo-topo { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .k-cartao-prazo-topo > :last-child { margin-left: auto; }
 .k-cartao-prazo-tipo { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--sl-suave); }
-.k-cartao-prazo-quando { font-size: 13px; font-weight: 600; border-left: 3px solid var(--cor); padding-left: 6px; }
+.k-cartao-prazo-quando { font-size: 11px; font-weight: 600; border-left: 3px solid var(--cor); padding-left: 6px; }
 .k-cartao-prazo-titulo { display: block; width: 100%; text-align: left; font-size: 14px; font-weight: 500; margin: 6px 0; overflow-wrap: anywhere; cursor: pointer; }
 .k-cartao-prazo[data-feito='true'] .k-cartao-prazo-titulo { text-decoration: line-through; color: var(--sl-suave); }
 .k-cartao-prazo-pe { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--sl-suave); min-width: 0; }
@@ -1293,7 +1295,7 @@ button.k-nome-link:hover { text-decoration: underline; text-underline-offset: 3p
 .k-prazo[data-cor='amarelo'] { --cor: var(--sem-amarelo); }
 .k-prazo[data-cor='verde'] { --cor: var(--sem-verde); }
 .k-prazo:hover { box-shadow: inset 0 0 0 1px var(--cor); }
-.k-prazo-quando { font-size: 13px; font-weight: 600; color: var(--cor); font-variant-numeric: tabular-nums; }
+.k-prazo-quando { font-size: 11px; font-weight: 600; color: var(--cor); font-variant-numeric: tabular-nums; }
 .k-prazo b { font-size: 13px; font-weight: 500; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
 .k-prazo small { font-size: 13px; color: var(--sl-suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .k-prazos-faixa { display: grid; gap: 12px; margin: 0 2px 14px; }

@@ -1113,7 +1113,7 @@ function AbaTarefas({ sessao, buscaGlobal, clientes, processos, equipe }: PropsA
                 </div>
                 <div className="flex items-center gap-2 shrink-0 ml-auto">
                   <div className="text-right">
-                    <Pilula tom={sem.tom} completo={sem.completo}>{sem.rotulo}</Pilula>
+                    <Pilula prazo tom={sem.tom} completo={sem.completo}>{sem.rotulo}</Pilula>
                     {t.vencimento && <p className="text-[13px] k-suave mt-0.5 tabular-nums">{formatarDataCurta(t.vencimento)}</p>}
                   </div>
                   {mexe && (t.situacao === 'aberta' ? (

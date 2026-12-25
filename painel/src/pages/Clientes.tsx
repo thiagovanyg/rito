@@ -524,9 +524,9 @@ function PaginaDoCliente({ id, sessao, onVoltar, onEditar, onAbrirCaso, recarreg
 // ---------------- novo / editar ----------------
 /** Situação da tarefa na cor da régua única (lib/semaforo.ts). */
 function PilulaTarefa({ vencimento, situacao }: { vencimento?: string | null; situacao: string }) {
-  if (situacao === 'cancelada') return <Pilula tom="suave">Cancelada</Pilula>;
+  if (situacao === 'cancelada') return <Pilula prazo tom="suave">Cancelada</Pilula>;
   const s = semaforoPorDias(vencimento ? diffDiasIso(vencimento.slice(0, 10)) : null, { cumprido: situacao === 'concluida', rotuloCumprido: 'Concluída' });
-  return <Pilula tom={s.tom} completo={s.completo}>{s.rotulo}</Pilula>;
+  return <Pilula prazo tom={s.tom} completo={s.completo}>{s.rotulo}</Pilula>;
 }
 
 function FormCliente({ cliente, onFechar, onSalvo }: { cliente: Cliente | null; onFechar: () => void; onSalvo: (c: Cliente, novo: boolean) => void | Promise<void> }) {
