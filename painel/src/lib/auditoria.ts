@@ -281,6 +281,8 @@ export function descreverAuditoria(r: RegistroParaDescrever): { frase: string; d
   for (const [campo, [rotulo, mostrar]] of Object.entries(DETALHES)) {
     if (!(campo in depois) && !(campo in antes)) continue;
     if (campo === 'situacao' && !(campo in antes) && r.entidade === 'prazo') continue; // a frase já diz: cumpriu, reabriu, deu como perdido
+    if ((campo === 'ativo' || campo === 'ativa') && depois[campo] === true && !(campo in antes)) continue; // sem o antes, não dá para dizer que foi ativado agora
+    if (campo === 'modalidade' && depois.modalidade === 'exito' && Number(depois.percentual_exito)) continue; // "êxito: 30%" já diz
     somar(rotulo, campo in antes ? mostrar(antes[campo]) : null, campo in depois ? mostrar(depois[campo]) : null, campo in antes && campo in depois);
     if (campo in antes && !(campo in depois)) { const v = mostrar(antes[campo]); if (v) partes.push(`${rotulo ? `${rotulo}: ` : ''}${v}`); }
   }

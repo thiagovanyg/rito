@@ -20,6 +20,12 @@ test('auditoria: mostra o que mudou, com data, valor e nome', () => {
   assert.equal(r('whatsapp.setor_editar', 'wa_setor', { alvo: 'B', antes: { ativo: true }, depois: { ativo: false } }).detalhes, 'desativado');
 });
 
+test('auditoria: não diz "ativado" sem saber se mudou, nem repete o êxito', () => {
+  assert.equal(r('fluxo.editar', 'fluxo', { depois: { nome: 'CRM', ativo: true } }).detalhes, '');
+  assert.equal(r('equipe.alterar_permissao', 'equipe', { depois: { ativo: false } }).detalhes, 'desativado');
+  assert.equal(r('honorario.criar', 'honorario', { depois: { modalidade: 'exito', percentual_exito: 30 } }).detalhes, 'êxito: 30%');
+});
+
 test('auditoria: nada de código na tela, nem quando a ação é nova ou o item foi apagado', () => {
   const x = r('modulo_novo.coisa_editar', 'tabela_nova', { alvo: 'Y', depois: { chave_x: { a: 1 }, sha256: 'abc' } });
   assert.deepEqual(x, { frase: 'Fez uma alteração em Outros', detalhes: '' });
