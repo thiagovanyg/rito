@@ -20,6 +20,7 @@ import {
   MessageCircle,
   Plus,
   RotateCcw,
+  RefreshCw,
   Search,
   Send,
   SlidersHorizontal,
@@ -261,14 +262,22 @@ export function PaginaAtendimentoWhatsapp({
   const selecionadaRef = useRef<number | null>(null);
   selecionadaRef.current = selecionadaId;
 
+  const detalheRef = useRef<number | null>(null);
+  detalheRef.current = detalhe?.conversa.id ?? null;
+  const [naoAbriu, setNaoAbriu] = useState<{ id: number; motivo: string } | null>(null);
+
   const carregarDetalhe = useCallback(async (id: number, silencioso = false) => {
     try {
       const novo = await atendimentoWhatsappApi.detalhe(id);
       if (selecionadaRef.current !== id) return;
+      setNaoAbriu(null);
       // na atualização automática, nada mudou → não redesenha (mídia, rolagem e texto digitado ficam como estão)
       setDetalhe((velho) => (velho && JSON.stringify(velho) === JSON.stringify(novo) ? velho : novo));
     } catch (err) {
-      if (!silencioso) setErro(err instanceof ErroApi ? err.message : 'Erro ao abrir conversa.');
+      if (silencioso || selecionadaRef.current !== id) return;
+      const motivo = err instanceof ErroApi ? err.message : 'Sem resposta do servidor.';
+      if (detalheRef.current === id) setErro(motivo); // já estava na tela: só avisa
+      else setNaoAbriu({ id, motivo });
     }
   }, []);
 
@@ -287,10 +296,9 @@ export function PaginaAtendimentoWhatsapp({
   }, [carregarInbox, carregarDetalhe]);
 
   useEffect(() => {
-    if (!selecionadaId) {
-      setDetalhe(null);
-      return;
-    }
+    setNaoAbriu(null);
+    setDetalhe((velho) => (velho && velho.conversa.id === selecionadaId ? velho : null));
+    if (!selecionadaId) return;
     void carregarDetalhe(selecionadaId);
   }, [selecionadaId, carregarDetalhe]);
 
@@ -301,6 +309,7 @@ export function PaginaAtendimentoWhatsapp({
   const conversaRolada = useRef<number | null>(null);
   useEffect(() => {
     const el = listaMensagensRef.current;
+    if (!detalhe) conversaRolada.current = null; // saiu da conversa: ao voltar, começa pelo fim
     if (!el || !detalhe) return;
     const trocou = conversaRolada.current !== detalhe.conversa.id;
     conversaRolada.current = detalhe.conversa.id;
@@ -545,7 +554,9 @@ export function PaginaAtendimentoWhatsapp({
     }
   }
 
-  const conv = detalhe?.conversa || null;
+  // só a conversa escolhida: enquanto a nova não abre, a anterior não fica na tela (senão o texto escrito olhando para
+  // uma pessoa iria para outra)
+  const conv = detalhe && detalhe.conversa.id === selecionadaId ? detalhe.conversa : null;
   const vendo = celular && selecionadaId !== null;
   // número pessoal: pela tela, só o dono escreve (a API também recusa)
   const soDonoNoPessoal = !!conv?.numero_id && sessao.usuario.papel !== 'dono' && numeros.find((n) => n.id === conv.numero_id)?.funcao === 'pessoal';
@@ -892,10 +903,15 @@ export function PaginaAtendimentoWhatsapp({
               <span>{erro || aviso}</span><X className="w-4 h-4 shrink-0" />
             </button>
           )}
-          {!conv && vendo ? (
-            <div className="md:hidden flex-1 flex flex-col items-center justify-center gap-3 p-10 text-center">
-              <p className="text-[13px] text-apoio">{erro ? 'Não consegui abrir a conversa.' : 'Carregando a conversa...'}</p>
-              <button type="button" className="k-botao" onClick={() => fecharItem('conversa')}><ArrowLeft className="w-4 h-4" /> Voltar às conversas</button>
+          {!conv && selecionadaId !== null ? (
+            <div className="flex-1 flex flex-col items-center justify-center gap-3 p-10 text-center" role="status">
+              {naoAbriu?.id === selecionadaId ? (
+                <>
+                  <p className="text-[13px] text-vermelho">Não consegui abrir a conversa. {naoAbriu.motivo}</p>
+                  <button type="button" className="k-botao" onClick={() => { setNaoAbriu(null); void carregarDetalhe(selecionadaId); }}><RefreshCw className="w-4 h-4" /> Tentar de novo</button>
+                </>
+              ) : <p className="text-[13px] text-apoio">Carregando a conversa…</p>}
+              {vendo && <button type="button" className="k-botao" onClick={() => fecharItem('conversa')}><ArrowLeft className="w-4 h-4" /> Voltar às conversas</button>}
             </div>
           ) : !conv ? (
             <div className="flex-1 flex flex-col items-center justify-center p-10 text-center space-y-3">
