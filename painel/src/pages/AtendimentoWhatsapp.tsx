@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { contem } from '../lib/busca';
 import {
+  AlertTriangle,
   ArrowRightLeft,
   BellRing,
   Bot,
@@ -39,7 +40,7 @@ import { ErroApi, cargoPode, numerosApi, type NumeroWhatsapp, type SessaoRito } 
 import { NumerosWhatsapp } from '../components/NumerosWhatsapp';
 import { CartaoDaConversa } from '../components/fluxos/CartaoDaConversa';
 import { BotaoAssistente } from '../components/BotaoAssistente';
-import { Modal } from '../ui/kit';
+import { FalhaAoCarregar, Modal } from '../ui/kit';
 import {
   atendimentoWhatsappApi,
   type WaConexaoResumo,
@@ -159,6 +160,10 @@ export function PaginaAtendimentoWhatsapp({
   const [rascunho, setRascunho] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [carregando, setCarregando] = useState(true);
+  // a lista não veio: null = tudo certo; o motivo só quando é recusa de acesso (aí não adianta tentar de novo)
+  const [falhaLista, setFalhaLista] = useState<{ motivo: string | null } | null>(null);
+  const [listaVeio, setListaVeio] = useState(false);
+  const contagem = (n: number) => (listaVeio ? n : '–');
   const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
 
@@ -213,8 +218,10 @@ export function PaginaAtendimentoWhatsapp({
       setEu(r.eu);
       setAssinarEquipe(r.assinar_equipe);
       setSelecionadaId((atual) => atual ?? r.conversas[0]?.id ?? null);
+      setListaVeio(true);
+      setFalhaLista(null);
     } catch (err) {
-      setErro(err instanceof ErroApi ? err.message : 'Erro ao carregar conversas.');
+      setFalhaLista({ motivo: err instanceof ErroApi && err.status === 403 ? err.message : null });
     } finally {
       setCarregando(false);
     }
@@ -566,7 +573,7 @@ export function PaginaAtendimentoWhatsapp({
           className="k-chip"
           data-ativo={setorFiltro === 'todos'}
         >
-          Todos os setores ({contadores.abertas})
+          Todos os setores ({contagem(contadores.abertas)})
         </button>
         {setores.map((s) => {
           const qtd = conversas.filter((c) => c.status !== 'resolvida' && !c.com_assistente && c.setor_id === s.id).length;
@@ -697,11 +704,11 @@ export function PaginaAtendimentoWhatsapp({
           <div className="p-3.5 border-b border-linha space-y-2.5">
             <div className="flex flex-wrap gap-1 bg-recuo p-1 rounded-[var(--rito-canto)] text-[13px] font-medium">
               {([
-                ['aguardando', `Fila (${contadores.aguardando})`],
-                ['minhas', `Meus (${contadores.minhas})`],
-                ['abertas', `Abertas (${contadores.abertas})`],
-                ['resolvidas', `Fim (${contadores.resolvidas})`],
-                ['assistente', `Assistente (${contadores.assistente ?? 0})`],
+                ['aguardando', `Fila (${contagem(contadores.aguardando)})`],
+                ['minhas', `Meus (${contagem(contadores.minhas)})`],
+                ['abertas', `Abertas (${contagem(contadores.abertas)})`],
+                ['resolvidas', `Fim (${contagem(contadores.resolvidas)})`],
+                ['assistente', `Assistente (${contagem(contadores.assistente ?? 0)})`],
               ] as const).map(([id, rotulo]) => (
                 <button
                   key={id}
@@ -728,7 +735,12 @@ export function PaginaAtendimentoWhatsapp({
           </div>
 
           <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-linha">
-            {carregando ? (
+            {falhaLista && (
+              <div className="p-3">
+                <FalhaAoCarregar oQue={listaVeio ? 'as conversas novas. A lista abaixo pode estar desatualizada' : 'as conversas'} motivo={falhaLista.motivo} onTentar={() => void carregarInbox()} />
+              </div>
+            )}
+            {falhaLista && !listaVeio ? null : carregando ? (
               <div className="p-6 text-center text-[13px] text-apoio">Carregando conversas...</div>
             ) : filtradas.length === 0 ? (
               <div className="p-8 text-center space-y-3">
@@ -793,8 +805,18 @@ export function PaginaAtendimentoWhatsapp({
                             Sua vez · {textoEspera(c.aguardando_equipe_desde || c.ultima_entrada_em)}
                           </span>
                         )}
+                        {c.ultima_falha && (
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-[var(--rito-canto-etiqueta)] px-2 py-0.5 text-[13px] font-semibold ${
+                              c.ultima_falha === 'falhou' ? 'bg-vermelho/10 text-vermelho' : 'bg-amarelo/10 text-amarelo'
+                            }`}
+                          >
+                            <AlertTriangle className="w-2.5 h-2.5" />
+                            {c.ultima_falha === 'falhou' ? 'Não enviada' : 'Envio não confirmado'}
+                          </span>
+                        )}
                         {c.com_assistente ? (
-                          <span className="inline-flex items-center gap-0.5 rounded-[var(--rito-canto-etiqueta)] bg-verde/10 text-verde px-2 py-0.5 text-[13px]">
+                          <span className="inline-flex items-center gap-0.5 rounded-[var(--rito-canto-etiqueta)] bg-azul/10 text-azul px-2 py-0.5 text-[13px]">
                             <Bot className="w-2.5 h-2.5" /> Assistente
                           </span>
                         ) : c.ia_pausada ? (
@@ -1023,7 +1045,7 @@ export function PaginaAtendimentoWhatsapp({
                               : ehIa
                                 ? 'bg-azul/10 border border-azul text-tinta rounded-tr-md'
                                 : 'bg-botao text-botao-letra rounded-tr-md'
-                          } ${m.erro ? 'ring-2 ring-vermelho' : ''}`}
+                          } ${m.envio_incerto ? 'ring-2 ring-amarelo' : m.erro ? 'ring-2 ring-vermelho' : ''}`}
                         >
                           {!entrada && (
                             <div
@@ -1052,7 +1074,7 @@ export function PaginaAtendimentoWhatsapp({
                             <span>{horaCurta(m.criado_em)}</span>
                             {!entrada && !m.erro && <CheckCheck className="w-3 h-3" />}
                           </div>
-                          {m.erro && <FalhaDeEnvio motivo={m.erro} />}
+                          {m.erro && <FalhaDeEnvio motivo={m.erro} incerto={m.envio_incerto} />}
                         </div>
                       </div>
                     );

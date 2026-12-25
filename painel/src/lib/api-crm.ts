@@ -12,7 +12,7 @@ export interface ConfigZapsign {
   pronto: boolean;
 }
 export interface ContratoCard { id: number; situacao: 'enviado' | 'assinado' | 'recusado' | 'expirado'; simulado: boolean; documento_id: number | null; criado_em: string; atualizado_em: string }
-export interface MensagemCard { id: number; direcao: 'entrada' | 'saida'; autor: string; texto: string; criado_em: string; usuario_nome?: string | null; erro?: string | null }
+export interface MensagemCard { id: number; direcao: 'entrada' | 'saida'; autor: string; texto: string; criado_em: string; usuario_nome?: string | null; erro?: string | null; envio_incerto?: boolean }
 export interface CardDaConversa { id: number; titulo: string; fluxo_id: number; fluxo_nome: string; fase_nome: string }
 
 export const crmApi = {

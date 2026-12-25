@@ -1,10 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { contem } from '../lib/busca';
 import { createPortal } from 'react-dom';
-import { AlertTriangle, Lock, RefreshCw, ShieldCheck } from 'lucide-react';
+import { Lock, RefreshCw, ShieldCheck } from 'lucide-react';
 import { auditoriaApi, ErroApi, type RegistroAuditoria } from '../lib/api';
 
-import { Botao, Busca, Paginado } from '../ui/kit';
+import { Botao, Busca, FalhaAoCarregar, Paginado } from '../ui/kit';
 import { fusoDoEscritorio } from '../lib/format';
 const ROTULO_ACAO: Record<string, string> = {
   'auth.cadastro': 'Escritório criado',
@@ -122,16 +122,17 @@ export function PaginaAuditoria({ alvoAcoes, alvoMeio }: { alvoAcoes?: HTMLEleme
   const [registros, setRegistros] = useState<RegistroAuditoria[]>([]);
   const [entidade, setEntidade] = useState('');
   const [carregando, setCarregando] = useState(true);
-  const [erro, setErro] = useState<string | null>(null);
+  const [falha, setFalha] = useState<{ motivo: string | null } | null>(null);
 
   async function carregar() {
     setCarregando(true);
-    setErro(null);
     try {
       const r = await auditoriaApi.listar(entidade);
       setRegistros(r.registros);
+      setFalha(null);
     } catch (err) {
-      setErro(err instanceof ErroApi ? err.message : 'Erro ao carregar trilha de auditoria.');
+      setRegistros([]);
+      setFalha({ motivo: err instanceof ErroApi && err.status === 403 ? err.message : null });
     } finally {
       setCarregando(false);
     }
@@ -176,13 +177,7 @@ export function PaginaAuditoria({ alvoAcoes, alvoMeio }: { alvoAcoes?: HTMLEleme
         ))}
       </div>
 
-      {erro && (
-        <div className="flex items-start gap-2.5 rounded-[var(--rito-canto)] bg-vermelho/10 border border-vermelho/30 p-3.5 text-sm text-vermelho">
-          <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
-          <span>{erro}</span>
-        </div>
-      )}
-
+      {falha ? <FalhaAoCarregar oQue="os registros da auditoria" motivo={falha.motivo} onTentar={() => void carregar()} /> : (
       <section className="k-cartao">
         {!carregando && registros.length === 0 ? (
           <div className="py-12 text-center">
@@ -228,6 +223,7 @@ export function PaginaAuditoria({ alvoAcoes, alvoMeio }: { alvoAcoes?: HTMLEleme
           </div>
         )}
       </section>
+      )}
     </div>
   );
 }

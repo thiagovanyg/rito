@@ -19,6 +19,8 @@ import { TiposAtividade, TiposDespesa } from './ConfigTipos';
 const CARTAO = 'k-cartao gap-3';
 const INPUT = 'k-input k-input-mini w-auto!';
 const BOTAO = 'k-botao k-botao-escuro self-start';
+// ao lado de um campo: a mesma altura dele
+const BOTAO_CAMPO = 'k-botao k-botao-escuro k-botao-mini h-[34px]! self-start';
 
 export const ROTULO_PERMISSAO: Record<PermissaoFaturamento, { rotulo: string; ajuda: string }> = {
   aprovar_horas: { rotulo: 'Revisa horas dos seus casos', ajuda: 'aprova, ajusta e glosa horas dos casos em que é responsável' },
@@ -131,7 +133,7 @@ function Categorias({ categorias, onMudou, onAviso, onErro }: { categorias: Cate
         <input value={nome} onChange={(e) => setNome(e.target.value)} maxLength={80} placeholder="Nome (ex.: Advogado Pleno)" className={`${INPUT} sm:flex-1`} aria-label="Nome da categoria" />
         <input value={cargo} onChange={(e) => setCargo(e.target.value)} maxLength={60} placeholder="Cargo (opcional)" className={INPUT} aria-label="Cargo" />
         <input value={nivel} onChange={(e) => setNivel(e.target.value.replace(/\D/g, '').slice(0, 2))} placeholder="Nível" className={`k-input k-input-mini sm:w-20!`} aria-label="Nível" />
-        <button type="submit" disabled={!nome.trim()} className={BOTAO}><Plus className="w-3.5 h-3.5" /> Adicionar</button>
+        <button type="submit" disabled={!nome.trim()} className={BOTAO_CAMPO}><Plus className="w-3.5 h-3.5" /> Adicionar</button>
       </form>
     </div>
   );
@@ -221,7 +223,7 @@ function Tabelas({ categorias, onAviso, onErro }: { categorias: Categoria[]; onA
           </ul>
           <form onSubmit={criar} className="flex gap-2">
             <input value={novaNome} onChange={(e) => setNovaNome(e.target.value)} maxLength={120} placeholder="Nova tabela" className={`${INPUT} flex-1 min-w-0`} aria-label="Nome da nova tabela" />
-            <button type="submit" disabled={!novaNome.trim()} className={BOTAO} aria-label="Criar tabela"><Plus className="w-3.5 h-3.5" /></button>
+            <button type="submit" disabled={!novaNome.trim()} className={BOTAO_CAMPO} aria-label="Criar tabela"><Plus className="w-3.5 h-3.5" /></button>
           </form>
         </div>
         <div className="lg:col-span-2">

@@ -6,7 +6,7 @@ import { ErroApi, type SessaoRito } from '../lib/api';
 import { relatoriosApi, type Relatorios } from '../lib/api-relatorios';
 import { hojeIso } from '../lib/format';
 import {
-  baixarCsv, dataBr, GraficoHastes, Grupo, horasMin, Kpi, Legenda, Pagina, Pilula, Ranking, reais, rotuloMes, Tabela, Topo, Vazio,
+  baixarCsv, dataBr, FalhaAoCarregar, GraficoHastes, Grupo, horasMin, Kpi, Legenda, Pagina, Pilula, Ranking, reais, rotuloMes, Tabela, Topo, Vazio,
 } from '../ui/kit';
 
 type Periodo = '3' | '6' | '12';
@@ -24,15 +24,17 @@ const pct = (n: number, d: number) => (d ? `${Math.round((n / d) * 100)}%` : '�
 export function PaginaRelatorios(_: { sessao: SessaoRito }) {
   const [periodo, setPeriodo] = useState<Periodo>('6');
   const [r, setR] = useState<Relatorios | null>(null);
-  const [erro, setErro] = useState<string | null>(null);
+  const [falha, setFalha] = useState<{ motivo: string | null } | null>(null);
+  const [tentativa, setTentativa] = useState(0);
 
   useEffect(() => {
     let vivo = true;
     relatoriosApi.relatorios(inicio(Number(periodo)))
-      .then((d) => { if (vivo) { setR(d); setErro(null); } })
-      .catch((e) => { if (vivo) setErro(e instanceof ErroApi ? e.message : 'Não foi possível carregar os relatórios.'); });
+      .then((d) => { if (vivo) { setR(d); setFalha(null); } })
+      // sem resposta, nada de número: nem zero, nem o do período anterior
+      .catch((e) => { if (vivo) { setR(null); setFalha({ motivo: e instanceof ErroApi && e.status === 403 ? e.message : null }); } });
     return () => { vivo = false; };
-  }, [periodo]);
+  }, [periodo, tentativa]);
 
   const mesAtual = rotuloMes(hojeIso().slice(0, 7));
   const sufixo = `${r?.periodo.de || ''}_${r?.periodo.ate || ''}`;
@@ -46,7 +48,7 @@ export function PaginaRelatorios(_: { sessao: SessaoRito }) {
   return (
     <Pagina>
       <Topo
-        lado={<span className="k-suave text-[14px]">{r ? `${dataBr(r.periodo.de)} a ${dataBr(r.periodo.ate)}` : 'carregando…'}</span>}
+        lado={<span className="k-suave text-[14px]">{r ? `${dataBr(r.periodo.de)} a ${dataBr(r.periodo.ate)}` : falha ? '' : 'carregando…'}</span>}
         titulo="Relatórios"
         sub={HORAS_VISIVEIS ? 'Como o escritório andou no período: prazos, horas, clientes e dinheiro.' : 'Como o escritório andou no período: prazos, clientes e dinheiro.'}
         acoes={
@@ -57,8 +59,10 @@ export function PaginaRelatorios(_: { sessao: SessaoRito }) {
           </div>
         }
       />
-      {erro && <div className="k-aviso" data-tom="urgente"><AlertTriangle className="w-4 h-4 mt-0.5" />{erro}</div>}
+      {falha && <FalhaAoCarregar oQue="os relatórios" motivo={falha.motivo} onTentar={() => setTentativa((n) => n + 1)} />}
+      {!r && !falha && <div className="k-vazio">Carregando os relatórios…</div>}
 
+      {r && <>
       <div className={HORAS_VISIVEIS ? 'k-grade k-g4' : 'k-grade k-g3'}>
           {r?.prazos ? (
             <Kpi escuro icone={CalendarClock} rotulo="Prazos em dia (30 dias)" tom={r.prazos.em_dia.abaixo_da_meta ? 'alerta' : undefined} valor={r.prazos.taxa_no_prazo == null ? '—' : `${r.prazos.taxa_no_prazo.toLocaleString('pt-BR')}%`}
@@ -159,6 +163,7 @@ export function PaginaRelatorios(_: { sessao: SessaoRito }) {
           <Ranking itens={leads.map((l) => ({ nome: ORIGEM[l.origem] || l.origem, valor: l.total, nota: `${l.convertidos} convertidos` }))} />
         </Grupo>
       </div>
+      </>}
     </Pagina>
   );
 }

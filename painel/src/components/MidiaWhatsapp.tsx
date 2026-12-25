@@ -10,8 +10,17 @@ const tamanhoTexto = (b: number) => (b < 1024 * 1024 ? `${Math.max(1, Math.round
 // o texto "[áudio]", "[imagem]"... é só o rótulo da mídia: não repete na bolha
 export const ehRotuloDeMidia = (t: string) => /^\[(áudio|imagem|vídeo|documento)\]/.test(t);
 
-// o envio falhou (o servidor guarda o motivo): a mensagem não pode parecer entregue
-export function FalhaDeEnvio({ motivo }: { motivo: string }) {
+// o envio falhou (o servidor guarda o motivo): a mensagem não pode parecer entregue. `incerto`: o WhatsApp não confirmou,
+// então ela pode ter chegado; pede para conferir antes de repetir (senão o cliente recebe duas vezes)
+export function FalhaDeEnvio({ motivo, incerto }: { motivo: string; incerto?: boolean }) {
+  if (incerto) {
+    return (
+      <div className="mt-1.5 flex items-start gap-1.5 rounded-[var(--rito-canto-etiqueta)] bg-[var(--sem-amarelo-vivo)] px-2.5 py-1.5 text-left text-[13px] text-[var(--sem-sobre-vivo)]">
+        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+        <span className="min-w-0 break-words"><b>Envio não confirmado.</b> Confira no celular antes de mandar de novo.</span>
+      </div>
+    );
+  }
   return (
     <div className="mt-1.5 flex items-start gap-1.5 rounded-[var(--rito-canto-etiqueta)] bg-[var(--sem-vermelho)] px-2.5 py-1.5 text-left text-[13px] text-[var(--sem-sobre)]">
       <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />

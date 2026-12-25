@@ -207,23 +207,14 @@ export function ConfigWhatsApp({ sessao, abaInicial = 'conexao', so }: { sessao:
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-[var(--rito-canto)] bg-recuo p-1 gap-0.5" role="tablist">
+        <nav className="k-abas" aria-label="WhatsApp">
           {abas.map((a) => (
-            <button
-              key={a.id}
-              type="button"
-              role="tab"
-              aria-selected={aba === a.id}
-              onClick={() => setAba(a.id)}
-              className={`inline-flex items-center gap-1.5 rounded-[var(--rito-canto)] px-3.5 py-1.5 text-[13px] font-medium transition cursor-pointer ${
-                aba === a.id ? 'bg-solido text-tinta shadow-xs' : 'text-apoio hover:text-tinta'
-              }`}
-            >
+            <button key={a.id} type="button" data-ativo={aba === a.id} onClick={() => setAba(a.id)}>
               {a.icone}
               {a.rotulo}
             </button>
           ))}
-        </div>
+        </nav>
         {abas.some((a) => a.id === 'conexao') && <SituacaoConexao status={status} onClick={() => setAba('conexao')} />}
       </div>
 

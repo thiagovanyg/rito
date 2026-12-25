@@ -207,12 +207,12 @@ function ConversasAssistente({ nomeAssistente }: { nomeAssistente: string }) {
             <div className="max-h-[520px] min-h-[260px] space-y-2 overflow-y-auto rounded-[var(--rito-canto)] bg-recuo p-3">
               {msgs.map((m) => (
                 <div key={m.id} className={`flex ${m.direcao === 'entrada' ? 'justify-start' : 'justify-end'}`}>
-                  <p className={`max-w-[80%] whitespace-pre-line rounded-[var(--rito-canto)] px-3 py-2 text-[13px] ${m.direcao === 'entrada' ? 'bg-solido text-tinta border border-linha' : m.autor === 'equipe' ? 'bg-botao text-botao-letra' : 'bg-azul/10 text-tinta border border-azul'}`}>
+                  <div className={`max-w-[80%] whitespace-pre-line rounded-[var(--rito-canto)] px-3 py-2 text-[13px] ${m.direcao === 'entrada' ? 'bg-solido text-tinta border border-linha' : m.autor === 'equipe' ? 'bg-botao text-botao-letra' : 'bg-azul/10 text-tinta border border-azul'}`}>
                     {m.direcao === 'saida' && <b className={`mb-0.5 block text-[13px] ${m.autor === 'equipe' ? 'text-botao-letra/70' : 'text-apoio'}`}>{m.autor === 'equipe' ? (m.usuario_nome || 'Equipe') : nomeAssistente}</b>}
                     {m.texto}
                     <span className={`mt-0.5 block text-right text-[13px] ${m.direcao === 'saida' && m.autor === 'equipe' ? 'text-botao-letra/70' : 'text-apoio'}`}>{horaCurta(m.criado_em)}</span>
-                    {m.erro && <FalhaDeEnvio motivo={m.erro} />}
-                  </p>
+                    {m.erro && <FalhaDeEnvio motivo={m.erro} incerto={m.envio_incerto} />}
+                  </div>
                 </div>
               ))}
               <div ref={fim} />

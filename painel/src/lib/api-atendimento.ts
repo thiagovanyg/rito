@@ -49,6 +49,8 @@ export interface WaConversaInbox {
   ultima_mensagem: string | null;
   ultimo_autor: string | null;
   vez: 'escritorio' | 'cliente' | null;
+  /** a última mensagem é nossa e não saiu ('falhou') ou o WhatsApp não confirmou ('incerta') */
+  ultima_falha?: 'falhou' | 'incerta' | null;
   notas_qtd?: number;
 }
 
@@ -61,6 +63,8 @@ export interface WaMensagem {
   usuario_nome?: string | null;
   texto: string;
   erro: string | null;
+  /** com erro: true = o WhatsApp não confirmou, a mensagem pode ter chegado */
+  envio_incerto?: boolean;
   criado_em: string;
   /** áudio, imagem, vídeo ou documento enviado na mensagem (o texto é a legenda ou "[áudio]"...) */
   midia?: WaMidia | null;
