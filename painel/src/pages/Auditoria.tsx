@@ -175,48 +175,48 @@ export function PaginaAuditoria({ alvoAcoes, alvoMeio }: { alvoAcoes?: HTMLEleme
       </div>
 
       {erro && (
-        <div className="flex items-start gap-2.5 rounded-2xl bg-red-50 border border-red-200 p-3.5 text-sm text-red-800">
+        <div className="flex items-start gap-2.5 rounded-[var(--rito-canto)] bg-vermelho/10 border border-vermelho/30 p-3.5 text-sm text-vermelho">
           <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
           <span>{erro}</span>
         </div>
       )}
 
-      <section className="rounded-[22px] bg-[var(--sl-interno)] p-5">
+      <section className="k-cartao">
         {!carregando && registros.length === 0 ? (
           <div className="py-12 text-center">
-            <ShieldCheck className="w-8 h-8 mx-auto text-neutral-400 mb-2" />
-            <p className="text-sm font-semibold text-[#1c2026]">Nenhum evento neste filtro</p>
+            <ShieldCheck className="w-8 h-8 mx-auto text-apoio mb-2" />
+            <p className="text-sm font-semibold text-tinta">Nenhum evento neste filtro</p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
+          <div className="k-tabela-caixa">
+            <table className="k-tabela">
               <thead>
-                <tr className="border-b border-black/[0.06] text-[11px] uppercase tracking-wider text-neutral-400">
-                  <th className="py-2.5 pr-3">Quando</th>
-                  <th className="py-2.5 px-3">Quem</th>
-                  <th className="py-2.5 px-3">Evento</th>
-                  <th className="py-2.5 px-3">Módulo</th>
-                  <th className="py-2.5 pl-3">Resumo</th>
+                <tr>
+                  <th>Quando</th>
+                  <th>Quem</th>
+                  <th>Evento</th>
+                  <th>Módulo</th>
+                  <th>Resumo</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-black/[0.05]">
+              <tbody>
                 <Paginado itens={registros.filter((r) => { return contem(busca, `${r.usuario_nome ?? 'sistema'} ${ROTULO_ACAO[r.acao] || r.acao} ${r.entidade} ${r.depois ? JSON.stringify(r.depois) : ''}`); })} rotulo="registros" tabela porPagina={20} reiniciarCom={busca}>{(visRegistros) => visRegistros.map((r) => (
-                  <tr key={r.id} className="hover:bg-[#faf9f7]">
-                    <td className="py-3 pr-3 whitespace-nowrap text-neutral-500 tabular-nums">
+                  <tr key={r.id}>
+                    <td className="whitespace-nowrap text-apoio tabular-nums">
                       {formatarDataHora(r.criado_em)}
                     </td>
-                    <td className="py-3 px-3 whitespace-nowrap font-medium text-[#1c2026]">
+                    <td className="whitespace-nowrap font-medium">
                       {r.usuario_nome || 'Sistema'}
                     </td>
-                    <td className="py-3 px-3 whitespace-nowrap font-semibold text-[#1c2026]">
+                    <td className="whitespace-nowrap font-semibold">
                       {ROTULO_ACAO[r.acao] || r.acao}
                     </td>
-                    <td className="py-3 px-3 whitespace-nowrap">
-                      <span className="rounded-full bg-[#f3f1ec] px-2.5 py-0.5 text-[10px] font-semibold text-neutral-700 uppercase">
+                    <td className="whitespace-nowrap">
+                      <span className="k-pilula" data-tom="suave" data-sem-ponto="true">
                         {r.entidade}
                       </span>
                     </td>
-                    <td className="py-3 pl-3 text-neutral-600 max-w-[320px] truncate">
+                    <td className="text-apoio max-w-[320px] truncate">
                       {r.depois ? JSON.stringify(r.depois) : '—'}
                     </td>
                   </tr>

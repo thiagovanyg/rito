@@ -139,7 +139,7 @@ export function PaginaEquipe({ alvoAcoes, alvoMeio }: { alvoAcoes?: HTMLElement 
                 <small>{m.email}</small>
                 <div className="k-pessoa-etiquetas">
                   {m.cargo_nome
-                    ? <span className="k-cargo-pilula" style={{ ['--cor' as string]: m.cargo_cor || '#3f3f46' }}>{m.cargo_nome}</span>
+                    ? <span className="k-cargo-pilula" style={{ ['--cor' as string]: m.cargo_cor || 'var(--rito-apoio)' }}>{m.cargo_nome}</span>
                     : <span>{m.papel_rotulo}</span>}
                   {m.oab && <span>OAB {m.oab}</span>}
                 </div>

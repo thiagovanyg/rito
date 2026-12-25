@@ -54,7 +54,7 @@ export function EquipesDoEscritorio({ sessao, alvoAcoes }: { sessao: SessaoRito;
     }
   }
 
-  if (equipes === null) return <div className="card-superficie rounded-[26px] p-6 text-sm text-neutral-500">Carregando equipes…</div>;
+  if (equipes === null) return <div className="k-cartao text-sm text-apoio">Carregando equipes…</div>;
 
   return (
     <div className="space-y-4">
@@ -62,15 +62,15 @@ export function EquipesDoEscritorio({ sessao, alvoAcoes }: { sessao: SessaoRito;
         <span className="k-pilula" data-tom="alerta">{semEquipe} {semEquipe === 1 ? 'processo sem equipe' : 'processos sem equipe'}</span>,
       )}
 
-      {erro && <div className="rounded-2xl bg-red-50 border border-red-200 p-3 text-sm text-red-800">{erro}</div>}
+      {erro && <div className="rounded-[var(--rito-canto)] bg-vermelho/10 border border-vermelho/30 p-3 text-sm text-vermelho">{erro}</div>}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {equipes.map((e) => (
-          <article key={e.id} className="card-superficie rounded-[26px] p-5 flex flex-col gap-4 min-w-0">
+          <article key={e.id} className="k-cartao gap-4">
             <header className="flex items-center gap-2.5">
               <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: e.cor }} aria-hidden="true" />
               <h3 className="text-[15px] font-medium tracking-[-0.01em] truncate flex-1">{e.nome}</h3>
-              {e.minha && <span className="text-[11px] text-neutral-500 rito-texto-secundario">sua equipe</span>}
+              {e.minha && <span className="text-[13px] text-apoio">sua equipe</span>}
             </header>
 
             <dl className="grid grid-cols-3 gap-2">
@@ -79,9 +79,9 @@ export function EquipesDoEscritorio({ sessao, alvoAcoes }: { sessao: SessaoRito;
                 ['prazos', e.prazos_abertos],
                 ['conversas', e.conversas_abertas],
               ].map(([rotulo, n]) => (
-                <div key={rotulo} className="rounded-2xl bg-[#faf9f7] px-3 py-2.5">
+                <div key={rotulo} className="rounded-[var(--rito-canto)] bg-recuo px-3 py-2.5">
                   <dd className="text-[24px] font-light tracking-[-0.03em] tabular-nums leading-none">{n}</dd>
-                  <dt className="mt-1.5 text-[11px] text-neutral-500 rito-texto-secundario">{rotulo}</dt>
+                  <dt className="mt-1.5 text-[13px] text-apoio">{rotulo}</dt>
                 </div>
               ))}
             </dl>
@@ -92,24 +92,24 @@ export function EquipesDoEscritorio({ sessao, alvoAcoes }: { sessao: SessaoRito;
                   {pessoas.map((p) => {
                     const ok = marcados.includes(p.id);
                     return (
-                      <label key={p.id} className="flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-[13px] cursor-pointer hover:bg-[#faf9f7]">
+                      <label key={p.id} className="flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-[13px] cursor-pointer hover:bg-recuo">
                         <input
                           type="checkbox"
-                          className="accent-[#1c2026]"
+                          className="accent-[var(--rito-tinta)]"
                           checked={ok}
                           onChange={() => setMarcados((m) => (ok ? m.filter((x) => x !== p.id) : [...m, p.id]))}
                         />
                         <span className="truncate flex-1">{p.nome}</span>
-                        <span className="text-[11px] text-neutral-500">{p.papel_rotulo}</span>
+                        <span className="text-[13px] text-apoio">{p.papel_rotulo}</span>
                       </label>
                     );
                   })}
                 </div>
                 <div className="flex gap-2">
-                  <button type="button" disabled={salvando} onClick={() => void salvar(e.id)} className="inline-flex items-center gap-1.5 rounded-full bg-[#1c2026] text-white px-3.5 py-1.5 text-[12px] font-medium cursor-pointer disabled:opacity-50">
+                  <button type="button" disabled={salvando} onClick={() => void salvar(e.id)} className="k-botao k-botao-escuro k-botao-mini flex-1 justify-center">
                     <Check className="w-3.5 h-3.5" /> Salvar
                   </button>
-                  <button type="button" onClick={() => setEditando(null)} className="inline-flex items-center gap-1.5 rounded-full border border-black/10 px-3.5 py-1.5 text-[12px] cursor-pointer">
+                  <button type="button" onClick={() => setEditando(null)} className="k-botao k-botao-mini flex-1 justify-center">
                     <X className="w-3.5 h-3.5" /> Cancelar
                   </button>
                 </div>
@@ -117,18 +117,18 @@ export function EquipesDoEscritorio({ sessao, alvoAcoes }: { sessao: SessaoRito;
             ) : (
               <div className="flex items-center justify-between gap-2 mt-auto">
                 <div className="flex -space-x-2 min-w-0">
-                  {e.membros.length === 0 && <span className="text-[12px] text-neutral-500 rito-texto-secundario">Ninguém ainda</span>}
+                  {e.membros.length === 0 && <span className="text-[13px] text-apoio">Ninguém ainda</span>}
                   {e.membros.slice(0, 6).map((m) => (
-                    <span key={m.id} title={m.nome} className="w-8 h-8 rounded-full grid place-items-center text-[11px] font-medium bg-[#f3f1ec] ring-2 ring-white equipe-avatar">
+                    <span key={m.id} title={m.nome} className="w-8 h-8 rounded-full grid place-items-center text-[13px] font-medium bg-recuo ring-2 ring-solido">
                       {iniciais(m.nome)}
                     </span>
                   ))}
                   {e.membros.length > 6 && (
-                    <span className="w-8 h-8 rounded-full grid place-items-center text-[11px] bg-[#f3f1ec] ring-2 ring-white equipe-avatar">+{e.membros.length - 6}</span>
+                    <span className="w-8 h-8 rounded-full grid place-items-center text-[13px] bg-recuo ring-2 ring-solido">+{e.membros.length - 6}</span>
                   )}
                 </div>
                 {dono && (
-                  <button type="button" onClick={() => editar(e)} aria-label={`Escolher quem é da equipe ${e.nome}`} className="rito-btn-circulo w-8 h-8 rounded-full grid place-items-center border border-black/[0.07] bg-white cursor-pointer">
+                  <button type="button" onClick={() => editar(e)} aria-label={`Escolher quem é da equipe ${e.nome}`} className="k-botao k-botao-icone">
                     <Pencil className="w-3.5 h-3.5" />
                   </button>
                 )}

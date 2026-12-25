@@ -1673,31 +1673,25 @@ html.tema-escuro {
 
 /* Seletor de equipe (topo) */
 .seletor-equipe {
-  background: #ffffff;
-  color: var(--r-tinta);
-  box-shadow: inset 0 0 0 1px rgba(23, 25, 30, 0.07);
+  background: var(--rito-recuo);
+  color: var(--rito-tinta);
+  box-shadow: inset 0 0 0 1px var(--rito-contorno);
   transition: background-color 160ms ease, color 160ms ease;
 }
-.seletor-equipe:hover { background: var(--r-sup-2); }
-.seletor-equipe[data-ativo="true"] { background: var(--r-primario); color: #ffffff; box-shadow: none; }
+.seletor-equipe:hover { background: var(--rito-recuo-forte); }
+.seletor-equipe[data-ativo="true"] { background: var(--rito-botao); color: var(--rito-botao-letra); box-shadow: none; }
 .seletor-equipe-menu {
-  background: #ffffff;
-  color: var(--r-tinta);
-  box-shadow: 0 0 0 1px rgba(23, 25, 30, 0.06), 0 24px 48px -20px rgba(23, 25, 30, 0.28);
+  background: var(--rito-solido);
+  color: var(--rito-tinta);
+  box-shadow: 0 0 0 1px var(--rito-contorno), var(--rito-sombra);
 }
-.seletor-equipe-opcao:hover, .seletor-equipe-opcao[aria-selected="true"] { background: var(--r-sup-2); }
-html.tema-escuro .seletor-equipe { background: rgba(255, 255, 255, 0.05); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); }
-html.tema-escuro .seletor-equipe[data-ativo="true"] { background: #ececee; color: #17191e; }
-html.tema-escuro .seletor-equipe-menu { background: #1d1e23; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.07), 0 24px 48px -20px rgba(0, 0, 0, 0.8); }
-html.tema-escuro .seletor-equipe-divisor { background: rgba(255, 255, 255, 0.07); }
+.seletor-equipe-opcao:hover, .seletor-equipe-opcao[aria-selected="true"] { background: var(--rito-recuo); }
 
 /* Abas da área (telas juntas) */
 .abas-area { display: inline-flex; padding: 4px; border-radius: var(--rito-canto); background: var(--rito-recuo); }
 .abas-area-item { color: var(--rito-apoio); border-radius: var(--rito-canto-etiqueta); transition: background-color 160ms ease, color 160ms ease; }
 .abas-area-item:hover { color: var(--rito-tinta); }
 .abas-area-item[aria-current="page"] { background: var(--rito-botao); color: var(--rito-botao-letra); }
-
-html.tema-escuro .equipe-avatar { --tw-ring-color: #1d1e23; color: #ececee; }
 
 /* =========================================================
    Modo noturno: etiquetas e avisos coloridos (vermelho, âmbar, verde, azul)

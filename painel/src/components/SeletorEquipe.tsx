@@ -78,7 +78,7 @@ export function SeletorEquipe() {
         onClick={() => setAberto((v) => !v)}
         aria-haspopup="listbox"
         aria-expanded={aberto}
-        className="seletor-equipe inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-medium cursor-pointer"
+        className="seletor-equipe inline-flex items-center gap-1.5 rounded-[var(--rito-canto)] px-3 py-1.5 text-[13px] font-medium cursor-pointer"
         data-ativo={escolhida ? 'true' : 'false'}
       >
         {escolhida ? (
@@ -90,9 +90,9 @@ export function SeletorEquipe() {
         <ChevronDown className="w-3.5 h-3.5 opacity-60" aria-hidden="true" />
       </button>
       {aberto && (
-        <div role="listbox" className="seletor-equipe-menu absolute left-0 top-[calc(100%+6px)] z-40 w-[240px] rounded-2xl p-1.5">
+        <div role="listbox" className="seletor-equipe-menu absolute left-0 top-[calc(100%+6px)] z-40 w-[240px] rounded-[var(--rito-canto-painel)] p-1.5">
           <OpcaoEquipe rotulo="Todas as equipes" nota="o escritório inteiro" ativa={!escolhida} onClick={() => escolher(null)} />
-          <div className="my-1 h-px bg-black/[0.06] seletor-equipe-divisor" />
+          <div className="my-1 h-px bg-linha" />
           {ordenadas.map((e) => (
             <OpcaoEquipe
               key={e.id}
@@ -110,7 +110,7 @@ export function SeletorEquipe() {
       <span
         role="status"
         title="Radar, prazos e processos mostram só esta equipe. Os seletores de processo das outras telas continuam com todos."
-        className="hidden md:inline-flex items-center gap-1.5 rounded-full bg-white rito-chip-suave border border-black/[0.06] pl-2.5 pr-1 py-0.5 text-[11px] font-medium text-neutral-500"
+        className="hidden md:inline-flex items-center gap-1.5 rounded-[var(--rito-canto-etiqueta)] bg-recuo border border-linha pl-2.5 pr-1 py-0.5 text-[13px] font-medium text-apoio"
       >
         <Filter className="w-3 h-3 opacity-70" aria-hidden="true" />
         <span className="max-w-[180px] truncate">Filtrando por {escolhida.nome}</span>
@@ -119,7 +119,7 @@ export function SeletorEquipe() {
           onClick={() => escolher(null)}
           aria-label="Limpar o filtro de equipe"
           title="Limpar o filtro (todas as equipes)"
-          className="rounded-full p-1 hover:bg-black/[0.06] cursor-pointer"
+          className="rounded-full p-1 hover:bg-recuo-forte cursor-pointer"
         >
           <X className="w-3 h-3" />
         </button>
@@ -136,12 +136,12 @@ function OpcaoEquipe({ rotulo, nota, cor, ativa, onClick }: { rotulo: string; no
       role="option"
       aria-selected={ativa}
       onClick={onClick}
-      className="seletor-equipe-opcao w-full flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-left cursor-pointer"
+      className="seletor-equipe-opcao w-full flex items-center gap-2.5 rounded-[var(--rito-canto)] px-2.5 py-2 text-left cursor-pointer"
     >
       <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: cor || 'transparent', boxShadow: cor ? undefined : 'inset 0 0 0 1.5px currentColor' }} aria-hidden="true" />
       <span className="flex-1 min-w-0">
         <span className="block text-[13px] font-medium truncate">{rotulo}</span>
-        <span className="block text-[11px] opacity-60 truncate">{nota}</span>
+        <span className="block text-[13px] opacity-60 truncate">{nota}</span>
       </span>
       {ativa && <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
     </button>
