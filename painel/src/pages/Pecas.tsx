@@ -779,7 +779,7 @@ function Editor(props: {
 
       <div className="flex min-h-0 flex-1">
         {/* mesa com a folha */}
-        <div className="mesa min-w-0 flex-1 overflow-auto px-6 py-8" onDragOver={(e) => { if (Array.from(e.dataTransfer.items).some((i) => i.type.startsWith('image/'))) e.preventDefault(); }} onDrop={soltar}>
+        <div className={`mesa min-w-0 flex-1 overflow-auto px-6 py-8 max-md:px-2 ${lateral ? 'max-md:hidden' : ''}`} onDragOver={(e) => { if (Array.from(e.dataTransfer.items).some((i) => i.type.startsWith('image/'))) e.preventDefault(); }} onDrop={soltar}>
           <div style={{ zoom }}>
             <div
               ref={folha}
@@ -798,7 +798,7 @@ function Editor(props: {
 
         {/* lateral */}
         {lateral && (
-          <aside className="flex w-[360px] shrink-0 flex-col border-l border-linha bg-solido">
+          <aside className="flex w-[360px] shrink-0 flex-col border-l border-linha bg-solido max-md:w-full max-md:shrink max-md:border-l-0">
             <div className="m-3 grid grid-cols-5 gap-0.5 rounded-[var(--rito-canto-etiqueta)] bg-recuo p-1">
               {ABAS.map(([v, r, n]) => (
                 <button key={v} type="button" onClick={() => setAba(v)}

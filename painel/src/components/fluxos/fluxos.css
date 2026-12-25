@@ -192,3 +192,10 @@ main:has(.fx-colunas) { max-width: none; padding-left: 14px; padding-right: 14px
 .fx-icones button:hover { background: var(--sl-grupo); }
 .fx-icones button[aria-pressed='true'] { background: var(--sl-tinta); color: var(--sl-interno); border-color: transparent; }
 .fx-icones .fx-icone-auto { padding: 0 12px; font-size: 14px; }
+
+/* celular: o texto do item ocupa a linha inteira; etiquetas e botões descem */
+@media (max-width: 767px) {
+  /* só os itens que começam pelo texto; os que têm caixa de marcar ou bolinha antes ficam como estão */
+  .fx-item:has(> div:first-child) { flex-wrap: wrap; }
+  .fx-item > div:first-child { flex-basis: 100%; }
+}

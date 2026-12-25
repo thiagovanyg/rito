@@ -1332,12 +1332,62 @@ button.k-rank-nome:hover { text-decoration-color: currentColor; }
 
 /* ---------- celular (E14b, passo 9): o mesmo corte da barra de baixo (MenuLateral.css) ---------- */
 @media (max-width: 767px) {
+  /* a conversa aberta ocupa a tela, entre o topo do aparelho e a barra de baixo */
+  .k-tela-conversa { position: fixed; top: 0; left: 0; right: 0; bottom: calc(72px + env(safe-area-inset-bottom, 0px)); z-index: 30; border-radius: 0; background: var(--rito-solido); }
+
+  /* chat interno: a lista ou a conversa */
+  .k-chat { min-height: 0; }
+  .k-chat[data-vendo='false'] .k-chat-conversa { display: none; }
+  .k-chat[data-vendo='true'] .k-chat-salas { display: none; }
+  .k-chat .k-chat-conversa.k-tela-conversa { height: auto; background: var(--rito-solido); }
+  .k-chat-cab { display: flex; align-items: center; gap: 10px; padding: 8px 12px; }
+  .k-chat-msgs { padding: 12px; }
+  .k-msg { max-width: 88%; }
+
+  /* cronograma: mudar as datas e apagar a etapa também no celular */
+  .k-crono-acoes { display: flex; grid-column: 2 / -1; justify-content: flex-start; gap: 8px; opacity: 1; }
+
+  /* menus suspensos: abrem embaixo, inteiros, acima da barra de baixo (antes podiam sair pela lateral) */
+  .k-menu, .fx-menu-caixa { position: fixed !important; left: 8px !important; right: 8px !important; top: auto !important; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); width: auto !important; max-width: none !important; max-height: 65vh; overflow-y: auto; z-index: 50; transform: none !important; }
+
+  /* faixa de pessoas (Prazos): todas à vista, sem arrastar */
+  .k-pessoas-faixa { flex-wrap: wrap; overflow: visible; }
+
+  /* janelas: cabem na altura do aparelho; o título com o X fica preso em cima e os botões de salvar, embaixo */
+  .k-modal-fundo { padding: 8px; }
+  .k-modal { max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); padding: 16px; scroll-padding-block: 72px; }
+  .k-modal-cab { position: sticky; top: -16px; z-index: 5; margin: -16px -16px 12px; padding: 14px 16px 8px; background: var(--rito-solido); }
+  .k-modal :is(.k-modal-rodape, form > div.justify-end:last-child, form > div.justify-between:last-child) { position: sticky; bottom: -16px; z-index: 5; margin-inline: -16px; padding: 10px 16px; background: var(--rito-solido); border-top: 1px solid var(--sl-linha); }
+  .k-modal form > button[type='submit']:last-child { position: sticky; bottom: -4px; z-index: 5; box-shadow: 0 0 0 6px var(--rito-solido); }
+
+  /* toque: botões principais com cerca de 40 px */
+  .k-botao, .sl-btn-escuro, .sl-btn-claro { min-height: 40px; }
+  .k-botao-mini { height: 40px; }
+  .k-botao-icone, .sl-icone-btn { min-width: 40px; min-height: 40px; }
+  .k-chip, .k-abas button, .k-numeros-filtro button, .fx-menu-botao { min-height: 40px; }
+  .k-pag { min-width: 40px; height: 40px; }
+  .k-pag-tam, .k-select, .k-select.k-select-mini, .k-input-mini, .k-pagina .k-wa-acoes select:not(.k-select) { height: 40px; }
+
+  .abas-area-item, .sl-segmento button, .k-segmento button, .k-config-barra button, .fx-nav button, .fx-nav .fx-menu-botao { min-height: 40px; }
+  .k-cumprir, .k-reabrir { height: 40px; min-width: 40px; }
+  /* a bolinha de concluir tarefa continua do mesmo tamanho; só a área de toque cresce */
+  button.k-tarefa-certo { position: relative; }
+  button.k-tarefa-certo::after { content: ''; position: absolute; inset: -9px; }
+
   /* paginação dentro da tabela: quebra em vez de sair pela lateral */
   .k-paginacao { flex-wrap: wrap; }
   .k-paginas { flex-wrap: wrap; justify-content: flex-end; }
 
+  /* campos com letra de 16 px: abaixo disso o iPhone amplia a tela sozinho ao tocar */
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']), select, textarea { font-size: 16px !important; }
+
   /* tabela "de fase para fase": é uma grade, não vira cartão; a primeira coluna fica presa ao arrastar */
   .fx-grade-mov tr > th:first-child { position: sticky; left: 0; background: var(--rito-solido); z-index: 1; }
+}
+
+/* no toque não há "passar o mouse": o que só aparecia assim fica à vista */
+@media (hover: none) {
+  .k-msg-apagar, .k-crono-acoes { opacity: 1; }
 }
 
 /* ---------- tabelas em cartões (celular) ----------
@@ -1374,22 +1424,6 @@ button.k-rank-nome:hover { text-decoration-color: currentColor; }
   .k-tabela .k-th-ordem { min-height: 40px; padding: 0 12px; border: 1px solid var(--rito-contorno); border-radius: var(--rito-canto); background: var(--rito-recuo); display: inline-flex; align-items: center; gap: 6px; }
   .k-tabela .k-th-ordem[data-ativo='true'] { background: var(--rito-botao); color: var(--rito-botao-letra); border-color: transparent; }
   .k-tabela .k-th-ordem span { opacity: 1; }
-}
-
-/* ---------- celular conversas: o mesmo corte da barra de baixo (MenuLateral.css) ---------- */
-@media (max-width: 767px) {
-  /* a conversa aberta ocupa a tela, entre o topo do aparelho e a barra de baixo */
-  .k-tela-conversa { position: fixed; top: 0; left: 0; right: 0; bottom: calc(72px + env(safe-area-inset-bottom, 0px)); z-index: 30; border-radius: 0; background: var(--rito-solido); }
-
-  /* chat interno: a lista ou a conversa */
-  .k-chat { min-height: 0; }
-  .k-chat[data-vendo='false'] .k-chat-conversa { display: none; }
-  .k-chat[data-vendo='true'] .k-chat-salas { display: none; }
-  .k-chat .k-chat-conversa.k-tela-conversa { height: auto; background: var(--rito-solido); }
-  .k-chat-cab { display: flex; align-items: center; gap: 10px; padding: 8px 12px; }
-  .k-chat-msgs { padding: 12px; }
-  .k-msg { max-width: 88%; }
-
 }
 
 /* conversa aberta com o teclado na tela (sobra pouca altura): a barra de baixo sai para não cobrir o Enviar; o "voltar" continua em cima */
