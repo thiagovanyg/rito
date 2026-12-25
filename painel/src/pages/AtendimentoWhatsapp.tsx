@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { contem } from '../lib/busca';
 import { eCelular, useCelular } from '../lib/celular';
+import { usePorConversa } from '../lib/porConversa';
 import { abrirItem, fecharItem, useItem } from '../lib/endereco';
 import {
   AlertTriangle,
@@ -171,8 +172,9 @@ export function PaginaAtendimentoWhatsapp({
     processos: Array<{ id: number; numero_cnj: string; classe: string | null; tribunal: string | null }>;
   } | null>(null);
 
-  const [modoComposer, setModoComposer] = useState<'mensagem' | 'nota'>('mensagem');
-  const [rascunho, setRascunho] = useState('');
+  // o que ainda não saiu fica preso à conversa em que foi escrito (lib/porConversa.ts)
+  const [modoComposer, setModoComposer] = usePorConversa<'mensagem' | 'nota'>(selecionadaId, 'mensagem');
+  const [rascunho, setRascunho] = usePorConversa(selecionadaId, '');
   const [enviando, setEnviando] = useState(false);
   const [carregando, setCarregando] = useState(true);
   // a lista não veio: null = tudo certo; o motivo só quando é recusa de acesso (aí não adianta tentar de novo)
@@ -215,9 +217,21 @@ export function PaginaAtendimentoWhatsapp({
   const [avisosAberto, setAvisosAberto] = useState(false);
   const [contatoAberto, setContatoAberto] = useState(false);
   const caixaTextoRef = useRef<HTMLTextAreaElement>(null);
-  const [anexo, setAnexo] = useState<File | null>(null);
+  const [anexo, setAnexo] = usePorConversa<File | null>(selecionadaId, null);
   const seletorArquivoRef = useRef<HTMLInputElement>(null);
   const gravador = useGravadorAudio((msg) => setErro(msg));
+  const donoDoAudio = useRef<number | null>(null);
+  const audioDaqui = donoDoAudio.current === selecionadaId;
+  const estadoAudio = audioDaqui ? gravador.estado : 'parado';
+  const audio = audioDaqui ? gravador.audio : null;
+  // gravando e saiu da conversa: o microfone não continua ligado sem aparecer na tela
+  useEffect(() => {
+    if (gravador.estado === 'gravando' && donoDoAudio.current !== selecionadaId) {
+      gravador.cancelar();
+      setAviso('A gravação foi cancelada porque você saiu da conversa.');
+    }
+  }, [selecionadaId, gravador.estado]);
+  useEffect(() => { setSeletorAberto(false); }, [selecionadaId]);
 
   const fimMensagensRef = useRef<HTMLDivElement>(null);
 
@@ -344,7 +358,7 @@ export function PaginaAtendimentoWhatsapp({
       await atendimentoWhatsappApi.enviarMidia(selecionadaId, { arquivo_base64: await paraBase64(arquivo), nome, legenda, voz });
       if (legenda) setRascunho('');
       setAnexo(null);
-      gravador.limpar();
+      if (donoDoAudio.current === selecionadaId) gravador.limpar();
       onAtualizarResumo();
       pertoDoFim.current = true; // quem envia quer ver a própria mensagem
       await Promise.all([carregarDetalhe(selecionadaId), carregarInbox()]);
@@ -358,7 +372,7 @@ export function PaginaAtendimentoWhatsapp({
   async function enviar(e: FormEvent) {
     e.preventDefault();
     if (modoComposer === 'mensagem' && anexo) { await enviarMidia(anexo, anexo.name, false); return; }
-    if (modoComposer === 'mensagem' && gravador.audio) { await enviarMidia(gravador.audio.blob, gravador.audio.nome, true); return; }
+    if (modoComposer === 'mensagem' && audio) { await enviarMidia(audio.blob, audio.nome, true); return; }
     if (!selecionadaId || !rascunho.trim() || enviando) return;
     setEnviando(true);
     setErro(null);
@@ -405,7 +419,7 @@ export function PaginaAtendimentoWhatsapp({
     };
     window.addEventListener('keydown', tecla);
     return () => window.removeEventListener('keydown', tecla);
-  }, [respostasCarregadas, carregarRespostas]);
+  }, [respostasCarregadas, carregarRespostas, setModoComposer]);
 
   // digitando "/atalho" no começo da caixa: sugestões (Enter ou Tab escolhe a primeira)
   const termoBarra = modoComposer === 'mensagem' ? /^\/(\S*)$/.exec(rascunho)?.[1] ?? null : null;
@@ -1220,7 +1234,7 @@ export function PaginaAtendimentoWhatsapp({
                       <Zap className="w-4 h-4 text-apoio" />
                     </button>
                   )}
-                  {modoComposer === 'mensagem' && gravador.estado === 'parado' && conv?.canal !== 'instagram' && (
+                  {modoComposer === 'mensagem' && estadoAudio === 'parado' && conv?.canal !== 'instagram' && (
                     <>
                       <button
                         type="button"
@@ -1246,7 +1260,7 @@ export function PaginaAtendimentoWhatsapp({
                       />
                     </>
                   )}
-                  {modoComposer === 'mensagem' && gravador.estado === 'gravando' ? (
+                  {modoComposer === 'mensagem' && estadoAudio === 'gravando' ? (
                     <div className="flex flex-1 items-center gap-3 rounded-[var(--rito-canto)] border border-contorno bg-recuo px-3.5 py-2.5 text-[13px] text-tinta max-md:order-first max-md:basis-full">
                       <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-vermelho" />
                       Gravando {relogioTexto(gravador.segundos)}
@@ -1255,9 +1269,9 @@ export function PaginaAtendimentoWhatsapp({
                         <Square className="h-3 w-3" /> Parar
                       </button>
                     </div>
-                  ) : modoComposer === 'mensagem' && gravador.audio ? (
+                  ) : modoComposer === 'mensagem' && audio ? (
                     <div className="flex flex-1 items-center gap-2 rounded-[var(--rito-canto)] border border-contorno bg-recuo px-3 py-1.5 max-md:order-first max-md:basis-full">
-                      <audio controls src={gravador.audio.url} className="h-9 min-w-0 flex-1" />
+                      <audio controls src={audio.url} className="h-9 min-w-0 flex-1" />
                       <button type="button" onClick={gravador.cancelar} aria-label="Descartar o áudio" className="rounded-[var(--rito-canto)] p-1.5 hover:bg-recuo-forte cursor-pointer">
                         <Trash2 className="h-4 w-4 text-apoio" />
                       </button>
@@ -1310,10 +1324,10 @@ export function PaginaAtendimentoWhatsapp({
                   </div>
                   )}
                   {/* sem texto, anexo nem áudio: o botão vira o microfone (como no WhatsApp) */}
-                  {modoComposer === 'mensagem' && gravador.estado === 'parado' && !anexo && !rascunho.trim() && conv?.canal !== 'instagram' ? (
+                  {modoComposer === 'mensagem' && estadoAudio === 'parado' && !anexo && !rascunho.trim() && conv?.canal !== 'instagram' ? (
                   <button
                     type="button"
-                    onClick={() => void gravador.iniciar()}
+                    onClick={() => { gravador.limpar(); donoDoAudio.current = selecionadaId; void gravador.iniciar(); }}
                     aria-label="Gravar áudio"
                     title="Gravar mensagem de voz"
                     disabled={enviando}
@@ -1324,7 +1338,7 @@ export function PaginaAtendimentoWhatsapp({
                   ) : (
                   <button
                     type="submit"
-                    disabled={enviando || gravador.estado === 'gravando' || (!rascunho.trim() && !anexo && !gravador.audio)}
+                    disabled={enviando || estadoAudio === 'gravando' || (!rascunho.trim() && !anexo && !audio)}
                     className={`k-botao h-11! max-md:ml-auto ${modoComposer === 'nota' ? 'bg-[var(--sem-amarelo-vivo)]! text-[var(--sem-sobre-vivo)]!' : 'k-botao-escuro'}`}
                   >
                     {enviando ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
