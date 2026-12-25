@@ -164,7 +164,7 @@ export function Pilula({ tom, children, semPonto, completo, prazo }: {
 
 export function Avatar({ nome, tamanho = 36 }: { nome?: string | null; tamanho?: number }) {
   return (
-    <span className={`sl-avatar ${tomAvatar(nome || '?')}`} style={{ width: tamanho, height: tamanho, fontSize: tamanho * 0.3 }}>
+    <span className={`sl-avatar ${tomAvatar(nome || '?')}`} style={{ width: tamanho, height: tamanho, fontSize: Math.max(12, tamanho * 0.3) }}>
       {iniciais(nome)}
     </span>
   );

@@ -159,7 +159,7 @@ export function DetalheContato({ conversaId, podeVincular, onFechar, onMudou }: 
                       )}
                       {p.intimacoes_novas > 0 && (
                     <span className="inline-flex items-center gap-1 rounded-full bg-amarelo/10 px-2 py-0.5 text-[13px] font-semibold text-amarelo">
-                      <BellRing className="h-3 w-3" /> {p.intimacoes_novas} intimação{p.intimacoes_novas > 1 ? 'ões' : ''} nova{p.intimacoes_novas > 1 ? 's' : ''}
+                      <BellRing className="h-3 w-3" /> {p.intimacoes_novas} {p.intimacoes_novas > 1 ? 'intimações' : 'intimação'} nova{p.intimacoes_novas > 1 ? 's' : ''}
                     </span>
                   )}
                   {p.arquivado_em && <span className="rounded-full bg-recuo px-2 py-0.5 text-[13px]">arquivado</span>}

@@ -50,8 +50,8 @@ export function CartaoDaConversa({ conversaId, sessao, pessoas }: { conversaId: 
   return (
     <>
       {cards.length > 0
-        ? <Botao icone={KanbanSquare} onClick={() => setAberto(cards[0].id)}>Ver cartão{cards.length > 1 ? ` (${cards.length})` : ''}</Botao>
-        : fluxos.length > 0 && <Botao icone={KanbanSquare} onClick={abrirCriar}>Criar cartão</Botao>}
+        ? <Botao className="k-botao-mini" icone={KanbanSquare} onClick={() => setAberto(cards[0].id)}>Ver cartão{cards.length > 1 ? ` (${cards.length})` : ''}</Botao>
+        : fluxos.length > 0 && <Botao className="k-botao-mini" icone={KanbanSquare} onClick={abrirCriar}>Criar cartão</Botao>}
       {criando && (
         <Modal titulo="Criar cartão desta conversa" sub="O cartão nasce com o nome e o telefone da conversa e fica ligado a ela." onFechar={() => setCriando(false)} largura={520}
           rodape={<><Botao onClick={() => setCriando(false)}>Cancelar</Botao><Botao escuro disabled={!escolha.fluxo} onClick={() => void criar()}>Criar cartão</Botao></>}>
