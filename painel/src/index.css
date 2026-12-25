@@ -1,5 +1,24 @@
 @import "tailwindcss";
 
+/* Nomes curtos para as variáveis da base visual, para as telas escreverem "text-apoio" em vez de cor à mão.
+   Não há cor nova aqui: cada nome aponta para uma variável definida abaixo (claro) e em html.tema-escuro. */
+@theme inline {
+  --color-tinta: var(--rito-tinta);
+  --color-apoio: var(--rito-apoio);
+  --color-recuo: var(--rito-recuo);
+  --color-recuo-forte: var(--rito-recuo-forte);
+  --color-linha: var(--rito-linha-interna);
+  --color-contorno: var(--rito-contorno);
+  --color-solido: var(--rito-solido);
+  --color-botao: var(--rito-botao);
+  --color-botao-letra: var(--rito-botao-letra);
+  --color-vermelho: var(--sem-vermelho);
+  --color-laranja: var(--sem-laranja);
+  --color-amarelo: var(--sem-amarelo);
+  --color-azul: var(--sem-azul);
+  --color-verde: var(--sem-verde);
+}
+
 @font-face {
   font-family: 'Bricolage Grotesque';
   src: url('/fontes/bricolage-grotesque.woff2') format('woff2');

@@ -473,6 +473,11 @@ html.tema-escuro .k-pagina .sl-avatar, html.tema-escuro .k-paleta .sl-avatar { b
 .k-botao:disabled { opacity: 0.5; cursor: not-allowed; }
 .k-botao-escuro, .k-botao-escuro:hover:not(:disabled) { background: var(--rito-botao); color: var(--rito-botao-letra); border-color: transparent; }
 .k-botao-escuro:hover:not(:disabled) { filter: brightness(1.12); }
+/* tamanhos menores, para barras de ferramenta e linhas de lista */
+.k-botao-mini { height: 32px; padding: 0 12px; font-size: 13px; gap: 6px; }
+.k-botao-icone { width: 32px; height: 32px; padding: 0; justify-content: center; flex-shrink: 0; }
+.k-input-mini { height: 34px; padding: 0 10px; font-size: 13px; }
+textarea.k-input-mini { height: auto; min-height: 72px; padding: 8px 10px; }
 html.tema-escuro .k-botao-escuro:hover:not(:disabled) { filter: brightness(0.9); }
 
 /* ---------- telas antigas dentro do kit: campos nativos com a cara do kit ---------- */
