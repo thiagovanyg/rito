@@ -16,9 +16,9 @@ import {
 import { formatarDataCurta } from '../lib/format';
 import { TiposAtividade, TiposDespesa } from './ConfigTipos';
 
-const CARTAO = 'rounded-[26px] border border-black/[0.06] bg-white p-5 space-y-3';
-const INPUT = 'rounded-xl border border-black/[0.08] bg-white px-3 py-2 text-sm focus:outline-none focus:border-[#e07a5f]';
-const BOTAO = 'inline-flex items-center gap-1.5 rounded-full bg-[#1c2026] text-white px-4 py-2 text-xs font-medium disabled:opacity-40 cursor-pointer';
+const CARTAO = 'k-cartao gap-3';
+const INPUT = 'k-input k-input-mini w-auto!';
+const BOTAO = 'k-botao k-botao-escuro self-start';
 
 export const ROTULO_PERMISSAO: Record<PermissaoFaturamento, { rotulo: string; ajuda: string }> = {
   aprovar_horas: { rotulo: 'Revisa horas dos seus casos', ajuda: 'aprova, ajusta e glosa horas dos casos em que é responsável' },
@@ -70,12 +70,12 @@ function UnidadeMinima({ onAviso, onErro }: { onAviso: (m: string) => void; onEr
   return (
     <div className={CARTAO}>
       <div>
-        <div className="text-sm font-semibold text-[#1c2026]">Unidade mínima de lançamento</div>
-        <p className="text-xs text-neutral-500">Todo lançamento vira múltiplo dela, arredondando para cima (1:20 com 15 min vira 1:30). Não muda o que já foi lançado.</p>
+        <div className="text-sm font-semibold text-tinta">Unidade mínima de lançamento</div>
+        <p className="text-[13px] text-apoio">Todo lançamento vira múltiplo dela, arredondando para cima (1:20 com 15 min vira 1:30). Não muda o que já foi lançado.</p>
       </div>
       <div className="flex flex-wrap gap-2">
         {[1, 5, 10, 15].map((u) => (
-          <button key={u} type="button" onClick={() => void escolher(u)} className={`rounded-full px-4 py-2 text-xs font-medium border cursor-pointer ${unidade === u ? 'bg-[#1c2026] text-white border-[#1c2026]' : 'border-black/[0.08] text-neutral-600 hover:border-[#e07a5f]'}`}>
+          <button key={u} type="button" onClick={() => void escolher(u)} className={`rounded-[var(--rito-canto)] px-4 py-2 text-[13px] font-medium border cursor-pointer ${unidade === u ? 'bg-botao text-botao-letra border-tinta' : 'border-linha text-apoio hover:border-tinta'}`}>
             {u} min
           </button>
         ))}
@@ -111,18 +111,18 @@ function Categorias({ categorias, onMudou, onAviso, onErro }: { categorias: Cate
   return (
     <div className={CARTAO}>
       <div>
-        <div className="text-sm font-semibold text-[#1c2026]">Categorias profissionais</div>
-        <p className="text-xs text-neutral-500">Cargo e nível de cada pessoa (ex.: Advogado Sênior, Estagiário). O valor da hora vem da categoria na tabela.</p>
+        <div className="text-sm font-semibold text-tinta">Categorias profissionais</div>
+        <p className="text-[13px] text-apoio">Cargo e nível de cada pessoa (ex.: Advogado Sênior, Estagiário). O valor da hora vem da categoria na tabela.</p>
       </div>
       {categorias.length > 0 && (
-        <ul className="divide-y divide-black/[0.05] rounded-2xl border border-black/[0.06]">
+        <ul className="divide-y divide-linha rounded-[var(--rito-canto)] border border-linha">
           {categorias.map((c) => (
-            <li key={c.id} className={`flex items-center justify-between gap-3 px-4 py-2.5 text-xs ${c.ativa ? '' : 'opacity-50'}`}>
+            <li key={c.id} className={`flex items-center justify-between gap-3 px-4 py-2.5 text-[13px] ${c.ativa ? '' : 'opacity-50'}`}>
               <span>
-                <span className="font-medium text-[#1c2026]">{c.nome}</span>
-                <span className="text-neutral-500">{c.cargo ? ` · ${c.cargo}` : ''}{c.nivel != null ? ` · nível ${c.nivel}` : ''} · {c.pessoas ?? 0} pessoa{c.pessoas === 1 ? '' : 's'}</span>
+                <span className="font-medium text-tinta">{c.nome}</span>
+                <span className="text-apoio">{c.cargo ? ` · ${c.cargo}` : ''}{c.nivel != null ? ` · nível ${c.nivel}` : ''} · {c.pessoas ?? 0} pessoa{c.pessoas === 1 ? '' : 's'}</span>
               </span>
-              <button type="button" onClick={() => void alternar(c)} className="text-[11px] text-neutral-500 hover:text-[#1c2026] cursor-pointer">{c.ativa ? 'Desativar' : 'Reativar'}</button>
+              <button type="button" onClick={() => void alternar(c)} className="text-[13px] text-apoio hover:text-tinta cursor-pointer">{c.ativa ? 'Desativar' : 'Reativar'}</button>
             </li>
           ))}
         </ul>
@@ -130,7 +130,7 @@ function Categorias({ categorias, onMudou, onAviso, onErro }: { categorias: Cate
       <form onSubmit={criar} className="flex flex-col sm:flex-row gap-2">
         <input value={nome} onChange={(e) => setNome(e.target.value)} maxLength={80} placeholder="Nome (ex.: Advogado Pleno)" className={`${INPUT} sm:flex-1`} aria-label="Nome da categoria" />
         <input value={cargo} onChange={(e) => setCargo(e.target.value)} maxLength={60} placeholder="Cargo (opcional)" className={INPUT} aria-label="Cargo" />
-        <input value={nivel} onChange={(e) => setNivel(e.target.value.replace(/\D/g, '').slice(0, 2))} placeholder="Nível" className={`${INPUT} sm:w-20`} aria-label="Nível" />
+        <input value={nivel} onChange={(e) => setNivel(e.target.value.replace(/\D/g, '').slice(0, 2))} placeholder="Nível" className={`k-input k-input-mini sm:w-20!`} aria-label="Nível" />
         <button type="submit" disabled={!nome.trim()} className={BOTAO}><Plus className="w-3.5 h-3.5" /> Adicionar</button>
       </form>
     </div>
@@ -202,17 +202,17 @@ function Tabelas({ categorias, onAviso, onErro }: { categorias: Categoria[]; onA
   return (
     <div className={CARTAO}>
       <div>
-        <div className="text-sm font-semibold text-[#1c2026]">Tabelas de honorários</div>
-        <p className="text-xs text-neutral-500">Valor da hora por categoria. A tabela padrão vale para todo caso sem tabela própria; o caso pode usar outra e ter valor próprio por profissional.</p>
+        <div className="text-sm font-semibold text-tinta">Tabelas de honorários</div>
+        <p className="text-[13px] text-apoio">Valor da hora por categoria. A tabela padrão vale para todo caso sem tabela própria; o caso pode usar outra e ter valor próprio por profissional.</p>
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div className="space-y-2">
           <ul className="space-y-1.5">
             {tabelas.map((t) => (
               <li key={t.id}>
-                <button type="button" onClick={() => void abrir(t.id)} className={`w-full text-left rounded-xl px-3 py-2 text-xs cursor-pointer ${aberta?.id === t.id ? 'bg-[#1c2026] text-white' : 'bg-[#faf9f7] hover:bg-[#f3f1ec]'} ${t.ativa ? '' : 'opacity-50'}`}>
+                <button type="button" onClick={() => void abrir(t.id)} className={`w-full text-left rounded-[var(--rito-canto)] px-3 py-2 text-[13px] cursor-pointer ${aberta?.id === t.id ? 'bg-botao text-botao-letra' : 'bg-recuo hover:bg-recuo-forte'} ${t.ativa ? '' : 'opacity-50'}`}>
                   <span className="flex items-center gap-1.5 font-medium">{t.padrao && <Star className="w-3 h-3 fill-current" />}{t.nome}</span>
-                  <span className={`block text-[10px] ${aberta?.id === t.id ? 'text-white/70' : 'text-neutral-500'}`}>
+                  <span className={`block text-[13px] ${aberta?.id === t.id ? 'text-botao-letra/70' : 'text-apoio'}`}>
                     {t.itens_qtd ?? 0} categorias{t.vigencia_inicio || t.vigencia_fim ? ` · ${formatarDataCurta(t.vigencia_inicio)} a ${formatarDataCurta(t.vigencia_fim)}` : ''}{t.ativa ? '' : ' · inativa'}
                   </span>
                 </button>
@@ -226,30 +226,30 @@ function Tabelas({ categorias, onAviso, onErro }: { categorias: Categoria[]; onA
         </div>
         <div className="lg:col-span-2">
           {!aberta ? (
-            <p className="text-xs text-neutral-400 py-6 text-center">Escolha uma tabela para ver e editar os valores.</p>
+            <p className="text-[13px] text-apoio py-6 text-center">Escolha uma tabela para ver e editar os valores.</p>
           ) : (
             <div className="space-y-3">
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <span className="font-semibold text-[#1c2026]">{aberta.nome}</span>
-                {!aberta.padrao && <button type="button" onClick={() => void editar(aberta, { padrao: true }, `"${aberta.nome}" agora é a tabela padrão.`)} className="rounded-full border border-black/[0.08] px-2.5 py-1 hover:border-[#e07a5f] cursor-pointer">Tornar padrão</button>}
-                <button type="button" onClick={() => void editar(aberta, { ativa: !aberta.ativa }, aberta.ativa ? 'Tabela desativada.' : 'Tabela reativada.')} className="rounded-full border border-black/[0.08] px-2.5 py-1 hover:border-[#e07a5f] cursor-pointer">{aberta.ativa ? 'Desativar' : 'Reativar'}</button>
-                <label className="flex items-center gap-1 text-neutral-500">
+              <div className="flex flex-wrap items-center gap-2 text-[13px]">
+                <span className="font-semibold text-tinta">{aberta.nome}</span>
+                {!aberta.padrao && <button type="button" onClick={() => void editar(aberta, { padrao: true }, `"${aberta.nome}" agora é a tabela padrão.`)} className="rounded-[var(--rito-canto-etiqueta)] border border-linha px-2.5 py-1 hover:border-tinta cursor-pointer">Tornar padrão</button>}
+                <button type="button" onClick={() => void editar(aberta, { ativa: !aberta.ativa }, aberta.ativa ? 'Tabela desativada.' : 'Tabela reativada.')} className="rounded-[var(--rito-canto-etiqueta)] border border-linha px-2.5 py-1 hover:border-tinta cursor-pointer">{aberta.ativa ? 'Desativar' : 'Reativar'}</button>
+                <label className="flex items-center gap-1 text-apoio">
                   vigência
-                  <input type="date" value={aberta.vigencia_inicio?.slice(0, 10) || ''} onChange={(e) => void editar(aberta, { vigencia_inicio: e.target.value || null }, 'Vigência atualizada.')} className={`${INPUT} py-1 text-xs`} aria-label="Início da vigência" />
+                  <input type="date" value={aberta.vigencia_inicio?.slice(0, 10) || ''} onChange={(e) => void editar(aberta, { vigencia_inicio: e.target.value || null }, 'Vigência atualizada.')} className={`${INPUT}`} aria-label="Início da vigência" />
                   a
-                  <input type="date" value={aberta.vigencia_fim?.slice(0, 10) || ''} onChange={(e) => void editar(aberta, { vigencia_fim: e.target.value || null }, 'Vigência atualizada.')} className={`${INPUT} py-1 text-xs`} aria-label="Fim da vigência" />
+                  <input type="date" value={aberta.vigencia_fim?.slice(0, 10) || ''} onChange={(e) => void editar(aberta, { vigencia_fim: e.target.value || null }, 'Vigência atualizada.')} className={`${INPUT}`} aria-label="Fim da vigência" />
                 </label>
               </div>
               {categorias.length === 0 ? (
-                <p className="text-xs text-neutral-400">Crie as categorias profissionais acima para preencher os valores.</p>
+                <p className="text-[13px] text-apoio">Crie as categorias profissionais acima para preencher os valores.</p>
               ) : (
-                <div className="rounded-2xl border border-black/[0.06] divide-y divide-black/[0.05]">
+                <div className="rounded-[var(--rito-canto)] border border-linha divide-y divide-linha">
                   {categorias.map((c) => (
-                    <label key={c.id} className="flex items-center justify-between gap-3 px-4 py-2 text-xs">
-                      <span className="text-[#1c2026]">{c.nome}</span>
-                      <span className="flex items-center gap-1.5 text-neutral-500">
+                    <label key={c.id} className="flex items-center justify-between gap-3 px-4 py-2 text-[13px]">
+                      <span className="text-tinta">{c.nome}</span>
+                      <span className="flex items-center gap-1.5 text-apoio">
                         R$
-                        <input value={valores[c.id] ?? ''} onChange={(e) => setValores({ ...valores, [c.id]: e.target.value })} inputMode="decimal" placeholder="—" className={`${INPUT} w-28 py-1 text-right tabular-nums`} aria-label={`Valor da hora de ${c.nome}`} />
+                        <input value={valores[c.id] ?? ''} onChange={(e) => setValores({ ...valores, [c.id]: e.target.value })} inputMode="decimal" placeholder="—" className={`k-input k-input-mini w-28! text-right tabular-nums`} aria-label={`Valor da hora de ${c.nome}`} />
                         /h
                       </span>
                     </label>
@@ -289,16 +289,16 @@ function Equipe({ sessao, categorias, onAviso, onErro }: { sessao: SessaoRito; c
   return (
     <div className={CARTAO}>
       <div>
-        <div className="text-sm font-semibold text-[#1c2026]">Equipe no faturamento</div>
-        <p className="text-xs text-neutral-500">
+        <div className="text-sm font-semibold text-tinta">Equipe no faturamento</div>
+        <p className="text-[13px] text-apoio">
           {HORAS_VISIVEIS ? 'Categoria de cada pessoa (define o valor da hora) e o que ela pode fazer no faturamento.' : 'O que cada pessoa pode fazer no faturamento.'}
           {!ehDono && ' Só o responsável pelo escritório altera as permissões.'}
         </p>
       </div>
       <div className="overflow-x-auto">
-        <table className="w-full text-xs">
+        <table className="w-full text-[13px]">
           <thead>
-            <tr className="text-left text-[10px] text-neutral-500">
+            <tr className="text-left text-[13px] text-apoio">
               <th className="py-2 pr-3 font-medium">Pessoa</th>
               <th className="py-2 pr-3 font-medium">Categoria</th>
               {(Object.keys(ROTULO_PERMISSAO) as PermissaoFaturamento[]).map((k) => (
@@ -306,12 +306,12 @@ function Equipe({ sessao, categorias, onAviso, onErro }: { sessao: SessaoRito; c
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-black/[0.05]">
+          <tbody className="divide-y divide-linha">
             {equipe.map((p) => (
               <tr key={p.id}>
-                <td className="py-2 pr-3 text-[#1c2026]">{p.nome}<span className="text-neutral-400"> · {p.papel}</span></td>
+                <td className="py-2 pr-3 text-tinta">{p.nome}<span className="text-apoio"> · {p.papel}</span></td>
                 <td className="py-2 pr-3">
-                  <select value={p.categoria_id ?? ''} onChange={(e) => void salvar(p, { categoria_id: e.target.value ? Number(e.target.value) : null }, `Categoria de ${p.nome} atualizada.`)} className={`${INPUT} py-1 text-xs`} aria-label={`Categoria de ${p.nome}`}>
+                  <select value={p.categoria_id ?? ''} onChange={(e) => void salvar(p, { categoria_id: e.target.value ? Number(e.target.value) : null }, `Categoria de ${p.nome} atualizada.`)} className={`${INPUT}`} aria-label={`Categoria de ${p.nome}`}>
                     <option value="">Sem categoria</option>
                     {categorias.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
                   </select>

@@ -55,6 +55,7 @@ import {
   type Webhook,
 } from '../lib/api-config';
 import { useAba } from '../lib/endereco';
+import { fusoDoEscritorio } from '../lib/format';
 
 // ---------------------------------------------------------------- utilidades e peças visuais
 
@@ -68,11 +69,9 @@ const CURTO: Record<Aba, string> = {
   whatsapp: 'WhatsApp', meta: 'Instagram', site: 'Site', tokens: 'Tokens', claude: 'Claude', webhooks: 'Webhooks', integracoes: 'Serviços conectados', identidade: 'Identidade', crm: 'CRM e contratos',
 };
 
-const CLASSE_INPUT = 'w-full rounded-2xl border border-black/10 bg-[#faf9f7] px-3.5 py-2.5 text-sm';
-const CLASSE_PRIMARIO =
-  'inline-flex items-center gap-1.5 rounded-full bg-[#e07a5f] hover:bg-[#c46247] text-white px-4 py-2 text-xs font-medium transition cursor-pointer disabled:opacity-60 disabled:cursor-default';
-const CLASSE_SECUNDARIO =
-  'inline-flex items-center gap-1.5 rounded-full bg-white border border-black/[0.08] hover:border-[#e07a5f] px-3.5 py-2 text-xs font-medium text-[#1c2026] transition cursor-pointer disabled:opacity-60 disabled:cursor-default';
+const CLASSE_INPUT = 'k-input';
+const CLASSE_PRIMARIO = 'k-botao k-botao-escuro';
+const CLASSE_SECUNDARIO = 'k-botao';
 
 function mensagemDe(err: unknown, padrao: string): string {
   return err instanceof ErroApi ? err.message : padrao;
@@ -82,13 +81,13 @@ function dataHora(iso?: string | null): string {
   if (!iso) return '—';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+  return d.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: fusoDoEscritorio() });
 }
 
 function CaixaErro({ texto }: { texto: string | null }) {
   if (!texto) return null;
   return (
-    <div className="flex items-start gap-2.5 rounded-2xl bg-red-50 border border-red-200 p-3.5 text-sm text-red-800">
+    <div className="flex items-start gap-2.5 rounded-[var(--rito-canto)] bg-vermelho/10 border border-vermelho/30 p-3.5 text-sm text-vermelho">
       <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
       <span>{texto}</span>
     </div>
@@ -98,7 +97,7 @@ function CaixaErro({ texto }: { texto: string | null }) {
 function CaixaSucesso({ texto }: { texto: string | null }) {
   if (!texto) return null;
   return (
-    <div className="flex items-start gap-2.5 rounded-2xl bg-[#dff2ea] p-3.5 text-sm text-[#174f3d]">
+    <div className="flex items-start gap-2.5 rounded-[var(--rito-canto)] bg-verde/10 p-3.5 text-sm text-verde">
       <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0" />
       <span>{texto}</span>
     </div>
@@ -106,7 +105,7 @@ function CaixaSucesso({ texto }: { texto: string | null }) {
 }
 
 function Rotulo({ children }: { children: ReactNode }) {
-  return <label className="block text-xs font-medium text-neutral-600 mb-1">{children}</label>;
+  return <label className="block text-[13px] font-medium text-apoio mb-1">{children}</label>;
 }
 
 /** Segredo que a API mostra uma única vez (token, segredo de webhook, chave de integração). */
@@ -123,21 +122,21 @@ function SegredoUmaVez({
 }) {
   const [copiado, setCopiado] = useState(false);
   return (
-    <div className="rounded-[24px] p-5 bg-[#dff2ea]/60 border border-[#bde3d3] space-y-2.5">
+    <div className="rounded-[var(--rito-canto-painel)] p-5 bg-verde/10 border border-verde/30 space-y-2.5">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <div className="text-xs font-semibold text-[#174f3d]">{titulo}</div>
-          <div className="mt-0.5 flex items-center gap-1.5 text-xs text-[#174f3d]">
+          <div className="text-[13px] font-semibold text-verde">{titulo}</div>
+          <div className="mt-0.5 flex items-center gap-1.5 text-[13px] text-verde">
             <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
             {aviso}
           </div>
         </div>
         <button type="button" onClick={aoFechar} title="Já guardei" className="cursor-pointer">
-          <X className="w-4 h-4 text-[#174f3d]" />
+          <X className="w-4 h-4 text-verde" />
         </button>
       </div>
-      <div className="flex flex-wrap items-center gap-3 text-xs">
-        <code className="bg-white px-3 py-1.5 rounded-xl font-mono border border-black/[0.06] break-all select-all">
+      <div className="flex flex-wrap items-center gap-3 text-[13px]">
+        <code className="bg-solido px-3 py-1.5 rounded-[var(--rito-canto)] font-mono border border-linha break-all select-all">
           {valor}
         </code>
         <button
@@ -145,7 +144,7 @@ function SegredoUmaVez({
           onClick={() => {
             void navigator.clipboard.writeText(valor).then(() => setCopiado(true));
           }}
-          className="inline-flex items-center gap-1 rounded-full bg-[#1c2026] text-white px-3 py-1.5 font-medium cursor-pointer"
+          className="inline-flex items-center gap-1 rounded-[var(--rito-canto)] bg-botao text-botao-letra px-3 py-1.5 font-medium cursor-pointer"
         >
           {copiado ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
           {copiado ? 'Copiado!' : 'Copiar'}
@@ -175,7 +174,7 @@ function Confirmacao({
   const [indo, setIndo] = useState(false);
   return (
     <Modal titulo={titulo} aoFechar={aoCancelar}>
-      <p className="text-sm text-neutral-600">{texto}</p>
+      <p className="text-sm text-apoio">{texto}</p>
       <div className="flex justify-end gap-2 pt-2">
         <button type="button" onClick={aoCancelar} className={CLASSE_SECUNDARIO}>
           Cancelar
@@ -191,7 +190,7 @@ function Confirmacao({
               setIndo(false);
             }
           }}
-          className="inline-flex items-center gap-1.5 rounded-full bg-red-600 hover:bg-red-700 text-white px-4 py-2 text-xs font-medium cursor-pointer disabled:opacity-60"
+          className="k-botao k-botao-escuro"
         >
           <Trash2 className="w-3.5 h-3.5" />
           {indo ? 'Aguarde...' : rotulo}
@@ -205,10 +204,10 @@ function Confirmacao({
 function Cartao({ titulo, acao, children, aberto: abertoInicial = false }: { titulo: string; descricao?: string; acao?: ReactNode; children: ReactNode; aberto?: boolean }) {
   const [aberto, setAberto] = useState(abertoInicial);
   return (
-    <section className="rounded-[22px] bg-[var(--sl-interno)]">
+    <section className="rounded-[var(--rito-canto-painel)] bg-solido">
       <button type="button" onClick={() => setAberto((v) => !v)} aria-expanded={aberto}
         className="w-full flex items-center justify-between gap-3 px-5 py-4 text-left cursor-pointer">
-        <span className="text-[15px] font-medium text-[var(--sl-tinta)]">{titulo}</span>
+        <span className="text-[15px] font-medium text-tinta">{titulo}</span>
         <ChevronDown className={`w-4 h-4 k-suave transition-transform duration-200 ${aberto ? 'rotate-180' : ''}`} />
       </button>
       {aberto && (
@@ -379,7 +378,7 @@ function AbaConta({ sessao, onSessao }: { sessao: SessaoRito; onSessao?: (s: Ses
           <div>
             <Rotulo>Confirme a nova senha</Rotulo>
             <input type="password" required autoComplete="new-password" value={confirmar} onChange={(e) => setConfirmar(e.target.value)} className={CLASSE_INPUT} />
-            {confirmar && nova !== confirmar && <p className="mt-1 text-[11px] text-red-700">As senhas não conferem.</p>}
+            {confirmar && nova !== confirmar && <p className="mt-1 text-[13px] text-vermelho">As senhas não conferem.</p>}
           </div>
           <div className="flex justify-end">
             <button type="submit" disabled={salvando} className={CLASSE_PRIMARIO}>
@@ -593,14 +592,14 @@ function AbaRadar({ podeEditar }: { podeEditar: boolean }) {
     void salvar(limites, feriados, 'Ajustes salvos. O Radar já usa os novos limites.');
   }
 
-  if (carregando) return <div className="text-sm text-neutral-500">Carregando ajustes...</div>;
+  if (carregando) return <div className="text-sm text-apoio">Carregando ajustes...</div>;
 
   return (
     <form onSubmit={enviar} className="space-y-4">
       <CaixaErro texto={erro} />
       <CaixaSucesso texto={ok} />
       {!podeEditar && (
-        <div className="rounded-2xl bg-[#f3f1ec] p-3.5 text-xs text-neutral-600">
+        <div className="rounded-[var(--rito-canto)] bg-recuo p-3.5 text-[13px] text-apoio">
           Só o responsável pelo escritório muda estes ajustes. Você está vendo os valores em uso.
         </div>
       )}
@@ -613,11 +612,11 @@ function AbaRadar({ podeEditar }: { podeEditar: boolean }) {
           {fuso && !FUSOS.some(([id]) => id === fuso) && <option value={fuso}>{fuso}</option>}
           {FUSOS.map(([id, rotulo]) => <option key={id} value={id}>{rotulo}</option>)}
         </select>
-        <p className="mt-1 text-xs text-neutral-500 leading-snug">
+        <p className="mt-1 text-[13px] text-apoio leading-snug">
           Vale para o “hoje” dos prazos e tarefas, a agenda, a hora das automações e a data das peças. As datas dos tribunais e do DJEN continuam no horário
           oficial de Brasília.
         </p>
-        <p className="mt-1 text-xs text-neutral-500 leading-snug">
+        <p className="mt-1 text-[13px] text-apoio leading-snug">
           Atenção ao último dia de um prazo: vale o horário do tribunal. Num tribunal que segue Brasília, o dia acaba às 23h de Manaus.
         </p>
       </Cartao>
@@ -654,12 +653,12 @@ function AbaRadar({ podeEditar }: { podeEditar: boolean }) {
                   onChange={(e) => setValores((v) => ({ ...v, [l.chave]: e.target.value }))}
                   className={`${CLASSE_INPUT} max-w-[110px] disabled:opacity-70`}
                 />
-                <span className="text-xs text-neutral-500">{l.unidade}</span>
+                <span className="text-[13px] text-apoio">{l.unidade}</span>
                 {padrao && String(padrao[l.chave]) !== valores[l.chave] && (
-                  <span className="text-[10px] text-neutral-400">padrão: {padrao[l.chave]}</span>
+                  <span className="text-[13px] text-apoio">padrão: {padrao[l.chave]}</span>
                 )}
               </div>
-              <p className="mt-1 text-[11px] text-neutral-500 leading-snug">{l.ajuda}</p>
+              <p className="mt-1 text-[13px] text-apoio leading-snug">{l.ajuda}</p>
             </div>
           ))}
         </div>
@@ -670,9 +669,9 @@ function AbaRadar({ podeEditar }: { podeEditar: boolean }) {
         descricao="Datas sem expediente na sua comarca. Entram na contagem de prazos em dias úteis (os feriados nacionais e o recesso de 20/12 a 20/01 já são considerados)."
       >
         <div className="flex flex-wrap gap-1.5">
-          {feriados.length === 0 && <span className="text-xs text-neutral-500">Nenhum feriado local cadastrado.</span>}
+          {feriados.length === 0 && <span className="text-[13px] text-apoio">Nenhum feriado local cadastrado.</span>}
           {feriados.map((f) => (
-            <span key={f} className="inline-flex items-center gap-1 rounded-full bg-[#f3f1ec] px-2.5 py-1 text-xs text-[#1c2026]">
+            <span key={f} className="inline-flex items-center gap-1 rounded-[var(--rito-canto-etiqueta)] bg-recuo px-2.5 py-1 text-[13px] text-tinta">
               {f.split('-').reverse().join('/')}
               {podeEditar && (
                 <button type="button" onClick={() => setFeriados((l) => l.filter((x) => x !== f))} title="Remover" className="cursor-pointer">
@@ -785,25 +784,25 @@ function AbaTokens() {
         }
       >
         {carregando ? (
-          <div className="text-sm text-neutral-500">Carregando...</div>
+          <div className="text-sm text-apoio">Carregando...</div>
         ) : tokens.length === 0 ? (
-          <div className="text-sm text-neutral-500">Nenhum token ativo.</div>
+          <div className="text-sm text-apoio">Nenhum token ativo.</div>
         ) : (
-          <div className="divide-y divide-black/[0.06]">
+          <div className="divide-y divide-linha">
             {tokens.map((t) => {
               const expirado = new Date(t.expira_em).getTime() < Date.now();
               return (
                 <div key={t.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="text-sm font-semibold text-[#1c2026]">{t.nome}</span>
-                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${t.escopo === 'escrita' ? 'bg-[#fde8e1] text-[#9a3f26]' : 'bg-[var(--r-sup-3)] text-[var(--r-tinta)]'}`}>
+                      <span className="text-sm font-semibold text-tinta">{t.nome}</span>
+                      <span className={`rounded-[var(--rito-canto-etiqueta)] px-2 py-0.5 text-[13px] font-semibold ${t.escopo === 'escrita' ? 'bg-amarelo/10 text-amarelo' : 'bg-recuo text-tinta'}`}>
                         {t.escopo === 'escrita' ? 'Leitura e escrita' : 'Só leitura'}
                       </span>
-                      {expirado && <span className="rounded-full bg-red-50 text-red-700 px-2 py-0.5 text-[10px] font-semibold">Expirado</span>}
+                      {expirado && <span className="rounded-[var(--rito-canto-etiqueta)] bg-vermelho/10 text-vermelho px-2 py-0.5 text-[13px] font-semibold">Expirado</span>}
                     </div>
-                    <div className="mt-0.5 font-mono text-xs text-neutral-500">{t.token}</div>
-                    <div className="mt-0.5 text-[11px] text-neutral-500">
+                    <div className="mt-0.5 font-mono text-[13px] text-apoio">{t.token}</div>
+                    <div className="mt-0.5 text-[13px] text-apoio">
                       Criado {dataHora(t.criado_em)} · expira {dataHora(t.expira_em)} · último uso {t.ultimo_uso ? dataHora(t.ultimo_uso) : 'nunca'}
                     </div>
                   </div>
@@ -838,7 +837,7 @@ function AbaTokens() {
                 <input type="number" min={1} max={365} value={dias} onChange={(e) => setDias(e.target.value)} className={CLASSE_INPUT} />
               </div>
             </div>
-            <p className="text-[11px] text-neutral-500">O token aparece uma única vez, logo depois de criado.</p>
+            <p className="text-[13px] text-apoio">O token aparece uma única vez, logo depois de criado.</p>
             <div className="flex justify-end gap-2 pt-2">
               <button type="button" onClick={() => setModal(false)} className={CLASSE_SECUNDARIO}>
                 Cancelar
@@ -1030,32 +1029,32 @@ function AbaWebhooks() {
         }
       >
         {carregando ? (
-          <div className="text-sm text-neutral-500">Carregando...</div>
+          <div className="text-sm text-apoio">Carregando...</div>
         ) : webhooks.length === 0 ? (
-          <div className="text-sm text-neutral-500">Nenhum webhook cadastrado.</div>
+          <div className="text-sm text-apoio">Nenhum webhook cadastrado.</div>
         ) : (
-          <div className="divide-y divide-black/[0.06]">
+          <div className="divide-y divide-linha">
             {webhooks.map((w) => (
               <div key={w.id} className={`py-3.5 space-y-2 ${!w.ativo ? 'opacity-70' : ''}`}>
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="font-mono text-xs text-[#1c2026] break-all">{w.url}</span>
-                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${w.ativo ? 'bg-[#dff2ea] text-[#174f3d]' : 'bg-[#f3f1ec] text-neutral-600'}`}>
+                      <span className="font-mono text-[13px] text-tinta break-all">{w.url}</span>
+                      <span className={`rounded-[var(--rito-canto-etiqueta)] px-2 py-0.5 text-[13px] font-semibold ${w.ativo ? 'bg-verde/10 text-verde' : 'bg-recuo text-apoio'}`}>
                         {w.ativo ? 'Ligado' : 'Desligado'}
                       </span>
                     </div>
                     <div className="mt-1 flex flex-wrap gap-1">
                       {w.eventos.map((ev) => (
-                        <span key={ev} className="rounded-full bg-[#f3f1ec] px-2 py-0.5 text-[10px] text-[#1c2026]">
+                        <span key={ev} className="rounded-[var(--rito-canto-etiqueta)] bg-recuo px-2 py-0.5 text-[13px] text-tinta">
                           {ROTULO_EVENTO[ev] ?? ev}
                         </span>
                       ))}
                     </div>
-                    <div className="mt-1 text-[11px] text-neutral-500">
+                    <div className="mt-1 text-[13px] text-apoio">
                       Criado {dataHora(w.criado_em)}
                       {w.falhas_seguidas > 0 ? (
-                        <span className="text-red-700">
+                        <span className="text-vermelho">
                           {' '}· {w.falhas_seguidas} falha{w.falhas_seguidas > 1 ? 's' : ''} seguida{w.falhas_seguidas > 1 ? 's' : ''}
                           {w.ultimo_erro ? `: ${w.ultimo_erro}` : ''}
                         </span>
@@ -1075,23 +1074,23 @@ function AbaWebhooks() {
                     <button type="button" onClick={() => void verEntregas(w.id)} className={CLASSE_SECUNDARIO}>
                       Entregas
                     </button>
-                    <button type="button" onClick={() => abrirForm(w)} title="Editar" className="p-2 rounded-full border border-black/[0.08] text-neutral-500 hover:text-[#e07a5f] hover:border-[#e07a5f] cursor-pointer">
+                    <button type="button" onClick={() => abrirForm(w)} title="Editar" className="p-2 rounded-[var(--rito-canto)] border border-linha text-apoio hover:text-apoio hover:border-tinta cursor-pointer">
                       <Pencil className="w-3.5 h-3.5" />
                     </button>
-                    <button type="button" onClick={() => setExcluir(w)} title="Excluir" className="p-2 rounded-full border border-black/[0.08] text-neutral-500 hover:text-red-600 hover:border-red-300 cursor-pointer">
+                    <button type="button" onClick={() => setExcluir(w)} title="Excluir" className="p-2 rounded-[var(--rito-canto)] border border-linha text-apoio hover:text-tinta hover:border-contorno cursor-pointer">
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 </div>
 
                 {aberto === w.id && (
-                  <div className="rounded-2xl bg-[#faf9f7] border border-black/[0.06] p-3">
+                  <div className="rounded-[var(--rito-canto)] bg-recuo border border-linha p-3">
                     {entregas.length === 0 ? (
-                      <div className="text-xs text-neutral-500">Nenhuma entrega ainda.</div>
+                      <div className="text-[13px] text-apoio">Nenhuma entrega ainda.</div>
                     ) : (
-                      <table className="w-full text-xs">
+                      <table className="w-full text-[13px]">
                         <thead>
-                          <tr className="text-left text-neutral-500">
+                          <tr className="text-left text-apoio">
                             <th className="font-medium pb-1.5">Evento</th>
                             <th className="font-medium pb-1.5">Situação</th>
                             <th className="font-medium pb-1.5">Tentativas</th>
@@ -1101,20 +1100,20 @@ function AbaWebhooks() {
                         </thead>
                         <tbody>
                           {entregas.slice(0, 20).map((e) => (
-                            <tr key={e.id} className="border-t border-black/[0.05] align-top">
+                            <tr key={e.id} className="border-t border-linha align-top">
                               <td className="py-1.5 pr-2">{ROTULO_EVENTO[e.evento as EventoWebhook] ?? e.evento}</td>
                               <td className="py-1.5 pr-2">
-                                <span className={e.situacao === 'entregue' ? 'text-[#174f3d]' : e.situacao === 'erro' ? 'text-red-700' : 'text-neutral-600'}>
+                                <span className={e.situacao === 'entregue' ? 'text-verde' : e.situacao === 'erro' ? 'text-vermelho' : 'text-apoio'}>
                                   {ROTULO_ENTREGA[e.situacao] ?? e.situacao}
                                   {e.resposta_status ? ` (HTTP ${e.resposta_status})` : ''}
                                 </span>
-                                {e.erro && <div className="text-[10px] text-neutral-500 break-all">{e.erro}</div>}
+                                {e.erro && <div className="text-[13px] text-apoio break-all">{e.erro}</div>}
                               </td>
                               <td className="py-1.5 pr-2">{e.tentativas}</td>
                               <td className="py-1.5 pr-2">{dataHora(e.entregue_em || e.criado_em)}</td>
                               <td className="py-1.5 text-right">
                                 {e.situacao !== 'entregue' && (
-                                  <button type="button" onClick={() => void reenviar(w.id, e.id)} className="text-[#e07a5f] hover:underline cursor-pointer">
+                                  <button type="button" onClick={() => void reenviar(w.id, e.id)} className="text-apoio hover:underline cursor-pointer">
                                     Reenviar
                                   </button>
                                 )}
@@ -1146,26 +1145,26 @@ function AbaWebhooks() {
                 placeholder="https://seu-sistema.exemplo/rito"
                 className={CLASSE_INPUT}
               />
-              <p className="mt-1 text-[11px] text-neutral-500">Só https, sem usuário e senha na URL e nunca endereço interno.</p>
+              <p className="mt-1 text-[13px] text-apoio">Só https, sem usuário e senha na URL e nunca endereço interno.</p>
             </div>
             <div>
               <Rotulo>Eventos</Rotulo>
               <div className="space-y-1.5">
                 {eventos.map((ev) => (
-                  <label key={ev} className="flex items-center gap-2 text-sm text-[#1c2026] cursor-pointer">
+                  <label key={ev} className="flex items-center gap-2 text-sm text-tinta cursor-pointer">
                     <input
                       type="checkbox"
                       checked={marcados.includes(ev)}
                       onChange={(e) => setMarcados((l) => (e.target.checked ? [...l, ev] : l.filter((x) => x !== ev)))}
-                      className="accent-[#e07a5f]"
+                      className="accent-[var(--rito-tinta)]"
                     />
                     {ROTULO_EVENTO[ev] ?? ev}
-                    <span className="text-[10px] font-mono text-neutral-400">{ev}</span>
+                    <span className="text-[13px] font-mono text-apoio">{ev}</span>
                   </label>
                 ))}
               </div>
             </div>
-            {editando === 'novo' && <p className="text-[11px] text-neutral-500">O segredo de assinatura aparece uma única vez, logo depois de criar.</p>}
+            {editando === 'novo' && <p className="text-[13px] text-apoio">O segredo de assinatura aparece uma única vez, logo depois de criar.</p>}
             <div className="flex justify-end gap-2 pt-2">
               <button type="button" onClick={() => setEditando(null)} className={CLASSE_SECUNDARIO}>
                 Cancelar
@@ -1265,24 +1264,24 @@ function AbaIntegracoes() {
         }
       >
         {carregando ? (
-          <div className="text-sm text-neutral-500">Carregando...</div>
+          <div className="text-sm text-apoio">Carregando...</div>
         ) : lista.length === 0 ? (
-          <div className="text-sm text-neutral-500">Nenhuma chave gerada.</div>
+          <div className="text-sm text-apoio">Nenhuma chave gerada.</div>
         ) : (
-          <div className="divide-y divide-black/[0.06]">
+          <div className="divide-y divide-linha">
             {[...ativas, ...revogadas].map((i) => (
               <div key={i.id} className={`py-3 flex flex-wrap items-center justify-between gap-3 ${i.revogada_em ? 'opacity-60' : ''}`}>
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <span className="text-sm font-semibold text-[#1c2026]">{i.nome}</span>
+                    <span className="text-sm font-semibold text-tinta">{i.nome}</span>
                     {i.revogada_em ? (
-                      <span className="rounded-full bg-[#f3f1ec] px-2 py-0.5 text-[10px] font-semibold text-neutral-600">Revogada {dataHora(i.revogada_em)}</span>
+                      <span className="rounded-[var(--rito-canto-etiqueta)] bg-recuo px-2 py-0.5 text-[13px] font-semibold text-apoio">Revogada {dataHora(i.revogada_em)}</span>
                     ) : (
-                      <span className="rounded-full bg-[#dff2ea] px-2 py-0.5 text-[10px] font-semibold text-[#174f3d]">Ativa</span>
+                      <span className="rounded-[var(--rito-canto-etiqueta)] bg-verde/10 px-2 py-0.5 text-[13px] font-semibold text-verde">Ativa</span>
                     )}
                   </div>
-                  <div className="mt-0.5 font-mono text-xs text-neutral-500">{i.chave}</div>
-                  <div className="mt-0.5 text-[11px] text-neutral-500">
+                  <div className="mt-0.5 font-mono text-[13px] text-apoio">{i.chave}</div>
+                  <div className="mt-0.5 text-[13px] text-apoio">
                     Criada {dataHora(i.criado_em)} · último uso {i.ultimo_uso ? dataHora(i.ultimo_uso) : 'nunca'}
                   </div>
                 </div>
@@ -1305,7 +1304,7 @@ function AbaIntegracoes() {
               <Rotulo>Nome</Rotulo>
               <input value={nome} maxLength={80} onChange={(e) => setNome(e.target.value)} placeholder="Painel do escritório" className={CLASSE_INPUT} />
             </div>
-            <p className="text-[11px] text-neutral-500">A chave aparece uma única vez, logo depois de gerada.</p>
+            <p className="text-[13px] text-apoio">A chave aparece uma única vez, logo depois de gerada.</p>
             <div className="flex justify-end gap-2 pt-2">
               <button type="button" onClick={() => setModal(false)} className={CLASSE_SECUNDARIO}>
                 Cancelar
@@ -1454,7 +1453,7 @@ function AbaSite() {
     }
   }
 
-  if (!site) return erro ? <CaixaErro texto={erro} /> : <div className="text-sm text-neutral-500">Carregando o site...</div>;
+  if (!site) return erro ? <CaixaErro texto={erro} /> : <div className="text-sm text-apoio">Carregando o site...</div>;
   const linkSite = `/landing/?conta=${site.conta_id}`;
 
   return (
@@ -1475,11 +1474,11 @@ function AbaSite() {
               <div key={c.k} className={c.longo ? 'sm:col-span-2' : ''}>
                 <Rotulo>{c.rotulo}</Rotulo>
                 {c.longo ? (
-                  <textarea rows={c.max > 300 ? 5 : 3} maxLength={c.max} value={String(dados[c.k] || '')} onChange={(e) => pôr(c.k, e.target.value)} className={`${CLASSE_INPUT} resize-y`} />
+                  <textarea rows={c.max > 300 ? 5 : 3} maxLength={c.max} value={String(dados[c.k] || '')} onChange={(e) => pôr(c.k, e.target.value)} className={"k-textarea"} />
                 ) : (
                   <input maxLength={c.max} value={String(dados[c.k] || '')} onChange={(e) => pôr(c.k, e.target.value)} className={CLASSE_INPUT} />
                 )}
-                {c.dica && <p className="mt-1 text-[11.5px] text-neutral-500">{c.dica}</p>}
+                {c.dica && <p className="mt-1 text-[13px] text-apoio">{c.dica}</p>}
               </div>
             ))}
           </div>
@@ -1488,14 +1487,14 @@ function AbaSite() {
 
       <Cartao titulo={`Perguntas frequentes${duvidas.length ? ` (${duvidas.length})` : ''}`}>
         <div className="space-y-2.5">
-          {!duvidas.length && <p className="text-sm text-neutral-500">Sem perguntas próprias: o site mostra as perguntas do modelo.</p>}
+          {!duvidas.length && <p className="text-sm text-apoio">Sem perguntas próprias: o site mostra as perguntas do modelo.</p>}
           {duvidas.map((d, i) => (
             <div key={i} className="k-site-duvida">
               <span className="k-site-duvida-n">{String(i + 1).padStart(2, '0')}</span>
               <div className="flex-1 space-y-2">
                 <input placeholder="Pergunta" maxLength={160} value={d.pergunta} className={CLASSE_INPUT}
                   onChange={(e) => porDuvidas(duvidas.map((x, j) => (j === i ? { ...x, pergunta: e.target.value } : x)))} />
-                <textarea placeholder="Resposta" rows={2} maxLength={800} value={d.resposta} className={`${CLASSE_INPUT} resize-y`}
+                <textarea placeholder="Resposta" rows={2} maxLength={800} value={d.resposta} className={"k-textarea"}
                   onChange={(e) => porDuvidas(duvidas.map((x, j) => (j === i ? { ...x, resposta: e.target.value } : x)))} />
               </div>
               <button type="button" className="k-site-tirar" aria-label="Tirar pergunta" onClick={() => porDuvidas(duvidas.filter((_, j) => j !== i))}>

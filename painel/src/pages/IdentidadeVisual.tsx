@@ -9,8 +9,8 @@ import { confirmar } from '../ui/perguntas';
 
 const LIMITE = 300 * 1024;
 const COR_DA_AMOSTRA = '#17191e';
-const CAIXA = 'rounded-[22px] bg-[var(--sl-interno)] p-4 space-y-3';
-const ENTRADA = 'w-full rounded-2xl border border-black/10 bg-[#faf9f7] px-3.5 py-2.5 text-sm';
+const CAIXA = 'k-cartao gap-3';
+const ENTRADA = 'k-input';
 
 const lerComoDataUrl = (arquivo: Blob) => new Promise<string>((ok, falhou) => {
   const leitor = new FileReader();
@@ -69,10 +69,10 @@ function CampoImagem({ titulo, dica, valor, escuro, tipos = 'image/png,image/web
         <div className="text-sm font-medium">{titulo}</div>
         <div className="text-[13px] k-suave">{dica}</div>
       </div>
-      <div className={`flex h-32 items-center justify-center rounded-2xl border border-black/[0.08] p-4 ${escuro ? 'bg-[#10121a]' : 'bg-white'}`}>
+      <div className={`flex h-32 items-center justify-center rounded-[var(--rito-canto)] border border-linha p-4 ${escuro ? 'bg-[#10121a]' : 'bg-[#ffffff]'}`}>
         {valor
           ? <img src={valor} alt={titulo} className="max-h-full max-w-full object-contain" />
-          : <span className={`text-xs ${escuro ? 'text-[#d5d7dc]' : 'text-neutral-600'}`}>Sem imagem</span>}
+          : <span className={`text-[13px] ${escuro ? 'text-[#d5d7dc]' : 'text-[#51555b]'}`}>Sem imagem</span>}
       </div>
       <div className="flex flex-wrap gap-2">
         <label className="k-botao">
@@ -99,7 +99,7 @@ export function AbaIdentidade() {
     identidadeApi.obter().then((i) => { setGravada(i); setRascunho(i); }).catch((e) => setErro(mensagem(e, 'Erro ao carregar.')));
   }, []);
 
-  if (!rascunho || !gravada) return erro ? <div className="k-aviso">{erro}</div> : <div className="text-sm text-neutral-500">Carregando...</div>;
+  if (!rascunho || !gravada) return erro ? <div className="k-aviso">{erro}</div> : <div className="text-sm text-apoio">Carregando...</div>;
 
   const por = (campo: keyof Identidade, valor: string | null) => {
     setRascunho((r) => (r ? { ...r, [campo]: valor } : r));
@@ -164,13 +164,13 @@ export function AbaIdentidade() {
           <Campo rotulo="Cor principal (tela de entrada)">
             <div className="flex items-center gap-2">
               <input type="color" aria-label="Escolher a cor" value={cor} onChange={(e) => por('cor_primaria', e.target.value)}
-                className="h-11 w-14 shrink-0 cursor-pointer rounded-xl border border-black/10 bg-white p-1" />
+                className="h-11 w-14 shrink-0 cursor-pointer rounded-[var(--rito-canto)] border border-contorno bg-solido p-1" />
               <input className={ENTRADA} maxLength={7} placeholder="#1D3A33" aria-label="Código da cor" value={rascunho.cor_primaria || ''}
                 onChange={(e) => por('cor_primaria', e.target.value.trim())} />
             </div>
           </Campo>
         </div>
-        <p className="text-[11.5px] text-neutral-500">
+        <p className="text-[13px] text-apoio">
           Use um tom escuro: o texto do botão é branco. A cor aparece na tela de entrada; dentro do sistema, botões e menu seguem o visual do Rito.
         </p>
       </div>
@@ -196,7 +196,7 @@ export function AbaIdentidade() {
 
       <div className={CAIXA}>
         <div className="text-sm font-medium">Prévia</div>
-        <div className="flex flex-wrap items-center gap-4 rounded-2xl border border-black/[0.08] bg-[#f5f5f3] p-4 text-[#17191e]">
+        <div className="flex flex-wrap items-center gap-4 rounded-[var(--rito-canto)] border border-linha bg-[#f5f5f3] p-4 text-[#17191e]">
           {rascunho.logo
             ? <img src={rascunho.logo} alt="" className="h-14 max-w-[180px] object-contain" />
             : (
@@ -205,7 +205,7 @@ export function AbaIdentidade() {
                 <span className="text-[17px] font-semibold">{rascunho.nome_exibido || 'Rito'}</span>
               </span>
             )}
-          <span className="rounded-[10px] px-4 py-2 text-xs font-semibold text-white" style={{ background: cor }}>Botão da tela de entrada</span>
+          <span className="rounded-[10px] px-4 py-2 text-[13px] font-semibold text-white" style={{ background: cor }}>Botão da tela de entrada</span>
         </div>
       </div>
 
