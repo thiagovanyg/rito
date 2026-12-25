@@ -5,11 +5,11 @@ import { cerebroApi, type AvisoCliente, type ModoAviso } from '../lib/api-cerebr
 import { Modal } from '../ui/kit';
 
 const SITUACAO: Record<AvisoCliente['situacao'], { rotulo: string; tom: string }> = {
-  revisao: { rotulo: 'Esperando revisão', tom: 'bg-amber-50 text-amber-800' },
-  pendente: { rotulo: 'Na fila', tom: 'bg-indigo-50 text-indigo-700' },
-  enviada: { rotulo: 'Enviado', tom: 'bg-emerald-50 text-emerald-700' },
-  cancelada: { rotulo: 'Cancelado', tom: 'bg-neutral-100 text-neutral-500' },
-  erro: { rotulo: 'Erro', tom: 'bg-rose-50 text-rose-700' },
+  revisao: { rotulo: 'Esperando revisão', tom: 'bg-amarelo/10 text-amarelo' },
+  pendente: { rotulo: 'Na fila', tom: 'bg-azul/10 text-azul' },
+  enviada: { rotulo: 'Enviado', tom: 'bg-verde/10 text-verde' },
+  cancelada: { rotulo: 'Cancelado', tom: 'bg-recuo text-apoio' },
+  erro: { rotulo: 'Erro', tom: 'bg-vermelho/10 text-vermelho' },
 };
 const MODOS: Array<{ id: ModoAviso; rotulo: string; ajuda: string }> = [
   { id: 'automatico', rotulo: 'Automático', ajuda: 'O aviso sai pela fila da secretaria (no horário permitido).' },
@@ -68,7 +68,7 @@ export function AvisosClientes({ podeMudarModo, onFechar }: { podeMudarModo: boo
     <Modal titulo="Avisos aos clientes" sub="Quando chega citação, audiência, decisão, sentença, acórdão, trânsito ou baixa, o cliente vinculado recebe o que aconteceu em palavras simples (sem prazo, valor nem opinião). Só para quem autorizou mensagens e tem a consulta do processo liberada." onFechar={onFechar} largura={680}>
       <div className="space-y-4">
         <div className="flex-1 space-y-3 overflow-y-auto p-6">
-          {erro && <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">{erro}</div>}
+          {erro && <div className="rounded-[var(--rito-canto)] border border-vermelho/30 bg-vermelho/10 px-3 py-2 text-[13px] text-vermelho">{erro}</div>}
           <div className="flex flex-wrap gap-2">
             {MODOS.map((m) => (
               <button
@@ -77,42 +77,42 @@ export function AvisosClientes({ podeMudarModo, onFechar }: { podeMudarModo: boo
                 disabled={!podeMudarModo || ocupado === 'modo'}
                 title={m.ajuda}
                 onClick={() => void mudarModo(m.id)}
-                className={`rounded-full px-3 py-1.5 text-xs font-medium transition cursor-pointer disabled:cursor-default ${
-                  modo === m.id ? 'bg-[#1c2026] text-white' : 'border border-black/10 bg-white text-neutral-700 hover:bg-neutral-50'
+                className={`rounded-[var(--rito-canto)] px-3 py-1.5 text-[13px] font-medium transition cursor-pointer disabled:cursor-default ${
+                  modo === m.id ? 'bg-botao text-botao-letra' : 'border border-contorno bg-solido text-tinta hover:bg-recuo'
                 }`}
               >
                 {m.rotulo}
               </button>
             ))}
           </div>
-          <p className="text-[11px] text-neutral-500">{MODOS.find((m) => m.id === modo)?.ajuda}{!podeMudarModo && ' Só o responsável pelo escritório muda o modo.'}</p>
+          <p className="text-[13px] text-apoio">{MODOS.find((m) => m.id === modo)?.ajuda}{!podeMudarModo && ' Só o responsável pelo escritório muda o modo.'}</p>
 
-          {avisos.length === 0 && <p className="text-xs text-neutral-500">Nenhum aviso ainda.</p>}
+          {avisos.length === 0 && <p className="text-[13px] text-apoio">Nenhum aviso ainda.</p>}
           {avisos.map((a) => (
-            <div key={a.id} className="space-y-2 rounded-2xl border border-black/[0.06] p-3.5">
-              <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                <span className={`rounded-full px-2 py-0.5 font-semibold ${SITUACAO[a.situacao].tom}`}>{SITUACAO[a.situacao].rotulo}</span>
-                <b className="text-[#1c2026]">{a.cliente_nome || 'Cliente'}</b>
-                <span className="text-neutral-500">processo {a.numero_cnj}</span>
+            <div key={a.id} className="space-y-2 rounded-[var(--rito-canto)] border border-linha p-3.5">
+              <div className="flex flex-wrap items-center gap-2 text-[13px]">
+                <span className={`rounded-[var(--rito-canto-etiqueta)] px-2 py-0.5 font-semibold ${SITUACAO[a.situacao].tom}`}>{SITUACAO[a.situacao].rotulo}</span>
+                <b className="text-tinta">{a.cliente_nome || 'Cliente'}</b>
+                <span className="text-apoio">processo {a.numero_cnj}</span>
               </div>
               {a.situacao === 'revisao' ? (
                 <textarea
                   rows={6}
                   value={editando[a.id] ?? a.texto}
                   onChange={(e) => setEditando((x) => ({ ...x, [a.id]: e.target.value }))}
-                  className="w-full resize-y rounded-xl border border-black/10 bg-[#faf9f6] px-3 py-2 text-xs text-[#1c2026] focus:border-[#e07a5f] focus:outline-none"
+                  className="w-full resize-y rounded-[var(--rito-canto)] border border-contorno bg-recuo px-3 py-2 text-[13px] text-tinta focus:border-tinta focus:outline-none"
                 />
               ) : (
-                <p className="whitespace-pre-line text-xs text-neutral-700">{a.texto}</p>
+                <p className="whitespace-pre-line text-[13px] text-tinta">{a.texto}</p>
               )}
-              {a.erro && <p className="text-[11px] text-neutral-500">{a.erro}</p>}
+              {a.erro && <p className="text-[13px] text-apoio">{a.erro}</p>}
               {a.situacao === 'revisao' && (
                 <div className="flex justify-end gap-2">
                   <button
                     type="button"
                     disabled={ocupado === a.id}
                     onClick={() => void decidir(a, 'descartar')}
-                    className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-50 cursor-pointer"
+                    className="k-botao k-botao-mini"
                   >
                     <Trash2 className="h-3.5 w-3.5" /> Descartar
                   </button>
@@ -120,7 +120,7 @@ export function AvisosClientes({ podeMudarModo, onFechar }: { podeMudarModo: boo
                     type="button"
                     disabled={ocupado === a.id}
                     onClick={() => void decidir(a, 'aprovar')}
-                    className="inline-flex items-center gap-1 rounded-full bg-[#1c2026] px-3 py-1.5 text-xs font-medium text-white hover:bg-neutral-800 cursor-pointer disabled:opacity-50"
+                    className="k-botao k-botao-escuro k-botao-mini"
                   >
                     {ocupado === a.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />} Aprovar e enviar
                   </button>

@@ -39,6 +39,7 @@ import { ErroApi, cargoPode, numerosApi, type NumeroWhatsapp, type SessaoRito } 
 import { NumerosWhatsapp } from '../components/NumerosWhatsapp';
 import { CartaoDaConversa } from '../components/fluxos/CartaoDaConversa';
 import { BotaoAssistente } from '../components/BotaoAssistente';
+import { Modal } from '../ui/kit';
 import {
   atendimentoWhatsappApi,
   type WaConexaoResumo,
@@ -516,8 +517,8 @@ export function PaginaAtendimentoWhatsapp({
       {!embutido && <div className="flex flex-wrap items-center justify-between gap-3">
         {!embutido ? (
           <div>
-            <h1 className="font-marca text-3xl font-semibold tracking-tight text-[#1c2026]">Atendimento WhatsApp</h1>
-            <p className="text-xs text-neutral-500 mt-0.5">
+            <h1 className="font-marca text-3xl font-semibold tracking-tight text-tinta">Atendimento WhatsApp</h1>
+            <p className="text-[13px] text-apoio mt-0.5">
               Inbox multiequipe por setores jurídicos, notas internas privadas e assistente integrado aos processos.
             </p>
           </div>
@@ -526,10 +527,10 @@ export function PaginaAtendimentoWhatsapp({
         <div className="flex flex-wrap items-center gap-2">
           {/* dentro da página WhatsApp a situação da conexão já aparece no topo */}
           {!embutido && <span
-            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-medium border ${
+            className={`inline-flex items-center gap-1.5 rounded-[var(--rito-canto)] px-3.5 py-2 text-[13px] font-medium border ${
               conexao?.conectado
-                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                : 'bg-amber-50 text-amber-800 border-amber-200'
+                ? 'bg-verde/10 text-verde border-verde/30'
+                : 'bg-amarelo/10 text-amarelo border-amarelo/30'
             }`}
           >
             {conexao?.conectado ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
@@ -540,13 +541,13 @@ export function PaginaAtendimentoWhatsapp({
       </div>}
 
       {erro && (
-        <div className="rounded-2xl bg-rose-50 border border-rose-200 px-4 py-2.5 text-xs text-rose-800 flex items-center justify-between gap-2">
+        <div className="rounded-[var(--rito-canto)] bg-vermelho/10 border border-vermelho/30 px-4 py-2.5 text-[13px] text-vermelho flex items-center justify-between gap-2">
           <span>{erro}</span>
           <button type="button" onClick={() => setErro(null)} className="cursor-pointer"><X className="w-3.5 h-3.5" /></button>
         </div>
       )}
       {aviso && (
-        <div className="rounded-2xl bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs text-emerald-800 flex items-center justify-between gap-2">
+        <div className="rounded-[var(--rito-canto)] bg-verde/10 border border-verde/30 px-4 py-2.5 text-[13px] text-verde flex items-center justify-between gap-2">
           <span>{aviso}</span>
           <button type="button" onClick={() => setAviso(null)} className="cursor-pointer"><X className="w-3.5 h-3.5" /></button>
         </div>
@@ -562,11 +563,8 @@ export function PaginaAtendimentoWhatsapp({
         <button
           type="button"
           onClick={() => setSetorFiltro('todos')}
-          className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition cursor-pointer ${
-            setorFiltro === 'todos'
-              ? 'bg-[#1c2026] text-white'
-              : 'bg-white border border-black/[0.07] text-neutral-600 hover:text-[#1c2026]'
-          }`}
+          className="k-chip"
+          data-ativo={setorFiltro === 'todos'}
         >
           Todos os setores ({contadores.abertas})
         </button>
@@ -578,15 +576,12 @@ export function PaginaAtendimentoWhatsapp({
               key={s.id}
               type="button"
               onClick={() => setSetorFiltro(s.id)}
-              className={`inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-medium transition cursor-pointer ${
-                ativo
-                  ? 'bg-[#1c2026] text-white'
-                  : 'bg-white border border-black/[0.07] text-neutral-600 hover:text-[#1c2026]'
-              }`}
+              className="k-chip"
+              data-ativo={ativo}
             >
               <span className="w-2 h-2 rounded-full" style={{ backgroundColor: s.cor }} />
               {s.nome}
-              <span className={`text-[10px] ${ativo ? 'text-white/75' : 'text-neutral-400'}`}>{qtd}</span>
+              <span>{qtd}</span>
             </button>
           );
         })}
@@ -594,7 +589,7 @@ export function PaginaAtendimentoWhatsapp({
           <button
             type="button"
             onClick={() => setModalSetor((v) => !v)}
-            className="inline-flex items-center gap-1 rounded-full bg-[#f6f5f2] border border-dashed border-black/20 px-3 py-1.5 text-xs font-medium text-neutral-600 hover:text-[#1c2026] cursor-pointer"
+            className="k-chip border-dashed!"
           >
             <Plus className="w-3.5 h-3.5" /> Novo setor
           </button>
@@ -603,7 +598,7 @@ export function PaginaAtendimentoWhatsapp({
           <button
             type="button"
             onClick={() => setNumerosAberto(true)}
-            className="inline-flex items-center gap-1.5 rounded-full border border-black/10 bg-white px-3.5 py-1.5 text-xs font-medium text-[#1c2026] hover:bg-neutral-50 transition cursor-pointer"
+            className="k-botao k-botao-mini"
           >
             <Phone className="w-3.5 h-3.5" />
             Números{numeros.length ? ` (${numeros.length + 1})` : ''}
@@ -612,7 +607,7 @@ export function PaginaAtendimentoWhatsapp({
             <button
               type="button"
               onClick={() => setSimuladorAberto(true)}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#1c2026] text-white px-3.5 py-1.5 text-xs font-medium hover:bg-neutral-800 transition cursor-pointer shadow-xs"
+              className="k-botao k-botao-escuro k-botao-mini"
             >
               <Smartphone className="w-3.5 h-3.5" />
               Testar atendimento
@@ -623,7 +618,7 @@ export function PaginaAtendimentoWhatsapp({
             <button
               type="button"
               onClick={() => setAvisosAberto(true)}
-              className="inline-flex items-center gap-1.5 rounded-full border border-black/10 bg-white px-3.5 py-1.5 text-xs font-medium text-[#1c2026] hover:bg-neutral-50 transition cursor-pointer"
+              className="k-botao k-botao-mini"
             >
               <BellRing className="w-3.5 h-3.5" />
               Avisos aos clientes
@@ -633,7 +628,7 @@ export function PaginaAtendimentoWhatsapp({
       </div>
 
       {modalSetor && sessao.permissoes.admin && (
-        <form onSubmit={(e) => void criarSetor(e)} className="rounded-2xl bg-white border border-black/[0.08] p-3.5 flex flex-wrap items-center gap-3">
+        <form onSubmit={(e) => void criarSetor(e)} className="rounded-[var(--rito-canto-painel)] bg-solido border border-linha p-3.5 flex flex-wrap items-center gap-3">
           <input
             value={novoSetorNome}
             onChange={(e) => setNovoSetorNome(e.target.value)}
@@ -645,7 +640,7 @@ export function PaginaAtendimentoWhatsapp({
                 setNovoSetorNome('');
               }
             }}
-            className="flex-1 min-w-[200px] rounded-xl bg-[#faf9f6] border border-black/10 px-3 py-2 text-xs"
+            className="k-input k-input-mini flex-1 min-w-[200px]"
           />
           <div className="flex items-center gap-1.5">
             {CORES_SETOR.map((c) => (
@@ -653,7 +648,7 @@ export function PaginaAtendimentoWhatsapp({
                 key={c}
                 type="button"
                 onClick={() => setNovoSetorCor(c)}
-                className={`w-5 h-5 rounded-full cursor-pointer ${novoSetorCor === c ? 'ring-2 ring-offset-2 ring-[#1c2026]' : ''}`}
+                className={`w-5 h-5 rounded-full cursor-pointer ${novoSetorCor === c ? 'ring-2 ring-offset-2 ring-tinta' : ''}`}
                 style={{ backgroundColor: c }}
                 aria-label={`Cor ${c}`}
               />
@@ -662,7 +657,7 @@ export function PaginaAtendimentoWhatsapp({
           <button
             type="submit"
             disabled={!novoSetorNome.trim()}
-            className="rounded-full bg-[#1c2026] text-white px-4 py-2 text-xs font-medium cursor-pointer disabled:opacity-40"
+            className="k-botao k-botao-escuro k-botao-mini min-w-[110px] justify-center"
           >
             Salvar setor
           </button>
@@ -672,7 +667,7 @@ export function PaginaAtendimentoWhatsapp({
               setModalSetor(false);
               setNovoSetorNome('');
             }}
-            className="rounded-full border border-black/10 bg-white px-4 py-2 text-xs font-medium text-neutral-600 hover:text-[#1c2026] cursor-pointer"
+            className="k-botao k-botao-mini min-w-[110px] justify-center"
           >
             Cancelar
           </button>
@@ -687,7 +682,7 @@ export function PaginaAtendimentoWhatsapp({
           ))}
           {numeros.map((n) => (
             <button key={n.id} type="button" data-ativo={numeroFiltro === n.id} onClick={() => setNumeroFiltro(n.id)}>
-              <i style={{ background: n.conectado ? 'var(--sl-ok)' : 'var(--sl-acento)' }} />{n.nome}
+              <i style={{ background: n.conectado ? 'var(--sem-verde)' : 'var(--sem-vermelho)' }} />{n.nome}
               <span>{conversas.filter((c) => c.numero_id === n.id && c.status !== 'resolvida').length}</span>
             </button>
           ))}
@@ -698,9 +693,9 @@ export function PaginaAtendimentoWhatsapp({
       {/* Split-View Inbox */}
       <div className="grid grid-cols-1 lg:grid-cols-[360px_minmax(0,1fr)] gap-4 lg:h-[calc(100vh-286px)] min-h-[560px]">
         {/* Coluna esquerda */}
-        <section className="rounded-[22px] bg-[var(--sl-interno)] flex flex-col overflow-hidden min-h-0">
-          <div className="p-3.5 border-b border-black/[0.06] space-y-2.5">
-            <div className="grid grid-cols-5 gap-1 bg-[#f6f5f2] p-1 rounded-2xl text-[11px] font-medium">
+        <section className="rounded-[var(--rito-canto-painel)] bg-solido flex flex-col overflow-hidden min-h-0">
+          <div className="p-3.5 border-b border-linha space-y-2.5">
+            <div className="flex flex-wrap gap-1 bg-recuo p-1 rounded-[var(--rito-canto)] text-[13px] font-medium">
               {([
                 ['aguardando', `Fila (${contadores.aguardando})`],
                 ['minhas', `Meus (${contadores.minhas})`],
@@ -712,8 +707,8 @@ export function PaginaAtendimentoWhatsapp({
                   key={id}
                   type="button"
                   onClick={() => setVista(id)}
-                  className={`rounded-xl py-1.5 px-1 transition cursor-pointer truncate ${
-                    vista === id ? 'bg-white text-[#1c2026] shadow-xs font-semibold' : 'text-neutral-500 hover:text-[#1c2026]'
+                  className={`flex-auto whitespace-nowrap rounded-[var(--rito-canto-etiqueta)] py-1.5 px-2 transition cursor-pointer ${
+                    vista === id ? 'bg-botao text-botao-letra font-semibold' : 'text-apoio hover:text-tinta'
                   }`}
                 >
                   {rotulo}
@@ -722,28 +717,28 @@ export function PaginaAtendimentoWhatsapp({
             </div>
 
             <div className="relative">
-              <Search className="w-3.5 h-3.5 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="w-3.5 h-3.5 text-apoio absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 value={busca}
                 onChange={(e) => setBusca(e.target.value)}
                 placeholder="Buscar contato, telefone ou mensagem..."
-                className="w-full rounded-full bg-[#f6f5f2] pl-9 pr-3 py-2 text-xs text-[#1c2026] placeholder:text-neutral-400 focus:outline-none focus:ring-1 focus:ring-[#1c2026]"
+                className="k-input k-input-mini pl-9!"
               />
             </div>
           </div>
 
-          <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-black/[0.05]">
+          <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-linha">
             {carregando ? (
-              <div className="p-6 text-center text-xs text-neutral-400">Carregando conversas...</div>
+              <div className="p-6 text-center text-[13px] text-apoio">Carregando conversas...</div>
             ) : filtradas.length === 0 ? (
               <div className="p-8 text-center space-y-3">
-                <Inbox className="w-7 h-7 text-neutral-300 mx-auto" />
-                <div className="text-xs text-neutral-500">Nenhuma conversa nesta fila.</div>
+                <Inbox className="w-7 h-7 text-apoio mx-auto" />
+                <div className="text-[13px] text-apoio">Nenhuma conversa nesta fila.</div>
                 {conexao?.provedor === 'simulador' && (
                   <button
                     type="button"
                     onClick={() => setSimuladorAberto(true)}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-[#f6f5f2] px-3.5 py-1.5 text-xs font-medium text-[#1c2026] hover:bg-neutral-200 cursor-pointer"
+                    className="k-botao k-botao-mini"
                   >
                     <Smartphone className="w-3.5 h-3.5" /> Simular mensagem de cliente
                   </button>
@@ -760,59 +755,59 @@ export function PaginaAtendimentoWhatsapp({
                     type="button"
                     onClick={() => setSelecionadaId(c.id)}
                     className={`w-full text-left px-4 py-3.5 flex items-start gap-3 transition cursor-pointer ${
-                      sel ? 'bg-[#f6f5f2]' : 'hover:bg-[#faf9f6]'
+                      sel ? 'bg-recuo-forte' : 'hover:bg-recuo'
                     }`}
                   >
-                    <span className={`w-10 h-10 rounded-full text-xs font-semibold flex items-center justify-center shrink-0 ${tomAvatar(titulo)}`}>
+                    <span className={`w-10 h-10 rounded-full text-[13px] font-semibold flex items-center justify-center shrink-0 ${tomAvatar(titulo)}`}>
                       {iniciais(titulo)}
                     </span>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
                         <span className="flex min-w-0 items-center gap-1">
                           {c.canal === 'instagram' && <Instagram className="h-3 w-3 shrink-0 text-current opacity-70" aria-label="Instagram" />}
-                          <span className="text-xs font-semibold text-[#1c2026] truncate">{titulo}</span>
+                          <span className="text-[13px] font-semibold text-tinta truncate">{titulo}</span>
                         </span>
-                        <span className="text-[10px] text-neutral-400 shrink-0">
+                        <span className="text-[13px] text-apoio shrink-0">
                           {horaCurta(c.ultima_entrada_em || c.ultima_saida_em)}
                         </span>
                       </div>
-                      <p className="text-[11px] text-neutral-500 truncate mt-0.5">
+                      <p className="text-[13px] text-apoio truncate mt-0.5">
                         {c.ultima_mensagem || 'Sem mensagens'}
                       </p>
                       <div className="flex flex-wrap items-center gap-1.5 mt-2">
                         {c.numero_nome && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-[#1c2026] text-white px-2 py-0.5 text-[10px] font-medium" title="Número do escritório em que o cliente escreveu">
+                          <span className="inline-flex items-center gap-1 rounded-[var(--rito-canto-etiqueta)] bg-botao text-botao-letra px-2 py-0.5 text-[13px] font-medium" title="Número do escritório em que o cliente escreveu">
                             <Phone className="w-2.5 h-2.5" />
                             {c.numero_nome}
                           </span>
                         )}
                         {c.setor_nome && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-white border border-black/[0.07] px-2 py-0.5 text-[10px] font-medium text-neutral-600">
+                          <span className="inline-flex items-center gap-1 rounded-[var(--rito-canto-etiqueta)] bg-solido border border-linha px-2 py-0.5 text-[13px] font-medium text-apoio">
                             <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: c.setor_cor || '#5d6068' }} />
                             {c.setor_nome}
                           </span>
                         )}
                         {esperando && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-[#fde5dd] text-[#b54e35] px-2 py-0.5 text-[10px] font-semibold">
+                          <span className="inline-flex items-center gap-1 rounded-[var(--rito-canto-etiqueta)] bg-amarelo/10 text-amarelo px-2 py-0.5 text-[13px] font-semibold">
                             <Clock className="w-2.5 h-2.5" />
                             Sua vez · {textoEspera(c.aguardando_equipe_desde || c.ultima_entrada_em)}
                           </span>
                         )}
                         {c.com_assistente ? (
-                          <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-50 text-emerald-800 px-2 py-0.5 text-[10px]">
+                          <span className="inline-flex items-center gap-0.5 rounded-[var(--rito-canto-etiqueta)] bg-verde/10 text-verde px-2 py-0.5 text-[13px]">
                             <Bot className="w-2.5 h-2.5" /> Assistente
                           </span>
                         ) : c.ia_pausada ? (
-                          <span className="rounded-full bg-neutral-100 text-neutral-600 px-2 py-0.5 text-[10px]">
+                          <span className="rounded-[var(--rito-canto-etiqueta)] bg-recuo text-apoio px-2 py-0.5 text-[13px]">
                             Humano
                           </span>
                         ) : iaLigadaGlobal ? (
-                          <span className="inline-flex items-center gap-0.5 rounded-full bg-indigo-50 text-indigo-700 px-2 py-0.5 text-[10px]">
+                          <span className="inline-flex items-center gap-0.5 rounded-[var(--rito-canto-etiqueta)] bg-azul/10 text-azul px-2 py-0.5 text-[13px]">
                             <Bot className="w-2.5 h-2.5" /> IA
                           </span>
                         ) : null}
                         {c.nao_lidas > 0 && (
-                          <span className="ml-auto rounded-full bg-[#e07a5f] text-white px-1.5 py-0.5 text-[10px] font-bold">
+                          <span className="ml-auto min-w-[20px] rounded-full bg-[var(--sem-amarelo-vivo)] px-1.5 text-center text-[13px] font-bold text-[var(--sem-sobre-vivo)]">
                             {c.nao_lidas}
                           </span>
                         )}
@@ -826,27 +821,27 @@ export function PaginaAtendimentoWhatsapp({
         </section>
 
         {/* Coluna direita */}
-        <section className="rounded-[22px] bg-[var(--sl-interno)] flex flex-col overflow-hidden min-h-0">
+        <section className="rounded-[var(--rito-canto-painel)] bg-solido flex flex-col overflow-hidden min-h-0">
           {!conv ? (
             <div className="flex-1 flex flex-col items-center justify-center p-10 text-center space-y-3">
-              <MessageCircle className="w-10 h-10 text-neutral-300" />
-              <div className="text-sm font-medium text-neutral-600">Selecione uma conversa à esquerda</div>
-              <p className="text-xs text-neutral-400 max-w-sm">
+              <MessageCircle className="w-10 h-10 text-apoio" />
+              <div className="text-sm font-medium text-apoio">Selecione uma conversa à esquerda</div>
+              <p className="text-[13px] text-apoio max-w-sm">
                 As mensagens do WhatsApp, transferências de setor e notas internas da equipe aparecem aqui.
               </p>
             </div>
           ) : (
             <>
-              <div className="px-5 py-3.5 border-b border-black/[0.06] flex flex-wrap items-center justify-between gap-3 bg-[#faf9f6]">
+              <div className="px-5 py-3.5 border-b border-linha flex flex-wrap items-center justify-between gap-3 bg-recuo">
                 {/* clicar no nome (ou na foto) abre o detalhe do contato, que já puxa o cliente e os processos */}
                 <button
                   type="button"
                   onClick={() => setContatoAberto(true)}
                   title="Ver o contato, o cliente e os processos"
-                  className="flex items-center gap-3 min-w-0 text-left rounded-2xl -m-1 p-1 hover:bg-black/[0.03] transition cursor-pointer"
+                  className="flex items-center gap-3 min-w-0 text-left rounded-[var(--rito-canto)] -m-1 p-1 hover:bg-recuo transition cursor-pointer"
                 >
                   <span
-                    className={`w-10 h-10 rounded-full text-xs font-semibold flex items-center justify-center shrink-0 ${tomAvatar(
+                    className={`w-10 h-10 rounded-full text-[13px] font-semibold flex items-center justify-center shrink-0 ${tomAvatar(
                       conv.cliente_nome || conv.nome || 'C',
                     )}`}
                   >
@@ -854,21 +849,21 @@ export function PaginaAtendimentoWhatsapp({
                   </span>
                   <span className="min-w-0 block">
                     <span className="flex items-center gap-2">
-                      <h2 className="text-sm font-semibold text-[#1c2026] truncate hover:underline">
+                      <h2 className="text-sm font-semibold text-tinta truncate hover:underline">
                         {conv.cliente_nome || conv.nome || formatarTelefoneBr(conv.numero)}
                       </h2>
                       {conv.canal === 'instagram' && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-[#f2f2f4] text-[#17191e] px-2 py-0.5 text-[10px] font-semibold">
+                        <span className="inline-flex items-center gap-1 rounded-[var(--rito-canto-etiqueta)] bg-recuo text-tinta px-2 py-0.5 text-[13px] font-semibold">
                           <Instagram className="h-3 w-3" /> Instagram
                         </span>
                       )}
                       {conv.cliente_id && (
-                        <span className="rounded-full bg-emerald-50 text-emerald-700 px-2 py-0.5 text-[10px] font-semibold">
+                        <span className="rounded-[var(--rito-canto-etiqueta)] bg-verde/10 text-verde px-2 py-0.5 text-[13px] font-semibold">
                           Cliente vinculado
                         </span>
                       )}
                     </span>
-                    <span className="block text-[11px] text-neutral-500">
+                    <span className="block text-[13px] text-apoio">
                       {formatarTelefoneBr(conv.numero)}
                       {conv.responsavel_nome ? ` · Responsável: ${conv.responsavel_nome}` : ' · Sem responsável'}
                     </span>
@@ -885,7 +880,7 @@ export function PaginaAtendimentoWhatsapp({
                         'Setor atualizado.',
                       )
                     }
-                    className="rounded-full bg-white border border-black/10 px-3 py-1.5 text-[11px] font-medium text-[#1c2026] cursor-pointer"
+                    className="k-select k-select-mini flex-none! w-auto!"
                   >
                     <option value="">Sem setor</option>
                     {setores.map((s) => (
@@ -899,7 +894,7 @@ export function PaginaAtendimentoWhatsapp({
                     <button
                       type="button"
                       onClick={() => void puxarOuSoltar('soltar')}
-                      className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-medium border bg-white text-neutral-700 border-black/10 hover:bg-neutral-50 transition cursor-pointer"
+                      className="k-botao k-botao-mini"
                     >
                       <UserRound className="w-3.5 h-3.5" /> Soltar conversa
                     </button>
@@ -908,7 +903,7 @@ export function PaginaAtendimentoWhatsapp({
                       type="button"
                       onClick={() => void puxarOuSoltar('puxar')}
                       title={conv.responsavel_nome ? `Está com ${conv.responsavel_nome}: puxar tira dela(e) e passa para você` : 'Fica com você e pausa o assistente nesta conversa'}
-                      className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-medium bg-[#1c2026] text-white hover:bg-neutral-800 transition cursor-pointer"
+                      className="k-botao k-botao-escuro k-botao-mini"
                     >
                       <Hand className="w-3.5 h-3.5" /> Puxar para mim
                     </button>
@@ -924,7 +919,7 @@ export function PaginaAtendimentoWhatsapp({
                         'Responsável atualizado.',
                       )
                     }
-                    className="rounded-full bg-white border border-black/10 px-3 py-1.5 text-[11px] font-medium text-[#1c2026] cursor-pointer"
+                    className="k-select k-select-mini flex-none! w-auto!"
                   >
                     <option value="">Sem responsável</option>
                     {equipe.map((m) => (
@@ -942,11 +937,7 @@ export function PaginaAtendimentoWhatsapp({
                   <button
                     type="button"
                     onClick={() => void alternarIaConversa(conv.ia_pausada)}
-                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-medium border transition cursor-pointer ${
-                      conv.ia_pausada
-                        ? 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100'
-                        : 'bg-white text-neutral-700 border-black/10 hover:bg-neutral-50'
-                    }`}
+                    className={`k-botao k-botao-mini ${conv.ia_pausada ? 'text-azul!' : ''}`}
                   >
                     {conv.ia_pausada ? <Bot className="w-3.5 h-3.5" /> : <Hand className="w-3.5 h-3.5" />}
                     {conv.ia_pausada ? 'Religar IA' : 'Assumir (pausar IA)'}
@@ -960,11 +951,7 @@ export function PaginaAtendimentoWhatsapp({
                         conv.status === 'resolvida' ? 'Conversa reaberta.' : 'Conversa marcada como resolvida.',
                       )
                     }
-                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-medium transition cursor-pointer ${
-                      conv.status === 'resolvida'
-                        ? 'bg-amber-50 text-amber-800 border border-amber-200'
-                        : 'bg-emerald-600 text-white hover:bg-emerald-700'
-                    }`}
+                    className="k-botao k-botao-mini"
                   >
                     {conv.status === 'resolvida' ? (
                       <>
@@ -972,7 +959,7 @@ export function PaginaAtendimentoWhatsapp({
                       </>
                     ) : (
                       <>
-                        <CheckCircle2 className="w-3.5 h-3.5" /> Resolver
+                        <CheckCircle2 className="w-3.5 h-3.5 text-verde" /> Resolver
                       </>
                     )}
                   </button>
@@ -980,8 +967,8 @@ export function PaginaAtendimentoWhatsapp({
               </div>
 
               {detalhe && detalhe.processos.length > 0 && (
-                <div className="px-5 py-2 bg-[#f6f5f2] border-b border-black/[0.05] flex flex-wrap items-center gap-2 text-[11px]">
-                  <span className="inline-flex items-center gap-1 font-medium text-neutral-500">
+                <div className="px-5 py-2 bg-recuo border-b border-linha flex flex-wrap items-center gap-2 text-[13px]">
+                  <span className="inline-flex items-center gap-1 font-medium text-apoio">
                     <Briefcase className="w-3 h-3" /> Gerar resumo de processo:
                   </span>
                   {detalhe.processos.map((p) => (
@@ -989,7 +976,7 @@ export function PaginaAtendimentoWhatsapp({
                       key={p.id}
                       type="button"
                       onClick={() => void preencherResumoProcesso(p.id)}
-                      className="rounded-full bg-white border border-black/[0.08] px-2.5 py-1 text-[11px] font-medium text-[#1c2026] hover:border-[#e07a5f] transition cursor-pointer"
+                      className="k-botao k-botao-mini"
                     >
                       {p.numero_cnj}
                     </button>
@@ -1000,18 +987,18 @@ export function PaginaAtendimentoWhatsapp({
               <div
                 ref={listaMensagensRef}
                 onScroll={(e) => { const el = e.currentTarget; pertoDoFim.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; }}
-                className="flex-1 min-h-0 overflow-y-auto px-6 py-5 space-y-3 bg-[#f6f5f2]/60"
+                className="flex-1 min-h-0 overflow-y-auto px-6 py-5 space-y-3 bg-recuo"
               >
                 {timeline.length === 0 ? (
-                  <div className="text-center text-xs text-neutral-400 py-8">Nenhuma mensagem nesta conversa ainda.</div>
+                  <div className="text-center text-[13px] text-apoio py-8">Nenhuma mensagem nesta conversa ainda.</div>
                 ) : (
                   timeline.map((item) => {
                     if (item.tipo === 'nota') {
                       const n = item.dado;
                       return (
                         <div key={item.id} className="flex justify-center">
-                          <div className="max-w-lg w-full rounded-2xl bg-amber-50 border border-amber-200/80 px-4 py-2.5 text-xs text-amber-950 shadow-2xs">
-                            <div className="flex items-center justify-between gap-2 text-[10px] font-semibold text-amber-700 mb-1">
+                          <div className="max-w-lg w-full rounded-[var(--rito-canto)] bg-amarelo/10 border border-amarelo/30 px-4 py-2.5 text-[13px] text-amarelo shadow-2xs">
+                            <div className="flex items-center justify-between gap-2 text-[13px] font-semibold text-amarelo mb-1">
                               <span className="inline-flex items-center gap-1">
                                 <StickyNote className="w-3 h-3" />
                                 Nota interna · {n.usuario_nome || 'Equipe'} (não enviada ao cliente)
@@ -1030,18 +1017,18 @@ export function PaginaAtendimentoWhatsapp({
                     return (
                       <div key={item.id} className={`flex ${entrada ? 'justify-start' : 'justify-end'}`}>
                         <div
-                          className={`max-w-[78%] rounded-2xl px-4 py-2.5 text-xs leading-relaxed shadow-2xs ${
+                          className={`max-w-[78%] rounded-[var(--rito-canto)] px-4 py-2.5 text-[13px] leading-relaxed shadow-2xs ${
                             entrada
-                              ? 'bg-white border border-black/[0.07] text-[#1c2026] rounded-tl-md'
+                              ? 'bg-solido border border-linha text-tinta rounded-tl-md'
                               : ehIa
-                                ? 'bg-[var(--r-sup-3)] border border-indigo-200/70 text-[#1c2026] rounded-tr-md'
-                                : 'bg-[#1c2026] text-white rounded-tr-md'
+                                ? 'bg-azul/10 border border-azul text-tinta rounded-tr-md'
+                                : 'bg-botao text-botao-letra rounded-tr-md'
                           }`}
                         >
                           {!entrada && (
                             <div
-                              className={`text-[10px] font-semibold mb-1 flex items-center gap-1 ${
-                                ehIa ? 'text-indigo-700' : 'text-white/70'
+                              className={`text-[13px] font-semibold mb-1 flex items-center gap-1 ${
+                                ehIa ? 'text-azul' : 'text-botao-letra/70'
                               }`}
                             >
                               {ehIa ? (
@@ -1055,11 +1042,11 @@ export function PaginaAtendimentoWhatsapp({
                               )}
                             </div>
                           )}
-                          {m.midia && <MidiaNaMensagem midia={m.midia} clara={entrada} />}
+                          {m.midia && <MidiaNaMensagem midia={m.midia} clara={entrada || ehIa} />}
                           {!(m.midia && ehRotuloDeMidia(m.texto)) && <TextoWhatsapp texto={m.texto} />}
                           <div
-                            className={`mt-1 flex items-center justify-end gap-1 text-[10px] ${
-                              entrada ? 'text-neutral-400' : ehIa ? 'text-indigo-500' : 'text-white/60'
+                            className={`mt-1 flex items-center justify-end gap-1 text-[13px] ${
+                              entrada ? 'text-apoio' : ehIa ? 'text-azul' : 'text-botao-letra/70'
                             }`}
                           >
                             <span>{horaCurta(m.criado_em)}</span>
@@ -1073,14 +1060,14 @@ export function PaginaAtendimentoWhatsapp({
                 <div ref={fimMensagensRef} />
               </div>
 
-              <div className="p-4 border-t border-black/[0.06] bg-white space-y-2.5">
+              <div className="p-4 border-t border-linha bg-solido space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="inline-flex rounded-full bg-[#f6f5f2] p-0.5 text-[11px] font-medium">
+                  <div className="inline-flex rounded-[var(--rito-canto)] bg-recuo p-0.5 text-[13px] font-medium">
                     <button
                       type="button"
                       onClick={() => setModoComposer('mensagem')}
-                      className={`inline-flex items-center gap-1 rounded-full px-3 py-1 transition cursor-pointer ${
-                        modoComposer === 'mensagem' ? 'bg-[#1c2026] text-white' : 'text-neutral-600'
+                      className={`inline-flex items-center gap-1 rounded-[var(--rito-canto-etiqueta)] px-3 py-1 transition cursor-pointer ${
+                        modoComposer === 'mensagem' ? 'bg-botao text-botao-letra' : 'text-apoio'
                       }`}
                     >
                       <MessageCircle className="w-3 h-3" /> Mensagem WhatsApp
@@ -1088,8 +1075,8 @@ export function PaginaAtendimentoWhatsapp({
                     <button
                       type="button"
                       onClick={() => setModoComposer('nota')}
-                      className={`inline-flex items-center gap-1 rounded-full px-3 py-1 transition cursor-pointer ${
-                        modoComposer === 'nota' ? 'bg-amber-500 text-white' : 'text-neutral-600'
+                      className={`inline-flex items-center gap-1 rounded-[var(--rito-canto-etiqueta)] px-3 py-1 transition cursor-pointer ${
+                        modoComposer === 'nota' ? 'bg-[var(--sem-amarelo-vivo)] text-[var(--sem-sobre-vivo)]' : 'text-apoio'
                       }`}
                     >
                       <StickyNote className="w-3 h-3" /> Nota interna
@@ -1097,12 +1084,12 @@ export function PaginaAtendimentoWhatsapp({
                   </div>
 
                   {modoComposer === 'mensagem' && (
-                    <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
-                      <span className="text-neutral-400">
+                    <div className="flex flex-wrap items-center gap-1.5 text-[13px]">
+                      <span className="text-apoio">
                         {assinarEquipe ? `Sai como "*${(eu?.nome || '').replace(/^((dr|dra|sr|sra)\.?\s+)+/i, '').split(' ')[0]}:* ..."` : 'Sai sem o seu nome'}
                       </span>
                       {eu?.dono && (
-                        <button type="button" onClick={() => void alternarAssinatura()} className="font-medium text-[#1c2026] hover:underline cursor-pointer">
+                        <button type="button" onClick={() => void alternarAssinatura()} className="font-medium text-tinta hover:underline cursor-pointer">
                           {assinarEquipe ? 'tirar o nome' : 'assinar com o nome'}
                         </button>
                       )}
@@ -1111,7 +1098,7 @@ export function PaginaAtendimentoWhatsapp({
                 </div>
 
                 {soDonoNoPessoal && (
-                  <div className="rounded-2xl bg-[#f6f5f2] border border-black/[0.06] px-4 py-3 text-xs text-neutral-600" role="status">
+                  <div className="rounded-[var(--rito-canto)] bg-recuo border border-linha px-4 py-3 text-[13px] text-apoio" role="status">
                     Só o dono responde pelo número pessoal. Você pode ler a conversa, mas não escrever por ele.
                   </div>
                 )}
@@ -1129,24 +1116,24 @@ export function PaginaAtendimentoWhatsapp({
                     />
                   )}
                   {!seletorAberto && termoBarra !== null && (
-                    <div className="absolute bottom-full left-0 mb-2 w-[min(24rem,90vw)] rounded-2xl bg-white border border-black/10 shadow-lg z-20 p-1.5">
+                    <div className="absolute bottom-full left-0 mb-2 w-[min(24rem,90vw)] rounded-[var(--rito-canto)] bg-solido border border-contorno shadow-lg z-20 p-1.5">
                       {!respostasCarregadas ? (
-                        <div className="p-2 text-[11px] text-neutral-500">Carregando respostas...</div>
+                        <div className="p-2 text-[13px] text-apoio">Carregando respostas...</div>
                       ) : sugestoesBarra.length ? (
                         sugestoesBarra.map((r, i) => (
                           <button
                             key={r.id}
                             type="button"
                             onClick={() => void escolherResposta(r)}
-                            className={`w-full text-left rounded-xl px-2.5 py-1.5 text-xs cursor-pointer ${i === 0 ? 'bg-[#f6f5f2]' : 'hover:bg-[#f6f5f2]'}`}
+                            className={`w-full text-left rounded-[var(--rito-canto)] px-2.5 py-1.5 text-[13px] cursor-pointer ${i === 0 ? 'bg-recuo' : 'hover:bg-recuo'}`}
                           >
-                            <span className="font-medium text-[#1c2026]">{r.titulo}</span>
-                            {r.atalho && <span className="ml-2 font-mono text-[10px] text-[#e07a5f]">/{r.atalho}</span>}
-                            <div className="text-[10px] text-neutral-500 truncate">{r.texto}</div>
+                            <span className="font-medium text-tinta">{r.titulo}</span>
+                            {r.atalho && <span className="ml-2 font-mono text-[13px] text-apoio">/{r.atalho}</span>}
+                            <div className="text-[13px] text-apoio truncate">{r.texto}</div>
                           </button>
                         ))
                       ) : (
-                        <div className="p-2 text-[11px] text-neutral-500">Nenhuma resposta com /{termoBarra}.</div>
+                        <div className="p-2 text-[13px] text-apoio">Nenhuma resposta com /{termoBarra}.</div>
                       )}
                     </div>
                   )}
@@ -1159,9 +1146,9 @@ export function PaginaAtendimentoWhatsapp({
                         setSeletorAberto((a) => !a);
                         if (!respostasCarregadas) void carregarRespostas();
                       }}
-                      className="inline-flex items-center justify-center rounded-2xl border border-black/10 bg-white w-11 h-11 hover:bg-[#f6f5f2] transition cursor-pointer shrink-0"
+                      className="k-botao k-botao-icone w-11! h-11!"
                     >
-                      <Zap className="w-4 h-4 text-[#e07a5f]" />
+                      <Zap className="w-4 h-4 text-apoio" />
                     </button>
                   )}
                   {modoComposer === 'mensagem' && gravador.estado === 'parado' && conv?.canal !== 'instagram' && (
@@ -1171,9 +1158,9 @@ export function PaginaAtendimentoWhatsapp({
                         aria-label="Anexar arquivo (foto, vídeo, áudio ou documento)"
                         title="Anexar foto, vídeo, áudio ou documento (até 16 MB)"
                         onClick={() => seletorArquivoRef.current?.click()}
-                        className="inline-flex items-center justify-center rounded-2xl border border-black/10 bg-white w-11 h-11 hover:bg-[#f6f5f2] transition cursor-pointer shrink-0"
+                        className="k-botao k-botao-icone w-11! h-11!"
                       >
-                        <Paperclip className="w-4 h-4 text-neutral-600" />
+                        <Paperclip className="w-4 h-4 text-apoio" />
                       </button>
                       <input
                         ref={seletorArquivoRef}
@@ -1191,29 +1178,29 @@ export function PaginaAtendimentoWhatsapp({
                     </>
                   )}
                   {modoComposer === 'mensagem' && gravador.estado === 'gravando' ? (
-                    <div className="flex flex-1 items-center gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800">
-                      <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-rose-600" />
+                    <div className="flex flex-1 items-center gap-3 rounded-[var(--rito-canto)] border border-contorno bg-recuo px-3.5 py-2.5 text-[13px] text-tinta">
+                      <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-vermelho" />
                       Gravando {relogioTexto(gravador.segundos)}
                       <button type="button" onClick={gravador.cancelar} className="ml-auto font-medium hover:underline cursor-pointer">Cancelar</button>
-                      <button type="button" onClick={gravador.parar} className="inline-flex items-center gap-1 rounded-full bg-rose-600 px-3 py-1 font-medium text-white cursor-pointer">
+                      <button type="button" onClick={gravador.parar} className="k-botao k-botao-mini text-tinta">
                         <Square className="h-3 w-3" /> Parar
                       </button>
                     </div>
                   ) : modoComposer === 'mensagem' && gravador.audio ? (
-                    <div className="flex flex-1 items-center gap-2 rounded-2xl border border-black/10 bg-[#faf9f6] px-3 py-1.5">
+                    <div className="flex flex-1 items-center gap-2 rounded-[var(--rito-canto)] border border-contorno bg-recuo px-3 py-1.5">
                       <audio controls src={gravador.audio.url} className="h-9 min-w-0 flex-1" />
-                      <button type="button" onClick={gravador.cancelar} aria-label="Descartar o áudio" className="rounded-full p-1.5 hover:bg-neutral-200 cursor-pointer">
-                        <Trash2 className="h-4 w-4 text-rose-600" />
+                      <button type="button" onClick={gravador.cancelar} aria-label="Descartar o áudio" className="rounded-[var(--rito-canto)] p-1.5 hover:bg-recuo-forte cursor-pointer">
+                        <Trash2 className="h-4 w-4 text-apoio" />
                       </button>
                     </div>
                   ) : (
                   <div className="flex flex-1 flex-col gap-1.5">
                   {modoComposer === 'mensagem' && anexo && (
-                    <div className="flex items-center gap-2 rounded-xl border border-black/10 bg-white px-3 py-1.5 text-[11px] text-[#1c2026]">
-                      <Paperclip className="h-3.5 w-3.5 shrink-0 text-neutral-500" />
+                    <div className="flex items-center gap-2 rounded-[var(--rito-canto)] border border-contorno bg-solido px-3 py-1.5 text-[13px] text-tinta">
+                      <Paperclip className="h-3.5 w-3.5 shrink-0 text-apoio" />
                       <span className="min-w-0 flex-1 truncate">{anexo.name}</span>
-                      <span className="shrink-0 text-neutral-400">{anexo.size < 1048576 ? `${Math.max(1, Math.round(anexo.size / 1024))} KB` : `${(anexo.size / 1048576).toFixed(1)} MB`}</span>
-                      <button type="button" onClick={() => setAnexo(null)} aria-label="Tirar o anexo" className="rounded-full p-0.5 hover:bg-neutral-100 cursor-pointer">
+                      <span className="shrink-0 text-apoio">{anexo.size < 1048576 ? `${Math.max(1, Math.round(anexo.size / 1024))} KB` : `${(anexo.size / 1048576).toFixed(1)} MB`}</span>
+                      <button type="button" onClick={() => setAnexo(null)} aria-label="Tirar o anexo" className="rounded-full p-0.5 hover:bg-recuo cursor-pointer">
                         <X className="h-3.5 w-3.5" />
                       </button>
                     </div>
@@ -1245,10 +1232,10 @@ export function PaginaAtendimentoWhatsapp({
                           ? 'Legenda (opcional). Enter envia o arquivo.'
                           : 'Escreva sua resposta... (Enter envia, Shift+Enter quebra linha, / ou Ctrl+/ para respostas rápidas)'
                     }
-                    className={`flex-1 rounded-2xl border px-3.5 py-2.5 text-xs resize-none focus:outline-none ${
+                    className={`flex-1 rounded-[var(--rito-canto)] border px-3.5 py-2.5 text-[13px] resize-none focus:outline-none ${
                       modoComposer === 'nota'
-                        ? 'bg-amber-50/70 border-amber-300 text-amber-950 placeholder:text-amber-700/60'
-                        : 'bg-[#faf9f6] border-black/10 text-[#1c2026] placeholder:text-neutral-400 focus:border-[#e07a5f]'
+                        ? 'bg-amarelo/10 border-amarelo/30 text-amarelo placeholder:text-amarelo'
+                        : 'bg-recuo border-contorno text-tinta placeholder:text-apoio focus:border-tinta'
                     }`}
                   />
                   </div>
@@ -1261,7 +1248,7 @@ export function PaginaAtendimentoWhatsapp({
                     aria-label="Gravar áudio"
                     title="Gravar mensagem de voz"
                     disabled={enviando}
-                    className="inline-flex items-center gap-1.5 rounded-2xl bg-[#1c2026] px-4 py-3 text-xs font-medium text-white hover:bg-neutral-800 transition cursor-pointer disabled:opacity-40"
+                    className="k-botao k-botao-escuro h-11!"
                   >
                     <Mic className="w-4 h-4" /> Gravar
                   </button>
@@ -1269,11 +1256,7 @@ export function PaginaAtendimentoWhatsapp({
                   <button
                     type="submit"
                     disabled={enviando || gravador.estado === 'gravando' || (!rascunho.trim() && !anexo && !gravador.audio)}
-                    className={`inline-flex items-center gap-1.5 rounded-2xl px-4 py-3 text-xs font-medium text-white transition cursor-pointer disabled:opacity-40 ${
-                      modoComposer === 'nota'
-                        ? 'bg-amber-600 hover:bg-amber-700'
-                        : 'bg-[#1c2026] hover:bg-neutral-800'
-                    }`}
+                    className={`k-botao h-11! ${modoComposer === 'nota' ? 'bg-[var(--sem-amarelo-vivo)]! text-[var(--sem-sobre-vivo)]!' : 'k-botao-escuro'}`}
                   >
                     {enviando ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                     {modoComposer === 'nota' ? 'Salvar nota' : 'Enviar'}
@@ -1308,144 +1291,125 @@ export function PaginaAtendimentoWhatsapp({
 
       {/* Modal "Testar atendimento" */}
       {simuladorAberto && (
-        <div
-          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4"
-          onMouseDown={(e) => e.target === e.currentTarget && setSimuladorAberto(false)}
+        <Modal
+          titulo="Testar atendimento (celular simulado do cliente)"
+          sub="Escreva como se fosse um cliente mandando WhatsApp. Nada sai para a internet — cai direto no inbox ao lado."
+          largura={576}
+          semAviso
+          onFechar={() => setSimuladorAberto(false)}
         >
-          <div className="w-full max-w-xl rounded-3xl bg-white border border-black/10 shadow-xl overflow-hidden">
-            <div className="px-6 py-4 border-b border-black/[0.06] flex items-center justify-between gap-3 bg-[#faf9f6]">
-              <div>
-                <h2 className="text-base font-semibold text-[#1c2026] flex items-center gap-2">
-                  <Smartphone className="w-4 h-4 text-[#e07a5f]" />
-                  Testar atendimento (celular simulado do cliente)
-                </h2>
-                <p className="text-xs text-neutral-500">
-                  Escreva como se fosse um cliente mandando WhatsApp. Nada sai para a internet — cai direto no inbox ao lado.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSimuladorAberto(false)}
-                className="p-2 rounded-full hover:bg-black/5 cursor-pointer"
-                aria-label="Fechar"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="p-6 space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <label className="space-y-1">
-                  <span className="text-[11px] font-medium text-neutral-600">Nome do cliente simulado</span>
-                  <input
-                    value={simNome}
-                    onChange={(e) => setSimNome(e.target.value)}
-                    className="w-full rounded-xl bg-[#faf9f6] border border-black/10 px-3 py-2 text-xs"
-                  />
-                </label>
-                {numeros.some((n) => n.provedor === 'simulador' && n.ativo) && (
-                  <label className="space-y-1 sm:col-span-2">
-                    <span className="text-[11px] font-medium text-neutral-600">Chega pelo número do escritório</span>
-                    <select
-                      value={simNumeroId}
-                      onChange={(e) => setSimNumeroId(e.target.value ? Number(e.target.value) : '')}
-                      className="w-full rounded-xl bg-[#faf9f6] border border-black/10 px-3 py-2 text-xs"
-                    >
-                      <option value="">Número principal</option>
-                      {numeros.filter((n) => n.provedor === 'simulador' && n.ativo).map((n) => <option key={n.id} value={n.id}>{n.nome}</option>)}
-                    </select>
-                  </label>
-                )}
-                <label className="space-y-1">
-                  <span className="text-[11px] font-medium text-neutral-600">WhatsApp (DDD + número)</span>
-                  <input
-                    value={simNumero}
-                    onChange={(e) => setSimNumero(e.target.value)}
-                    className="w-full rounded-xl bg-[#faf9f6] border border-black/10 px-3 py-2 text-xs"
-                  />
-                </label>
-              </div>
-
-              <div>
-                <div className="text-[11px] font-medium text-neutral-500 mb-2">Clique num exemplo ou digite abaixo:</div>
-                <div className="flex flex-wrap gap-1.5">
-                  {EXEMPLOS_SIMULADOR.map((ex) => (
-                    <button
-                      key={ex}
-                      type="button"
-                      disabled={simOcupado}
-                      onClick={() => void enviarSimulador(ex)}
-                      className="rounded-full bg-[#f6f5f2] hover:bg-[#1c2026] hover:text-white px-3 py-1.5 text-[11px] font-medium text-neutral-700 transition cursor-pointer"
-                    >
-                      {ex}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void enviarSimulador(simTexto);
-                }}
-                className="flex gap-2"
-              >
-                <input
-                  value={simTexto}
-                  onChange={(e) => setSimTexto(e.target.value)}
-                  placeholder="Digite como se fosse o cliente..."
-                  className="flex-1 rounded-full bg-[#faf9f6] border border-black/10 px-4 py-2.5 text-xs focus:outline-none focus:border-[#e07a5f]"
-                />
-                <button
-                  type="submit"
-                  disabled={simOcupado || !simTexto.trim()}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[#1c2026] text-white px-5 py-2.5 text-xs font-medium hover:bg-neutral-800 transition cursor-pointer disabled:opacity-40"
+  <div className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="space-y-1">
+              <span className="text-[13px] font-medium text-apoio">Nome do cliente simulado</span>
+              <input
+                value={simNome}
+                onChange={(e) => setSimNome(e.target.value)}
+                className="k-input k-input-mini"
+              />
+            </label>
+            {numeros.some((n) => n.provedor === 'simulador' && n.ativo) && (
+              <label className="space-y-1 sm:col-span-2">
+                <span className="text-[13px] font-medium text-apoio">Chega pelo número do escritório</span>
+                <select
+                  value={simNumeroId}
+                  onChange={(e) => setSimNumeroId(e.target.value ? Number(e.target.value) : '')}
+                  className="k-input k-input-mini"
                 >
-                  {simOcupado ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
-                  Simular envio
-                </button>
-              </form>
+                  <option value="">Número principal</option>
+                  {numeros.filter((n) => n.provedor === 'simulador' && n.ativo).map((n) => <option key={n.id} value={n.id}>{n.nome}</option>)}
+                </select>
+              </label>
+            )}
+            <label className="space-y-1">
+              <span className="text-[13px] font-medium text-apoio">WhatsApp (DDD + número)</span>
+              <input
+                value={simNumero}
+                onChange={(e) => setSimNumero(e.target.value)}
+                className="k-input k-input-mini"
+              />
+            </label>
+          </div>
 
-              {simPassos.length > 0 && (
-                <div className="rounded-2xl bg-[#f6f5f2] p-4 space-y-2.5">
-                  <div className="text-[11px] font-semibold text-[#1c2026] flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-[#e07a5f]" />
-                    Caminho da mensagem no Rito
-                  </div>
-                  <div className="space-y-1.5">
-                    {simPassos.map((p, idx) => (
-                      <div key={idx} className="flex items-center gap-2 text-xs text-neutral-700">
-                        {p.tipo === 'entrou' && <Inbox className="w-3.5 h-3.5 text-neutral-500 shrink-0" />}
-                        {p.tipo === 'setor' && <ArrowRightLeft className="w-3.5 h-3.5 text-indigo-600 shrink-0" />}
-                        {p.tipo === 'ia' && <Bot className="w-3.5 h-3.5 text-emerald-600 shrink-0" />}
-                        {p.tipo === 'equipe' && <Hand className="w-3.5 h-3.5 text-[#e07a5f] shrink-0" />}
-                        <span>{p.texto}</span>
-                      </div>
-                    ))}
-                  </div>
-                  {simResposta && (
-                    <div className="rounded-xl bg-white border border-black/[0.06] p-3 text-xs text-[#1c2026] whitespace-pre-wrap">
-                      <div className="text-[10px] font-semibold text-indigo-600 mb-1">Resposta enviada ao cliente:</div>
-                      {simResposta}
-                    </div>
-                  )}
-                  {simConversaId && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelecionadaId(simConversaId);
-                        setSimuladorAberto(false);
-                      }}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-[#1c2026] text-white px-4 py-1.5 text-xs font-medium cursor-pointer"
-                    >
-                      Abrir conversa no Inbox →
-                    </button>
-                  )}
-                </div>
-              )}
+          <div>
+            <div className="text-[13px] font-medium text-apoio mb-2">Clique num exemplo ou digite abaixo:</div>
+            <div className="flex flex-wrap gap-1.5">
+              {EXEMPLOS_SIMULADOR.map((ex) => (
+                <button
+                  key={ex}
+                  type="button"
+                  disabled={simOcupado}
+                  onClick={() => void enviarSimulador(ex)}
+                  className="k-chip h-auto! whitespace-normal! py-1.5 text-left"
+                >
+                  {ex}
+                </button>
+              ))}
             </div>
           </div>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void enviarSimulador(simTexto);
+            }}
+            className="flex gap-2"
+          >
+            <input
+              value={simTexto}
+              onChange={(e) => setSimTexto(e.target.value)}
+              placeholder="Digite como se fosse o cliente..."
+              className="k-input flex-1 min-w-0"
+            />
+            <button
+              type="submit"
+              disabled={simOcupado || !simTexto.trim()}
+              className="k-botao k-botao-escuro"
+            >
+              {simOcupado ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+              Simular envio
+            </button>
+          </form>
+
+          {simPassos.length > 0 && (
+            <div className="rounded-[var(--rito-canto)] bg-recuo p-4 space-y-2.5">
+              <div className="text-[13px] font-semibold text-tinta flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-apoio" />
+                Caminho da mensagem no Rito
+              </div>
+              <div className="space-y-1.5">
+                {simPassos.map((p, idx) => (
+                  <div key={idx} className="flex items-center gap-2 text-[13px] text-tinta">
+                    {p.tipo === 'entrou' && <Inbox className="w-3.5 h-3.5 text-apoio shrink-0" />}
+                    {p.tipo === 'setor' && <ArrowRightLeft className="w-3.5 h-3.5 text-azul shrink-0" />}
+                    {p.tipo === 'ia' && <Bot className="w-3.5 h-3.5 text-azul shrink-0" />}
+                    {p.tipo === 'equipe' && <Hand className="w-3.5 h-3.5 text-apoio shrink-0" />}
+                    <span>{p.texto}</span>
+                  </div>
+                ))}
+              </div>
+              {simResposta && (
+                <div className="rounded-[var(--rito-canto)] bg-solido border border-linha p-3 text-[13px] text-tinta whitespace-pre-wrap">
+                  <div className="text-[13px] font-semibold text-azul mb-1">Resposta enviada ao cliente:</div>
+                  {simResposta}
+                </div>
+              )}
+              {simConversaId && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelecionadaId(simConversaId);
+                    setSimuladorAberto(false);
+                  }}
+                  className="k-botao k-botao-escuro k-botao-mini"
+                >
+                  Abrir conversa no Inbox →
+                </button>
+              )}
+            </div>
+          )}
         </div>
+        </Modal>
       )}
     </div>
   );

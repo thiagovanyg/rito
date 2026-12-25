@@ -15,16 +15,16 @@ export function MidiaNaMensagem({ midia, clara }: { midia: WaMidia; clara: boole
   if (midia.tipo === 'imagem') {
     return (
       <a href={url} target="_blank" rel="noreferrer" className="block mb-1">
-        <img src={url} alt={midia.nome} loading="lazy" className="max-h-64 max-w-full rounded-xl object-contain bg-white/10" />
+        <img src={url} alt={midia.nome} loading="lazy" className="max-h-64 max-w-full rounded-[var(--rito-canto)] object-contain bg-recuo" />
       </a>
     );
   }
   if (midia.tipo === 'audio') return <audio controls preload="metadata" src={url} className="mb-1 h-10 w-64 max-w-full" />;
-  if (midia.tipo === 'video') return <video controls preload="metadata" src={url} className="mb-1 max-h-64 max-w-full rounded-xl" />;
+  if (midia.tipo === 'video') return <video controls preload="metadata" src={url} className="mb-1 max-h-64 max-w-full rounded-[var(--rito-canto)]" />;
   return (
     <a
       href={url}
-      className={`mb-1 flex items-center gap-2 rounded-xl px-3 py-2 text-xs ${clara ? 'bg-[#f6f5f2] text-[#1c2026]' : 'bg-white/10 text-white'}`}
+      className={`mb-1 flex items-center gap-2 rounded-[var(--rito-canto)] px-3 py-2 text-[13px] ${clara ? 'bg-recuo text-tinta' : 'bg-botao-letra/15 text-botao-letra'}`}
     >
       <FileText className="h-4 w-4 shrink-0" />
       <span className="min-w-0 flex-1 truncate">{midia.nome}</span>

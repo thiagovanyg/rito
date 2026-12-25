@@ -39,7 +39,7 @@ export function BotaoAssistente({ onMudou, semSituacao }: { onMudou?: (config: C
         title={ligado ? 'Os contatos novos voltam a receber só a mensagem fixa' : 'O assistente passa a atender sozinho quem ainda não é cliente'}>
         {ligado ? 'Desligar assistente' : 'Ligar assistente'}
       </Botao>
-      {erro && <span className="text-xs text-rose-700">{erro}</span>}
+      {erro && <span className="text-[13px] text-vermelho">{erro}</span>}
     </span>
   );
 }
