@@ -7,7 +7,7 @@ import { automacoesApi, type Opcoes } from '../lib/api-automacoes';
 import { Botao, Campo } from '../ui/kit';
 import { mensagem } from '../components/fluxos/Modais';
 
-const CAIXA = 'rounded-[22px] bg-[var(--sl-interno)] p-4 space-y-3';
+const CAIXA = 'k-cartao gap-3';
 const ROTULO_CAMPOS: Array<[string, string, string]> = [
   ['status', 'Situação do contrato', 'Recebe “Link enviado” e depois “Contrato assinado”.'],
   ['link', 'Link de assinatura', 'O link que o cliente abre para assinar.'],
@@ -83,7 +83,7 @@ export function AbaCrmContratos() {
       <section className={CAIXA}>
         <h3 className="font-medium">Leads do WhatsApp e dos anúncios</h3>
         <p className="k-campo-dica">Quando alguém que ainda não é cliente escreve para um dos números (ou chega um lead dos anúncios), o Rito cria um cartão na fase escolhida e entrega para a próxima pessoa do rodízio. O número pessoal nunca cria cartão sozinho.</p>
-        <label className="flex items-center gap-2 text-[13.5px]"><input type="checkbox" checked={crm.ativo} onChange={(e) => setCrm({ ...crm, ativo: e.target.checked })} />Criar cartão sozinho para cada lead novo</label>
+        <label className="flex items-center gap-2 text-[14px]"><input type="checkbox" checked={crm.ativo} onChange={(e) => setCrm({ ...crm, ativo: e.target.checked })} />Criar cartão sozinho para cada lead novo</label>
         <div className="grid grid-cols-2 gap-3">
           <Campo rotulo="Quadro do CRM">
             <select value={crm.fluxo_id ?? ''} onChange={(e) => setCrm({ ...crm, fluxo_id: Number(e.target.value) || null, fase_id: null })}>
