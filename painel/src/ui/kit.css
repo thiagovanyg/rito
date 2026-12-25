@@ -1375,3 +1375,27 @@ button.k-rank-nome:hover { text-decoration-color: currentColor; }
   .k-tabela .k-th-ordem[data-ativo='true'] { background: var(--rito-botao); color: var(--rito-botao-letra); border-color: transparent; }
   .k-tabela .k-th-ordem span { opacity: 1; }
 }
+
+/* ---------- celular conversas: o mesmo corte da barra de baixo (MenuLateral.css) ---------- */
+@media (max-width: 767px) {
+  /* a conversa aberta ocupa a tela, entre o topo do aparelho e a barra de baixo */
+  .k-tela-conversa { position: fixed; top: 0; left: 0; right: 0; bottom: calc(72px + env(safe-area-inset-bottom, 0px)); z-index: 30; border-radius: 0; background: var(--rito-solido); }
+
+  /* chat interno: a lista ou a conversa */
+  .k-chat { min-height: 0; }
+  .k-chat[data-vendo='false'] .k-chat-conversa { display: none; }
+  .k-chat[data-vendo='true'] .k-chat-salas { display: none; }
+  .k-chat .k-chat-conversa.k-tela-conversa { height: auto; background: var(--rito-solido); }
+  .k-chat-cab { display: flex; align-items: center; gap: 10px; padding: 8px 12px; }
+  .k-chat-msgs { padding: 12px; }
+  .k-msg { max-width: 88%; }
+
+}
+
+/* conversa aberta com o teclado na tela (sobra pouca altura): a barra de baixo sai para não cobrir o Enviar; o "voltar" continua em cima */
+@media (max-width: 767px) and (max-height: 520px) {
+  .k-tela-conversa, .k-chat .k-chat-conversa.k-tela-conversa { bottom: 0; }
+  body:has(.k-tela-conversa) .rm-barra { display: none; }
+  /* escrevendo: as ações da conversa se recolhem para o campo e o Enviar caberem; voltam quando o teclado fecha */
+  .k-tela-conversa:has(textarea:focus) :is(.k-wa-acoes, .k-wa-resumo) { display: none; }
+}

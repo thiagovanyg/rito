@@ -3,7 +3,9 @@
 // (api/src/chat-interno.js); conversa a dois, só os dois leem.
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { contem } from '../lib/busca';
-import { Building2, Send, Trash2, UsersRound } from 'lucide-react';
+import { Building2, Send, Trash2, UsersRound, ArrowLeft } from 'lucide-react';
+import { useCelular } from '../lib/celular';
+import { abrirItem, fecharItem, useTextoDoItem } from '../lib/endereco';
 import { chatApi, ErroApi, type MensagemChat, type SalaChat, type SessaoRito } from '../lib/api';
 import { Avatar, Busca, Pagina, Topo, Vazio } from '../ui/kit';
 import { diaLocal, fusoDoEscritorio, horaLocal } from '../lib/format';
@@ -17,7 +19,12 @@ const dia = (iso: string) => {
 
 export function PaginaChatEquipe({ sessao, onLidas }: { sessao: SessaoRito; onLidas?: () => void }) {
   const [salas, setSalas] = useState<SalaChat[]>([]);
-  const [sala, setSala] = useState<string>('escritorio');
+  const [salaEscolhida, setSala] = useState<string>('escritorio');
+  // no celular, lista e conversa aparecem uma de cada vez; sem escolher, nenhuma sala abre (abrir marca como lida)
+  const celular = useCelular();
+  const noEndereco = useTextoDoItem('conversa');
+  const sala = celular ? noEndereco : salaEscolhida;
+  const abrirSala = (s: string) => (celular ? abrirItem('conversa', s) : setSala(s));
   const [msgs, setMsgs] = useState<MensagemChat[]>([]);
   const [textoMsg, setTextoMsg] = useState('');
   const [busca, setBusca] = useState('');
@@ -29,6 +36,7 @@ export function PaginaChatEquipe({ sessao, onLidas }: { sessao: SessaoRito; onLi
     try { setSalas((await chatApi.salas()).salas); } catch { /* volta no próximo ciclo */ }
   }
   async function carregarMsgs(s = sala) {
+    if (!s) return;
     try {
       const r = await chatApi.mensagens(s);
       setMsgs((antes) => (antes.length === r.mensagens.length && antes.at(-1)?.id === r.mensagens.at(-1)?.id && antes.at(-1)?.apagada === r.mensagens.at(-1)?.apagada ? antes : r.mensagens));
@@ -51,7 +59,7 @@ export function PaginaChatEquipe({ sessao, onLidas }: { sessao: SessaoRito; onLi
   async function enviar(e: FormEvent) {
     e.preventDefault();
     const t = textoMsg.trim();
-    if (!t || enviando) return;
+    if (!t || enviando || !sala) return;
     setEnviando(true);
     setErro(null);
     try {
@@ -83,7 +91,7 @@ export function PaginaChatEquipe({ sessao, onLidas }: { sessao: SessaoRito; onLi
   }, [msgs]);
 
   const itemSala = (s: SalaChat) => (
-    <button key={s.sala} type="button" className="k-sala" data-ativo={s.sala === sala} onClick={() => setSala(s.sala)}>
+    <button key={s.sala} type="button" className="k-sala" data-ativo={s.sala === sala} onClick={() => abrirSala(s.sala)}>
       {s.tipo === 'pessoa' ? <Avatar nome={s.nome} tamanho={34} /> : (
         <span className="k-sala-icone" data-tipo={s.tipo}>
           {s.tipo === 'escritorio' ? <Building2 className="w-4 h-4" /> : <UsersRound className="w-4 h-4" />}
@@ -100,7 +108,7 @@ export function PaginaChatEquipe({ sessao, onLidas }: { sessao: SessaoRito; onLi
   return (
     <Pagina>
       <Topo titulo="Chat interno" />
-      <section className="k-grupo k-pasta k-chat">
+      <section className="k-grupo k-pasta k-chat" data-vendo={sala !== null}>
         <aside className="k-chat-salas">
           <Busca valor={busca} onChange={setBusca} placeholder="Pessoa ou equipe" />
           <div className="k-chat-lista">
@@ -110,8 +118,11 @@ export function PaginaChatEquipe({ sessao, onLidas }: { sessao: SessaoRito; onLi
             {visiveis(['pessoa']).map(itemSala)}
           </div>
         </aside>
-        <div className="k-chat-conversa">
+        <div className="k-chat-conversa k-tela-conversa">
           <header className="k-chat-cab">
+            <button type="button" className="k-botao k-botao-icone md:hidden!" onClick={() => fecharItem('conversa')} aria-label="Voltar às salas e pessoas" title="Voltar">
+              <ArrowLeft className="w-4 h-4" />
+            </button>
             <div className="min-w-0">
               <b>{atual?.nome || '…'}</b>
               <small>

@@ -8,7 +8,9 @@
  * equipe (sem orientar a ligar para número nenhum) e para quando a equipe assume.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { AlertTriangle, Bot, Brain, Hand, CalendarCheck, CheckCircle2, FileText, Flame, Image as ImageIcon, Loader2, MessageSquareText, Paperclip, Plus, RefreshCw, RotateCcw, Send, Settings2, ShieldCheck, Snowflake, ThermometerSun, Trash2, UserCheck, Users } from 'lucide-react';
+import { AlertTriangle, Bot, Brain, Hand, CalendarCheck, CheckCircle2, FileText, Flame, Image as ImageIcon, Loader2, MessageSquareText, Paperclip, Plus, RefreshCw, RotateCcw, Send, Settings2, ShieldCheck, Snowflake, ThermometerSun, Trash2, UserCheck, Users, ArrowLeft } from 'lucide-react';
+import { useCelular } from '../lib/celular';
+import { abrirItem, fecharItem, useItem } from '../lib/endereco';
 import { Abas, Botao, Campo, Grupo, Kpi, Pilula, Topo, Vazio } from '../ui/kit';
 import { ErroApi, leadsApi, type SessaoRito } from '../lib/api';
 import { atendimentoWhatsappApi, type WaMensagem } from '../lib/api-atendimento';
@@ -120,7 +122,12 @@ const horaCurta = (iso: string | null) => (iso ? new Date(iso).toLocaleString('p
 function ConversasAssistente({ nomeAssistente }: { nomeAssistente: string }) {
   const [lista, setLista] = useState<ConversaAssistente[] | null>(null);
   const [filtro, setFiltro] = useState<'agora' | 'todas'>('agora');
-  const [aberta, setAberta] = useState<number | null>(null);
+  const [escolhida, setAberta] = useState<number | null>(null);
+  // no celular, lista e conversa aparecem uma de cada vez; sem escolher, nenhuma abre (abrir marca como lida)
+  const celular = useCelular();
+  const noEndereco = useItem('conversa');
+  const aberta = celular ? noEndereco : escolhida;
+  const abrirConversa = (id: number) => (celular ? abrirItem('conversa', id) : setAberta(id));
   const [msgs, setMsgs] = useState<WaMensagem[]>([]);
   const [erro, setErro] = useState<string | null>(null);
   const [assumindo, setAssumindo] = useState(false);
@@ -133,7 +140,7 @@ function ConversasAssistente({ nomeAssistente }: { nomeAssistente: string }) {
     try { setMsgs((await atendimentoWhatsappApi.detalhe(id)).mensagens); } catch (e) { setErro(mensagem(e, 'Não foi possível abrir a conversa.')); }
   }, []);
   useEffect(() => { void carregar(); }, [carregar]);
-  useEffect(() => { if (aberta) void abrir(aberta); }, [aberta, abrir]);
+  useEffect(() => { setMsgs([]); if (aberta) void abrir(aberta); }, [aberta, abrir]);
   // acompanha ao vivo: a lista e a conversa aberta se atualizam sozinhas
   useEffect(() => {
     const t = window.setInterval(() => { void carregar(); if (aberta) void abrir(aberta); }, 8000);
@@ -143,7 +150,7 @@ function ConversasAssistente({ nomeAssistente }: { nomeAssistente: string }) {
 
   const visiveis = (lista || []).filter((c) => filtro === 'todas' || c.com_assistente);
   const atual = (lista || []).find((c) => c.id === aberta) || null;
-  useEffect(() => { if (!aberta && visiveis.length) setAberta(visiveis[0].id); }, [aberta, visiveis]);
+  useEffect(() => { if (!celular && !escolhida && visiveis.length) setAberta(visiveis[0].id); }, [celular, escolhida, visiveis]);
 
   async function assumir() {
     if (!atual) return;
@@ -172,11 +179,11 @@ function ConversasAssistente({ nomeAssistente }: { nomeAssistente: string }) {
         </Vazio>
       ) : (
         <div className="grid gap-4 lg:grid-cols-[340px_minmax(0,1fr)]">
-          <Grupo icone={Users} titulo="Conversas">
+          <Grupo icone={Users} titulo="Conversas" className={atual ? 'max-md:hidden' : ''}>
             <ul className="space-y-1.5 max-h-[560px] overflow-y-auto">
               {visiveis.map((c) => (
                 <li key={c.id}>
-                  <button type="button" onClick={() => setAberta(c.id)} className={`w-full text-left rounded-[var(--rito-canto)] p-2.5 cursor-pointer transition ${aberta === c.id ? 'bg-recuo-forte' : 'hover:bg-recuo'}`}>
+                  <button type="button" onClick={() => abrirConversa(c.id)} className={`w-full text-left rounded-[var(--rito-canto)] p-2.5 cursor-pointer transition ${aberta === c.id ? 'bg-recuo-forte' : 'hover:bg-recuo'}`}>
                     <span className="flex items-center justify-between gap-2 text-[13px] font-medium">
                       <span className="flex items-center gap-1.5 min-w-0 truncate">{c.urgente && <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-vermelho" aria-label="Urgente" />}{c.nome_informado || c.nome || c.numero || 'Sem nome'}</span>
                       <span className="text-[13px] font-normal text-apoio shrink-0">{horaCurta(c.ultima_em)}</span>
@@ -192,10 +199,11 @@ function ConversasAssistente({ nomeAssistente }: { nomeAssistente: string }) {
               ))}
             </ul>
           </Grupo>
-          <Grupo icone={MessageSquareText} titulo={atual ? (atual.nome_informado || atual.nome || atual.numero || 'Conversa') : 'Conversa'}
+          <Grupo icone={MessageSquareText} titulo={atual ? (atual.nome_informado || atual.nome || atual.numero || 'Conversa') : 'Conversa'} className={atual ? '' : 'max-md:hidden'}
             extra={atual && (atual.com_assistente
               ? <Botao escuro icone={Hand} disabled={assumindo} onClick={() => void assumir()}>Assumir a conversa</Botao>
               : <Botao icone={MessageSquareText} onClick={() => window.dispatchEvent(new CustomEvent('rito:ir', { detail: 'whatsapp' }))}>Abrir no WhatsApp</Botao>)}>
+            <button type="button" className="k-botao mb-2 md:hidden!" onClick={() => fecharItem('conversa')}><ArrowLeft className="w-4 h-4" /> Voltar às conversas</button>
             {atual && (
               <p className="text-[13px] text-apoio mb-2">
                 {atual.com_assistente

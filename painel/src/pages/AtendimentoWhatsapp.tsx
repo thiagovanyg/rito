@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { contem } from '../lib/busca';
+import { eCelular, useCelular } from '../lib/celular';
+import { abrirItem, fecharItem, useItem } from '../lib/endereco';
 import {
   AlertTriangle,
+  ArrowLeft,
   ArrowRightLeft,
   BellRing,
   Bot,
   Briefcase,
   CheckCheck,
   CheckCircle2,
+  ChevronDown,
   Clock,
   Hand,
   Inbox,
@@ -17,6 +21,7 @@ import {
   RotateCcw,
   Search,
   Send,
+  SlidersHorizontal,
   Smartphone,
   Sparkles,
   StickyNote,
@@ -137,17 +142,27 @@ export function PaginaAtendimentoWhatsapp({
   const carregarNumeros = useCallback(() => { numerosApi.listar().then((r) => setNumeros(r.numeros)).catch(() => setNumeros([])); }, []);
   useEffect(() => { carregarNumeros(); }, [carregarNumeros]);
   const [busca, setBusca] = useState('');
-  const [selecionadaId, setSelecionadaId] = useState<number | null>(() => {
-    // vinda de uma notificação: abre exatamente essa conversa
+  // vinda de uma notificação: abre exatamente essa conversa
+  const [avisada] = useState(() => {
     const n = Number(sessionStorage.getItem('rito-abrir-conversa'));
     sessionStorage.removeItem('rito-abrir-conversa');
     return n || null;
   });
+  const [selecionadaId, setSelecionadaId] = useState<number | null>(avisada);
+  // no celular, lista e conversa aparecem uma de cada vez; a aberta fica no endereço, e o "voltar" do aparelho volta à lista
+  const celular = useCelular();
+  const noEndereco = useItem('conversa');
+  useEffect(() => { if (celular) setSelecionadaId(noEndereco); }, [celular, noEndereco]);
+  useEffect(() => { if (avisada && eCelular()) abrirItem('conversa', avisada); }, [avisada]);
+  const abrirConversa = useCallback((id: number) => { if (eCelular()) abrirItem('conversa', id); else setSelecionadaId(id); }, []);
+  const [filtrosAbertos, setFiltrosAbertos] = useState(false);
+  const [acoesAbertas, setAcoesAbertas] = useState(false);
+  useEffect(() => { setAcoesAbertas(false); }, [selecionadaId]);
   useEffect(() => {
-    const abrir = (e: Event) => { const n = Number((e as CustomEvent<number>).detail); if (n) { sessionStorage.removeItem('rito-abrir-conversa'); setSelecionadaId(n); } };
+    const abrir = (e: Event) => { const n = Number((e as CustomEvent<number>).detail); if (n) { sessionStorage.removeItem('rito-abrir-conversa'); abrirConversa(n); } };
     window.addEventListener('rito:abrir-conversa', abrir);
     return () => window.removeEventListener('rito:abrir-conversa', abrir);
-  }, []);
+  }, [abrirConversa]);
 
   const [detalhe, setDetalhe] = useState<{
     conversa: WaConversaInbox & { cliente_email?: string | null; cliente_telefone?: string | null };
@@ -217,7 +232,8 @@ export function PaginaAtendimentoWhatsapp({
       setIaLigadaGlobal(r.ia_ligada);
       setEu(r.eu);
       setAssinarEquipe(r.assinar_equipe);
-      setSelecionadaId((atual) => atual ?? r.conversas[0]?.id ?? null);
+      // no celular nenhuma abre sozinha (abrir marca as mensagens como lidas)
+      setSelecionadaId((atual) => atual ?? (eCelular() ? null : r.conversas[0]?.id ?? null));
       setListaVeio(true);
       setFalhaLista(null);
     } catch (err) {
@@ -503,7 +519,7 @@ export function PaginaAtendimentoWhatsapp({
       setSimResposta(res.resposta?.texto || null);
       if (res.conversa?.id) {
         setSimConversaId(res.conversa.id);
-        setSelecionadaId(res.conversa.id);
+        if (!eCelular()) setSelecionadaId(res.conversa.id);
       }
       await carregarInbox();
       if (res.conversa?.id) await carregarDetalhe(res.conversa.id);
@@ -516,6 +532,7 @@ export function PaginaAtendimentoWhatsapp({
   }
 
   const conv = detalhe?.conversa || null;
+  const vendo = celular && selecionadaId !== null;
   // número pessoal: pela tela, só o dono escreve (a API também recusa)
   const soDonoNoPessoal = !!conv?.numero_id && sessao.usuario.papel !== 'dono' && numeros.find((n) => n.id === conv.numero_id)?.funcao === 'pessoal';
 
@@ -560,6 +577,16 @@ export function PaginaAtendimentoWhatsapp({
         </div>
       )}
 
+      {/* no celular os setores, os números e as ações da tela ficam atrás deste botão, para a lista aparecer logo */}
+      <button type="button" className="k-botao md:hidden! w-full justify-center" aria-expanded={filtrosAbertos} onClick={() => setFiltrosAbertos((v) => !v)}>
+        <SlidersHorizontal className="w-4 h-4 shrink-0" />
+        <span className="truncate">Filtros e ações
+          {setorFiltro !== 'todos' && ` · ${setores.find((s) => s.id === setorFiltro)?.nome || 'setor'}`}
+          {numeroFiltro !== 'todos' && ` · ${numeroFiltro === 'principal' ? 'Principal' : numeros.find((n) => n.id === numeroFiltro)?.nome || 'número'}`}
+        </span>
+        <ChevronDown className={`w-4 h-4 shrink-0 ${filtrosAbertos ? 'rotate-180' : ''}`} />
+      </button>
+      <div className={`space-y-4 ${filtrosAbertos ? '' : 'max-md:hidden'}`}>
       {/* Assistente de atendimento: vem desligado, liga aqui */}
       <div className="flex flex-wrap items-center justify-end gap-2">
         <BotaoAssistente />
@@ -695,30 +722,31 @@ export function PaginaAtendimentoWhatsapp({
           ))}
         </div>
       )}
+      </div>
       {numerosAberto && <NumerosWhatsapp onFechar={() => setNumerosAberto(false)} onMudou={() => { carregarNumeros(); void carregarInbox(); }} />}
 
       {/* Split-View Inbox */}
-      <div className="grid grid-cols-1 lg:grid-cols-[360px_minmax(0,1fr)] gap-4 lg:h-[calc(100vh-286px)] min-h-[560px]">
+      <div className="grid grid-cols-1 lg:grid-cols-[360px_minmax(0,1fr)] gap-4 lg:h-[calc(100vh-286px)] min-h-[560px] max-md:min-h-0">
         {/* Coluna esquerda */}
-        <section className="rounded-[var(--rito-canto-painel)] bg-solido flex flex-col overflow-hidden min-h-0">
+        <section className={`rounded-[var(--rito-canto-painel)] bg-solido flex flex-col overflow-hidden min-h-0 ${vendo ? 'max-md:hidden' : ''}`}>
           <div className="p-3.5 border-b border-linha space-y-2.5">
             <div className="flex flex-wrap gap-1 bg-recuo p-1 rounded-[var(--rito-canto)] text-[13px] font-medium">
               {([
-                ['aguardando', `Fila (${contagem(contadores.aguardando)})`],
-                ['minhas', `Meus (${contagem(contadores.minhas)})`],
-                ['abertas', `Abertas (${contagem(contadores.abertas)})`],
-                ['resolvidas', `Fim (${contagem(contadores.resolvidas)})`],
-                ['assistente', `Assistente (${contagem(contadores.assistente ?? 0)})`],
-              ] as const).map(([id, rotulo]) => (
+                ['aguardando', 'Fila', contadores.aguardando],
+                ['minhas', 'Meus', contadores.minhas],
+                ['abertas', 'Abertas', contadores.abertas],
+                ['resolvidas', 'Fim', contadores.resolvidas],
+                ['assistente', 'Assistente', contadores.assistente ?? 0],
+              ] as const).map(([id, rotulo, quantas]) => (
                 <button
                   key={id}
                   type="button"
                   onClick={() => setVista(id)}
-                  className={`flex-auto whitespace-nowrap rounded-[var(--rito-canto-etiqueta)] py-1.5 px-2 transition cursor-pointer ${
+                  className={`flex-auto whitespace-nowrap rounded-[var(--rito-canto-etiqueta)] py-1.5 px-2 max-md:px-0.5 transition cursor-pointer ${
                     vista === id ? 'bg-botao text-botao-letra font-semibold' : 'text-apoio hover:text-tinta'
                   }`}
                 >
-                  {rotulo}
+                  {rotulo} <span className="max-md:block">({contagem(quantas)})</span>
                 </button>
               ))}
             </div>
@@ -765,7 +793,7 @@ export function PaginaAtendimentoWhatsapp({
                   <button
                     key={c.id}
                     type="button"
-                    onClick={() => setSelecionadaId(c.id)}
+                    onClick={() => abrirConversa(c.id)}
                     className={`w-full text-left px-4 py-3.5 flex items-start gap-3 transition cursor-pointer ${
                       sel ? 'bg-recuo-forte' : 'hover:bg-recuo'
                     }`}
@@ -843,8 +871,19 @@ export function PaginaAtendimentoWhatsapp({
         </section>
 
         {/* Coluna direita */}
-        <section className="rounded-[var(--rito-canto-painel)] bg-solido flex flex-col overflow-hidden min-h-0">
-          {!conv ? (
+        <section className={`rounded-[var(--rito-canto-painel)] bg-solido flex flex-col overflow-hidden min-h-0 ${vendo ? 'k-tela-conversa' : 'max-md:hidden'}`}>
+          {vendo && (erro || aviso) && (
+            <button type="button" role="status" onClick={() => { setErro(null); setAviso(null); }}
+              className={`md:hidden flex items-center justify-between gap-2 px-4 py-2 text-left text-[13px] ${erro ? 'bg-vermelho/10 text-vermelho' : 'bg-verde/10 text-verde'}`}>
+              <span>{erro || aviso}</span><X className="w-4 h-4 shrink-0" />
+            </button>
+          )}
+          {!conv && vendo ? (
+            <div className="md:hidden flex-1 flex flex-col items-center justify-center gap-3 p-10 text-center">
+              <p className="text-[13px] text-apoio">{erro ? 'Não consegui abrir a conversa.' : 'Carregando a conversa...'}</p>
+              <button type="button" className="k-botao" onClick={() => fecharItem('conversa')}><ArrowLeft className="w-4 h-4" /> Voltar às conversas</button>
+            </div>
+          ) : !conv ? (
             <div className="flex-1 flex flex-col items-center justify-center p-10 text-center space-y-3">
               <MessageCircle className="w-10 h-10 text-apoio" />
               <div className="text-sm font-medium text-apoio">Selecione uma conversa à esquerda</div>
@@ -854,13 +893,16 @@ export function PaginaAtendimentoWhatsapp({
             </div>
           ) : (
             <>
-              <div className="px-5 py-3.5 border-b border-linha flex flex-wrap items-center justify-between gap-3 bg-recuo">
+              <div className="px-5 py-3.5 max-md:px-2 max-md:py-2 border-b border-linha flex flex-wrap items-center justify-between gap-3 max-md:gap-2 bg-recuo">
+                <button type="button" className="k-botao k-botao-icone md:hidden!" onClick={() => fecharItem('conversa')} aria-label="Voltar às conversas" title="Voltar às conversas">
+                  <ArrowLeft className="w-4 h-4" />
+                </button>
                 {/* clicar no nome (ou na foto) abre o detalhe do contato, que já puxa o cliente e os processos */}
                 <button
                   type="button"
                   onClick={() => setContatoAberto(true)}
                   title="Ver o contato, o cliente e os processos"
-                  className="flex items-center gap-3 min-w-0 text-left rounded-[var(--rito-canto)] -m-1 p-1 hover:bg-recuo transition cursor-pointer"
+                  className="flex items-center gap-3 min-w-0 text-left rounded-[var(--rito-canto)] -m-1 p-1 hover:bg-recuo transition cursor-pointer max-md:flex-1 max-md:gap-2"
                 >
                   <span
                     className={`w-10 h-10 rounded-full text-[13px] font-semibold flex items-center justify-center shrink-0 ${tomAvatar(
@@ -892,7 +934,11 @@ export function PaginaAtendimentoWhatsapp({
                   </span>
                 </button>
 
-                <div className="k-wa-acoes flex flex-wrap items-center gap-1.5">
+                <button type="button" className="k-botao k-botao-mini md:hidden!" aria-expanded={acoesAbertas} onClick={() => setAcoesAbertas((v) => !v)}>
+                  Ações <ChevronDown className={`w-4 h-4 ${acoesAbertas ? 'rotate-180' : ''}`} />
+                </button>
+
+                <div className={`k-wa-acoes flex flex-wrap items-center gap-1.5 max-md:basis-full ${acoesAbertas ? '' : 'max-md:hidden'}`}>
                   <select
                     aria-label="Setor da conversa"
                     value={conv.setor_id ?? ''}
@@ -989,7 +1035,7 @@ export function PaginaAtendimentoWhatsapp({
               </div>
 
               {detalhe && detalhe.processos.length > 0 && (
-                <div className="px-5 py-2 bg-recuo border-b border-linha flex flex-wrap items-center gap-2 text-[13px]">
+                <div className={`k-wa-resumo px-5 py-2 max-md:px-3 bg-recuo border-b border-linha flex flex-wrap items-center gap-2 text-[13px] ${acoesAbertas ? '' : 'max-md:hidden'}`}>
                   <span className="inline-flex items-center gap-1 font-medium text-apoio">
                     <Briefcase className="w-3 h-3" /> Gerar resumo de processo:
                   </span>
@@ -1083,7 +1129,7 @@ export function PaginaAtendimentoWhatsapp({
                 <div ref={fimMensagensRef} />
               </div>
 
-              <div className="p-4 border-t border-linha bg-solido space-y-2.5">
+              <div className="p-4 max-md:p-2 max-md:space-y-1.5 border-t border-linha bg-solido space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="inline-flex rounded-[var(--rito-canto)] bg-recuo p-0.5 text-[13px] font-medium">
                     <button
@@ -1125,7 +1171,7 @@ export function PaginaAtendimentoWhatsapp({
                     Só o dono responde pelo número pessoal. Você pode ler a conversa, mas não escrever por ele.
                   </div>
                 )}
-                <form onSubmit={(e) => void enviar(e)} className={`relative flex items-end gap-2 ${soDonoNoPessoal ? 'hidden' : ''}`}>
+                <form onSubmit={(e) => void enviar(e)} className={`relative flex items-end gap-2 max-md:flex-wrap ${soDonoNoPessoal ? 'hidden' : ''}`}>
                   {seletorAberto && modoComposer === 'mensagem' && (
                     <SeletorRespostas
                       respostas={respostas}
@@ -1201,7 +1247,7 @@ export function PaginaAtendimentoWhatsapp({
                     </>
                   )}
                   {modoComposer === 'mensagem' && gravador.estado === 'gravando' ? (
-                    <div className="flex flex-1 items-center gap-3 rounded-[var(--rito-canto)] border border-contorno bg-recuo px-3.5 py-2.5 text-[13px] text-tinta">
+                    <div className="flex flex-1 items-center gap-3 rounded-[var(--rito-canto)] border border-contorno bg-recuo px-3.5 py-2.5 text-[13px] text-tinta max-md:order-first max-md:basis-full">
                       <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-vermelho" />
                       Gravando {relogioTexto(gravador.segundos)}
                       <button type="button" onClick={gravador.cancelar} className="ml-auto font-medium hover:underline cursor-pointer">Cancelar</button>
@@ -1210,14 +1256,14 @@ export function PaginaAtendimentoWhatsapp({
                       </button>
                     </div>
                   ) : modoComposer === 'mensagem' && gravador.audio ? (
-                    <div className="flex flex-1 items-center gap-2 rounded-[var(--rito-canto)] border border-contorno bg-recuo px-3 py-1.5">
+                    <div className="flex flex-1 items-center gap-2 rounded-[var(--rito-canto)] border border-contorno bg-recuo px-3 py-1.5 max-md:order-first max-md:basis-full">
                       <audio controls src={gravador.audio.url} className="h-9 min-w-0 flex-1" />
                       <button type="button" onClick={gravador.cancelar} aria-label="Descartar o áudio" className="rounded-[var(--rito-canto)] p-1.5 hover:bg-recuo-forte cursor-pointer">
                         <Trash2 className="h-4 w-4 text-apoio" />
                       </button>
                     </div>
                   ) : (
-                  <div className="flex flex-1 flex-col gap-1.5">
+                  <div className="flex flex-1 flex-col gap-1.5 max-md:order-first max-md:basis-full">
                   {modoComposer === 'mensagem' && anexo && (
                     <div className="flex items-center gap-2 rounded-[var(--rito-canto)] border border-contorno bg-solido px-3 py-1.5 text-[13px] text-tinta">
                       <Paperclip className="h-3.5 w-3.5 shrink-0 text-apoio" />
@@ -1253,7 +1299,7 @@ export function PaginaAtendimentoWhatsapp({
                         ? 'Escreva uma nota interna para os colegas do escritório (não vai para o cliente)...'
                         : anexo
                           ? 'Legenda (opcional). Enter envia o arquivo.'
-                          : 'Escreva sua resposta... (Enter envia, Shift+Enter quebra linha, / ou Ctrl+/ para respostas rápidas)'
+                          : celular ? 'Escreva sua resposta...' : 'Escreva sua resposta... (Enter envia, Shift+Enter quebra linha, / ou Ctrl+/ para respostas rápidas)'
                     }
                     className={`flex-1 rounded-[var(--rito-canto)] border px-3.5 py-2.5 text-[13px] resize-none focus:outline-none ${
                       modoComposer === 'nota'
@@ -1271,7 +1317,7 @@ export function PaginaAtendimentoWhatsapp({
                     aria-label="Gravar áudio"
                     title="Gravar mensagem de voz"
                     disabled={enviando}
-                    className="k-botao k-botao-escuro h-11!"
+                    className="k-botao k-botao-escuro h-11! max-md:ml-auto"
                   >
                     <Mic className="w-4 h-4" /> Gravar
                   </button>
@@ -1279,7 +1325,7 @@ export function PaginaAtendimentoWhatsapp({
                   <button
                     type="submit"
                     disabled={enviando || gravador.estado === 'gravando' || (!rascunho.trim() && !anexo && !gravador.audio)}
-                    className={`k-botao h-11! ${modoComposer === 'nota' ? 'bg-[var(--sem-amarelo-vivo)]! text-[var(--sem-sobre-vivo)]!' : 'k-botao-escuro'}`}
+                    className={`k-botao h-11! max-md:ml-auto ${modoComposer === 'nota' ? 'bg-[var(--sem-amarelo-vivo)]! text-[var(--sem-sobre-vivo)]!' : 'k-botao-escuro'}`}
                   >
                     {enviando ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                     {modoComposer === 'nota' ? 'Salvar nota' : 'Enviar'}
@@ -1421,7 +1467,7 @@ export function PaginaAtendimentoWhatsapp({
                 <button
                   type="button"
                   onClick={() => {
-                    setSelecionadaId(simConversaId);
+                    abrirConversa(simConversaId);
                     setSimuladorAberto(false);
                   }}
                   className="k-botao k-botao-escuro k-botao-mini"

@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 /** parâmetros de item: saem do endereço quando a pessoa troca de tela pelo menu (?quadro é do menu e fica) */
-export const ITENS = ['processo', 'peca', 'cliente', 'cartao', 'prazo', 'publicacao', 'compromisso', 'tarefa', 'documento', 'aba', 'sub', 'parte'] as const;
+export const ITENS = ['processo', 'peca', 'cliente', 'cartao', 'prazo', 'publicacao', 'compromisso', 'tarefa', 'documento', 'conversa', 'aba', 'sub', 'parte'] as const;
 export type Item = typeof ITENS[number];
 
 export const EVENTO_ENDERECO = 'rito:endereco';
@@ -154,6 +154,8 @@ export function useLugarDaLista(aberto: boolean, aoVoltar: () => void) {
 
 /** o número do item aberto, ou null */
 export const useItem = (nome: Item) => useEndereco(() => numeroDoEndereco(nome));
+/** o item aberto quando ele não é um número (a sala do chat interno) */
+export const useTextoDoItem = (nome: Item) => useEndereco(() => doEndereco(nome));
 /**
  * A aba escolhida, ou o padrão. `aba` é a da tela; `sub`, a de dentro de uma aba; `parte`, a do item aberto (processo,
  * cartão, peça).
