@@ -23,7 +23,7 @@ export function EquipeDoProcesso({ processoId, equipeId, podeAlterar, onAlterado
     setErro(null);
     try {
       await equipesApi.definirDoProcesso(processoId, valor ? Number(valor) : null);
-      marcarSalvo('equipe');
+      marcarSalvo('equipe', !!valor);
       onAlterado();
     } catch (e) {
       setErro(e instanceof Error ? e.message : 'Não foi possível trocar a equipe.');
@@ -38,7 +38,7 @@ export function EquipeDoProcesso({ processoId, equipeId, podeAlterar, onAlterado
       <div className="flex items-center justify-between gap-3">
         <span className="text-[13px] font-medium">Equipe do escritório</span>
         {podeAlterar ? (
-          <span className="flex items-center gap-2"><Salvo ligado={salvo === 'equipe'} /><select
+          <span className="flex items-center gap-2"><Salvo estado={salvo('equipe')} /><select
             value={equipeId ?? ''}
             disabled={salvando || equipes.length === 0}
             onChange={(e) => void trocar(e.target.value)}

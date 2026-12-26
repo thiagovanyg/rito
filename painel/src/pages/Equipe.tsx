@@ -90,7 +90,7 @@ export function PaginaEquipe({ alvoAcoes, alvoMeio }: { alvoAcoes?: HTMLElement 
     setErro(null);
     try {
       await equipeApi.atualizar(m.id, { ver_tarefas_equipe: !m.ver_tarefas_equipe });
-      marcarSalvo(`tarefas-${m.id}`);
+      marcarSalvo(`tarefas-${m.id}`, !m.ver_tarefas_equipe);
       await carregar();
     } catch (err) {
       setErro(err instanceof ErroApi ? err.message : 'Erro ao mudar quem vê as tarefas da equipe.');
@@ -165,7 +165,7 @@ export function PaginaEquipe({ alvoAcoes, alvoMeio }: { alvoAcoes?: HTMLElement 
               <label className="k-pessoa-tarefas">
                 <input type="checkbox" checked={m.ver_tarefas_equipe} onChange={() => void alternarTarefas(m)} />
                 <span>Vê e altera as tarefas da equipe<small>Desmarcado: só as próprias e as sem responsável</small></span>
-                <Salvo ligado={salvo === `tarefas-${m.id}`} />
+                <Salvo estado={salvo(`tarefas-${m.id}`)} />
               </label>
             )}
 

@@ -126,24 +126,26 @@ export function EsqueletoPainel({ numeros = 4, paineis = 2 }: { numeros?: 0 | 2 
   );
 }
 
-/** qual ajuste acabou de ser gravado (some sozinho): use com <Salvo ligado={qual === 'x'} /> */
+/** o ajuste que acabou de ser gravado (some sozinho): marcar(chave, ligou) ao gravar e <Salvo estado={salvo(chave)} /> ao lado dele */
 export function useSalvo() {
-  const [qual, setQual] = useState('');
+  const [ultimo, setUltimo] = useState<{ chave: string; ligou: boolean } | null>(null);
   const relogio = useRef(0);
   useEffect(() => () => window.clearTimeout(relogio.current), []);
-  const marcar = useCallback((chave: string) => {
+  const marcar = useCallback((chave: string, ligou = true) => {
     window.clearTimeout(relogio.current);
-    setQual(chave);
-    relogio.current = window.setTimeout(() => setQual(''), 2500);
+    setUltimo({ chave, ligou });
+    relogio.current = window.setTimeout(() => setUltimo(null), 2500);
   }, []);
-  return [qual, marcar] as const;
+  const salvo = (chave: string) => (ultimo?.chave === chave ? (ultimo.ligou ? 'sim' as const : 'nao' as const) : null);
+  return [salvo, marcar] as const;
 }
 
-/** o "certo" verde ao lado do ajuste que grava ao marcar ou escolher; o lugar fica reservado, nada pula */
-export function Salvo({ ligado }: { ligado: boolean }) {
+/** ao lado do ajuste que grava na hora: "certo" verde quando ligou, "Retirado" em cinza quando desligou; o lugar fica reservado, nada pula */
+export function Salvo({ estado }: { estado: 'sim' | 'nao' | null }) {
   return (
     <span className="k-salvo" role="status">
-      {ligado && <><span className="k-certo" data-novo="true" aria-hidden="true"><Check className="w-3.5 h-3.5" strokeWidth={3} /></span><span className="sr-only">Salvo</span></>}
+      {estado === 'nao' && 'Retirado'}
+      {estado === 'sim' && <><span className="k-certo" data-novo="true" aria-hidden="true"><Check className="w-3.5 h-3.5" strokeWidth={3} /></span><span className="sr-only">Salvo</span></>}
     </span>
   );
 }

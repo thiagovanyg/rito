@@ -1067,7 +1067,9 @@ p.k-pessoa-tarefas { cursor: default; color: var(--sl-suave); }
 .k-certo { display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--sem-verde); color: var(--sem-sobre); }
 .k-certo[data-novo='true'] { animation: k-certo 360ms cubic-bezier(.2, 1.6, .4, 1); }
 @keyframes k-certo { from { transform: scale(0.3); opacity: 0; } }
-.k-salvo { display: inline-grid; flex: none; width: 20px; height: 20px; }
+.k-salvo { display: inline-grid; justify-items: end; align-items: center; flex: none; width: 56px; height: 20px; font-size: 13px; color: var(--sl-suave); }
+/* na ficha da pessoa ele fica na linha do nome do ajuste, que é curta: a explicação de baixo usa a largura toda */
+.k-pessoa-tarefas .k-salvo { margin-left: -56px; }
 .k-salvo .k-certo { width: 20px; height: 20px; }
 @media (prefers-reduced-motion: reduce) { .k-certo[data-novo='true'] { animation: none; } }
 
@@ -1192,6 +1194,8 @@ p.k-pessoa-tarefas { cursor: default; color: var(--sl-suave); }
 .k-blocos[data-tipo='texto'] { gap: 0; }
 .k-blocos[data-tipo='texto'] i { height: 14px; width: 72%; margin: 4px 0; border-radius: 6px; }
 .k-blocos[data-tipo='texto'] i:nth-of-type(even) { width: 52%; }
+/* lugar reservado: a margem de dentro conta na altura (lib/altura.ts) */
+.k-lugar { display: flow-root; }
 .k-osso { display: inline-block; height: .7em; max-width: 100%; border-radius: 6px; background: var(--rito-recuo-forte); opacity: 0; animation: k-bloco 1.4s ease-in-out .2s infinite; }
 @media (prefers-reduced-motion: reduce) { .k-osso { animation: k-bloco-parado 0s linear .2s forwards; } }
 

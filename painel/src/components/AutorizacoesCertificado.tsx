@@ -21,7 +21,7 @@ export function AutorizacoesCertificado() {
     const acao = campo === 'consultar' ? 'consultar processos' : 'protocolar petições';
     if (valor && !await confirmar({ titulo: `Autorizar ${p.nome} a ${acao} com o seu certificado?`, texto: 'O tribunal vai registrar como seu tudo o que for feito assim.', botao: 'Autorizar' })) return;
     setErro('');
-    try { await api(`/api/mni/autorizacoes/${p.id}`, { method: 'PUT', body: { [campo]: valor } }); marcarSalvo(`${p.id}`); } catch (e) { setErro(e instanceof Error ? e.message : 'Não foi possível salvar.'); }
+    try { await api(`/api/mni/autorizacoes/${p.id}`, { method: 'PUT', body: { [campo]: valor } }); marcarSalvo(`${p.id}`, valor); } catch (e) { setErro(e instanceof Error ? e.message : 'Não foi possível salvar.'); }
     await carregar();
   }
 
@@ -38,7 +38,7 @@ export function AutorizacoesCertificado() {
           <label className="flex items-center gap-2 cursor-pointer" title={p.pode_receber_protocolar ? '' : 'Só advogado ou assistente jurídico'}>
             <input type="checkbox" checked={p.protocolar} disabled={!p.pode_receber_protocolar} onChange={(e) => void mudar(p, 'protocolar', e.target.checked)} /> Pode protocolar
           </label>
-          <Salvo ligado={salvo === `${p.id}`} />
+          <Salvo estado={salvo(`${p.id}`)} />
         </div>
       ))}
     </section>
