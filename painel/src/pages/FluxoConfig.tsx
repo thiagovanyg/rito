@@ -16,6 +16,7 @@ import { ICONES_QUADRO } from '../lib/icones-quadro';
 import { COR_PADRAO, FaseModal } from '../components/fluxos/FaseModal';
 import { AbaAutomacoes } from './Automacoes';
 import { confirmar } from '../ui/perguntas';
+import { TrocaSuave } from '../ui/troca';
 
 export type AbaConfig = 'geral' | 'fases' | 'movimentos' | 'formularios' | 'campos' | 'automacoes';
 export const SETORES: Array<[Setor, string]> = [['comercial', 'Comercial'], ['operacional', 'Operacional'], ['juridico', 'Jurídico'], ['controladoria', 'Controladoria']];
@@ -52,12 +53,14 @@ export function PaginaFluxoConfig({ id, pessoas, abaInicial = 'geral', faseInici
         ]} />
       </div>
       {erro && <div className="k-modal-erro" role="alert">{erro}</div>}
-      {aba === 'geral' && <Geral {...parte} onApagado={() => { onMudouQuadros(); onVoltar(); }} />}
-      {aba === 'fases' && <Fases {...parte} />}
-      {aba === 'movimentos' && <Movimentos {...parte} />}
-      {aba === 'formularios' && <Formularios {...parte} pessoas={pessoas} faseInicial={faseInicial} />}
-      {aba === 'campos' && <Campos {...parte} />}
-      {aba === 'automacoes' && <AbaAutomacoes detalhe={detalhe} />}
+      <TrocaSuave chave={aba}>
+        {aba === 'geral' && <Geral {...parte} onApagado={() => { onMudouQuadros(); onVoltar(); }} />}
+        {aba === 'fases' && <Fases {...parte} />}
+        {aba === 'movimentos' && <Movimentos {...parte} />}
+        {aba === 'formularios' && <Formularios {...parte} pessoas={pessoas} faseInicial={faseInicial} />}
+        {aba === 'campos' && <Campos {...parte} />}
+        {aba === 'automacoes' && <AbaAutomacoes detalhe={detalhe} />}
+      </TrocaSuave>
     </>
   );
 }

@@ -17,6 +17,7 @@ import { ListaAfazeres } from '../components/afazeres/Lista';
 import { QuadroAfazeres } from '../components/afazeres/Quadro';
 import { Blocos } from '../components/afazeres/Blocos';
 import { PaginaPrazos } from './Prazos';
+import { TrocaSuave } from '../ui/troca';
 
 type Vista = 'lista' | 'quadro' | 'calendario';
 type Tipo = 'tudo' | 'prazos' | 'tarefas' | 'cartoes';
@@ -179,28 +180,30 @@ function Prazos({ sessao, onAtualizarResumo }: { sessao: SessaoRito; onAtualizar
             </div>
           )}
 
-          {vista === 'calendario' ? (
-            <PaginaPrazos sessao={sessao} itens={filtrados} filtro={passa} hoje={hoje} concluindo={concluindo}
-              onCumprir={(i) => void cumprir(i)} onReabrir={reabrir} onAbrir={abrirAfazer} onMudou={mudou} onVerLista={() => escolher({ vista: 'lista' })} />
-          ) : vista === 'quadro' ? (
-            <QuadroAfazeres itens={filtrados} hoje={hoje} concluindo={concluindo} onCumprir={(i) => void cumprir(i)} onAbrir={abrirAfazer} />
-          ) : (
-            <>
-              <div className="k-tabela-caixa">
-                {naLista.length > 0
-                  ? <ListaAfazeres itens={naLista} hoje={hoje} concluindo={concluindo} onCumprir={(i) => void cumprir(i)} onAbrir={abrirAfazer}
-                      onReabrir={(i) => void reabrir(i)} podeReabrir={podeReabrir(sessao)} />
-                  : todos.length > 0
-                    ? <Vazio titulo="Nada com este filtro">Troque o tipo, a pessoa ou a busca.</Vazio>
-                    : <Vazio icone={Check} titulo="Nada pendente">Sem prazo aberto nem tarefa.</Vazio>}
-              </div>
-              {!recorte?.feitos && (feitosAntigos > 0 || antigos) && (
-                <button type="button" className="k-mais" onClick={() => setAntigos((v) => !v)}>
-                  {antigos ? 'Esconder os feitos antes de hoje' : `Mostrar os feitos nos últimos 30 dias (${feitosAntigos})`}
-                </button>
-              )}
-            </>
-          )}
+          <TrocaSuave chave={vista}>
+            {vista === 'calendario' ? (
+              <PaginaPrazos sessao={sessao} itens={filtrados} filtro={passa} hoje={hoje} concluindo={concluindo}
+                onCumprir={(i) => void cumprir(i)} onReabrir={reabrir} onAbrir={abrirAfazer} onMudou={mudou} onVerLista={() => escolher({ vista: 'lista' })} />
+            ) : vista === 'quadro' ? (
+              <QuadroAfazeres itens={filtrados} hoje={hoje} concluindo={concluindo} onCumprir={(i) => void cumprir(i)} onAbrir={abrirAfazer} />
+            ) : (
+              <>
+                <div className="k-tabela-caixa">
+                  {naLista.length > 0
+                    ? <ListaAfazeres itens={naLista} hoje={hoje} concluindo={concluindo} onCumprir={(i) => void cumprir(i)} onAbrir={abrirAfazer}
+                        onReabrir={(i) => void reabrir(i)} podeReabrir={podeReabrir(sessao)} />
+                    : todos.length > 0
+                      ? <Vazio titulo="Nada com este filtro">Troque o tipo, a pessoa ou a busca.</Vazio>
+                      : <Vazio icone={Check} titulo="Nada pendente">Sem prazo aberto nem tarefa.</Vazio>}
+                </div>
+                {!recorte?.feitos && (feitosAntigos > 0 || antigos) && (
+                  <button type="button" className="k-mais" onClick={() => setAntigos((v) => !v)}>
+                    {antigos ? 'Esconder os feitos antes de hoje' : `Mostrar os feitos nos últimos 30 dias (${feitosAntigos})`}
+                  </button>
+                )}
+              </>
+            )}
+          </TrocaSuave>
         </>
       )}
 

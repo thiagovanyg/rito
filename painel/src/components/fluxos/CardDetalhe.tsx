@@ -19,6 +19,7 @@ import { CardDocumentos } from './CardDocumentos';
 import { EnviarCard, formularioDe, itensDeSaida, mensagem, MoverCard } from './Modais';
 import { confirmar } from '../../ui/perguntas';
 import { useAba, useTextoNaoSalvo } from '../../lib/endereco';
+import { TrocaSuave } from '../../ui/troca';
 
 type Aba = 'dados' | 'juridico' | 'conversa' | 'contrato' | 'documentos' | 'tarefas' | 'comentarios' | 'historico' | 'arquivos';
 
@@ -207,115 +208,117 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
       ]} />
       {aviso && <p className="k-texto-ok" role="status">{aviso}</p>}
 
-      {aba === 'dados' && (
-        <form className="k-form fx-secao" data-livre onSubmit={salvar}>
-          <fieldset disabled={card.arquivado} className="k-form" style={{ border: 0, padding: 0 }}>
-            {daFase.length > 0 && (
-              <CamposFormulario itens={daFase} campos={detalhe.campos} valores={rascunho} onChange={setRascunho} pessoas={pessoas}
-                cardId={card.id} nomeCliente={card.cliente_nome} />
-            )}
-            {outros.length > 0 && (
-              <details>
-                <summary style={{ cursor: 'pointer', marginBottom: 10 }}>Outros campos do cartão ({outros.length})</summary>
-                <CamposFormulario itens={outros} campos={detalhe.campos} valores={rascunho} onChange={setRascunho} pessoas={pessoas}
-                  cardId={card.id} nomeCliente={card.cliente_nome}
-                  rodapeCampo={(c) => (c.ativo ? null : <span className="k-campo-dica">{mostrarValor(c, original[c.chave])}</span>)} />
-              </details>
-            )}
-            <div className="fx-duas">
-              <Campo rotulo="Título" className="fx-campo-largo"><input className="k-input" value={base.titulo} required maxLength={200} onChange={(e) => setBase({ ...base, titulo: e.target.value })} /></Campo>
-              <Campo rotulo="Responsável">
-                <select value={base.responsavel_id} onChange={(e) => setBase({ ...base, responsavel_id: Number(e.target.value) })}>
-                  {!card.responsavel_id && <option value={0}>— ninguém —</option>}
-                  {card.responsavel_id && !pessoas.some((p) => p.id === card.responsavel_id) && <option value={card.responsavel_id}>{card.responsavel_nome}</option>}
-                  {pessoas.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
-                </select>
-              </Campo>
-              <Campo rotulo="Etiquetas (separe por vírgula)" className="fx-campo-largo"><input className="k-input" value={base.tags} onChange={(e) => setBase({ ...base, tags: e.target.value })} /></Campo>
-              <div className="k-campo"><span>Cliente</span><Vinculo tipo="cliente" valor={base.cliente_id || null} nomeAtual={card.cliente_nome} onChange={(v) => setBase((b) => ({ ...b, cliente_id: v || 0 }))} /></div>
-              {juridico && <div className="k-campo"><span>Processo</span><Vinculo tipo="processo" valor={base.processo_id || null} onChange={(v) => setBase((b) => ({ ...b, processo_id: v || 0 }))} /></div>}
-              {juridico && <div className="k-campo"><span>Caso</span><Vinculo tipo="caso" valor={base.caso_id || null} onChange={(v) => setBase((b) => ({ ...b, caso_id: v || 0 }))} /></div>}
-            </div>
-          </fieldset>
-          {!card.arquivado && <div className="k-modal-rodape"><Botao escuro type="submit">Salvar</Botao></div>}
-        </form>
-      )}
-
-      {aba === 'juridico' && (
-        <CardJuridico cardId={card.id} sessao={sessao} numeroProcesso={String(card.valores.numero_processo ?? '')} onMudou={() => { void carregar(true); onMudou(); }} />
-      )}
-
-      {aba === 'conversa' && <CardConversa cardId={card.id} podeResponder={cargoPode(sessao, 'whatsapp', 'criar')} ehDono={sessao.usuario.papel === 'dono'} />}
-      {aba === 'contrato' && <CardContrato cardId={card.id} onMudou={() => { void carregar(true); onMudou(); }} />}
-      {aba === 'documentos' && <CardDocumentos cardId={card.id} onMudou={() => { void carregar(true); onMudou(); }} />}
-      {aba === 'tarefas' && (
-        <div className="fx-secao">
-          {!dados.tarefas.length && <Vazio titulo="Nenhuma tarefa neste cartão" />}
-          {dados.tarefas.map((t) => {
-            const s = semaforoPorDias(t.vencimento ? diffDiasIso(t.vencimento.slice(0, 10)) : null, { cumprido: t.situacao === 'concluida' });
-            return (
-              <div key={t.id} className="fx-item">
-                <input type="checkbox" aria-label={`Concluir ${t.titulo}`} checked={t.situacao === 'concluida'} disabled={t.situacao === 'cancelada'}
-                  onChange={() => fazer(() => fluxosApi.mudarTarefa(t.id, t.situacao === 'concluida' ? 'reabrir' : 'concluir'))} />
-                <div>{t.titulo}<small>{t.responsavel_nome || 'sem responsável'}{t.vencimento ? ` · ${dataBr(t.vencimento)}` : ''}</small></div>
-                <Pilula tom={s.tom} completo={t.situacao === 'cancelada' ? undefined : s.completo}>{t.situacao === 'cancelada' ? 'Cancelada' : s.rotulo}</Pilula>
+      <TrocaSuave chave={aba}>
+        {aba === 'dados' && (
+          <form className="k-form fx-secao" data-livre onSubmit={salvar}>
+            <fieldset disabled={card.arquivado} className="k-form" style={{ border: 0, padding: 0 }}>
+              {daFase.length > 0 && (
+                <CamposFormulario itens={daFase} campos={detalhe.campos} valores={rascunho} onChange={setRascunho} pessoas={pessoas}
+                  cardId={card.id} nomeCliente={card.cliente_nome} />
+              )}
+              {outros.length > 0 && (
+                <details>
+                  <summary style={{ cursor: 'pointer', marginBottom: 10 }}>Outros campos do cartão ({outros.length})</summary>
+                  <CamposFormulario itens={outros} campos={detalhe.campos} valores={rascunho} onChange={setRascunho} pessoas={pessoas}
+                    cardId={card.id} nomeCliente={card.cliente_nome}
+                    rodapeCampo={(c) => (c.ativo ? null : <span className="k-campo-dica">{mostrarValor(c, original[c.chave])}</span>)} />
+                </details>
+              )}
+              <div className="fx-duas">
+                <Campo rotulo="Título" className="fx-campo-largo"><input className="k-input" value={base.titulo} required maxLength={200} onChange={(e) => setBase({ ...base, titulo: e.target.value })} /></Campo>
+                <Campo rotulo="Responsável">
+                  <select value={base.responsavel_id} onChange={(e) => setBase({ ...base, responsavel_id: Number(e.target.value) })}>
+                    {!card.responsavel_id && <option value={0}>— ninguém —</option>}
+                    {card.responsavel_id && !pessoas.some((p) => p.id === card.responsavel_id) && <option value={card.responsavel_id}>{card.responsavel_nome}</option>}
+                    {pessoas.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
+                  </select>
+                </Campo>
+                <Campo rotulo="Etiquetas (separe por vírgula)" className="fx-campo-largo"><input className="k-input" value={base.tags} onChange={(e) => setBase({ ...base, tags: e.target.value })} /></Campo>
+                <div className="k-campo"><span>Cliente</span><Vinculo tipo="cliente" valor={base.cliente_id || null} nomeAtual={card.cliente_nome} onChange={(v) => setBase((b) => ({ ...b, cliente_id: v || 0 }))} /></div>
+                {juridico && <div className="k-campo"><span>Processo</span><Vinculo tipo="processo" valor={base.processo_id || null} onChange={(v) => setBase((b) => ({ ...b, processo_id: v || 0 }))} /></div>}
+                {juridico && <div className="k-campo"><span>Caso</span><Vinculo tipo="caso" valor={base.caso_id || null} onChange={(v) => setBase((b) => ({ ...b, caso_id: v || 0 }))} /></div>}
               </div>
-            );
-          })}
-          {!card.arquivado && (
-            <div className="fx-secao">
-              <FormTarefa pessoas={pessoas} eu={sessao.usuario} fatal={card.prazo_a_conferir ? null : card.prazo_fatal?.slice(0, 10) || null}
-                onCriar={(t) => fazer(() => fluxosApi.criarTarefa(card.id, t), true, 'Tarefa criada.')} />
-            </div>
-          )}
-        </div>
-      )}
-
-      {aba === 'comentarios' && (
-        <div className="fx-secao">
-          {dados.comentarios.map((c) => (
-            <div key={c.id} className="fx-item"><div><small>{c.usuario_nome || (c.automacao_nome ? `Automação “${c.automacao_nome}”` : 'Alguém')} · {quando(c.criado_em)}</small><span className="fx-texto">{c.texto}</span></div></div>
-          ))}
-          <form className="k-form fx-secao" onSubmit={(e) => {
-            e.preventDefault();
-            fazer(async () => { await fluxosApi.comentar(card.id, comentario); setComentario(''); });
-          }}>
-            <Campo rotulo="Novo comentário"><textarea className="k-textarea" value={comentario} required maxLength={5000} onChange={(e) => setComentario(e.target.value)} /></Campo>
-            <div className="k-modal-rodape"><Botao escuro type="submit">Comentar</Botao></div>
+            </fieldset>
+            {!card.arquivado && <div className="k-modal-rodape"><Botao escuro type="submit">Salvar</Botao></div>}
           </form>
-        </div>
-      )}
+        )}
 
-      {aba === 'historico' && (
-        <div className="fx-secao">
-          {[...dados.eventos].reverse().map((e) => (
-            <div key={e.id} className="fx-item"><div>{descrever(e)}<small>{e.usuario_nome || (e.automacao_nome ? `Automação “${e.automacao_nome}”` : e.automacao_id ? 'Automação' : e.dados?.vencimento ? 'Prazo da fase' : 'Sistema')} · {quando(e.criado_em)}</small></div></div>
-          ))}
-        </div>
-      )}
+        {aba === 'juridico' && (
+          <CardJuridico cardId={card.id} sessao={sessao} numeroProcesso={String(card.valores.numero_processo ?? '')} onMudou={() => { void carregar(true); onMudou(); }} />
+        )}
 
-      {aba === 'arquivos' && (
-        <div className="fx-secao">
-          {!dados.anexos.length && <Vazio icone={Paperclip} titulo="Nenhum arquivo anexado" />}
-          {dados.anexos.map((a) => (
-            <div key={a.id} className="fx-item">
-              <Paperclip className="w-4 h-4" />
-              <div><a href={`/api/documentos/${a.id}/download`} target="_blank" rel="noreferrer">{a.titulo}</a><small>{a.nome_arquivo} · {Math.ceil(a.tamanho_bytes / 1024)} KB · {quando(a.criado_em)}</small></div>
-            </div>
-          ))}
-          {!card.arquivado && (
-            <label className="k-campo fx-secao">
-              <span>Anexar arquivo (PDF, imagem, Word ou texto, até 5 MB)</span>
-              <input type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.docx,.txt" onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (!f) return;
-                e.target.value = '';
-                fazer(async () => fluxosApi.anexar(card.id, { titulo: f.name, nome_arquivo: f.name, conteudo_base64: await arquivoEmBase64(f) }));
-              }} />
-            </label>
-          )}
-        </div>
-      )}
+        {aba === 'conversa' && <CardConversa cardId={card.id} podeResponder={cargoPode(sessao, 'whatsapp', 'criar')} ehDono={sessao.usuario.papel === 'dono'} />}
+        {aba === 'contrato' && <CardContrato cardId={card.id} onMudou={() => { void carregar(true); onMudou(); }} />}
+        {aba === 'documentos' && <CardDocumentos cardId={card.id} onMudou={() => { void carregar(true); onMudou(); }} />}
+        {aba === 'tarefas' && (
+          <div className="fx-secao">
+            {!dados.tarefas.length && <Vazio titulo="Nenhuma tarefa neste cartão" />}
+            {dados.tarefas.map((t) => {
+              const s = semaforoPorDias(t.vencimento ? diffDiasIso(t.vencimento.slice(0, 10)) : null, { cumprido: t.situacao === 'concluida' });
+              return (
+                <div key={t.id} className="fx-item">
+                  <input type="checkbox" aria-label={`Concluir ${t.titulo}`} checked={t.situacao === 'concluida'} disabled={t.situacao === 'cancelada'}
+                    onChange={() => fazer(() => fluxosApi.mudarTarefa(t.id, t.situacao === 'concluida' ? 'reabrir' : 'concluir'))} />
+                  <div>{t.titulo}<small>{t.responsavel_nome || 'sem responsável'}{t.vencimento ? ` · ${dataBr(t.vencimento)}` : ''}</small></div>
+                  <Pilula tom={s.tom} completo={t.situacao === 'cancelada' ? undefined : s.completo}>{t.situacao === 'cancelada' ? 'Cancelada' : s.rotulo}</Pilula>
+                </div>
+              );
+            })}
+            {!card.arquivado && (
+              <div className="fx-secao">
+                <FormTarefa pessoas={pessoas} eu={sessao.usuario} fatal={card.prazo_a_conferir ? null : card.prazo_fatal?.slice(0, 10) || null}
+                  onCriar={(t) => fazer(() => fluxosApi.criarTarefa(card.id, t), true, 'Tarefa criada.')} />
+              </div>
+            )}
+          </div>
+        )}
+
+        {aba === 'comentarios' && (
+          <div className="fx-secao">
+            {dados.comentarios.map((c) => (
+              <div key={c.id} className="fx-item"><div><small>{c.usuario_nome || (c.automacao_nome ? `Automação “${c.automacao_nome}”` : 'Alguém')} · {quando(c.criado_em)}</small><span className="fx-texto">{c.texto}</span></div></div>
+            ))}
+            <form className="k-form fx-secao" onSubmit={(e) => {
+              e.preventDefault();
+              fazer(async () => { await fluxosApi.comentar(card.id, comentario); setComentario(''); });
+            }}>
+              <Campo rotulo="Novo comentário"><textarea className="k-textarea" value={comentario} required maxLength={5000} onChange={(e) => setComentario(e.target.value)} /></Campo>
+              <div className="k-modal-rodape"><Botao escuro type="submit">Comentar</Botao></div>
+            </form>
+          </div>
+        )}
+
+        {aba === 'historico' && (
+          <div className="fx-secao">
+            {[...dados.eventos].reverse().map((e) => (
+              <div key={e.id} className="fx-item"><div>{descrever(e)}<small>{e.usuario_nome || (e.automacao_nome ? `Automação “${e.automacao_nome}”` : e.automacao_id ? 'Automação' : e.dados?.vencimento ? 'Prazo da fase' : 'Sistema')} · {quando(e.criado_em)}</small></div></div>
+            ))}
+          </div>
+        )}
+
+        {aba === 'arquivos' && (
+          <div className="fx-secao">
+            {!dados.anexos.length && <Vazio icone={Paperclip} titulo="Nenhum arquivo anexado" />}
+            {dados.anexos.map((a) => (
+              <div key={a.id} className="fx-item">
+                <Paperclip className="w-4 h-4" />
+                <div><a href={`/api/documentos/${a.id}/download`} target="_blank" rel="noreferrer">{a.titulo}</a><small>{a.nome_arquivo} · {Math.ceil(a.tamanho_bytes / 1024)} KB · {quando(a.criado_em)}</small></div>
+              </div>
+            ))}
+            {!card.arquivado && (
+              <label className="k-campo fx-secao">
+                <span>Anexar arquivo (PDF, imagem, Word ou texto, até 5 MB)</span>
+                <input type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.docx,.txt" onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (!f) return;
+                  e.target.value = '';
+                  fazer(async () => fluxosApi.anexar(card.id, { titulo: f.name, nome_arquivo: f.name, conteudo_base64: await arquivoEmBase64(f) }));
+                }} />
+              </label>
+            )}
+          </div>
+        )}
+      </TrocaSuave>
     </Modal>
   );
 }

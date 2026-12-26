@@ -10,6 +10,7 @@ import { Abas, Botao, Campo, Pilula, Vazio, emCartoes } from '../ui/kit';
 import { confirmar as querMesmo } from '../ui/perguntas';
 import { useAba } from '../lib/endereco';
 import { fusoDoEscritorio } from '../lib/format';
+import { TrocaSuave } from '../ui/troca';
 
 type Aba = 'geral' | 'google' | 'registro';
 type Aviso = { tom: 'ok' | 'erro'; texto: string } | null;
@@ -339,11 +340,11 @@ export function IntegracoesGoogle() {
         { id: 'geral', rotulo: 'Visão geral', icone: Plug }, { id: 'google', rotulo: 'Google', icone: FolderSync },
         { id: 'registro', rotulo: 'Registro', icone: ScrollText },
       ]} />
-      <div className="mt-4">
-        {aba === 'geral' && <Geral status={status} irPara={(a, integracao) => { setFiltroLog(integracao); setAba(a); }} />}
-        {aba === 'google' && <Google onMudou={() => void carregar()} />}
-        {aba === 'registro' && <Registro key={filtroLog || 'todas'} inicial={filtroLog} />}
-      </div>
+      <TrocaSuave chave={aba} className="mt-4">
+          {aba === 'geral' && <Geral status={status} irPara={(a, integracao) => { setFiltroLog(integracao); setAba(a); }} />}
+          {aba === 'google' && <Google onMudou={() => void carregar()} />}
+          {aba === 'registro' && <Registro key={filtroLog || 'todas'} inicial={filtroLog} />}
+      </TrocaSuave>
     </>
   );
 }

@@ -32,6 +32,7 @@ import { Avatar, Botao, Busca, Chips, FalhaAoCarregar, Grupo, Pilula, Tabela, Va
 import { VerDocumento } from '../components/VerDocumento';
 import { FilaDrive } from './Integracoes';
 import { fecharItem, useItem, useAba } from '../lib/endereco';
+import { TrocaSuave } from '../ui/troca';
 function lerArquivoBase64(file: File): Promise<string> {
   return new Promise((ok, erro) => {
     const reader = new FileReader();
@@ -292,22 +293,24 @@ export function PaginaDocumentos({ veDrive = false, noDrive = false }: { veDrive
           {aba === 'cofre' && <Botao escuro icone={Upload} onClick={() => abrirUpload(null)}>Subir documento</Botao>}
           {aba === 'pendentes' && <Botao escuro icone={Plus} onClick={() => { setErroModal(null); setModalNovo(true); }}>Pedir ao cliente</Botao>}
         </>}>
-        {aba === 'pendentes' && (
-          <div className="k-barra mb-2">
-            <Chips valor={filtro} onChange={setFiltro} opcoes={[{ id: 'pendente', rotulo: 'Esperando' }, { id: 'recebido', rotulo: 'Recebidos' }, { id: 'todos', rotulo: 'Todos' }]} />
-          </div>
-        )}
-        {aba === 'drive' ? <FilaDrive /> : falhou && !arquivos.length && !docs.length ? (
-          <FalhaAoCarregar oQue="os documentos" onTentar={() => void carregar()} />
-        ) : !carregou ? (
-          <div className="k-tabela-caixa"><div className="k-vazio">Carregando documentos…</div></div>
-        ) : aba === 'cofre' ? (
-          <Tabela colunas={colArq} linhas={linhasArq} chave={(l) => l.orig.id} rotulo="documentos" reiniciarCom={termo}
-            vazio={<Vazio icone={FilePlus2} titulo={termo ? 'Nada encontrado' : 'Nenhum arquivo ainda'}>{termo ? 'Tente outro termo.' : 'Suba contratos, procurações ou comprovantes (PDF, imagem, DOCX ou TXT, até 5 MB).'}</Vazio>} />
-        ) : (
-          <Tabela colunas={colPed} linhas={linhasPed} chave={(d) => d.id} rotulo="pedidos" reiniciarCom={termo + filtro}
-            vazio={<Vazio icone={FileCheck2} titulo="Nenhum pedido neste filtro" />} />
-        )}
+        <TrocaSuave chave={aba}>
+          {aba === 'pendentes' && (
+            <div className="k-barra mb-2">
+              <Chips valor={filtro} onChange={setFiltro} opcoes={[{ id: 'pendente', rotulo: 'Esperando' }, { id: 'recebido', rotulo: 'Recebidos' }, { id: 'todos', rotulo: 'Todos' }]} />
+            </div>
+          )}
+          {aba === 'drive' ? <FilaDrive /> : falhou && !arquivos.length && !docs.length ? (
+            <FalhaAoCarregar oQue="os documentos" onTentar={() => void carregar()} />
+          ) : !carregou ? (
+            <div className="k-tabela-caixa"><div className="k-vazio">Carregando documentos…</div></div>
+          ) : aba === 'cofre' ? (
+            <Tabela colunas={colArq} linhas={linhasArq} chave={(l) => l.orig.id} rotulo="documentos" reiniciarCom={termo}
+              vazio={<Vazio icone={FilePlus2} titulo={termo ? 'Nada encontrado' : 'Nenhum arquivo ainda'}>{termo ? 'Tente outro termo.' : 'Suba contratos, procurações ou comprovantes (PDF, imagem, DOCX ou TXT, até 5 MB).'}</Vazio>} />
+          ) : (
+            <Tabela colunas={colPed} linhas={linhasPed} chave={(d) => d.id} rotulo="pedidos" reiniciarCom={termo + filtro}
+              vazio={<Vazio icone={FileCheck2} titulo="Nenhum pedido neste filtro" />} />
+          )}
+        </TrocaSuave>
       </Grupo>
 
       {vendo && <VerDocumento doc={vendo} onFechar={() => { setVendo(null); if (noEndereco) fecharItem('documento'); }} />}

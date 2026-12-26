@@ -62,6 +62,7 @@ import {
   somarDiasIso,
 } from '../lib/format';
 import { trocarNoEndereco, useItem } from '../lib/endereco';
+import { TrocaSuave } from '../ui/troca';
 
 // ---------------------------------------------------------------- rótulos e estilos
 const ROTULO_TIPO: Record<TipoCompromisso, string> = {
@@ -608,90 +609,92 @@ function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: P
           {vePrazos && !dosPrazos.falha && !dosPrazos.dados && <p className="k-suave text-[13px] mb-3" role="status">Carregando os prazos…</p>}
           {prazos && <FaixaDePrazos prazos={prazos} hoje={prazos.hoje} />}
 
-          {visao === 'semana' && (
-            <div className="k-agenda">
-              <div className="k-agenda-cab">
-                <span />
-                {dias.map((d) => (
-                  <span key={d.iso} className="k-agenda-dia" data-hoje={d.ehHoje}>
-                    <small>{d.rotulo}</small><b>{d.dia}</b>
-                  </span>
-                ))}
-              </div>
-              {temPrazoNaSemana && prazos && (
-                <div className="k-agenda-prazos">
-                  <span>Prazos</span>
+          <TrocaSuave chave={visao}>
+            {visao === 'semana' && (
+              <div className="k-agenda">
+                <div className="k-agenda-cab">
+                  <span />
                   {dias.map((d) => (
-                    <div key={d.iso} aria-label={`Prazos de ${d.rotulo} ${d.dia}`}>
-                      {(prazos.porDia.get(d.iso) || []).map((i) => <FichaPrazo key={i.chave} item={i} hoje={prazos.hoje} />)}
-                    </div>
+                    <span key={d.iso} className="k-agenda-dia" data-hoje={d.ehHoje}>
+                      <small>{d.rotulo}</small><b>{d.dia}</b>
+                    </span>
                   ))}
                 </div>
-              )}
-              <div className="k-agenda-corpo" style={{ height: horas.length * HORA_PX, '--k-hora': `${HORA_PX}px` } as CSSProperties}>
-                <div className="k-agenda-horas">
-                  {horas.map((h) => <span key={h} style={{ top: (h - faixa.de) * HORA_PX }}>{String(h).padStart(2, '0')}:00</span>)}
-                </div>
-                {dias.map((d) => {
-                  const pos = raias(d.itens);
-                  return (
-                    <div key={d.iso} className="k-agenda-col" data-hoje={d.ehHoje}>
-                      {horas.map((h) => (
-                        <button key={h} type="button" className="k-agenda-vaga" style={{ top: (h - faixa.de) * HORA_PX, height: HORA_PX }}
-                          onClick={() => novoEm(d.iso, h)} aria-label={`Novo compromisso ${d.rotulo} ${d.dia} às ${h}h`}><Plus className="w-3.5 h-3.5" /></button>
-                      ))}
-                      {d.itens.map((c) => evento(c, pos.get(c.id)))}
-                    </div>
-                  );
-                })}
-                {dias.some((d) => d.ehHoje) && agoraMin >= faixa.de * 60 && agoraMin <= faixa.ate * 60 && (
-                  <div className="k-agenda-agora" style={{ top: ((agoraMin - faixa.de * 60) / 60) * HORA_PX }}>
-                    <span>{String(Math.floor(agoraMin / 60)).padStart(2, '0')}:{String(agoraMin % 60).padStart(2, '0')}</span>
+                {temPrazoNaSemana && prazos && (
+                  <div className="k-agenda-prazos">
+                    <span>Prazos</span>
+                    {dias.map((d) => (
+                      <div key={d.iso} aria-label={`Prazos de ${d.rotulo} ${d.dia}`}>
+                        {(prazos.porDia.get(d.iso) || []).map((i) => <FichaPrazo key={i.chave} item={i} hoje={prazos.hoje} />)}
+                      </div>
+                    ))}
                   </div>
                 )}
+                <div className="k-agenda-corpo" style={{ height: horas.length * HORA_PX, '--k-hora': `${HORA_PX}px` } as CSSProperties}>
+                  <div className="k-agenda-horas">
+                    {horas.map((h) => <span key={h} style={{ top: (h - faixa.de) * HORA_PX }}>{String(h).padStart(2, '0')}:00</span>)}
+                  </div>
+                  {dias.map((d) => {
+                    const pos = raias(d.itens);
+                    return (
+                      <div key={d.iso} className="k-agenda-col" data-hoje={d.ehHoje}>
+                        {horas.map((h) => (
+                          <button key={h} type="button" className="k-agenda-vaga" style={{ top: (h - faixa.de) * HORA_PX, height: HORA_PX }}
+                            onClick={() => novoEm(d.iso, h)} aria-label={`Novo compromisso ${d.rotulo} ${d.dia} às ${h}h`}><Plus className="w-3.5 h-3.5" /></button>
+                        ))}
+                        {d.itens.map((c) => evento(c, pos.get(c.id)))}
+                      </div>
+                    );
+                  })}
+                  {dias.some((d) => d.ehHoje) && agoraMin >= faixa.de * 60 && agoraMin <= faixa.ate * 60 && (
+                    <div className="k-agenda-agora" style={{ top: ((agoraMin - faixa.de * 60) / 60) * HORA_PX }}>
+                      <span>{String(Math.floor(agoraMin / 60)).padStart(2, '0')}:{String(agoraMin % 60).padStart(2, '0')}</span>
+                    </div>
+                  )}
+                </div>
+                {carregando && lista.length === 0 && <div className="k-agenda-carregando">Carregando a agenda…</div>}
               </div>
-              {carregando && lista.length === 0 && <div className="k-agenda-carregando">Carregando a agenda…</div>}
-            </div>
-          )}
-          {visao === 'mes' && (
-            <MesAgenda ano={mesNaTela.ano} mes={mesNaTela.mes} hoje={hoje} dia={diaDoMes} compromissos={filtrados} prazos={prazos} selecionado={selecionadoId}
-              rotuloDe={(c) => ROTULO_TIPO[c.tipo]} onDia={setDiaDoMes} onAbrir={setSelecionadoId} onNovo={(d) => novoEm(d, 9)} />
-          )}
-          {visao !== 'lista' && <div className="k-agenda-legenda"><i data-tipo="atendimento" />Atendimento<i data-tipo="audiencia" />Audiência<i data-tipo="pericia" />Perícia<i data-tipo="outro" />Outro<i data-marca="confirmado" />Confirmado<i data-marca="remarcar" />Pediu remarcação</div>}
+            )}
+            {visao === 'mes' && (
+              <MesAgenda ano={mesNaTela.ano} mes={mesNaTela.mes} hoje={hoje} dia={diaDoMes} compromissos={filtrados} prazos={prazos} selecionado={selecionadoId}
+                rotuloDe={(c) => ROTULO_TIPO[c.tipo]} onDia={setDiaDoMes} onAbrir={setSelecionadoId} onNovo={(d) => novoEm(d, 9)} />
+            )}
+            {visao !== 'lista' && <div className="k-agenda-legenda"><i data-tipo="atendimento" />Atendimento<i data-tipo="audiencia" />Audiência<i data-tipo="pericia" />Perícia<i data-tipo="outro" />Outro<i data-marca="confirmado" />Confirmado<i data-marca="remarcar" />Pediu remarcação</div>}
 
-          {visao === 'lista' && (
-            <div className="space-y-2">
-              {!carregando && !falhouAgenda && filtrados.length === 0 && (
-                <p className="k-vazio">Nenhum compromisso neste período.</p>
-              )}
-              {[
-                ...[...(prazos?.porDia ?? [])].flatMap(([dia, itens]) => itens.map((i) => ({ dia, ordem: `${dia} 0`, prazo: i, c: null }))),
-                ...filtrados.map((c) => ({ dia: diaLocal(c.inicio), ordem: `${diaLocal(c.inicio)} 1 ${c.inicio}`, prazo: null, c })),
-              ].sort((a, b) => a.ordem.localeCompare(b.ordem)).map(({ prazo, c }) => (prazo ? (
-                <FichaPrazo key={prazo.chave} item={prazo} hoje={prazos!.hoje} comData />
-              ) : (
-                <button key={c!.id} type="button" onClick={() => setSelecionadoId(c!.id)} className="k-agenda-item" data-sel={selecionadoId === c!.id}>
-                  <span className="k-agenda-item-data" data-tipo={c!.tipo}>
-                    <small>{formatarDataDiaMes(diaLocal(c!.inicio)).split(' ')[1]}</small>
-                    <b>{diaLocal(c!.inicio).slice(8, 10)}</b>
-                  </span>
-                  <span className="k-linha-corpo">
-                    <b className={c!.situacao === 'cancelado' ? 'line-through' : ''}>
-                      {ROTULO_TIPO[c!.tipo]}{c!.titulo ? ` · ${c!.titulo}` : ''} — {c!.cliente_nome}
-                    </b>
-                    <small>
-                      {[c!.quando, ROTULO_MODALIDADE[c!.modalidade] + (c!.local && c!.modalidade === 'presencial' ? `: ${c!.local}` : ''), c!.numero_cnj]
-                        .filter(Boolean).join(' · ')}
-                    </small>
-                  </span>
-                  <span className="k-agenda-item-lado">
-                    <Pilula tom={TOM_SITUACAO[c!.situacao]}>{ROTULO_SITUACAO[c!.situacao]}</Pilula>
-                    {c!.lembrete && <small className={c!.lembrete === 'incerta' ? 'text-amarelo font-semibold' : c!.lembrete === 'erro' ? 'text-vermelho font-semibold' : undefined}>{ROTULO_FILA[c!.lembrete] ?? c!.lembrete}</small>}
-                  </span>
-                </button>
-              )))}
-            </div>
-          )}
+            {visao === 'lista' && (
+              <div className="space-y-2">
+                {!carregando && !falhouAgenda && filtrados.length === 0 && (
+                  <p className="k-vazio">Nenhum compromisso neste período.</p>
+                )}
+                {[
+                  ...[...(prazos?.porDia ?? [])].flatMap(([dia, itens]) => itens.map((i) => ({ dia, ordem: `${dia} 0`, prazo: i, c: null }))),
+                  ...filtrados.map((c) => ({ dia: diaLocal(c.inicio), ordem: `${diaLocal(c.inicio)} 1 ${c.inicio}`, prazo: null, c })),
+                ].sort((a, b) => a.ordem.localeCompare(b.ordem)).map(({ prazo, c }) => (prazo ? (
+                  <FichaPrazo key={prazo.chave} item={prazo} hoje={prazos!.hoje} comData />
+                ) : (
+                  <button key={c!.id} type="button" onClick={() => setSelecionadoId(c!.id)} className="k-agenda-item" data-sel={selecionadoId === c!.id}>
+                    <span className="k-agenda-item-data" data-tipo={c!.tipo}>
+                      <small>{formatarDataDiaMes(diaLocal(c!.inicio)).split(' ')[1]}</small>
+                      <b>{diaLocal(c!.inicio).slice(8, 10)}</b>
+                    </span>
+                    <span className="k-linha-corpo">
+                      <b className={c!.situacao === 'cancelado' ? 'line-through' : ''}>
+                        {ROTULO_TIPO[c!.tipo]}{c!.titulo ? ` · ${c!.titulo}` : ''} — {c!.cliente_nome}
+                      </b>
+                      <small>
+                        {[c!.quando, ROTULO_MODALIDADE[c!.modalidade] + (c!.local && c!.modalidade === 'presencial' ? `: ${c!.local}` : ''), c!.numero_cnj]
+                          .filter(Boolean).join(' · ')}
+                      </small>
+                    </span>
+                    <span className="k-agenda-item-lado">
+                      <Pilula tom={TOM_SITUACAO[c!.situacao]}>{ROTULO_SITUACAO[c!.situacao]}</Pilula>
+                      {c!.lembrete && <small className={c!.lembrete === 'incerta' ? 'text-amarelo font-semibold' : c!.lembrete === 'erro' ? 'text-vermelho font-semibold' : undefined}>{ROTULO_FILA[c!.lembrete] ?? c!.lembrete}</small>}
+                    </span>
+                  </button>
+                )))}
+              </div>
+            )}
+          </TrocaSuave>
         </section>
 
         {/* Detalhe */}

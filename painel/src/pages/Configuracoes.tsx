@@ -54,6 +54,7 @@ import {
 } from '../lib/api-config';
 import { useAba } from '../lib/endereco';
 import { fusoDoEscritorio } from '../lib/format';
+import { TrocaSuave } from '../ui/troca';
 
 // ---------------------------------------------------------------- utilidades e peças visuais
 
@@ -286,36 +287,38 @@ export function PaginaConfiguracoes({
       </nav>
       <div className="k-config-centro">
         <section className="k-grupo min-w-0">
-          {atual && (
-            <div className="sl-cab mb-4">
-              <span className="sl-cab-icone">{atual.icone}</span>
-              <h2 className="sl-cab-titulo">{atual.rotulo}</h2>
-            </div>
-          )}
-          <div className="k-config-corpo">
-            {aba === 'conta' && <AbaConta sessao={sessao} onSessao={onSessao} />}
-            {aba === 'radar' && <AbaRadar podeEditar={ehDono} />}
-            {aba === 'meta' && ehDono && <ConfigMeta sessao={sessao} />}
-            {aba === 'whatsapp' && <ConfigWhatsApp sessao={sessao} so={['conexao', 'secretaria']} abaInicial={destinoWhatsapp?.wa ?? 'conexao'} />}
-            {aba === 'google' && sessao.permissoes.admin && <IntegracoesGoogle />}
-            {aba === 'tribunais' && ehDono && <ConfiguracoesTribunais sessao={sessao} />}
-            {aba === 'pje' && ehDono && <CertificadoEPje sessao={sessao} />}
-            {aba === 'campos' && <CamposDasBases />}
-            {aba === 'importar' && ehDono && <ImportarInfinitum />}
-            {aba === 'site' && <AbaSite />}
-            {aba === 'identidade' && ehDono && <AbaIdentidade />}
-            {aba === 'crm' && ehDono && <AbaCrmContratos />}
-            {aba === 'tokens' && <AbaTokens />}
-            {aba === 'claude' && <AbaConectarClaude ehDono={ehDono} />}
-            {aba === 'webhooks' && ehDono && <AbaWebhooks />}
-            {aba === 'integracoes' && ehDono && <AbaIntegracoes />}
-            {aba === 'cobranca' && podeGerirCobranca(sessao) && (
-              <>
-                {avisoCobranca && <div className="k-aviso mb-3">{avisoCobranca}</div>}
-                <FaturamentoConfig sessao={sessao} onAviso={setAvisoCobranca} onErro={setAvisoCobranca} />
-              </>
+          <TrocaSuave chave={aba ?? ''}>
+            {atual && (
+              <div className="sl-cab mb-4">
+                <span className="sl-cab-icone">{atual.icone}</span>
+                <h2 className="sl-cab-titulo">{atual.rotulo}</h2>
+              </div>
             )}
-          </div>
+            <div className="k-config-corpo">
+              {aba === 'conta' && <AbaConta sessao={sessao} onSessao={onSessao} />}
+              {aba === 'radar' && <AbaRadar podeEditar={ehDono} />}
+              {aba === 'meta' && ehDono && <ConfigMeta sessao={sessao} />}
+              {aba === 'whatsapp' && <ConfigWhatsApp sessao={sessao} so={['conexao', 'secretaria']} abaInicial={destinoWhatsapp?.wa ?? 'conexao'} />}
+              {aba === 'google' && sessao.permissoes.admin && <IntegracoesGoogle />}
+              {aba === 'tribunais' && ehDono && <ConfiguracoesTribunais sessao={sessao} />}
+              {aba === 'pje' && ehDono && <CertificadoEPje sessao={sessao} />}
+              {aba === 'campos' && <CamposDasBases />}
+              {aba === 'importar' && ehDono && <ImportarInfinitum />}
+              {aba === 'site' && <AbaSite />}
+              {aba === 'identidade' && ehDono && <AbaIdentidade />}
+              {aba === 'crm' && ehDono && <AbaCrmContratos />}
+              {aba === 'tokens' && <AbaTokens />}
+              {aba === 'claude' && <AbaConectarClaude ehDono={ehDono} />}
+              {aba === 'webhooks' && ehDono && <AbaWebhooks />}
+              {aba === 'integracoes' && ehDono && <AbaIntegracoes />}
+              {aba === 'cobranca' && podeGerirCobranca(sessao) && (
+                <>
+                  {avisoCobranca && <div className="k-aviso mb-3">{avisoCobranca}</div>}
+                  <FaturamentoConfig sessao={sessao} onAviso={setAvisoCobranca} onErro={setAvisoCobranca} />
+                </>
+              )}
+            </div>
+          </TrocaSuave>
         </section>
       </div>
     </Pagina>

@@ -45,6 +45,7 @@ import { ProximoPrazo } from '../components/afazeres/ProximoPrazo';
 import { useAba } from '../lib/endereco';
 import { HonorariosDoProcesso } from '../components/financeiro/HonorariosDoProcesso';
 import { TrabalhoDoProcesso } from '../components/TrabalhoDoProcesso';
+import { TrocaSuave } from '../ui/troca';
 
 const mensagemDe = (e: unknown, padrao: string) => (e instanceof ErroApi || e instanceof Error ? e.message : padrao);
 const dataBr = (iso: string | null | undefined) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '—');
@@ -382,33 +383,35 @@ export function ProcessoAberto({ id, sessao, clientes, onVoltar, onArquivado, on
           <section id="dados-do-processo" className="k-grupo k-pilha">
             <Abas opcoes={([['capa', 'Capa e partes', juridico], ['clientes', 'Clientes', true], ['equipe', 'Equipe', juridico]] as const).filter(([, , v]) => v).map(([v, r]) => ({ id: v, rotulo: r }))}
               valor={aba} onChange={setAba} />
-            {/* o campo só existe na resposta para quem pode ver o valor */}
-            {aba === 'capa' && juridico && processo && processo.valor_causa_centavos !== undefined && (
-              <div className="k-linha">
-                <span className="k-linha-corpo">
-                  <small>Valor da causa</small>
-                  <b className="tabular-nums">{processo.valor_causa_centavos === null ? 'Não preenchido' : reais(processo.valor_causa_centavos)}</b>
-                </span>
-                {advogado && <Botao onClick={() => setModalEditar(true)}>{processo.valor_causa_centavos === null ? 'Preencher' : 'Alterar'}</Botao>}
-              </div>
-            )}
-            {aba === 'capa' && juridico && processo && processo.honorarios_estimados_centavos !== undefined && (
-              <HonorariosDoProcesso processo={processo} sessao={sessao} podeEditar={advogado} onAlterado={async () => { await carregar(); }} />
-            )}
-            {aba === 'capa' && juridico && <SecaoCapa processoId={id} podeEditar={advogado} />}
-            {aba === 'clientes' && processo && (
-              <div className="k-pilha">
-                <SecaoClientes processo={processo} clientes={clientes} sessao={sessao} onAlterado={() => void tudoDeNovo()} />
-                {advogado && <><div className="k-linha-fina" /><SecaoResumoCliente processoId={id} /></>}
-              </div>
-            )}
-            {aba === 'equipe' && juridico && (
-              <div className="k-pilha">
-                <EquipeDoProcesso processoId={id} equipeId={processo?.equipe_id} podeAlterar={advogado} onAlterado={() => void carregar()} />
-                <div className="k-linha-fina" />
-                <SecaoEquipe processoId={id} sessao={sessao} />
-              </div>
-            )}
+            <TrocaSuave chave={aba} className="k-pilha">
+              {/* o campo só existe na resposta para quem pode ver o valor */}
+              {aba === 'capa' && juridico && processo && processo.valor_causa_centavos !== undefined && (
+                <div className="k-linha">
+                  <span className="k-linha-corpo">
+                    <small>Valor da causa</small>
+                    <b className="tabular-nums">{processo.valor_causa_centavos === null ? 'Não preenchido' : reais(processo.valor_causa_centavos)}</b>
+                  </span>
+                  {advogado && <Botao onClick={() => setModalEditar(true)}>{processo.valor_causa_centavos === null ? 'Preencher' : 'Alterar'}</Botao>}
+                </div>
+              )}
+              {aba === 'capa' && juridico && processo && processo.honorarios_estimados_centavos !== undefined && (
+                <HonorariosDoProcesso processo={processo} sessao={sessao} podeEditar={advogado} onAlterado={async () => { await carregar(); }} />
+              )}
+              {aba === 'capa' && juridico && <SecaoCapa processoId={id} podeEditar={advogado} />}
+              {aba === 'clientes' && processo && (
+                <div className="k-pilha">
+                  <SecaoClientes processo={processo} clientes={clientes} sessao={sessao} onAlterado={() => void tudoDeNovo()} />
+                  {advogado && <><div className="k-linha-fina" /><SecaoResumoCliente processoId={id} /></>}
+                </div>
+              )}
+              {aba === 'equipe' && juridico && (
+                <div className="k-pilha">
+                  <EquipeDoProcesso processoId={id} equipeId={processo?.equipe_id} podeAlterar={advogado} onAlterado={() => void carregar()} />
+                  <div className="k-linha-fina" />
+                  <SecaoEquipe processoId={id} sessao={sessao} />
+                </div>
+              )}
+            </TrocaSuave>
           </section>
         </div>
 

@@ -15,6 +15,16 @@ html.tema-escuro { --k-escuro: #0d0f13; --k-escuro-2: #1a1d24; }
 /* opções das listas suspensas nativas: sempre sólidas */
 .k-pagina option { background-color: var(--rito-solido); color: var(--rito-tinta); }
 
+/* a cópia da tela velha que apaga na troca (ui/troca.tsx): parada, e sem o desfoque do vidro, que só pesaria */
+.k-troca-velha, .k-troca-velha *, .k-troca-velha *::before, .k-troca-velha *::after {
+  animation: none !important;
+  transition: none !important;
+}
+.k-troca-velha *, .k-troca-velha *::before, [data-entrando]::before, [data-entrando] *::before {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
 /* ---------- topo da página ---------- */
 .k-topo {
   display: flex;

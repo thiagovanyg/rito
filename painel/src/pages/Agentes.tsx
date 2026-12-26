@@ -11,6 +11,7 @@ import { Abas, Botao, Campo, Modal, Pilula, Tabela, Topo, Vazio } from '../ui/ki
 import { mensagem } from '../components/fluxos/Modais';
 import { confirmar } from '../ui/perguntas';
 import { dataDoMomento } from '../lib/format';
+import { TrocaSuave } from '../ui/troca';
 
 const CAIXA = 'k-cartao gap-3';
 const ROTULO_ORIGEM: Record<string, string> = { teste: 'Teste', automacao: 'Automação', manual: 'Manual', whatsapp: 'WhatsApp' };
@@ -379,9 +380,11 @@ function DetalheAgente({ id, opcoes, podeEditar, onFechar, onEditar }: { id: num
       <div className="p-4 space-y-4">
         {erro && <div className="k-modal-erro" role="alert">{erro}</div>}
         <Abas opcoes={[{ id: 'testar', rotulo: 'Testar', icone: Play }, { id: 'versoes', rotulo: 'Versões', icone: History }, { id: 'execucoes', rotulo: 'Execuções' }]} valor={aba} onChange={setAba} />
-        {aba === 'testar' && <Teste agente={agente} podeTestar={podeEditar} />}
-        {aba === 'versoes' && <Versoes id={agente.id} />}
-        {aba === 'execucoes' && <Execucoes id={agente.id} />}
+        <TrocaSuave chave={aba}>
+          {aba === 'testar' && <Teste agente={agente} podeTestar={podeEditar} />}
+          {aba === 'versoes' && <Versoes id={agente.id} />}
+          {aba === 'execucoes' && <Execucoes id={agente.id} />}
+        </TrocaSuave>
       </div>
     </Modal>
   );

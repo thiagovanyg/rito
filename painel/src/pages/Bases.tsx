@@ -6,6 +6,7 @@ import type { CampoFluxo, TipoCampo } from '../lib/api-fluxos';
 import { NOMES_TIPOS, TIPOS_COM_LISTA } from '../lib/fluxos';
 import { hojeIso, somarDiasIso } from '../lib/format';
 import { Abas, Botao, Grupo, Pilula, Vazio, emCartoes } from '../ui/kit';
+import { TrocaSuave } from '../ui/troca';
 
 const falhou = (e: unknown) => (e instanceof Error ? e.message : 'Não foi possível.');
 const TIPOS_BASE: TipoCampo[] = ['texto_curto', 'texto_longo', 'selecao', 'data', 'numero', 'moeda', 'telefone', 'email', 'link', 'cpf_cnpj', 'declaracao'];
@@ -159,26 +160,28 @@ export function CamposDasBases() {
   return (
     <Grupo titulo="Campos que o escritório guarda em cada cliente e em cada processo">
       <Abas opcoes={[{ id: 'cliente' as AlvoBase, rotulo: 'Clientes' }, { id: 'processo' as AlvoBase, rotulo: 'Processos' }]} valor={alvo} onChange={setAlvo} />
-      {erro && <div className="k-aviso my-3" data-tom="urgente">{erro}</div>}
-      <ul className="my-3 space-y-1 text-sm">
-        {campos.map((c) => (
-          <li key={c.id} className="flex items-center gap-2">
-            <span className={c.ativo ? '' : 'line-through opacity-60'}>{c.rotulo}</span>
-            <span className="text-[13px] opacity-70">{NOMES_TIPOS[c.tipo]}{c.opcoes.lista ? ` (${c.opcoes.lista.length} opções)` : ''}</span>
-            <Botao onClick={() => void basesApi.atualizarCampo(c.id, { ativo: !c.ativo }).then(carregar).catch((e) => setErro(falhou(e)))}>{c.ativo ? 'Desativar' : 'Reativar'}</Botao>
-          </li>
-        ))}
-        {!campos.length && <li className="text-[13px]">Nenhum campo criado ainda.</li>}
-      </ul>
-      <div className="flex flex-wrap items-end gap-3">
-        <label className="text-[13px]">Nome do campo<input className="k-input block" value={rotulo} onChange={(e) => setRotulo(e.target.value)} /></label>
-        <label className="text-[13px]">Tipo
-          <select className="k-input block" value={tipo} onChange={(e) => setTipo(e.target.value as TipoCampo)}>{TIPOS_BASE.concat(['opcoes']).filter((t, i, a) => a.indexOf(t) === i).map((t) => <option key={t} value={t}>{NOMES_TIPOS[t]}</option>)}</select>
-        </label>
-        {TIPOS_COM_LISTA.includes(tipo) && <label className="text-[13px]">Opções (uma por linha)<textarea className="k-textarea block" rows={3} value={lista} onChange={(e) => setLista(e.target.value)} /></label>}
-        <Botao escuro disabled={!rotulo.trim()} onClick={() => void criar()}>Criar campo</Botao>
-      </div>
-      <p className="text-[13px] mt-3">Para trazer de uma vez os campos do escritório (com as listas de opções), use “Importar modelo” na tela de quadros: o arquivo do modelo pode ter campos de cliente e de processo.</p>
+      <TrocaSuave chave={alvo}>
+        {erro && <div className="k-aviso my-3" data-tom="urgente">{erro}</div>}
+        <ul className="my-3 space-y-1 text-sm">
+          {campos.map((c) => (
+            <li key={c.id} className="flex items-center gap-2">
+              <span className={c.ativo ? '' : 'line-through opacity-60'}>{c.rotulo}</span>
+              <span className="text-[13px] opacity-70">{NOMES_TIPOS[c.tipo]}{c.opcoes.lista ? ` (${c.opcoes.lista.length} opções)` : ''}</span>
+              <Botao onClick={() => void basesApi.atualizarCampo(c.id, { ativo: !c.ativo }).then(carregar).catch((e) => setErro(falhou(e)))}>{c.ativo ? 'Desativar' : 'Reativar'}</Botao>
+            </li>
+          ))}
+          {!campos.length && <li className="text-[13px]">Nenhum campo criado ainda.</li>}
+        </ul>
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="text-[13px]">Nome do campo<input className="k-input block" value={rotulo} onChange={(e) => setRotulo(e.target.value)} /></label>
+          <label className="text-[13px]">Tipo
+            <select className="k-input block" value={tipo} onChange={(e) => setTipo(e.target.value as TipoCampo)}>{TIPOS_BASE.concat(['opcoes']).filter((t, i, a) => a.indexOf(t) === i).map((t) => <option key={t} value={t}>{NOMES_TIPOS[t]}</option>)}</select>
+          </label>
+          {TIPOS_COM_LISTA.includes(tipo) && <label className="text-[13px]">Opções (uma por linha)<textarea className="k-textarea block" rows={3} value={lista} onChange={(e) => setLista(e.target.value)} /></label>}
+          <Botao escuro disabled={!rotulo.trim()} onClick={() => void criar()}>Criar campo</Botao>
+        </div>
+        <p className="text-[13px] mt-3">Para trazer de uma vez os campos do escritório (com as listas de opções), use “Importar modelo” na tela de quadros: o arquivo do modelo pode ter campos de cliente e de processo.</p>
+      </TrocaSuave>
     </Grupo>
   );
 }

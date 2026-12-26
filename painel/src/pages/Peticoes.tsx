@@ -11,6 +11,7 @@ import { peticoesApi, type Peticao } from '../lib/api-peticoes';
 import { CartaoPeticao, ConfirmarProtocolo, EditorPeticao } from '../components/Peticionar';
 import { confirmar as querMesmo } from '../ui/perguntas';
 import { useAba } from '../lib/endereco';
+import { TrocaSuave } from '../ui/troca';
 
 type Aba = 'pendentes' | 'protocoladas';
 const mensagem = (e: unknown, padrao: string) => (e instanceof ErroApi || e instanceof Error ? e.message : padrao);
@@ -79,25 +80,27 @@ export function PaginaPeticoes({ sessao, embutida }: { sessao: SessaoRito; embut
         </section>
       )}
 
-      {lista === null && erro ? <FalhaAoCarregar oQue="as petições" onTentar={() => void carregar()} /> : lista === null ? (
-        <p className="flex items-center gap-2 text-[13px] text-apoio"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Carregando…</p>
-      ) : lista.length === 0 ? (
-        <section className="k-cartao p-6 text-center text-sm text-apoio">
-          {aba === 'pendentes' ? 'Nenhuma petição esperando. Para começar, abra um processo e use “Nova petição” no cartão Peticionar.' : 'Nenhuma petição protocolada nos últimos 60 dias.'}
-        </section>
-      ) : grupos.map((g) => (
-        <section key={g.titulo ?? 'todas'} className="k-cartao space-y-3 p-5">
-          {g.titulo && <h2 className="text-sm font-semibold text-tinta">{g.titulo} <span className="font-normal text-apoio">({g.itens.length})</span></h2>}
-          {g.itens.map((p) => (
-            <div key={p.id} className="border-t border-linha pt-3 first:border-0 first:pt-0">
-              <CartaoPeticao p={p} advogado={advogado} aprova={sessao.permissoes.aprova} onAprovada={() => void carregar()} mostrarProcesso onErro={setErro}
-                onEditar={() => { setAviso(null); setEditando(p); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
-                onApagar={() => void apagar(p)}
-                onProtocolar={() => { setAviso(null); setErro(null); setConfirmar(p.id); }} />
-            </div>
-          ))}
-        </section>
-      ))}
+      <TrocaSuave chave={aba} className="space-y-4">
+        {lista === null && erro ? <FalhaAoCarregar oQue="as petições" onTentar={() => void carregar()} /> : lista === null ? (
+          <p className="flex items-center gap-2 text-[13px] text-apoio"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Carregando…</p>
+        ) : lista.length === 0 ? (
+          <section className="k-cartao p-6 text-center text-sm text-apoio">
+            {aba === 'pendentes' ? 'Nenhuma petição esperando. Para começar, abra um processo e use “Nova petição” no cartão Peticionar.' : 'Nenhuma petição protocolada nos últimos 60 dias.'}
+          </section>
+        ) : grupos.map((g) => (
+          <section key={g.titulo ?? 'todas'} className="k-cartao space-y-3 p-5">
+            {g.titulo && <h2 className="text-sm font-semibold text-tinta">{g.titulo} <span className="font-normal text-apoio">({g.itens.length})</span></h2>}
+            {g.itens.map((p) => (
+              <div key={p.id} className="border-t border-linha pt-3 first:border-0 first:pt-0">
+                <CartaoPeticao p={p} advogado={advogado} aprova={sessao.permissoes.aprova} onAprovada={() => void carregar()} mostrarProcesso onErro={setErro}
+                  onEditar={() => { setAviso(null); setEditando(p); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+                  onApagar={() => void apagar(p)}
+                  onProtocolar={() => { setAviso(null); setErro(null); setConfirmar(p.id); }} />
+              </div>
+            ))}
+          </section>
+        ))}
+      </TrocaSuave>
 
       {confirmar && (
         <ConfirmarProtocolo peticaoId={confirmar} onFechar={() => { setConfirmar(null); void carregar(); }}

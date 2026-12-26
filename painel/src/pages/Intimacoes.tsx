@@ -54,6 +54,7 @@ import { ConsultarAgora, RelatorioDasConsultas } from './Monitoramento';
 import { trocarNoEndereco, useAba, useItem, useVer } from '../lib/endereco';
 import { confirmar } from '../ui/perguntas';
 import { explicaRecesso, juntarDiasVazios } from '../lib/publicacoes-dias';
+import { TrocaSuave } from '../ui/troca';
 // ---------------------------------------------------------------- estilos (mesmos das outras páginas)
 const campoCls = 'k-input';
 const botaoPrimario = 'k-botao k-botao-escuro k-botao-mini';
@@ -134,31 +135,35 @@ export function PaginaIntimacoes({ sessao, buscaGlobal }: { sessao: SessaoRito; 
       {aviso && <div className="k-aviso" data-tom="ok">{aviso}</div>}
       {erro && <div className="k-aviso" data-tom="urgente">{erro}</div>}
 
-      {aba === 'publicacoes' && (
-        <>
-          <Chips
-            opcoes={[
-              { id: 'linha', rotulo: 'Dia a dia' },
-              ...(podeAdvogar ? [{ id: 'conferencia' as const, rotulo: 'Conferência entre fontes' }] : []),
-              { id: 'nomes', rotulo: 'Nomes de clientes' },
-            ]}
-            valor={visao}
-            onChange={setVisao}
-          />
-          {visao === 'linha' && <AbaIntimacoes vigia={vigia} podeAdvogar={podeAdvogar} buscaGlobal={buscaGlobal} setAviso={setAviso} setErro={setErro} />}
-          {visao === 'conferencia' && podeAdvogar && <PainelConferencia setAviso={setAviso} setErro={setErro} />}
-          {visao === 'nomes' && <AbaTermos gestao={false} podeAdvogar={podeAdvogar} buscaGlobal={buscaGlobal} setAviso={setAviso} setErro={setErro} />}
-        </>
-      )}
-      {aba === 'consultar' && podeAdvogar && (
-        <>
-          <ConsultarAgora setAviso={setAviso} setErro={setErro} />
-          <Grupo titulo="Consulta avulsa no DJEN">
-            <AbaConsulta buscaGlobal={buscaGlobal} setErro={setErro} />
-          </Grupo>
-        </>
-      )}
-      {aba === 'relatorio' && podeAdvogar && <RelatorioDasConsultas setErro={setErro} />}
+      <TrocaSuave chave={aba} className="space-y-5">
+        {aba === 'publicacoes' && (
+          <>
+            <Chips
+              opcoes={[
+                { id: 'linha', rotulo: 'Dia a dia' },
+                ...(podeAdvogar ? [{ id: 'conferencia' as const, rotulo: 'Conferência entre fontes' }] : []),
+                { id: 'nomes', rotulo: 'Nomes de clientes' },
+              ]}
+              valor={visao}
+              onChange={setVisao}
+            />
+            <TrocaSuave chave={visao} className="space-y-5">
+              {visao === 'linha' && <AbaIntimacoes vigia={vigia} podeAdvogar={podeAdvogar} buscaGlobal={buscaGlobal} setAviso={setAviso} setErro={setErro} />}
+              {visao === 'conferencia' && podeAdvogar && <PainelConferencia setAviso={setAviso} setErro={setErro} />}
+              {visao === 'nomes' && <AbaTermos gestao={false} podeAdvogar={podeAdvogar} buscaGlobal={buscaGlobal} setAviso={setAviso} setErro={setErro} />}
+            </TrocaSuave>
+          </>
+        )}
+        {aba === 'consultar' && podeAdvogar && (
+          <>
+            <ConsultarAgora setAviso={setAviso} setErro={setErro} />
+            <Grupo titulo="Consulta avulsa no DJEN">
+              <AbaConsulta buscaGlobal={buscaGlobal} setErro={setErro} />
+            </Grupo>
+          </>
+        )}
+        {aba === 'relatorio' && podeAdvogar && <RelatorioDasConsultas setErro={setErro} />}
+      </TrocaSuave>
     </div>
   );
 }
@@ -187,9 +192,11 @@ export function ConfiguracoesTribunais({ sessao }: { sessao: SessaoRito }) {
           valor={aba}
           onChange={(v) => { setAba(v); setAviso(null); setErro(null); }}
         />
-        {aba === 'oabs' && <AbaOabs sessao={sessao} buscaGlobal="" setAviso={setAviso} setErro={setErro} />}
-        {aba === 'termos' && <AbaTermos gestao podeAdvogar={sessao.permissoes.advogado} buscaGlobal="" setAviso={setAviso} setErro={setErro} />}
-        {aba === 'fontes' && <PainelFontes setAviso={setAviso} setErro={setErro} />}
+        <TrocaSuave chave={aba} className="space-y-4">
+          {aba === 'oabs' && <AbaOabs sessao={sessao} buscaGlobal="" setAviso={setAviso} setErro={setErro} />}
+          {aba === 'termos' && <AbaTermos gestao podeAdvogar={sessao.permissoes.advogado} buscaGlobal="" setAviso={setAviso} setErro={setErro} />}
+          {aba === 'fontes' && <PainelFontes setAviso={setAviso} setErro={setErro} />}
+        </TrocaSuave>
       </>
     )}</ComAvisos>
   );

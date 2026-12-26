@@ -104,6 +104,7 @@ import { PaginaPeticoes } from './Peticoes';
 import { abrirItem, fecharItem, useItem, useAba } from '../lib/endereco';
 import { confirmar, avisar as avisarNaJanela, perguntar } from '../ui/perguntas';
 import { pedirNovaPeca } from '../components/NovaPeca';
+import { TrocaSuave } from '../ui/troca';
 const SITUACOES: Record<SituacaoPeca, string> = {
   rascunho: 'Rascunho', revisao: 'Em revisão', pronta: 'Pronta', protocolada: 'Protocolada', arquivada: 'Arquivada',
 };
@@ -809,58 +810,60 @@ function Editor(props: {
               ))}
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 text-sm">
-              {aba === 'campos' && (
-                <PainelCampos
-                  campos={campos}
-                  preenchidos={preenchidos}
-                  processo={carregada?.numero_cnj ?? null}
-                  cliente={carregada?.cliente_nome ?? null}
-                  podePreencherDoProcesso={!!(carregada?.processo_id || carregada?.cliente_id)}
-                  onAplicar={preencherCampo}
-                  onAplicarTodos={preencherVarios}
-                  onIr={irAoCampo}
-                  onPreencherDoProcesso={() => void preencherDeNovo()}
-                />
-              )}
-              {aba === 'leis' && (
-                <div className="space-y-4">
-                  <ConferirCitacoes folha={folha} onIr={irPara} />
-                  <BuscarLeis onCitar={citar} />
-                </div>
-              )}
-              {aba === 'versoes' && (
-                <div>
-                  <p className="mb-2 text-[13px] text-apoio">O Rito guarda uma versão a cada 5 minutos de edição e sempre que outra pessoa edita.</p>
-                  {!versoes?.length ? <p className="text-[13px] text-apoio">Ainda não há versões anteriores.</p> : versoes.map((v) => (
-                    <div key={v.versao} className="flex items-center justify-between gap-2 border-t border-linha py-2">
-                      <span className="text-[13px]"><b>v{v.versao}</b> <span className="text-apoio">{quando(v.criado_em)}{v.autor ? ` · ${v.autor}` : ''}</span></span>
-                      <button type="button" className={botaoSecundario} onClick={() => void restaurar(v.versao)}>Restaurar</button>
-                    </div>
-                  ))}
-                </div>
-              )}
-              {aba === 'formato' && <Formato key={JSON.stringify(config)} config={config} padrao={props.padrao} podeFormatar={props.podeFormatar} onSalvar={salvarFormato} />}
-              {aba === 'modelo' && (
-                <div className="space-y-2">
-                  <label className="block text-[13px] font-medium text-apoio">Salvar como modelo do escritório
-                    <input value={nomeModelo} onChange={(e) => setNomeModelo(e.target.value)} placeholder={titulo} maxLength={120} className={`${campoCls} mt-1`} />
-                  </label>
-                  <button type="button" className={botaoPrimario} onClick={() => void salvarModelo()}>Salvar como modelo novo</button>
-                  {meusModelos.length > 0 && (
-                    <div className="space-y-1.5 border-t border-linha pt-3">
-                      <label className="block text-[13px] font-medium text-apoio">Ou atualizar um modelo que já existe
-                        <select value={modeloAlvo} onChange={(e) => setModeloAlvo(e.target.value)} className={`${campoCls} mt-1`}>
-                          <option value="">Escolha o modelo</option>
-                          {meusModelos.map((m) => <option key={String(m.id)} value={String(m.id)}>{m.nome}</option>)}
-                        </select>
-                      </label>
-                      <button type="button" className={botaoSecundario} disabled={!modeloAlvo} onClick={() => void atualizarModelo()}>Atualizar modelo com esta peça</button>
-                    </div>
-                  )}
-                  <p className="text-[13px] text-apoio">Dica: antes de salvar, troque os dados do caso por campos (botão <Braces className="inline w-3 h-3" /> na barra), como “Nome do cliente” ou “Número do processo”.</p>
-                  <button type="button" className={`${botaoSecundario} mt-4`} onClick={() => void arquivar()}>Arquivar esta peça</button>
-                </div>
-              )}
+              <TrocaSuave chave={aba}>
+                {aba === 'campos' && (
+                  <PainelCampos
+                    campos={campos}
+                    preenchidos={preenchidos}
+                    processo={carregada?.numero_cnj ?? null}
+                    cliente={carregada?.cliente_nome ?? null}
+                    podePreencherDoProcesso={!!(carregada?.processo_id || carregada?.cliente_id)}
+                    onAplicar={preencherCampo}
+                    onAplicarTodos={preencherVarios}
+                    onIr={irAoCampo}
+                    onPreencherDoProcesso={() => void preencherDeNovo()}
+                  />
+                )}
+                {aba === 'leis' && (
+                  <div className="space-y-4">
+                    <ConferirCitacoes folha={folha} onIr={irPara} />
+                    <BuscarLeis onCitar={citar} />
+                  </div>
+                )}
+                {aba === 'versoes' && (
+                  <div>
+                    <p className="mb-2 text-[13px] text-apoio">O Rito guarda uma versão a cada 5 minutos de edição e sempre que outra pessoa edita.</p>
+                    {!versoes?.length ? <p className="text-[13px] text-apoio">Ainda não há versões anteriores.</p> : versoes.map((v) => (
+                      <div key={v.versao} className="flex items-center justify-between gap-2 border-t border-linha py-2">
+                        <span className="text-[13px]"><b>v{v.versao}</b> <span className="text-apoio">{quando(v.criado_em)}{v.autor ? ` · ${v.autor}` : ''}</span></span>
+                        <button type="button" className={botaoSecundario} onClick={() => void restaurar(v.versao)}>Restaurar</button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {aba === 'formato' && <Formato key={JSON.stringify(config)} config={config} padrao={props.padrao} podeFormatar={props.podeFormatar} onSalvar={salvarFormato} />}
+                {aba === 'modelo' && (
+                  <div className="space-y-2">
+                    <label className="block text-[13px] font-medium text-apoio">Salvar como modelo do escritório
+                      <input value={nomeModelo} onChange={(e) => setNomeModelo(e.target.value)} placeholder={titulo} maxLength={120} className={`${campoCls} mt-1`} />
+                    </label>
+                    <button type="button" className={botaoPrimario} onClick={() => void salvarModelo()}>Salvar como modelo novo</button>
+                    {meusModelos.length > 0 && (
+                      <div className="space-y-1.5 border-t border-linha pt-3">
+                        <label className="block text-[13px] font-medium text-apoio">Ou atualizar um modelo que já existe
+                          <select value={modeloAlvo} onChange={(e) => setModeloAlvo(e.target.value)} className={`${campoCls} mt-1`}>
+                            <option value="">Escolha o modelo</option>
+                            {meusModelos.map((m) => <option key={String(m.id)} value={String(m.id)}>{m.nome}</option>)}
+                          </select>
+                        </label>
+                        <button type="button" className={botaoSecundario} disabled={!modeloAlvo} onClick={() => void atualizarModelo()}>Atualizar modelo com esta peça</button>
+                      </div>
+                    )}
+                    <p className="text-[13px] text-apoio">Dica: antes de salvar, troque os dados do caso por campos (botão <Braces className="inline w-3 h-3" /> na barra), como “Nome do cliente” ou “Número do processo”.</p>
+                    <button type="button" className={`${botaoSecundario} mt-4`} onClick={() => void arquivar()}>Arquivar esta peça</button>
+                  </div>
+                )}
+              </TrocaSuave>
             </div>
           </aside>
         )}

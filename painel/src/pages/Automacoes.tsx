@@ -10,6 +10,7 @@ import { Abas, Botao, Campo, Modal, Pilula, Vazio } from '../ui/kit';
 import { mensagem } from '../components/fluxos/Modais';
 import { confirmar } from '../ui/perguntas';
 import { fusoDoEscritorio } from '../lib/format';
+import { TrocaSuave } from '../ui/troca';
 
 const DIAS_SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 const OPERADORES: Record<string, string> = {
@@ -74,77 +75,79 @@ export function AbaAutomacoes({ detalhe }: { detalhe: DetalheFluxo }) {
       </div>
       {erro && <div className="k-modal-erro" role="alert">{erro}</div>}
 
-      {parte === 'lista' && (
-        <>
-          {!lista.length && <Vazio titulo="Nenhuma automação neste quadro">Crie regras como: quando o cartão entrar em uma fase, criar uma tarefa.</Vazio>}
-          {lista.map((a) => (
-            <div key={a.id} className="fx-item">
-              <div>
-                <b>{a.nome}</b>
-                <small>
-                  Quando: {opcoes.gatilhos[a.gatilho.tipo]} · {a.acoes.length} {a.acoes.length === 1 ? 'ação' : 'ações'}
-                  {a.ultima_execucao ? ` · última vez ${quando(a.ultima_execucao.criado_em)}` : ' · ainda não rodou'}
-                </small>
+      <TrocaSuave chave={parte}>
+        {parte === 'lista' && (
+          <>
+            {!lista.length && <Vazio titulo="Nenhuma automação neste quadro">Crie regras como: quando o cartão entrar em uma fase, criar uma tarefa.</Vazio>}
+            {lista.map((a) => (
+              <div key={a.id} className="fx-item">
+                <div>
+                  <b>{a.nome}</b>
+                  <small>
+                    Quando: {opcoes.gatilhos[a.gatilho.tipo]} · {a.acoes.length} {a.acoes.length === 1 ? 'ação' : 'ações'}
+                    {a.ultima_execucao ? ` · última vez ${quando(a.ultima_execucao.criado_em)}` : ' · ainda não rodou'}
+                  </small>
+                </div>
+                {!!a.erros && <Pilula tom="urgente">{a.erros} {a.erros === 1 ? 'erro' : 'erros'} em 7 dias</Pilula>}
+                <Pilula tom={a.ativa ? 'ok' : 'suave'}>{a.ativa ? 'Ligada' : 'Desligada'}</Pilula>
+                {(opcoes.responsavel || !a.so_responsavel) && (
+                  <span className="fx-linha">
+                    <Botao onClick={() => tentar(() => automacoesApi.atualizar(a.id, { ativa: !a.ativa }))}>{a.ativa ? 'Desligar' : 'Ligar'}</Botao>
+                    <Botao icone={Pencil} aria-label={`Editar ${a.nome}`} onClick={() => setEditando(a)}>Editar</Botao>
+                    <Botao icone={Trash2} aria-label={`Apagar ${a.nome}`} onClick={() => {
+                      void confirmar({ titulo: `Apagar a automação “${a.nome}”?`, texto: 'A automação e o registro do que ela já fez são apagados.', botao: 'Apagar' }).then((ok) => { if (ok) tentar(() => automacoesApi.apagar(a.id)); });
+                    }}>Apagar</Botao>
+                  </span>
+                )}
               </div>
-              {!!a.erros && <Pilula tom="urgente">{a.erros} {a.erros === 1 ? 'erro' : 'erros'} em 7 dias</Pilula>}
-              <Pilula tom={a.ativa ? 'ok' : 'suave'}>{a.ativa ? 'Ligada' : 'Desligada'}</Pilula>
-              {(opcoes.responsavel || !a.so_responsavel) && (
-                <span className="fx-linha">
-                  <Botao onClick={() => tentar(() => automacoesApi.atualizar(a.id, { ativa: !a.ativa }))}>{a.ativa ? 'Desligar' : 'Ligar'}</Botao>
-                  <Botao icone={Pencil} aria-label={`Editar ${a.nome}`} onClick={() => setEditando(a)}>Editar</Botao>
-                  <Botao icone={Trash2} aria-label={`Apagar ${a.nome}`} onClick={() => {
-                    void confirmar({ titulo: `Apagar a automação “${a.nome}”?`, texto: 'A automação e o registro do que ela já fez são apagados.', botao: 'Apagar' }).then((ok) => { if (ok) tentar(() => automacoesApi.apagar(a.id)); });
-                  }}>Apagar</Botao>
-                </span>
-              )}
-            </div>
-          ))}
-        </>
-      )}
-
-      {parte === 'registro' && (
-        <>
-          {!execucoes.length && <Vazio titulo="Nada foi executado ainda" />}
-          {execucoes.map((e) => (
-            <div key={e.id} className="fx-item">
-              <div>
-                <b>{e.automacao_nome}</b>{e.card_titulo ? ` · ${e.card_titulo}` : ''}
-                <small>{quando(e.criado_em)}{e.situacao === 'aguardando' ? ` · continua em ${quando(e.rodar_em)}` : ''}</small>
-                {e.passos.map((p, n) => <small key={n}>{p.ok === false ? '✕' : '✓'} {p.texto}</small>)}
-                {e.situacao === 'ignorada' && e.erro && <small>{e.erro}</small>}
-              </div>
-              <Pilula tom={SITUACOES[e.situacao][1]}>{SITUACOES[e.situacao][0]}</Pilula>
-              {['ok', 'erro', 'ignorada'].includes(e.situacao) && (
-                <Botao icone={RotateCw} onClick={() => {
-                  void (e.situacao === 'erro' ? Promise.resolve(true) : confirmar({ titulo: 'Rodar de novo?', texto: 'Todas as ações desta automação se repetem.', botao: 'Rodar de novo' }))
-                    .then((ok) => { if (ok) tentar(() => automacoesApi.rodarDeNovo(e.id)); });
-                }}>Rodar de novo</Botao>
-              )}
-            </div>
-          ))}
-        </>
-      )}
-
-      {parte === 'numeros' && (
-        <>
-          <p className="k-campo-dica" style={{ marginBottom: 12 }}>
-            Só os números marcados aqui enviam mensagem por automação, e apenas para quem já escreveu para eles. Deixe o seu número pessoal desmarcado.
-          </p>
-          {!opcoes.numeros.length && <Vazio titulo="Nenhum número de WhatsApp cadastrado" />}
-          <div className="fx-opcoes" data-vertical="true">
-            {opcoes.numeros.map((n) => (
-              <label key={n.id}>
-                <input type="checkbox" checked={n.envia_automacao} onChange={(e) => {
-                  const liberar = e.target.checked;
-                  void (!liberar ? Promise.resolve(true) : confirmar({ titulo: `Liberar o número “${n.nome}”?`, texto: 'As automações passam a enviar mensagens por ele, sem ninguém clicar.', botao: 'Liberar' }))
-                    .then((ok) => { if (ok) tentar(() => automacoesApi.liberarNumero(n.id, liberar)); });
-                }} />
-                {n.nome}{n.ativo ? '' : ' (desligado)'}
-              </label>
             ))}
-          </div>
-        </>
-      )}
+          </>
+        )}
+
+        {parte === 'registro' && (
+          <>
+            {!execucoes.length && <Vazio titulo="Nada foi executado ainda" />}
+            {execucoes.map((e) => (
+              <div key={e.id} className="fx-item">
+                <div>
+                  <b>{e.automacao_nome}</b>{e.card_titulo ? ` · ${e.card_titulo}` : ''}
+                  <small>{quando(e.criado_em)}{e.situacao === 'aguardando' ? ` · continua em ${quando(e.rodar_em)}` : ''}</small>
+                  {e.passos.map((p, n) => <small key={n}>{p.ok === false ? '✕' : '✓'} {p.texto}</small>)}
+                  {e.situacao === 'ignorada' && e.erro && <small>{e.erro}</small>}
+                </div>
+                <Pilula tom={SITUACOES[e.situacao][1]}>{SITUACOES[e.situacao][0]}</Pilula>
+                {['ok', 'erro', 'ignorada'].includes(e.situacao) && (
+                  <Botao icone={RotateCw} onClick={() => {
+                    void (e.situacao === 'erro' ? Promise.resolve(true) : confirmar({ titulo: 'Rodar de novo?', texto: 'Todas as ações desta automação se repetem.', botao: 'Rodar de novo' }))
+                      .then((ok) => { if (ok) tentar(() => automacoesApi.rodarDeNovo(e.id)); });
+                  }}>Rodar de novo</Botao>
+                )}
+              </div>
+            ))}
+          </>
+        )}
+
+        {parte === 'numeros' && (
+          <>
+            <p className="k-campo-dica" style={{ marginBottom: 12 }}>
+              Só os números marcados aqui enviam mensagem por automação, e apenas para quem já escreveu para eles. Deixe o seu número pessoal desmarcado.
+            </p>
+            {!opcoes.numeros.length && <Vazio titulo="Nenhum número de WhatsApp cadastrado" />}
+            <div className="fx-opcoes" data-vertical="true">
+              {opcoes.numeros.map((n) => (
+                <label key={n.id}>
+                  <input type="checkbox" checked={n.envia_automacao} onChange={(e) => {
+                    const liberar = e.target.checked;
+                    void (!liberar ? Promise.resolve(true) : confirmar({ titulo: `Liberar o número “${n.nome}”?`, texto: 'As automações passam a enviar mensagens por ele, sem ninguém clicar.', botao: 'Liberar' }))
+                      .then((ok) => { if (ok) tentar(() => automacoesApi.liberarNumero(n.id, liberar)); });
+                  }} />
+                  {n.nome}{n.ativo ? '' : ' (desligado)'}
+                </label>
+              ))}
+            </div>
+          </>
+        )}
+      </TrocaSuave>
 
       {segredos && (
         <Modal titulo="Guarde agora: não aparece de novo" onFechar={() => setSegredos(null)}>

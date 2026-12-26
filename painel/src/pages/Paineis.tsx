@@ -10,6 +10,7 @@ import { Abas, Botao, Chips, GraficoHastes, Kpi, Legenda, Pagina, Ranking, Topo 
 import { AbaJurimetria, Barras, CartoesAtencao, Lista, Quadro, nomeMes, numero, type Item } from './JurimetriaJuridica';
 import { useAba } from '../lib/endereco';
 import { useDestinos } from '../components/Destinos';
+import { TrocaSuave } from '../ui/troca';
 
 type Aba = 'juridico' | 'comercial' | 'uso' | 'meu';
 
@@ -281,12 +282,12 @@ export function PaginaPaineis() {
       <Abas valor={aba} onChange={(a) => { setAba(a); setErro(null); }}
         opcoes={[{ id: 'juridico', rotulo: 'Jurídico' }, { id: 'comercial', rotulo: 'Comercial' }, { id: 'uso', rotulo: 'Uso' }, { id: 'meu', rotulo: 'Meu painel' }]} />
       {erro && <div className="k-aviso" data-tom="alerta">{erro}</div>}
-      <div className="mt-4">
-        {aba === 'juridico' && <AbaJurimetria setErro={setErro} />}
-        {aba === 'comercial' && <AbaComercial />}
-        {aba === 'uso' && <AbaUso />}
-        {aba === 'meu' && <AbaMeuPainel setErro={setErro} />}
-      </div>
+      <TrocaSuave chave={aba} className="mt-4">
+          {aba === 'juridico' && <AbaJurimetria setErro={setErro} />}
+          {aba === 'comercial' && <AbaComercial />}
+          {aba === 'uso' && <AbaUso />}
+          {aba === 'meu' && <AbaMeuPainel setErro={setErro} />}
+      </TrocaSuave>
     </Pagina>
   );
 }

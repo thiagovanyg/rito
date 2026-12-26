@@ -36,6 +36,7 @@ import {
 import { confirmar } from '../ui/perguntas';
 import { fusoDoEscritorio } from '../lib/format';
 import { useAba } from '../lib/endereco';
+import { TrocaSuave } from '../ui/troca';
 
 // ---------------------------------------------------------------- estilos e utilidades
 const campoCls = 'k-input';
@@ -229,9 +230,11 @@ export function ConfigWhatsApp({ sessao, abaInicial = 'conexao', so }: { sessao:
         </Alerta>
       )}
 
-      {aba === 'conexao' && (ehDono ? <PaginaConexoesCanais embutido /> : <SoDono />)}
-      {aba === 'secretaria' && <AbaSecretaria ehDono={ehDono} onOk={ok} onErro={falhou} />}
-      {aba === 'ia' && <AbaIa ehDono={ehDono} onOk={ok} onErro={falhou} onSalva={carregar} />}
+      <TrocaSuave chave={aba} className="space-y-4">
+        {aba === 'conexao' && (ehDono ? <PaginaConexoesCanais embutido /> : <SoDono />)}
+        {aba === 'secretaria' && <AbaSecretaria ehDono={ehDono} onOk={ok} onErro={falhou} />}
+        {aba === 'ia' && <AbaIa ehDono={ehDono} onOk={ok} onErro={falhou} onSalva={carregar} />}
+      </TrocaSuave>
     </div>
   );
 }

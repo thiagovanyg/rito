@@ -44,6 +44,7 @@ import { PaginaConfiguracoes } from './pages/Configuracoes';
 import { PaginaEquipeArea } from './pages/EquipeArea';
 import { PaginaPraFazer } from './pages/PraFazer';
 import { Pagina, Topo } from './ui/kit';
+import { TrocaSuave } from './ui/troca';
 import { ChipCronometro } from './components/ChipCronometro';
 import { PaginaCaso } from './pages/Caso';
 import { PaginaJurisprudencia } from './pages/Jurisprudencia';
@@ -572,81 +573,83 @@ export function App() {
         {/* Conteúdo da página */}
         <main key={versaoEquipe} className="flex-1 px-4 md:px-7 pb-28 md:pb-8 pt-2 max-w-[1440px] w-full mx-auto">
           <AbasDaArea abas={abas} atual={abaDaTela(tela)} onTrocar={irPara} />
-          {casoAberto !== null ? (
-            <PaginaCaso
-              sessao={sessao}
-              casoId={casoAberto}
-              onVoltar={() => setCasoAberto(null)}
-              onLancarHoras={lancarHoras}
-            />
-          ) : (
-            <>
-              {tela === 'radar' && (
-                <Inicio
-                  sessao={sessao}
-                  buscaGlobal={busca}
-                  onIrPara={irPara}
-                  onAtualizarResumo={atualizarDaTela}
-                />
-              )}
-              {tela === 'prazos' && <PaginaPraFazer sessao={sessao} onAtualizarResumo={atualizarDaTela} />}
-              {tela === 'tarefas' && <PaginaTarefas sessao={sessao} buscaGlobal={busca} />}
-              {(tela === 'pecas' || tela === 'peticoes' || tela === 'modelos') && <Pagina><PaginaPecas key={tela} sessao={sessao} buscaGlobal={busca} inicial={tela} /></Pagina>}
-              {tela === 'intimacoes' && <Pagina><PaginaIntimacoes sessao={sessao} buscaGlobal={busca} /></Pagina>}
-              {tela === 'procedimentos' && <PaginaProcedimentos sessao={sessao} />}
-              {tela === 'quadros' && <PaginaQuadros sessao={sessao} />}
-              {tela === 'agenda' && <PaginaAgenda sessao={sessao} buscaGlobal={busca} />}
-              {tela === 'agentes' && <Pagina><PaginaAgentes sessao={sessao} /></Pagina>}
-              {tela === 'jurisprudencia' && <Pagina><PaginaJurisprudencia sessao={sessao} /></Pagina>}
-              {tela === 'bases' && <Pagina><Topo titulo="Buscar pela OAB" /><BuscaPorOab /></Pagina>}
-              {tela === 'assistente' && <Pagina><PaginaAssistente key={tela} sessao={sessao} /></Pagina>}
-              {tela === 'ia-assistente' && <Pagina><PaginaAssistente key={tela} sessao={sessao} parte="configurar" /></Pagina>}
-              {tela === 'ia-atendimento' && <Pagina><Topo titulo="IA do assistente" /><ConfigWhatsApp sessao={sessao} so={['ia']} abaInicial="ia" /></Pagina>}
-              {(tela === 'whatsapp' || tela === 'atendimento-whatsapp') && (
-                <PaginaWhatsApp sessao={sessao} onAtualizarResumo={atualizarDaTela} />
-              )}
-              {(tela === 'configuracoes' || tela === 'pedagio') && <PaginaConfiguracoes key="geral" sessao={sessao} onSessao={setSessao} />}
-              {tela === 'conta' && <PaginaConfiguracoes key="conta" modo="conta" sessao={sessao} onSessao={setSessao} />}
-              {(tela === 'integracoes' || tela === 'conexoes') && (
-                <PaginaConfiguracoes key="integracoes" modo="integracoes" sessao={sessao} destinoWhatsapp={destinoConfig} onSessao={setSessao} />
-              )}
-              {(tela === 'equipes' || tela === 'equipe' || tela === 'auditoria' || tela === 'cargos') && <PaginaEquipeArea sessao={sessao} secao={tela} />}
-              {tela === 'chat' && <PaginaChatEquipe sessao={sessao} onLidas={atualizarChat} />}
-              {tela === 'processos' && (
-                <PaginaProcessos
-                  sessao={sessao}
-                  buscaGlobal={busca}
-                  onAtualizarResumo={atualizarDaTela}
-                  onAbrirCaso={setCasoAberto}
-                  onLancarHoras={lancarHoras}
-                />
-              )}
-              {(tela === 'clientes' || tela === 'contatos' || tela === 'documentos' || tela === 'drive' || tela === 'campanhas') && (
-                <ComDestinos sessao={sessao}><PaginaClientes
-                  key={tela}
-                  abaInicial={tela === 'drive' ? 'documentos' : tela}
-                  noDrive={tela === 'drive'}
-                  sessao={sessao}
-                  buscaGlobal={busca}
-                  onAtualizarResumo={atualizarDaTela}
-                  onAbrirCaso={setCasoAberto}
-                /></ComDestinos>
-              )}
-              {(tela === 'financeiro' || tela === 'horas' || tela === 'despesas' || tela === 'honorarios' || tela === 'faturamento' || tela === 'recebimentos') && (
-                <PaginaFinanceiro
-                  sessao={sessao}
-                  filtroInicial={FILTRO_FIN[tela] || 'tudo'}
-                  acaoInicial={acaoFin}
-                  onAbrirCliente={(id) => abrirItem('cliente', id, 'clientes')}
-                  cliente={clienteDosContratos}
-                  onAbrirContratos={(cliente) => irPara('honorarios', cliente)}
-                />
-              )}
-              {tela === 'relatorios' && <ComDestinos sessao={sessao}><PaginaRelatorios sessao={sessao} /></ComDestinos>}
-              {tela === 'jurimetria' && <ComDestinos sessao={sessao}><Pagina><PaginaJurimetria /></Pagina></ComDestinos>}
-              {tela === 'paineis' && <ComDestinos sessao={sessao}><PaginaPaineis /></ComDestinos>}
-            </>
-          )}
+          <TrocaSuave chave={casoAberto !== null ? `caso:${casoAberto}` : tela}>
+            {casoAberto !== null ? (
+              <PaginaCaso
+                sessao={sessao}
+                casoId={casoAberto}
+                onVoltar={() => setCasoAberto(null)}
+                onLancarHoras={lancarHoras}
+              />
+            ) : (
+              <>
+                {tela === 'radar' && (
+                  <Inicio
+                    sessao={sessao}
+                    buscaGlobal={busca}
+                    onIrPara={irPara}
+                    onAtualizarResumo={atualizarDaTela}
+                  />
+                )}
+                {tela === 'prazos' && <PaginaPraFazer sessao={sessao} onAtualizarResumo={atualizarDaTela} />}
+                {tela === 'tarefas' && <PaginaTarefas sessao={sessao} buscaGlobal={busca} />}
+                {(tela === 'pecas' || tela === 'peticoes' || tela === 'modelos') && <Pagina><PaginaPecas key={tela} sessao={sessao} buscaGlobal={busca} inicial={tela} /></Pagina>}
+                {tela === 'intimacoes' && <Pagina><PaginaIntimacoes sessao={sessao} buscaGlobal={busca} /></Pagina>}
+                {tela === 'procedimentos' && <PaginaProcedimentos sessao={sessao} />}
+                {tela === 'quadros' && <PaginaQuadros sessao={sessao} />}
+                {tela === 'agenda' && <PaginaAgenda sessao={sessao} buscaGlobal={busca} />}
+                {tela === 'agentes' && <Pagina><PaginaAgentes sessao={sessao} /></Pagina>}
+                {tela === 'jurisprudencia' && <Pagina><PaginaJurisprudencia sessao={sessao} /></Pagina>}
+                {tela === 'bases' && <Pagina><Topo titulo="Buscar pela OAB" /><BuscaPorOab /></Pagina>}
+                {tela === 'assistente' && <Pagina><PaginaAssistente key={tela} sessao={sessao} /></Pagina>}
+                {tela === 'ia-assistente' && <Pagina><PaginaAssistente key={tela} sessao={sessao} parte="configurar" /></Pagina>}
+                {tela === 'ia-atendimento' && <Pagina><Topo titulo="IA do assistente" /><ConfigWhatsApp sessao={sessao} so={['ia']} abaInicial="ia" /></Pagina>}
+                {(tela === 'whatsapp' || tela === 'atendimento-whatsapp') && (
+                  <PaginaWhatsApp sessao={sessao} onAtualizarResumo={atualizarDaTela} />
+                )}
+                {(tela === 'configuracoes' || tela === 'pedagio') && <PaginaConfiguracoes key="geral" sessao={sessao} onSessao={setSessao} />}
+                {tela === 'conta' && <PaginaConfiguracoes key="conta" modo="conta" sessao={sessao} onSessao={setSessao} />}
+                {(tela === 'integracoes' || tela === 'conexoes') && (
+                  <PaginaConfiguracoes key="integracoes" modo="integracoes" sessao={sessao} destinoWhatsapp={destinoConfig} onSessao={setSessao} />
+                )}
+                {(tela === 'equipes' || tela === 'equipe' || tela === 'auditoria' || tela === 'cargos') && <PaginaEquipeArea sessao={sessao} secao={tela} />}
+                {tela === 'chat' && <PaginaChatEquipe sessao={sessao} onLidas={atualizarChat} />}
+                {tela === 'processos' && (
+                  <PaginaProcessos
+                    sessao={sessao}
+                    buscaGlobal={busca}
+                    onAtualizarResumo={atualizarDaTela}
+                    onAbrirCaso={setCasoAberto}
+                    onLancarHoras={lancarHoras}
+                  />
+                )}
+                {(tela === 'clientes' || tela === 'contatos' || tela === 'documentos' || tela === 'drive' || tela === 'campanhas') && (
+                  <ComDestinos sessao={sessao}><PaginaClientes
+                    key={tela}
+                    abaInicial={tela === 'drive' ? 'documentos' : tela}
+                    noDrive={tela === 'drive'}
+                    sessao={sessao}
+                    buscaGlobal={busca}
+                    onAtualizarResumo={atualizarDaTela}
+                    onAbrirCaso={setCasoAberto}
+                  /></ComDestinos>
+                )}
+                {(tela === 'financeiro' || tela === 'horas' || tela === 'despesas' || tela === 'honorarios' || tela === 'faturamento' || tela === 'recebimentos') && (
+                  <PaginaFinanceiro
+                    sessao={sessao}
+                    filtroInicial={FILTRO_FIN[tela] || 'tudo'}
+                    acaoInicial={acaoFin}
+                    onAbrirCliente={(id) => abrirItem('cliente', id, 'clientes')}
+                    cliente={clienteDosContratos}
+                    onAbrirContratos={(cliente) => irPara('honorarios', cliente)}
+                  />
+                )}
+                {tela === 'relatorios' && <ComDestinos sessao={sessao}><PaginaRelatorios sessao={sessao} /></ComDestinos>}
+                {tela === 'jurimetria' && <ComDestinos sessao={sessao}><Pagina><PaginaJurimetria /></Pagina></ComDestinos>}
+                {tela === 'paineis' && <ComDestinos sessao={sessao}><PaginaPaineis /></ComDestinos>}
+              </>
+            )}
+          </TrocaSuave>
         </main>
       </div>
 

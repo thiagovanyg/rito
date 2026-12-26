@@ -20,6 +20,7 @@ import { FalhaDeEnvio } from '../components/MidiaWhatsapp';
 import { confirmar } from '../ui/perguntas';
 import { useAba } from '../lib/endereco';
 import { fusoDoEscritorio } from '../lib/format';
+import { TrocaSuave } from '../ui/troca';
 
 const mensagem = (e: unknown, padrao: string) => (e instanceof ErroApi || e instanceof Error ? e.message : padrao);
 const quando = (iso: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: fusoDoEscritorio() }) : '');
@@ -94,13 +95,15 @@ export function PaginaAssistente({ sessao, parte = 'atendimento' }: { sessao: Se
         { id: 'config', rotulo: 'Configurar', icone: Settings2 },
       ]} />
       {erro && <p className="k-aviso" data-tom="urgente">{erro}</p>}
-      {aba === 'conversas' && <ConversasAssistente nomeAssistente={dados.config.nome} />}
-      {aba === 'funil' && <Funil dados={dados} onMudou={carregar} onErro={setErro} />}
-      {aba === 'teste' && <TestarConversa config={rascunho} iaNome={dados.ia.nome} />}
-      {aba === 'config' && (
-        <Configurar dados={dados} rascunho={rascunho} setRascunho={setRascunho} podeEditar={dados.podeEditar}
-          onSalvo={(c) => { setDados({ ...dados, config: c }); setRascunho(structuredClone(c)); }} />
-      )}
+      <TrocaSuave chave={aba} className="space-y-5">
+        {aba === 'conversas' && <ConversasAssistente nomeAssistente={dados.config.nome} />}
+        {aba === 'funil' && <Funil dados={dados} onMudou={carregar} onErro={setErro} />}
+        {aba === 'teste' && <TestarConversa config={rascunho} iaNome={dados.ia.nome} />}
+        {aba === 'config' && (
+          <Configurar dados={dados} rascunho={rascunho} setRascunho={setRascunho} podeEditar={dados.podeEditar}
+            onSalvo={(c) => { setDados({ ...dados, config: c }); setRascunho(structuredClone(c)); }} />
+        )}
+      </TrocaSuave>
       <p className="text-[13px] text-apoio">
         Regras fixas: não passa preço nem honorários, não opina sobre o caso nem fala de chances, não pergunta o que a pessoa já contou, passa
         para a equipe quando a pessoa pede ou há urgência (marcada como urgente, sem orientar a ligar para número nenhum) e para assim que a equipe assume.

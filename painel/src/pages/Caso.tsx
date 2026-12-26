@@ -18,6 +18,7 @@ import {
 import { formatarDataCurta } from '../lib/format';
 import { confirmar } from '../ui/perguntas';
 import { Abas } from '../ui/kit';
+import { TrocaSuave } from '../ui/troca';
 
 type Aba = 'resumo' | 'processos' | 'horas' | 'cobranca';
 
@@ -103,14 +104,16 @@ export function PaginaCaso({ sessao, casoId, onVoltar, onLancarHoras }: Props) {
 
           <Abas opcoes={abas.map(([id, rotulo]) => ({ id, rotulo }))} valor={aba} onChange={setAba} />
 
-          {aba === 'resumo' && (
-            <AbaResumo sessao={sessao} caso={caso} onSalvo={(k, msg) => { setCaso(k); setAviso(msg); }} onErro={setErro} />
-          )}
-          {aba === 'processos' && (
-            <AbaProcessos sessao={sessao} caso={caso} processos={processos} onMudou={(msg) => { setAviso(msg); void carregar(); }} onErro={setErro} />
-          )}
-          {aba === 'horas' && <AbaHoras caso={caso} />}
-          {aba === 'cobranca' && verCobranca && <CobrancaDoCaso sessao={sessao} caso={caso} onAviso={setAviso} onErro={setErro} />}
+          <TrocaSuave chave={aba} className="space-y-5">
+            {aba === 'resumo' && (
+              <AbaResumo sessao={sessao} caso={caso} onSalvo={(k, msg) => { setCaso(k); setAviso(msg); }} onErro={setErro} />
+            )}
+            {aba === 'processos' && (
+              <AbaProcessos sessao={sessao} caso={caso} processos={processos} onMudou={(msg) => { setAviso(msg); void carregar(); }} onErro={setErro} />
+            )}
+            {aba === 'horas' && <AbaHoras caso={caso} />}
+            {aba === 'cobranca' && verCobranca && <CobrancaDoCaso sessao={sessao} caso={caso} onAviso={setAviso} onErro={setErro} />}
+          </TrocaSuave>
         </>
       )}
     </div>
