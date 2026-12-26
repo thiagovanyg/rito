@@ -5,6 +5,7 @@ import { CheckCircle2, Copy, Download, Instagram, Loader2, Megaphone, PlugZap, S
 import { ErroApi, type SessaoRito } from '../lib/api';
 import { metaApi, type ConfigMeta } from '../lib/api-meta';
 import { fusoDoEscritorio } from '../lib/format';
+import { Salvo, useSalvo } from '../ui/kit';
 
 const CLASSE_INPUT = 'k-input';
 const BOTAO = 'k-botao';
@@ -27,19 +28,21 @@ function Copiavel({ rotulo, valor }: { rotulo: string; valor: string }) {
   );
 }
 
-function Chave({ rotulo, descricao, valor, onMudar }: { rotulo: string; descricao: ReactNode; valor: boolean; onMudar: (v: boolean) => void }) {
+function Chave({ rotulo, descricao, valor, onMudar, salvo }: { rotulo: string; descricao: ReactNode; valor: boolean; onMudar: (v: boolean) => void; salvo: boolean }) {
   return (
     <label className="flex cursor-pointer items-start gap-3 rounded-[var(--rito-canto)] border border-linha bg-solido p-3">
       <input type="checkbox" checked={valor} onChange={(e) => onMudar(e.target.checked)} className="mt-0.5 accent-[var(--rito-tinta)]" />
-      <span>
+      <span className="flex-1">
         <span className="block text-sm text-tinta">{rotulo}</span>
         <span className="block text-[13px] text-apoio">{descricao}</span>
       </span>
+      <Salvo ligado={salvo} />
     </label>
   );
 }
 
 export function ConfigMeta({ sessao }: { sessao: SessaoRito }) {
+  const [salvo, marcarSalvo] = useSalvo();
   const dono = sessao.usuario.papel === 'dono';
   const [cfg, setCfg] = useState<ConfigMeta | null>(null);
   const [token, setToken] = useState('');
@@ -73,7 +76,7 @@ export function ConfigMeta({ sessao }: { sessao: SessaoRito }) {
   }
   async function alternar(campo: 'instagram_ligado' | 'leads_ligado' | 'lead_whatsapp', v: boolean) {
     const c = await acao('chave', () => metaApi.salvar({ [campo]: v }), 'Não foi possível salvar.');
-    if (c) setCfg(c);
+    if (c) { setCfg(c); marcarSalvo(campo); }
   }
 
   if (!dono) {
@@ -161,11 +164,11 @@ export function ConfigMeta({ sessao }: { sessao: SessaoRito }) {
         <section className="k-cartao gap-3">
           <h2 className="text-base font-semibold text-tinta">O que a integração faz</h2>
           <div className="grid gap-2 md:grid-cols-3">
-            <Chave rotulo="Direct do Instagram na caixa da equipe" valor={cfg.instagram_ligado} onMudar={(v) => void alternar('instagram_ligado', v)}
+            <Chave rotulo="Direct do Instagram na caixa da equipe" valor={cfg.instagram_ligado} salvo={salvo === 'instagram_ligado'} onMudar={(v) => void alternar('instagram_ligado', v)}
               descricao={<><Instagram className="mr-1 inline h-3 w-3" />{cfg.instagram_usuario ? `@${cfg.instagram_usuario}` : 'conta ligada à página'}. Resposta só em texto, até 24 h depois da última mensagem.</>} />
-            <Chave rotulo="Lead Ads vira lead" valor={cfg.leads_ligado} onMudar={(v) => void alternar('leads_ligado', v)}
+            <Chave rotulo="Lead Ads vira lead" valor={cfg.leads_ligado} salvo={salvo === 'leads_ligado'} onMudar={(v) => void alternar('leads_ligado', v)}
               descricao={<><Megaphone className="mr-1 inline h-3 w-3" />Formulários dos anúncios entram em Clientes › Leads, com a campanha.</>} />
-            <Chave rotulo="Mensagem informativa no WhatsApp para o lead" valor={cfg.lead_whatsapp} onMudar={(v) => void alternar('lead_whatsapp', v)}
+            <Chave rotulo="Mensagem informativa no WhatsApp para o lead" valor={cfg.lead_whatsapp} salvo={salvo === 'lead_whatsapp'} onMudar={(v) => void alternar('lead_whatsapp', v)}
               descricao="Só confirma que o contato chegou e que a equipe vai responder (sem promessa nem preço, Provimento 205/2021)." />
           </div>
           <div className="flex flex-wrap items-center gap-3">

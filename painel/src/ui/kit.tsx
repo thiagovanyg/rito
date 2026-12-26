@@ -1,6 +1,6 @@
 // Kit do painel: componentes com a linguagem do Radar (ver ui/kit.css).
-import { useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type ComponentType, type MouseEvent, type ReactNode, type FormEvent } from 'react';
-import { AlertTriangle, ArrowLeft, ArrowUpRight, ChevronLeft, ChevronRight, Inbox, Search, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type ComponentType, type MouseEvent, type ReactNode, type FormEvent } from 'react';
+import { AlertTriangle, ArrowLeft, ArrowUpRight, Check, ChevronLeft, ChevronRight, Inbox, Search, X } from 'lucide-react';
 import { iniciais, tomAvatar } from '../lib/format';
 import { useJanela } from './janela';
 import { useTextoNaoSalvo } from '../lib/endereco';
@@ -123,6 +123,28 @@ export function EsqueletoPainel({ numeros = 4, paineis = 2 }: { numeros?: 0 | 2 
         </div>
       )}
     </>
+  );
+}
+
+/** qual ajuste acabou de ser gravado (some sozinho): use com <Salvo ligado={qual === 'x'} /> */
+export function useSalvo() {
+  const [qual, setQual] = useState('');
+  const relogio = useRef(0);
+  useEffect(() => () => window.clearTimeout(relogio.current), []);
+  const marcar = useCallback((chave: string) => {
+    window.clearTimeout(relogio.current);
+    setQual(chave);
+    relogio.current = window.setTimeout(() => setQual(''), 2500);
+  }, []);
+  return [qual, marcar] as const;
+}
+
+/** o "certo" verde ao lado do ajuste que grava ao marcar ou escolher; o lugar fica reservado, nada pula */
+export function Salvo({ ligado }: { ligado: boolean }) {
+  return (
+    <span className="k-salvo" role="status">
+      {ligado && <><span className="k-certo" data-novo="true" aria-hidden="true"><Check className="w-3.5 h-3.5" strokeWidth={3} /></span><span className="sr-only">Salvo</span></>}
+    </span>
   );
 }
 

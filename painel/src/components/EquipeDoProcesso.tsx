@@ -1,6 +1,7 @@
 // Em que equipe o processo está (aba Equipe do processo). Advogado troca; os outros só veem.
 import { useEffect, useState } from 'react';
 import { equipesApi, type Equipe } from '../lib/api-equipes';
+import { Salvo, useSalvo } from '../ui/kit';
 
 export function EquipeDoProcesso({ processoId, equipeId, podeAlterar, onAlterado }: {
   processoId: number;
@@ -11,6 +12,7 @@ export function EquipeDoProcesso({ processoId, equipeId, podeAlterar, onAlterado
   const [equipes, setEquipes] = useState<Equipe[]>([]);
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  const [salvo, marcarSalvo] = useSalvo();
 
   useEffect(() => {
     equipesApi.listar().then((r) => setEquipes(r.equipes.filter((e) => e.ativo || e.id === equipeId))).catch(() => setEquipes([]));
@@ -21,6 +23,7 @@ export function EquipeDoProcesso({ processoId, equipeId, podeAlterar, onAlterado
     setErro(null);
     try {
       await equipesApi.definirDoProcesso(processoId, valor ? Number(valor) : null);
+      marcarSalvo('equipe');
       onAlterado();
     } catch (e) {
       setErro(e instanceof Error ? e.message : 'Não foi possível trocar a equipe.');
@@ -35,7 +38,7 @@ export function EquipeDoProcesso({ processoId, equipeId, podeAlterar, onAlterado
       <div className="flex items-center justify-between gap-3">
         <span className="text-[13px] font-medium">Equipe do escritório</span>
         {podeAlterar ? (
-          <select
+          <span className="flex items-center gap-2"><Salvo ligado={salvo === 'equipe'} /><select
             value={equipeId ?? ''}
             disabled={salvando || equipes.length === 0}
             onChange={(e) => void trocar(e.target.value)}
@@ -45,7 +48,7 @@ export function EquipeDoProcesso({ processoId, equipeId, podeAlterar, onAlterado
             {equipes.map((e) => (
               <option key={e.id} value={e.id}>{e.nome}</option>
             ))}
-          </select>
+          </select></span>
         ) : (
           <span className="text-[13px] text-apoio">{atual ? atual.nome : 'Sem equipe'}</span>
         )}

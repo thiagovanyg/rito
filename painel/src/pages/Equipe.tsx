@@ -5,13 +5,14 @@ import { Check, Copy, Plus, Shield, UserCheck, UserX, X } from 'lucide-react';
 import { cargosApi, equipeApi, ErroApi, type Cargo, type MembroEquipe } from '../lib/api';
 import { iniciais, tomAvatar } from '../lib/format';
 
-import { AvisoErro, Botao, Busca, Campo, Modal, Paginado, Blocos } from '../ui/kit';
+import { AvisoErro, Botao, Busca, Campo, Modal, Paginado, Blocos, Salvo, useSalvo } from '../ui/kit';
 export function PaginaEquipe({ alvoAcoes, alvoMeio }: { alvoAcoes?: HTMLElement | null; alvoMeio?: HTMLElement | null } = {}) {
   const [busca, setBusca] = useState('');
   const campoBusca = <Busca valor={busca} onChange={setBusca} placeholder="Nome, e-mail, papel ou OAB" />;
   const acoes = (n: ReactNode) => (alvoAcoes ? createPortal(n, alvoAcoes) : <div className="flex justify-end gap-2">{n}</div>);
   const [equipe, setEquipe] = useState<MembroEquipe[]>([]);
   const [carregou, setCarregou] = useState(false);
+  const [salvo, marcarSalvo] = useSalvo();
   const [erro, setErro] = useState<string | null>(null);
   const [modalNovo, setModalNovo] = useState(false);
   const [nome, setNome] = useState('');
@@ -89,6 +90,7 @@ export function PaginaEquipe({ alvoAcoes, alvoMeio }: { alvoAcoes?: HTMLElement 
     setErro(null);
     try {
       await equipeApi.atualizar(m.id, { ver_tarefas_equipe: !m.ver_tarefas_equipe });
+      marcarSalvo(`tarefas-${m.id}`);
       await carregar();
     } catch (err) {
       setErro(err instanceof ErroApi ? err.message : 'Erro ao mudar quem vê as tarefas da equipe.');
@@ -163,6 +165,7 @@ export function PaginaEquipe({ alvoAcoes, alvoMeio }: { alvoAcoes?: HTMLElement 
               <label className="k-pessoa-tarefas">
                 <input type="checkbox" checked={m.ver_tarefas_equipe} onChange={() => void alternarTarefas(m)} />
                 <span>Vê e altera as tarefas da equipe<small>Desmarcado: só as próprias e as sem responsável</small></span>
+                <Salvo ligado={salvo === `tarefas-${m.id}`} />
               </label>
             )}
 
