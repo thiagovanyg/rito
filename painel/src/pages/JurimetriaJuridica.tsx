@@ -88,7 +88,7 @@ export function CartoesAtencao({ atencao, meus }: {
           cor={meus && meus !== 'falhou' ? cor(meus.cumpridos, 'verde') : undefined}
           nota={meus === 'falhou' ? 'não consegui contar' : `prazos nos últimos ${meus?.dias ?? 30} dias`} onClick={para('prazos', 'meus')} />
       )}
-      <Kpi icone={CheckCheck} rotulo="Conferidos por pessoa" valor={numero.format(atencao.conferidos)} cor="azul" nota="prazos em aberto lançados pela equipe" onClick={para('prazos', 'abertos')} />
+      <Kpi icone={CheckCheck} rotulo="Conferidos por pessoa" valor={numero.format(atencao.conferidos)} cor="azul" nota="prazos em aberto com a data conferida" onClick={para('prazos', 'conferidos')} />
       <Kpi icone={Sparkles} rotulo="Só da IA" valor={numero.format(atencao.so_ia)} cor={cor(atencao.so_ia, 'amarelo')} nota="sugestões que ninguém conferiu" onClick={para('intimacoes', 'periodo-90')} />
       <Kpi icone={Bell} rotulo="Intimações não lidas" valor={numero.format(atencao.nao_lidas)} cor={cor(atencao.nao_lidas, 'amarelo')} onClick={novas} />
     </div>
@@ -125,12 +125,14 @@ export function AbaJurimetria({ setErro }: { setErro: (m: string | null) => void
     { nome: 'Amanhã', n: urgencia.amanha, cor: COR[semaforoPorDias(1).cor] },
     { nome: 'Em 2 ou 3 dias', n: urgencia.ate_3, cor: COR[semaforoPorDias(2).cor] },
     { nome: 'Em mais de 3 dias', n: urgencia.mais_de_3, cor: COR[semaforoPorDias(4).cor] },
+    ...(urgencia.sem_data ? [{ nome: 'Falta definir a data', n: urgencia.sem_data, cor: COR.amarelo }] : []),
   ];
   const origens: Item[] = [
     { nome: 'Sugerido pela IA e conferido por pessoa', n: origem.ia_conferida },
     { nome: 'Lançado por pessoa a partir de publicação', n: origem.publicacao },
     { nome: 'Lançado a partir de andamento', n: origem.andamento },
     { nome: 'Lançado à mão', n: origem.manual },
+    ...(origem.cartao ? [{ nome: 'Só no cartão do quadro', n: origem.cartao }] : []),
     { nome: 'Só da IA, falta conferir', n: origem.so_ia, cor: COR.amarelo },
   ];
   const uteis: Item[] = [{ nome: 'Dias úteis', n: contagem.uteis }, { nome: 'Dias corridos', n: contagem.corridos }];

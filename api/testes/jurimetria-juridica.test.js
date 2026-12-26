@@ -138,9 +138,9 @@ test('números do dono', async () => {
   assert.equal(c.publicacoes.por_mes.length, 12);
   assert.equal(c.publicacoes.por_mes.reduce((s, m) => s + m.publicacoes, 0), 4);
   assert.equal(c.publicacoes.por_mes.reduce((s, m) => s + m.intimacoes, 0), 3);
-  assert.deepEqual(c.prazos.urgencia, { vencidos: 1, hoje: 0, amanha: 1, ate_3: 0, mais_de_3: 2 });
+  assert.deepEqual(c.prazos.urgencia, { vencidos: 1, hoje: 0, amanha: 1, ate_3: 0, mais_de_3: 2, sem_data: 0 });
   assert.deepEqual(c.prazos.contagem, { uteis: 1, corridos: 1 });
-  assert.deepEqual(c.prazos.origem, { ia_conferida: 0, publicacao: 0, andamento: 0, manual: 5, so_ia: 1 });
+  assert.deepEqual(c.prazos.origem, { ia_conferida: 0, publicacao: 0, andamento: 0, manual: 5, cartao: 0, so_ia: 1 });
   assert.equal(c.audiencias.length, 13);
   assert.equal(c.audiencias[6].n, 1);
   assert.deepEqual(c.autores, [{ nome: 'Autora Visível', n: 2 }]);

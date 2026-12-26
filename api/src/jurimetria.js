@@ -7,6 +7,7 @@ import { linha, linhas } from './db.js';
 import { exigirAdvogado } from './auth.js';
 import { hoje as hojeLocal, somarDias } from './datas.js';
 import { prazosEmDia } from './prazos-em-dia.js';
+import { prazosDosPaineis } from './rotas-afazeres.js';
 import { equipeDoPedido } from './rotas-equipes.js';
 
 export const PARADO_DIAS = 90; // sem andamento há mais de ~90 dias
@@ -102,15 +103,14 @@ export async function montarJurimetria(u, { agora = Date.now(), equipe = null } 
   };
 
   // prazos: cumpridos × perdidos e a vencer em 7 / 30 dias
-  const p = await linha(`SELECT
-      count(*)::int AS n,
-      count(*) FILTER (WHERE situacao = 'cumprido')::int AS cumpridos,
-      count(*) FILTER (WHERE situacao = 'perdido')::int AS perdidos,
-      count(*) FILTER (WHERE situacao = 'aberto')::int AS abertos,
-      count(*) FILTER (WHERE situacao = 'aberto' AND vencimento < $1)::int AS vencidos_abertos,
-      count(*) FILTER (WHERE situacao = 'aberto' AND vencimento BETWEEN $1 AND $2)::int AS a_vencer_7,
-      count(*) FILTER (WHERE situacao = 'aberto' AND vencimento BETWEEN $1 AND $3)::int AS a_vencer_30
-    FROM prazos`, [hoje, em7, em30]);
+  // (a mesma lista da tela Prazos, com os que estão só em cartões)
+  const { prazos: ps } = await prazosDosPaineis(u, { equipe });
+  const conta = (f) => ps.filter(f).length;
+  const aberto = (z) => z.situacao === 'aberto';
+  const venceAte = (dia) => conta((z) => aberto(z) && !!z.data && z.data >= hoje && z.data <= dia);
+  const p = { n: ps.length, cumpridos: conta((z) => z.situacao === 'cumprido'), perdidos: conta((z) => z.situacao === 'perdido'),
+    abertos: conta(aberto), vencidos_abertos: conta((z) => aberto(z) && !!z.data && z.data < hoje),
+    a_vencer_7: venceAte(em7), a_vencer_30: venceAte(em30) };
   // o percentual é o mesmo do Radar e dos Relatórios (prazos-em-dia.js); as contagens acima são de todo o período
   const concluidos = p.cumpridos + p.perdidos;
   const emDia = await prazosEmDia({ equipe });

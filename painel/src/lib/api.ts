@@ -630,9 +630,9 @@ export interface JurimetriaJuridica {
   processos: { n: number; sigilosos: number; por_tribunal: ContagemNome[]; por_classe: ContagemNome[]; orgaos: ContagemNome[] };
   publicacoes: { por_tipo: ContagemNome[]; por_mes: Array<{ mes: string; publicacoes: number; intimacoes: number }> };
   prazos: {
-    urgencia: { vencidos: number; hoje: number; amanha: number; ate_3: number; mais_de_3: number };
+    urgencia: { vencidos: number; hoje: number; amanha: number; ate_3: number; mais_de_3: number; sem_data?: number };
     contagem: { uteis: number; corridos: number };
-    origem: { ia_conferida: number; publicacao: number; andamento: number; manual: number; so_ia: number };
+    origem: { ia_conferida: number; publicacao: number; andamento: number; manual: number; cartao?: number; so_ia: number };
   };
   audiencias: Array<{ mes: string; n: number }>;
   autores: ContagemNome[];

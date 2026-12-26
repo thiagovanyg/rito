@@ -24,15 +24,15 @@ export const DIAS_FEITOS = 30;
 
 const pessoa = (id, nome) => (id ? { id, nome } : null);
 
-async function prazos({ equipe }) {
-  const vals = [DIAS_FEITOS];
+async function prazos({ equipe, historico }) {
+  const vals = [historico ? null : DIAS_FEITOS]; // nulo = todos, inclusive os perdidos (só para as contas dos painéis)
   let daEquipe = '';
   if (equipe) { vals.push(equipe); daEquipe = `AND EXISTS (SELECT 1 FROM processos pe WHERE pe.id = z.processo_id AND pe.setor_id = $2)`; }
   return linhas(`SELECT z.id, z.descricao, z.vencimento, z.situacao, z.cumprido_em, z.cumprido_por, z.intimacao_id, z.cumprido_pelo_cartao, z.processo_id,
       p.numero_cnj, z.cliente_id, c.nome AS cliente_nome, z.responsavel_id, r.nome AS responsavel_nome
     FROM prazos z LEFT JOIN processos p ON p.id = z.processo_id LEFT JOIN clientes c ON c.id = z.cliente_id
     LEFT JOIN usuarios r ON r.id = z.responsavel_id
-    WHERE (z.situacao = 'aberto' OR (z.situacao = 'cumprido' AND z.cumprido_em >= now() - make_interval(days => $1))) ${daEquipe}
+    WHERE ($1::int IS NULL OR z.situacao = 'aberto' OR (z.situacao = 'cumprido' AND z.cumprido_em >= now() - make_interval(days => $1::int))) ${daEquipe}
     ORDER BY z.vencimento, z.id`, vals);
 }
 
@@ -84,17 +84,18 @@ const toca = (...origens) => ({
 /** Junta prazos, cartões e tarefas num formato só, sem contar duas vezes o que é a mesma coisa. */
 export async function listarAfazeres(u, filtro = {}) {
   const { hoje, itens } = await juntar(u, filtro);
-  return { hoje, itens: itens.map(({ toca: _, ...i }) => i) };
+  return { hoje, itens: itens.map(({ toca: _, origem: _o, ...i }) => i) };
 }
 
-async function juntar(u, { equipe = null, semTarefas = false, processo = null, cliente = null } = {}) {
+async function juntar(u, { equipe = null, semTarefas = false, processo = null, cliente = null, historico = false } = {}) {
   const ve = (modulo, acao = 'ver') => !comCargo(u) || pode(u.cargo.permissoes, modulo, acao);
   const juridico = ehJuridico(u);
   const { fuso } = await lerAjustes();
-  const zs = juridico && ve('processos') ? await prazos({ equipe }) : [];
+  // nas contas dos painéis os cadastrados entram como sempre entraram; os de cartão, conforme o que a pessoa pode ver
+  const zs = juridico && (historico || ve('processos')) ? await prazos({ equipe, historico }) : [];
   const cs = juridico && (ve('fluxos') || ve('processos')) ? await cartoes(u, { equipe, veQuadros: ve('fluxos'), veProcessos: ve('processos') }) : [];
   const ts = ve('agenda') && !semTarefas ? await tarefas(u) : [];
-  const corte = Date.now() - DIAS_FEITOS * 86400000;
+  const corte = historico ? -Infinity : Date.now() - DIAS_FEITOS * 86400000;
   const usados = new Set();
   const itens = [];
   const maisCedo = new Map(); // prazo cadastrado → data anterior a ele, que está só num cartão que a pessoa não vê
@@ -112,6 +113,7 @@ async function juntar(u, { equipe = null, semTarefas = false, processo = null, c
       itens.push({
         chave: `card:${c.id}`, tipo: 'prazo', titulo: 'Prazo fatal do processo', data, a_conferir: false, feito: false, feito_em: null,
         card_id: null, prazo_id: null, tarefa_id: null, quadro: null, fase: null, cumprir: null, ...base(c), toca: toca(c),
+        origem: { cadastrado: null, publicacoes: c.publicacoes || [] },
       });
       continue;
     }
@@ -126,6 +128,7 @@ async function juntar(u, { equipe = null, semTarefas = false, processo = null, c
     } else if (aberto) usados.add(aberto.id);
     if (!data && !c.prazo_a_conferir) continue;
     const zid = c.fim ? null : aberto?.id;
+    const cadastrado = zid || ligados.find((z) => z.cumprido_pelo_cartao === c.id)?.id || null;
     const cumpridoPor = c.fim ? ligados.find((z) => z.cumprido_pelo_cartao === c.id)?.cumprido_por ?? c.movido_por : null;
     // cartão sem processo ou cliente próprio leva o do prazo ligado: senão o prazo sumiria do processo e da ficha
     const dono = ligados.find((z) => z.processo_id) || null;
@@ -141,7 +144,7 @@ async function juntar(u, { equipe = null, semTarefas = false, processo = null, c
         processo_id: c.processo_id ?? dono?.processo_id, numero_cnj: c.processo_id ? c.numero_cnj : dono?.numero_cnj,
         cliente_id: c.cliente_id ?? doCliente?.cliente_id, cliente_nome: c.cliente_id ? c.cliente_nome : doCliente?.cliente_nome,
       }),
-      toca: toca(c, ...ligados),
+      toca: toca(c, ...ligados), origem: { cadastrado, publicacoes: c.publicacoes || [] },
     });
   }
   for (const z of zs) {
@@ -152,6 +155,7 @@ async function juntar(u, { equipe = null, semTarefas = false, processo = null, c
       feito, feito_em: feito ? z.cumprido_em : null, ...(feito && z.cumprido_por ? { feito_por: z.cumprido_por } : {}), card_id: null, prazo_id: z.id, tarefa_id: null, quadro: null, fase: null,
       ...(!feito && maisCedo.has(z.id) ? { antecipado: true } : {}),
       cumprir: !feito && podePrazo ? 'prazo' : null, ...base(z), toca: toca(z, doCartaoRestrito.get(z.id)),
+      ...(z.situacao === 'perdido' ? { perdido: true } : {}), origem: { cadastrado: z.id, publicacoes: z.intimacao_id ? [z.intimacao_id] : [] },
     });
   }
   for (const t of ts) {
@@ -170,6 +174,21 @@ async function juntar(u, { equipe = null, semTarefas = false, processo = null, c
     filtrados = filtrados.filter((i) => i.toca.clientes.includes(cliente) || i.toca.processos.some((p) => dele.has(p)));
   }
   return { hoje: hojeLocal(new Date(), fuso), itens: filtrados };
+}
+
+/**
+ * Os prazos fatais de todo o período, para os números dos Relatórios, dos Painéis e da Jurimetria: a MESMA lista da tela
+ * Prazos (cadastrados + os que estão só num cartão, sem contar duas vezes), para o número bater com a lista que ele abre.
+ * situacao: aberto | cumprido | perdido · data: o vencimento (nula = falta definir) · dia: em que dia foi cumprido.
+ */
+export async function prazosDosPaineis(u, { equipe = null } = {}) {
+  const { fuso } = await lerAjustes();
+  const { hoje, itens } = await juntar(u, { equipe, semTarefas: true, historico: true });
+  return { hoje, prazos: itens.map((i) => ({
+    situacao: i.perdido ? 'perdido' : i.feito ? 'cumprido' : 'aberto', data: i.data || null, a_conferir: !!i.a_conferir,
+    dia: i.feito ? (i.feito_em ? hojeLocal(new Date(i.feito_em), fuso) : i.data) : null,
+    responsavel: i.responsavel, ...i.origem,
+  })) };
 }
 
 /** Os prazos fatais do processo que estão só num cartão (não repetem um prazo cadastrado), para a análise do processo. */

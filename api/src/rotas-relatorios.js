@@ -10,6 +10,7 @@ import { exigirFaturar } from './rotas-cobranca.js';
 import { podeVerFluxo } from './fluxos.js';
 import { hoje } from './datas.js';
 import { prazosEmDia } from './prazos-em-dia.js';
+import { prazosDosPaineis } from './rotas-afazeres.js';
 import { equipeDoPedido } from './rotas-equipes.js';
 
 const n = (v) => Number(v || 0);
@@ -216,25 +217,27 @@ async function relatorios(u, params, equipe) {
   };
 
   if (ehJuridico(u)) {
-    const prazos = await linha(`SELECT
-        count(*) FILTER (WHERE situacao = 'cumprido' AND COALESCE(cumprido_em::date, vencimento) BETWEEN $1 AND $2)::int AS cumpridos,
-        count(*) FILTER (WHERE situacao = 'cumprido' AND COALESCE(cumprido_em::date, vencimento) BETWEEN $1 AND $2 AND cumprido_em::date <= vencimento)::int AS no_prazo,
-        count(*) FILTER (WHERE situacao = 'perdido' AND vencimento BETWEEN $1 AND $2)::int AS perdidos,
-        count(*) FILTER (WHERE situacao = 'aberto')::int AS abertos,
-        count(*) FILTER (WHERE situacao = 'aberto' AND vencimento < $3::date)::int AS atrasados
-      FROM prazos`, [de, ate, hojeIso]);
-    const prazosMes = await linhas(`SELECT to_char(vencimento, 'YYYY-MM') AS mes,
-        count(*) FILTER (WHERE situacao = 'cumprido')::int AS cumpridos,
-        count(*) FILTER (WHERE situacao = 'perdido' OR (situacao = 'aberto' AND vencimento < $3::date))::int AS perdidos
-      FROM prazos WHERE vencimento BETWEEN $1 AND $2 GROUP BY 1`, [de, ate, hojeIso]);
-    const porPessoa = await linhas(`SELECT us.id, COALESCE(us.nome, 'Sem responsável') AS nome,
-        count(*) FILTER (WHERE z.situacao = 'cumprido')::int AS cumpridos,
-        count(*) FILTER (WHERE z.situacao = 'aberto')::int AS abertos,
-        count(*) FILTER (WHERE z.situacao = 'aberto' AND z.vencimento < $3::date)::int AS atrasados,
-        count(*) FILTER (WHERE z.situacao = 'perdido')::int AS perdidos
-      FROM prazos z LEFT JOIN usuarios us ON us.id = z.responsavel_id
-      WHERE z.situacao = 'aberto' OR z.vencimento BETWEEN $1 AND $2
-      GROUP BY 1, 2 ORDER BY 4 DESC, 3 DESC`, [de, ate, hojeIso]);
+    // a mesma lista da tela Prazos (com os prazos que estão só em cartões): o número bate com a lista que ele abre
+    const { hoje: hojeEsc, prazos: ps } = await prazosDosPaineis(u, { equipe });
+    const noPeriodo = (d) => !!d && d >= de && d <= ate;
+    const aberto = (p) => p.situacao === 'aberto', cumprido = (p) => p.situacao === 'cumprido', perdido = (p) => p.situacao === 'perdido';
+    const atrasado = (p) => aberto(p) && !!p.data && p.data < hojeEsc;
+    const quantos = (lista, f) => lista.filter(f).length;
+    const feitos = ps.filter((p) => cumprido(p) && noPeriodo(p.dia));
+    const prazos = {
+      cumpridos: feitos.length, no_prazo: quantos(feitos, (p) => !!p.data && p.dia <= p.data),
+      perdidos: quantos(ps, (p) => perdido(p) && noPeriodo(p.data)), abertos: quantos(ps, aberto), atrasados: quantos(ps, atrasado),
+    };
+    const porResponsavel = new Map();
+    for (const p of ps) {
+      if (!aberto(p) && !noPeriodo(p.data)) continue;
+      const id = p.responsavel?.id ?? null;
+      if (!porResponsavel.has(id)) porResponsavel.set(id, { id, nome: p.responsavel?.nome || 'Sem responsável', lista: [] });
+      porResponsavel.get(id).lista.push(p);
+    }
+    const porPessoa = [...porResponsavel.values()].map(({ id, nome, lista }) => ({ id, nome, cumpridos: quantos(lista, cumprido),
+      abertos: quantos(lista, aberto), atrasados: quantos(lista, atrasado), perdidos: quantos(lista, perdido) }))
+      .sort((a, b) => b.abertos - a.abertos || b.cumpridos - a.cumpridos || a.nome.localeCompare(b.nome));
     const processos = await linhas(`SELECT COALESCE(upper(tribunal), '—') AS tribunal, count(*)::int AS total,
         count(*) FILTER (WHERE arquivado_em IS NULL)::int AS ativos
       FROM processos GROUP BY 1 ORDER BY 2 DESC`);
@@ -245,8 +248,8 @@ async function relatorios(u, params, equipe) {
       taxa_no_prazo: emDia.percentual,
       em_dia: emDia,
       por_mes: meses.map((mes) => {
-        const r = prazosMes.find((x) => x.mes === mes);
-        return { mes, cumpridos: r?.cumpridos || 0, perdidos: r?.perdidos || 0 };
+        const doMes = ps.filter((p) => noPeriodo(p.data) && p.data.slice(0, 7) === mes);
+        return { mes, cumpridos: quantos(doMes, cumprido), perdidos: quantos(doMes, (p) => perdido(p) || atrasado(p)) };
       }),
       por_pessoa: porPessoa,
     };

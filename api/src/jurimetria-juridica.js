@@ -8,6 +8,8 @@ import { falha, inteiro } from './http.js';
 import { exigirAdvogado, exigirJuridico } from './auth.js';
 import { comCargo, pode } from './cargos.js';
 import { hoje as hojeLocal, somarDias } from './datas.js';
+import { equipeDoPedido } from './rotas-equipes.js';
+import { prazosDosPaineis } from './rotas-afazeres.js';
 
 const MESES_PUBLICACOES = 12;
 const MESES_AUDIENCIAS = 6; // para trás e para a frente
@@ -38,24 +40,22 @@ export function maisFrequentes(registros, limite = TOP) {
 
 // ---------- consultas ----------
 
-async function atencaoAgora(hoje, oab) {
+async function atencaoAgora(hoje, oab, prazos) {
   const em2 = somarDias(hoje, 2);
   // filtro por OAB: prazos que nasceram de publicação dela ou que são do(a) advogado(a) dela
-  const doFiltro = `($3::int IS NULL OR z.intimacao_id IN (SELECT id FROM intimacoes WHERE oab_id = $3)
-    OR z.responsavel_id = $4::int)`;
-  const p = await linha(`SELECT count(*)::int AS abertos,
-      count(*) FILTER (WHERE z.vencimento BETWEEN $1 AND $2)::int AS vencem_2_dias,
-      count(*) FILTER (WHERE z.vencimento < $1)::int AS vencidos
-    FROM prazos z WHERE z.situacao = 'aberto' AND ${doFiltro}`, [hoje, em2, oab?.id ?? null, oab?.usuario_id ?? null]);
+  const dela = oab ? new Set((await linhas('SELECT id FROM intimacoes WHERE oab_id = $1', [oab.id])).map((x) => x.id)) : null;
+  const abertos = prazos.filter((z) => z.situacao === 'aberto'
+    && (!oab || z.publicacoes.some((id) => dela.has(id)) || (!!oab.usuario_id && z.responsavel?.id === oab.usuario_id)));
   const i = await linha(`SELECT count(*) FILTER (WHERE i.lida_em IS NULL)::int AS nao_lidas,
       count(*) FILTER (WHERE i.ia_sugestao ->> 'dias' IS NOT NULL AND i.ia_conferida_em IS NULL
         AND NOT EXISTS (SELECT 1 FROM prazos z WHERE z.intimacao_id = i.id))::int AS so_ia
     FROM intimacoes i WHERE NOT i.cancelada AND i.principal_id IS NULL AND ($1::int IS NULL OR i.oab_id = $1)`, [oab?.id ?? null]);
-  return { prazos_abertos: p.abertos, vencem_2_dias: p.vencem_2_dias, vencidos: p.vencidos, conferidos: p.abertos,
+  return { prazos_abertos: abertos.length, vencem_2_dias: abertos.filter((z) => z.data && z.data >= hoje && z.data <= em2).length,
+    vencidos: abertos.filter((z) => z.data && z.data < hoje).length, conferidos: abertos.filter((z) => !z.a_conferir).length,
     so_ia: i.so_ia, nao_lidas: i.nao_lidas };
 }
 
-export async function montarJurimetriaJuridica({ oabId = null, agora = Date.now() } = {}) {
+export async function montarJurimetriaJuridica(u, { oabId = null, agora = Date.now(), equipe = null } = {}) {
   const hoje = hojeLocal(new Date(agora));
   const mesAtual = hoje.slice(0, 7);
 
@@ -83,13 +83,13 @@ export async function montarJurimetriaJuridica({ oabId = null, agora = Date.now(
   });
 
   // urgência pela mesma régua do semáforo do painel (painel/src/lib/semaforo.ts)
-  const urgencia = await linha(`SELECT
-      count(*) FILTER (WHERE vencimento < $1)::int AS vencidos,
-      count(*) FILTER (WHERE vencimento = $1)::int AS hoje,
-      count(*) FILTER (WHERE vencimento = $2)::int AS amanha,
-      count(*) FILTER (WHERE vencimento > $2 AND vencimento <= $3)::int AS ate_3,
-      count(*) FILTER (WHERE vencimento > $3)::int AS mais_de_3
-    FROM prazos WHERE situacao = 'aberto'`, [hoje, somarDias(hoje, 1), somarDias(hoje, 3)]);
+  // (a mesma lista da tela Prazos, com os que estão só em cartões; sem data = falta definir)
+  const { prazos } = await prazosDosPaineis(u, { equipe });
+  const amanha = somarDias(hoje, 1), em3 = somarDias(hoje, 3);
+  const abertos = prazos.filter((z) => z.situacao === 'aberto');
+  const comData = (f) => abertos.filter((z) => z.data && f(z.data)).length;
+  const urgencia = { vencidos: comData((d) => d < hoje), hoje: comData((d) => d === hoje), amanha: comData((d) => d === amanha),
+    ate_3: comData((d) => d > amanha && d <= em3), mais_de_3: comData((d) => d > em3), sem_data: abertos.filter((z) => !z.data).length };
 
   const contagem = await linha(`SELECT count(*) FILTER (WHERE dias_uteis)::int AS uteis,
       count(*) FILTER (WHERE NOT dias_uteis)::int AS corridos FROM prazos WHERE dias IS NOT NULL`);
@@ -133,13 +133,13 @@ export async function montarJurimetriaJuridica({ oabId = null, agora = Date.now(
   return {
     hoje,
     oabs: oabs.map(({ id, numero, uf, usuario_nome }) => ({ id, numero, uf, usuario_nome })),
-    atencao: await atencaoAgora(hoje, oab),
+    atencao: await atencaoAgora(hoje, oab, prazos),
     processos: { n: processos.n, sigilosos: processos.sigilosos,
       por_tribunal: await agrupar('upper(tribunal)', '(sem tribunal)'),
       por_classe: await agrupar('classe', '(sem classe)'),
       orgaos: await agrupar('orgao_julgador', '(sem órgão)') },
     publicacoes: { por_tipo: porTipo, por_mes: porMes },
-    prazos: { urgencia, contagem, origem: { ...origem, so_ia: soIa.n } },
+    prazos: { urgencia, contagem, origem: { ...origem, cartao: prazos.filter((z) => !z.cadastrado).length, so_ia: soIa.n } },
     audiencias: porMesAudiencia,
     autores: maisFrequentes(nomes.filter((x) => x.lado === 'autor')),
     reus: maisFrequentes(nomes.filter((x) => x.lado === 'reu')),
@@ -154,5 +154,5 @@ export async function rotasJurimetriaJuridica(req, caminho, corpo, u, params) {
   if (comCargo(u) && !(pode(u.cargo.permissoes, 'processos') && pode(u.cargo.permissoes, 'intimacoes'))) {
     falha(403, `Seu cargo (${u.cargo.nome}) precisa ver Processos e Intimações para abrir esta tela.`);
   }
-  return [200, await montarJurimetriaJuridica({ oabId: inteiro(params.get('oab'), { campo: 'oab' }) })];
+  return [200, await montarJurimetriaJuridica(u, { oabId: inteiro(params.get('oab'), { campo: 'oab' }), equipe: equipeDoPedido(req) })];
 }

@@ -471,6 +471,70 @@ test('números da Home: petições de hoje, contatos e mensagens, gráfico e nov
   assert.deepEqual([o.atendimento.mensagens, o.peticoes.feitas, o.novidades.publicacoes, o.semanas.at(-1).total], [0, 0, 0, 0]);
 });
 
+test('Relatórios, Painéis e Jurimetria: o número é o da lista que ele abre, com os prazos que estão só em cartões', async () => {
+  const paineis = async (quem) => {
+    const r = (await ok(quem, 'GET', `/api/relatorios?de=${dia(-60)}&ate=${dia(60)}`)).prazos;
+    const j = (await ok(quem, 'GET', '/api/jurimetria')).prazos;
+    const p = await ok(quem, 'GET', '/api/jurimetria/juridica');
+    return { r, j, p: p.atencao, faixas: p.prazos.urgencia, origem: p.prazos.origem };
+  };
+  const confere = async (quem) => {
+    const { r, j, p, faixas } = await paineis(quem);
+    const abertos = (await afazeres(quem)).filter((i) => i.tipo !== 'tarefa' && !i.feito);
+    const n = (f) => abertos.filter(f).length;
+    const atrasados = n((i) => i.data && i.data < HOJE);
+    assert.deepEqual([r.abertos, j.abertos, p.prazos_abertos], Array(3).fill(abertos.length));
+    assert.deepEqual([r.atrasados, j.vencidos_abertos, p.vencidos, faixas.vencidos], Array(4).fill(atrasados));
+    assert.equal(p.vencem_2_dias, n((i) => i.data >= HOJE && i.data <= dia(2)));
+    assert.equal(j.a_vencer_7, n((i) => i.data >= HOJE && i.data <= dia(7)));
+    assert.equal(p.conferidos, n((i) => !i.a_conferir));
+    assert.equal(Object.values(faixas).reduce((s, x) => s + x, 0), abertos.length, 'as faixas somam todos os abertos');
+    assert.equal(r.por_pessoa.reduce((s, x) => s + x.abertos, 0), abertos.length);
+    for (const x of r.por_pessoa) assert.equal(x.abertos, n((i) => (i.responsavel?.id ?? null) === x.id), x.nome);
+  };
+  await confere(ADV);
+  const antes = await paineis(ADV);
+
+  const card = await manual('atrasado só no cartão', -3, ctx.ordem);
+  await confere(ADV);
+  const com = await paineis(ADV);
+  assert.deepEqual([com.r.atrasados - antes.r.atrasados, com.j.vencidos_abertos - antes.j.vencidos_abertos, com.p.vencidos - antes.p.vencidos, com.origem.cartao - antes.origem.cartao], [1, 1, 1, 1]);
+  const doMes = (x, campo) => x.r.por_mes.find((m) => m.mes === dia(-3).slice(0, 7))[campo];
+  assert.equal(doMes(com, 'perdidos') - doMes(antes, 'perdidos'), 1);
+
+  // cumprido no cartão: sai dos atrasados e entra nos cumpridos, uma vez só, também depois de 30 dias
+  await ok(ADV, 'POST', `/api/cards/${card}/cumprir`);
+  await sql(`UPDATE cards SET entrou_na_fase_em = now() - interval '45 days' WHERE id = $1`, [card]);
+  const feito = await paineis(ADV);
+  assert.deepEqual([feito.r.atrasados, feito.r.cumpridos - antes.r.cumpridos, feito.j.cumpridos - antes.j.cumpridos, feito.origem.cartao - antes.origem.cartao], [antes.r.atrasados, 1, 1, 1]);
+  assert.equal((await afazeres()).filter((i) => i.card_id === card).length, 0, 'a tela Prazos continua só com os últimos 30 dias');
+
+  // cadastrado e cartão da mesma publicação contam um só
+  const pub = await publicacao(9);
+  await ok(ADV, 'POST', `/api/cards/${pub.card}/conferir-prazo`, { prazo: dia(-1) });
+  await ok(ADV, 'POST', `/api/intimacoes/${pub.intimacao}/prazo`, { dias: 1, inicio: dia(-1) });
+  assert.equal((await paineis(ADV)).r.abertos - antes.r.abertos, 1);
+  await confere(ADV);
+
+  // perdido: conta como perdido e não como aberto
+  await sql(`INSERT INTO prazos (descricao, vencimento, situacao) VALUES ('perdido fictício', $1, 'perdido')`, [dia(-5)]);
+  const per = await paineis(ADV);
+  assert.deepEqual([per.r.perdidos - antes.r.perdidos, per.j.perdidos - antes.j.perdidos, per.r.abertos - antes.r.abertos], [1, 1, 1]);
+  assert.equal((await afazeres()).filter((i) => i.titulo === 'perdido fictício').length, 0);
+
+  // quem não vê o quadro não conta os cartões soltos dele; o dono conta
+  const solto = await manual('cartão de quadro fechado', -2, ctx.ordem);
+  const cargo = (await ok(DONO, 'POST', '/api/cargos', { nome: 'Só controladoria', papel_base: 'advogado' })).cargo.id;
+  await ok(DONO, 'PATCH', `/api/fluxos/${ctx.quadro}`, { config: { fases_perda: [ctx.perda], cargos: [cargo] } });
+  await confere(DONO);
+  const doEst = (await ok(EST, 'GET', '/api/relatorios')).prazos;
+  assert.equal(doEst.abertos, (await afazeres(EST)).filter((i) => i.tipo !== 'tarefa' && !i.feito).length);
+  assert.ok((await paineis(DONO)).r.atrasados > doEst.atrasados, 'o cartão do quadro fechado não entra na conta de quem não o vê');
+  await ok(DONO, 'PATCH', `/api/fluxos/${ctx.quadro}`, { config: { fases_perda: [ctx.perda], cargos: [] } });
+  await ok(ADV, 'POST', `/api/cards/${solto}/arquivar`);
+  assert.deepEqual((await ok(OUTRO, 'GET', '/api/jurimetria')).prazos.n, 0);
+});
+
 test('outro escritório não vê nada daqui nem mexe nos cartões', async () => {
   assert.deepEqual(await afazeres(OUTRO), []);
   assert.equal((await OUTRO('POST', `/api/cards/${ctx.pub.card}/cumprir`)).status, 404);

@@ -22,6 +22,7 @@ export function recorteDosPrazos(ver: string | null, eu: number): RecortePrazos 
   if (!ver) return null;
   const abertos = /^abertos(?:-(\d{1,9}))?$/.exec(ver);
   if (abertos) return { titulo: 'em aberto', passa: (i) => !i.feito && !i.perdido, feitos: false, quem: abertos[1] === undefined ? null : Number(abertos[1]) };
+  if (ver === 'conferidos') return { titulo: 'em aberto com a data conferida', passa: (i) => !i.feito && !i.perdido && !i.a_conferir, feitos: false, quem: null };
   const dias = /^ate(\d{1,2})$/.exec(ver);
   if (dias) return { titulo: `que vencem em até ${dias[1]} dias`, passa: ate(Number(dias[1])), feitos: false, quem: null };
   if (ver === 'atrasados') return { titulo: 'atrasados', passa: (i, hoje) => !i.feito && !i.perdido && !!i.data && diasAte(i.data, hoje) < 0, feitos: false, quem: null };

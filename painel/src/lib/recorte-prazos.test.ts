@@ -16,6 +16,8 @@ test('cada número dos Dashboards abre só o que ele conta', () => {
   assert.deepEqual(quais('ate2'), ['hoje', 'em2']);
   assert.deepEqual(quais('ate7'), ['hoje', 'em2', 'em3']);
   assert.deepEqual(quais('abertos'), ['vencido', 'hoje', 'em2', 'em3', 'semData']);
+  assert.deepEqual(quais('conferidos'), ['vencido', 'hoje', 'em2', 'em3', 'semData']);
+  assert.equal(recorteDosPrazos('conferidos', 7)!.passa(item({ a_conferir: true }), HOJE), false);
   assert.deepEqual(quais('cumpridos'), ['feitoMeu', 'feitoDeOutro']);
   assert.deepEqual(quais('meus'), ['feitoMeu']);
 });
