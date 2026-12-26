@@ -17,7 +17,7 @@ import {
 } from '../lib/api-faturamento';
 import { formatarDataCurta } from '../lib/format';
 import { confirmar } from '../ui/perguntas';
-import { Abas } from '../ui/kit';
+import { Abas, Blocos } from '../ui/kit';
 import { TrocaSuave } from '../ui/troca';
 
 type Aba = 'resumo' | 'processos' | 'horas' | 'cobranca';
@@ -315,7 +315,7 @@ function AbaHoras({ caso }: { caso: Caso }) {
     return m;
   }, [lista]);
 
-  if (lista === null) return <div className="text-[13px] text-apoio">Carregando…</div>;
+  if (lista === null) return <Blocos tipo="texto" linhas={3} />;
   return (
     <div className={`${CARTAO} space-y-4`}>
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3 text-[13px]">

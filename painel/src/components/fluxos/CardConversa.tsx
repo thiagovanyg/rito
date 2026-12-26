@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Send } from 'lucide-react';
 import { crmApi, type MensagemCard } from '../../lib/api-crm';
-import { Botao, Pilula } from '../../ui/kit';
+import { Botao, Pilula, Blocos } from '../../ui/kit';
 import { mensagem } from './Modais';
 import { fusoDoEscritorio } from '../../lib/format';
 import { FalhaDeEnvio } from '../MidiaWhatsapp';
@@ -31,7 +31,7 @@ export function CardConversa({ cardId, podeResponder, ehDono }: { cardId: number
     try { await crmApi.enviarNoCard(cardId, texto.trim()); setTexto(''); await carregar(); } catch (x) { setErro(mensagem(x)); await carregar(); } finally { setEnviando(false); }
   }
 
-  if (!dados) return erro ? <div className="k-modal-erro" role="alert">{erro}</div> : <p className="fx-dica">Carregando…</p>;
+  if (!dados) return erro ? <div className="k-modal-erro" role="alert">{erro}</div> : <Blocos linhas={3} />;
   if (!dados.conversa) return <p className="fx-dica fx-secao">Este cartão ainda não tem conversa de WhatsApp. Quando a pessoa escrever para um dos números do escritório, a conversa aparece aqui.</p>;
   return (
     <div className="fx-secao">

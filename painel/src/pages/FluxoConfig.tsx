@@ -8,7 +8,7 @@ import {
   type TipoCampo, type Valores,
 } from '../lib/api-fluxos';
 import { NOMES_TIPOS, TIPOS_COM_LISTA } from '../lib/fluxos';
-import { Abas, Botao, Campo, Migalha, Modal, Pilula, Topo, Vazio } from '../ui/kit';
+import { Abas, Botao, Campo, Migalha, Modal, Pilula, Topo, Vazio, Blocos } from '../ui/kit';
 import { CamposFormulario, type Opcao } from '../components/fluxos/CamposFormulario';
 import { mensagem } from '../components/fluxos/Modais';
 import { DESENHO_DO_QUADRO } from '../components/iconesQuadro';
@@ -41,7 +41,7 @@ export function PaginaFluxoConfig({ id, pessoas, abaInicial = 'geral', faseInici
   useEffect(() => { recarregar(); }, [recarregar]);
 
   const sair = async () => !sujo || confirmar({ titulo: 'Sair sem salvar?', texto: 'Há mudanças não salvas neste quadro. Elas se perdem.', botao: 'Sair sem salvar', cancelar: 'Continuar editando' });
-  if (!detalhe) return erro ? <p className="k-modal-erro">{erro}</p> : <p>Carregando…</p>;
+  if (!detalhe) return erro ? <p className="k-modal-erro">{erro}</p> : <Blocos linhas={4} />;
   const parte = { detalhe, recarregar, sujar };
   return (
     <>

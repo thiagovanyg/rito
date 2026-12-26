@@ -8,7 +8,7 @@ import { useCelular } from '../lib/celular';
 import { usePorConversa } from '../lib/porConversa';
 import { abrirItem, fecharItem, useTextoDoItem } from '../lib/endereco';
 import { chatApi, ErroApi, type MensagemChat, type SalaChat, type SessaoRito } from '../lib/api';
-import { Avatar, Busca, Pagina, Topo, Vazio } from '../ui/kit';
+import { Avatar, Busca, Pagina, Topo, Vazio, Blocos } from '../ui/kit';
 import { diaLocal, fusoDoEscritorio, horaLocal } from '../lib/format';
 
 const hora = (iso: string) => horaLocal(iso);
@@ -31,6 +31,8 @@ export function PaginaChatEquipe({ sessao, onLidas }: { sessao: SessaoRito; onLi
   const [textoMsg, setTextoMsg] = usePorConversa(sala, '');
   const salaAberta = useRef(sala);
   salaAberta.current = sala;
+  /** a sala cujas mensagens já chegaram: antes disso, lista vazia não quer dizer "nenhuma mensagem" */
+  const [veio, setVeio] = useState('');
   const [busca, setBusca] = useState('');
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
@@ -44,6 +46,7 @@ export function PaginaChatEquipe({ sessao, onLidas }: { sessao: SessaoRito; onLi
     try {
       const r = await chatApi.mensagens(s);
       if (salaAberta.current !== s) return; // chegou atrasada: a pessoa já está em outra sala
+      setVeio(s);
       setMsgs((antes) => (antes.length === r.mensagens.length && antes.at(-1)?.id === r.mensagens.at(-1)?.id && antes.at(-1)?.apagada === r.mensagens.at(-1)?.apagada ? antes : r.mensagens));
       onLidas?.();
     } catch (e) {
@@ -138,7 +141,8 @@ export function PaginaChatEquipe({ sessao, onLidas }: { sessao: SessaoRito; onLi
             </div>
           </header>
           <div className="k-chat-msgs">
-            {msgs.length === 0 && !erro && (
+            {veio !== sala && !erro && <Blocos linhas={4} />}
+            {veio === sala && msgs.length === 0 && !erro && (
               <Vazio icone={UsersRound} titulo="Nenhuma mensagem aqui ainda">Escreva a primeira: a equipe vê na hora.</Vazio>
             )}
             {blocos.map((b) => (

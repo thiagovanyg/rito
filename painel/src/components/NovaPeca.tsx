@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { clientesApi, ErroApi, pecasApi, processosApi, type ModeloPeca, type ProcessoResumo } from '../lib/api';
 import { useBuscaDeProcessos } from '../lib/busca-processos';
-import { AvisoErro, Busca, Campo, FalhaAoCarregar, Modal } from '../ui/kit';
+import { AvisoErro, Busca, Campo, FalhaAoCarregar, Modal, Blocos } from '../ui/kit';
 
 export interface PedidoDePeca {
   /** vindo de dentro de um processo: o primeiro passo já está feito */
@@ -91,7 +91,7 @@ export function NovaPeca({ pedido, onFechar, onCriada, onSubirModelo }: {
               <b>Sem processo</b><small>Uma peça solta, sem preenchimento automático do processo.</small>
             </button>
             {falha.processos ? <FalhaAoCarregar oQue="os processos" onTentar={carregar} />
-              : !processos ? <p className="k-suave">Carregando processos…</p>
+              : !processos ? <Blocos tipo="texto" linhas={3} />
                 : achados.map((p) => (
                   <button key={p.id} type="button" className="k-escolha" disabled={criando} onClick={() => escolherProcesso(p)}>
                     <b className="k-mono">{p.numero_cnj}</b>
@@ -126,7 +126,7 @@ export function NovaPeca({ pedido, onFechar, onCriada, onSubirModelo }: {
                 {m.descricao && <small>{m.descricao}</small>}
               </button>
             ))}
-            {falha.modelos ? <FalhaAoCarregar oQue="os modelos" onTentar={carregar} /> : !modelos && <p className="k-suave">Carregando modelos…</p>}
+            {falha.modelos ? <FalhaAoCarregar oQue="os modelos" onTentar={carregar} /> : !modelos && <Blocos linhas={3} />}
           </div>
           <p className="k-suave mt-3 text-[13px]">{criando ? 'Criando a peça…' : <button type="button" className="k-link" onClick={onSubirModelo}>Subir um modelo do escritório (.docx)</button>}</p>
         </>

@@ -4,7 +4,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { ChevronRight, FolderOpen, Plus } from 'lucide-react';
 import { ErroApi, equipeApi, type MembroEquipe, type SessaoRito } from '../lib/api';
 import { casosApi, type Caso } from '../lib/api-faturamento';
-import { Modal } from '../ui/kit';
+import { Modal, Blocos } from '../ui/kit';
 
 interface Props {
   sessao: SessaoRito;
@@ -48,7 +48,7 @@ export function CasosDoCliente({ sessao, clienteId, onAbrirCaso }: Props) {
       </div>
       {erro && <p className="text-[13px] text-vermelho">{erro}</p>}
       {casos === null ? (
-        <p className="text-[13px] text-apoio">Carregando…</p>
+        <Blocos tipo="texto" linhas={2} />
       ) : casos.length === 0 ? (
         <p className="text-[13px] text-apoio">Nenhum caso. O caso agrupa processos e consultoria para {HORAS_VISIVEIS ? 'lançar horas e faturar' : 'faturar'}.</p>
       ) : (

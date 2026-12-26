@@ -6,7 +6,7 @@ import { ArrowDown, ArrowUp, CheckCircle2, Percent, TrendingUp, XCircle, Zap } f
 import {
   ErroApi, jurimetriaApi, paineisApi, type BlocoPainel, type JurimetriaJuridica, type PainelComercial, type PainelUso,
 } from '../lib/api';
-import { Abas, Botao, Chips, GraficoHastes, Kpi, Legenda, Pagina, Ranking, Topo } from '../ui/kit';
+import { Abas, Botao, Chips, GraficoHastes, Kpi, Legenda, Pagina, Ranking, Topo, Blocos, EsqueletoPainel } from '../ui/kit';
 import { AbaJurimetria, Barras, CartoesAtencao, Lista, Quadro, nomeMes, numero, type Item } from './JurimetriaJuridica';
 import { useAba } from '../lib/endereco';
 import { useDestinos } from '../components/Destinos';
@@ -136,7 +136,7 @@ function useCarga<T>(buscar: () => Promise<T>, chave: unknown, ligado = true) {
 
 function Estado({ erro, dados, recarregar, children }: { erro: string | null; dados: unknown; recarregar: () => void; children: ReactNode }) {
   if (erro) return <div className="k-aviso" data-tom="alerta">{erro} <Botao onClick={recarregar}>Tentar de novo</Botao></div>;
-  if (!dados) return <div className="text-sm text-apoio">Calculando...</div>;
+  if (!dados) return <Blocos linhas={3} />;
   return <>{children}</>;
 }
 
@@ -222,7 +222,7 @@ function AbaMeuPainel({ setErro }: { setErro: (m: string | null) => void }) {
     catch (e) { setErro(e instanceof ErroApi ? e.message : 'Não foi possível guardar.'); }
   }
 
-  if (!blocos) return <div className="text-sm text-apoio">Carregando...</div>;
+  if (!blocos) return <EsqueletoPainel paineis={4} />;
 
   const bloco = (id: string): ReactNode => {
     if (id === 'atencao') return <Estado erro={jur.erro} dados={jur.dados} recarregar={jur.recarregar}>{jur.dados && <CartoesAtencao atencao={jur.dados.atencao} meus={meus.erro ? 'falhou' : meus.dados} />}</Estado>;

@@ -11,11 +11,10 @@ import { colunaDe, contar, detalheDe, ehFatal, ordenar, ORDENS, type Afazer, typ
 import { diaLocal } from '../lib/format';
 import { useVer } from '../lib/endereco';
 import { recorteDosPrazos } from '../lib/recorte-prazos';
-import { Avatar, Busca, Chips, FalhaAoCarregar, Pagina, Pilula, Recorte, Topo, Vazio } from '../ui/kit';
+import { Avatar, Busca, Chips, FalhaAoCarregar, Pagina, Pilula, Recorte, Topo, Vazio, Blocos } from '../ui/kit';
 import { abrirAfazer, ir, podeReabrir, useAcoes, useAfazeres } from '../components/afazeres/Comum';
 import { ListaAfazeres } from '../components/afazeres/Lista';
 import { QuadroAfazeres } from '../components/afazeres/Quadro';
-import { Blocos } from '../components/afazeres/Blocos';
 import { PaginaPrazos } from './Prazos';
 import { TrocaSuave } from '../ui/troca';
 

@@ -92,12 +92,53 @@ export function Grupo({ icone: I, titulo, meio, extra, onAbrir, escuro, cartao, 
 /** cor do número: verde e vermelho dizem se é bom ou ruim, amarelo pede atenção, azul é só quantidade */
 export type CorNumero = 'verde' | 'vermelho' | 'amarelo' | 'azul' | 'forte';
 
-export function Kpi({ icone: I, rotulo, valor, unidade, nota, tom, cor, escuro, onClick }: {
+/** um dado que ainda não chegou: bloco cinza no lugar e na altura do texto */
+export function Osso({ largura = '3ch' }: { largura?: string }) {
+  return <i className="k-osso" style={{ width: largura }} aria-hidden="true" />;
+}
+
+/** Carregando: blocos cinza, que só aparecem depois de 0,2 s (resposta rápida não pisca). Nunca "0" nem "vazio". */
+export function Blocos({ linhas = 3, tipo = 'cartoes' }: { linhas?: number; tipo?: 'cartoes' | 'tabela' | 'texto' }) {
+  return (
+    <div className="k-blocos" data-tipo={tipo} role="status">
+      <span className="sr-only">Carregando…</span>
+      {Array.from({ length: tipo === 'tabela' ? linhas + 1 : linhas }, (_, i) => <i key={i} />)}
+    </div>
+  );
+}
+
+/** tela que só se monta com a resposta: a fileira de números e os painéis, em blocos do tamanho dos de verdade */
+export function EsqueletoPainel({ numeros = 4, paineis = 2 }: { numeros?: 0 | 2 | 3 | 4; paineis?: number }) {
+  return (
+    <>
+      <span className="sr-only" role="status">Carregando…</span>
+      {numeros > 0 && (
+        <div className={`k-grade k-g${numeros}`} aria-hidden="true">
+          {Array.from({ length: numeros }, (_, i) => <Kpi key={i} rotulo={<Osso largura="14ch" />} carregando valor="" />)}
+        </div>
+      )}
+      {paineis > 0 && (
+        <div className="k-grade k-g2" aria-hidden="true">
+          {Array.from({ length: paineis }, (_, i) => <div key={i} className="k-grupo"><Blocos linhas={3} /></div>)}
+        </div>
+      )}
+    </>
+  );
+}
+
+export function Kpi({ icone: I, rotulo, valor, unidade, nota, tom, cor, escuro, onClick, carregando }: {
   icone?: Icone; rotulo: ReactNode; valor: ReactNode; unidade?: ReactNode; nota?: ReactNode;
   tom?: 'urgente' | 'laranja' | 'alerta' | 'azul' | 'ok'; escuro?: boolean; onClick?: () => void;
   /** pinta o número (o `tom` pinta só a nota) */
   cor?: CorNumero;
+  /** o dado não chegou: título no lugar, número e nota em blocos (nunca "0") */
+  carregando?: boolean;
 }) {
+  if (carregando) {
+    valor = <><span className="sr-only">Carregando…</span><Osso /></>;
+    nota = <Osso largura="14ch" />;
+    unidade = tom = cor = onClick = undefined;
+  }
   const conteudo = (
     <>
       <div className="k-kpi-cab">

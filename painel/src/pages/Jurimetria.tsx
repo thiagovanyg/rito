@@ -16,7 +16,7 @@ import {
 import { ErroApi, jurimetriaApi, type Jurimetria } from '../lib/api';
 import { dataDoMomento } from '../lib/format';
 import { useDestinos } from '../components/Destinos';
-import { Botao, Grupo, Topo, type CorNumero } from '../ui/kit';
+import { Botao, Grupo, Topo, type CorNumero, EsqueletoPainel } from '../ui/kit';
 
 const real = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
 const inteiro = new Intl.NumberFormat('pt-BR');
@@ -107,7 +107,7 @@ export function PaginaJurimetria() {
   }, []);
 
   if (carregando && !dados) {
-    return <div className="text-sm text-apoio">Calculando a jurimetria da carteira...</div>;
+    return <EsqueletoPainel paineis={4} />;
   }
   if (erro && !dados) {
     return (

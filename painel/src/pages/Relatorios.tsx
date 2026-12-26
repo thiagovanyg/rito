@@ -6,9 +6,7 @@ import { ErroApi, type SessaoRito } from '../lib/api';
 import { relatoriosApi, type Relatorios } from '../lib/api-relatorios';
 import { hojeIso } from '../lib/format';
 import { useDestinos } from '../components/Destinos';
-import {
-  baixarCsv, dataBr, FalhaAoCarregar, GraficoHastes, Grupo, horasMin, Kpi, Legenda, Pagina, Pilula, Ranking, reais, rotuloMes, Tabela, Topo, Vazio,
-} from '../ui/kit';
+import { baixarCsv, dataBr, FalhaAoCarregar, GraficoHastes, Grupo, horasMin, Kpi, Legenda, Pagina, Pilula, Ranking, reais, rotuloMes, Tabela, Topo, Vazio, EsqueletoPainel, Osso, Blocos } from '../ui/kit';
 
 type Periodo = '3' | '6' | '12';
 const inicio = (meses: number) => {
@@ -53,7 +51,7 @@ export function PaginaRelatorios(_: { sessao: SessaoRito }) {
   return (
     <Pagina>
       <Topo
-        lado={<span className="k-suave text-[14px]">{r ? `${dataBr(r.periodo.de)} a ${dataBr(r.periodo.ate)}` : falha ? '' : 'carregando…'}</span>}
+        lado={<span className="k-suave text-[14px]">{r ? `${dataBr(r.periodo.de)} a ${dataBr(r.periodo.ate)}` : falha ? '' : <Osso largura="20ch" />}</span>}
         titulo="Relatórios"
         sub={HORAS_VISIVEIS ? 'Como o escritório andou no período: prazos, horas, clientes e dinheiro.' : 'Como o escritório andou no período: prazos, clientes e dinheiro.'}
         acoes={
@@ -65,7 +63,7 @@ export function PaginaRelatorios(_: { sessao: SessaoRito }) {
         }
       />
       {falha && <FalhaAoCarregar oQue="os relatórios" motivo={falha.motivo} onTentar={() => setTentativa((n) => n + 1)} />}
-      {!r && !falha && <div className="k-vazio">Carregando os relatórios…</div>}
+      {!r && !falha && <EsqueletoPainel />}
 
       {r && <>
       <div className={HORAS_VISIVEIS ? 'k-grade k-g4' : 'k-grade k-g3'}>
@@ -165,7 +163,7 @@ export function PaginaRelatorios(_: { sessao: SessaoRito }) {
           {r ? (
             <GraficoHastes series={[{ nome: 'Clientes novos' }]} atual={mesAtual} onAbrir={para('clientes') && ((n) => para('clientes', `novos-${r.clientes.novos_por_mes[n].mes}`)?.())}
               dados={r.clientes.novos_por_mes.map((m) => ({ rotulo: rotuloMes(m.mes), valores: [m.valor] }))} />
-          ) : <div className="k-grafico"><div className="k-vazio">Carregando…</div></div>}
+          ) : <div className="k-grafico"><Blocos linhas={2} /></div>}
         </Grupo>
         <Grupo cartao icone={UserPlus} titulo="Contatos por origem" onAbrir={contatos} destaque={<><span className="k-n-azul">{totLeads}</span><small><span className={convLeads ? 'k-n-verde' : ''}>{convLeads}</span> viraram cliente</small></>}>
           <Ranking itens={leads.map((l) => ({ nome: ORIGEM[l.origem] || l.origem, valor: l.total, nota: <span className={l.convertidos ? 'k-n-verde' : ''}>{l.convertidos} {l.convertidos === 1 ? 'convertido' : 'convertidos'}</span> }))} />

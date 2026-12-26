@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { BookMarked, BookOpenText, Check, FileText, Loader2, RefreshCw, Search } from 'lucide-react';
 import { api, ErroApi } from '../lib/api';
 import { acervoApi } from '../lib/api-acervo';
-import { Grupo, Botao } from '../ui/kit';
+import { Grupo, Botao, Blocos } from '../ui/kit';
 
 // atos do juízo que podem ir para o acervo de jurisprudência (petições e documentos das partes não)
 const EH_DECISAO = /senten|ac[oó]rd|decis|ementa|liminar|tutela/i;
@@ -120,7 +120,7 @@ export function PerguntarAutos({ processoId }: { processoId: number }) {
       extra={docs && docs.length > 0 ? <Botao onClick={() => setVerDocs((v) => !v)}>{marcados.size ? `${marcados.size} documento(s) escolhido(s)` : 'Escolher documentos'}</Botao> : undefined}>
 
       {docs === null && !erro ? (
-        <p className="flex items-center gap-1.5 text-[13px] text-apoio"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Carregando a lista de documentos…</p>
+        <Blocos linhas={3} />
       ) : sigiloso ? (
         <p className="text-[13px] text-apoio">Processo em segredo de justiça: o Rito não lê os documentos. Consulte no PJe.</p>
       ) : docs && docs.length === 0 ? (

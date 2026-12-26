@@ -7,7 +7,7 @@ import { ErroApi } from '../lib/api';
 import { atendimentoWhatsappApi, type DetalheContato as Detalhe, type ProcessoDoContato } from '../lib/api-atendimento';
 import { dataDoMomento, diffDiasIso, fusoDoEscritorio } from '../lib/format';
 import { semaforoPorDias } from '../lib/semaforo';
-import { Modal, Pilula } from '../ui/kit';
+import { Modal, Pilula, Blocos } from '../ui/kit';
 
 // Detalhe do contato (clicar no nome da conversa): abre já carregando o cliente e os processos em correlação.
 
@@ -76,7 +76,7 @@ export function DetalheContato({ conversaId, podeVincular, onFechar, onMudou }: 
     <div className="space-y-4">
       {erro && <div className="rounded-xl border border-vermelho/30 bg-vermelho/10 px-3 py-2 text-[13px] text-vermelho">{erro}</div>}
       {!d && !erro && (
-        <p className="flex items-center gap-2 text-[13px] text-apoio"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Puxando o cliente e os processos…</p>
+        <Blocos tipo="texto" linhas={4} />
       )}
 
       {d && cli && (

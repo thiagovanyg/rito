@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ativacaoApi, type DocumentoPedido } from '../../lib/api-crm';
 import { mensagem } from './Modais';
+import { Blocos } from '../../ui/kit';
 
 export function CardDocumentos({ cardId, onMudou }: { cardId: number; onMudou: () => void }) {
   const [docs, setDocs] = useState<DocumentoPedido[] | null>(null);
@@ -14,7 +15,7 @@ export function CardDocumentos({ cardId, onMudou }: { cardId: number; onMudou: (
     setErro('');
     try { setDocs((await ativacaoApi.marcar(cardId, d.id, recebido)).documentos); onMudou(); } catch (e) { setErro(mensagem(e)); }
   }
-  if (!docs) return erro ? <div className="k-modal-erro" role="alert">{erro}</div> : <p className="fx-dica">Carregando…</p>;
+  if (!docs) return erro ? <div className="k-modal-erro" role="alert">{erro}</div> : <Blocos linhas={3} />;
   const faltam = docs.filter((d) => !d.recebido).length;
   return (
     <div className="fx-secao k-form">

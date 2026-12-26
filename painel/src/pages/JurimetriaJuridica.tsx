@@ -5,7 +5,7 @@ import { AlertTriangle, Bell, CalendarClock, CheckCheck, CheckCircle2, Clock, Sp
 import { ErroApi, jurimetriaApi, type JurimetriaJuridica } from '../lib/api';
 import { semaforoPorDias } from '../lib/semaforo';
 import { useDestinos } from '../components/Destinos';
-import { Botao, Chips, GraficoHastes, Grupo, Kpi, Ranking, Tabela } from '../ui/kit';
+import { Botao, Chips, GraficoHastes, Grupo, Kpi, Ranking, Tabela, EsqueletoPainel } from '../ui/kit';
 
 export const numero = new Intl.NumberFormat('pt-BR');
 export const nomeMes = (mes: string) => {
@@ -113,7 +113,7 @@ export function AbaJurimetria({ setErro }: { setErro: (m: string | null) => void
   }, [oab, tentativa, setErro]);
 
   if (falhou) return <Botao onClick={() => setTentativa((n) => n + 1)}>Tentar de novo</Botao>;
-  if (!dados) return <div className="text-sm text-apoio">Calculando a jurimetria...</div>;
+  if (!dados) return <EsqueletoPainel paineis={4} />;
 
   const { atencao, processos, publicacoes, prazos, audiencias } = dados;
   const periodo = publicacoes.por_mes.slice(-Number(meses));

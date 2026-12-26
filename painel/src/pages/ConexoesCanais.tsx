@@ -25,6 +25,7 @@ import {
   type WaProvedorId,
   type WaProvedorInfo,
 } from '../lib/api-conexoes';
+import { Blocos } from '../ui/kit';
 
 const ORDEM_PROVEDORES: WaProvedorId[] = [
   'simulador',
@@ -286,7 +287,7 @@ export function PaginaConexoesCanais({ embutido = false }: { embutido?: boolean 
   const iaDef = iaProvedores[iaProv];
 
   if (carregando) {
-    return <div className="p-8 text-sm text-apoio">Carregando conexões e canais...</div>;
+    return <div className="p-2"><Blocos linhas={4} /></div>;
   }
 
   return (

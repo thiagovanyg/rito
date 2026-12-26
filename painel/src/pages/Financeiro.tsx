@@ -22,10 +22,7 @@ import {
 } from '../lib/api-faturamento';
 import { relatoriosApi, type ResumoFinanceiro } from '../lib/api-relatorios';
 import { hojeIso } from '../lib/format';
-import {
-  Avatar, baixarCsv, Busca, Campo, Chips, dataBr, GraficoHastes, Grupo, horasMin, Kpi, Legenda, Modal, Pagina, Pilula, reais,
-  Ranking, rotuloMes, Tabela, Topo, Vazio, FalhaAoCarregar, type Coluna,
-} from '../ui/kit';
+import { Avatar, baixarCsv, Busca, Campo, Chips, dataBr, GraficoHastes, Grupo, horasMin, Kpi, Legenda, Modal, Pagina, Pilula, reais, Ranking, rotuloMes, Tabela, Topo, Vazio, FalhaAoCarregar, type Coluna, Blocos } from '../ui/kit';
 import { useVer } from '../lib/endereco';
 
 export type FiltroFin = 'tudo' | 'pendente' | 'receber' | 'recebido' | 'contratos' | 'despesa' | 'horas' | 'fatura';
@@ -332,10 +329,25 @@ export function PaginaFinanceiro({ sessao, onAbrirCliente, filtroInicial = 'tudo
   }
 
   if (!carregado) {
+    // a mesma estrutura de quando chega: só os dados são blocos
+    const numeros: Array<[string, typeof Clock, boolean?]> = fatura
+      ? [['Recebido no mês', TrendingUp, true], ['A receber', Receipt], ['Em atraso', AlertTriangle], ['Esperando aprovação', Clock]]
+      : [...(HORAS_VISIVEIS ? [['Suas horas no período', Clock, true] as [string, typeof Clock, boolean]] : []),
+        ['Suas despesas no período', ArrowUpRight], ['Esperando aprovação', AlertTriangle]];
     return (
       <Pagina>
-        <Topo titulo={sub ? sub.titulo : 'Financeiro'} />
-        <div className="k-tabela-caixa"><div className="k-vazio">Carregando os valores…</div></div>
+        <Topo titulo={sub ? sub.titulo : 'Financeiro'}
+          sub={sub ? sub.sub : HORAS_VISIVEIS ? 'Contratos, recebimentos, despesas, horas e faturas: tudo aqui, numa lista só.' : 'Contratos, recebimentos, despesas e faturas: tudo aqui, numa lista só.'} />
+        {!sub && valores && (<>
+          <div className={fatura ? 'k-grade k-g4' : HORAS_VISIVEIS ? 'k-grade k-g3' : 'k-grade k-g2'}>
+            {numeros.map(([rotulo, icone, escuro]) => <Kpi key={rotulo} rotulo={rotulo} icone={icone} escuro={escuro} carregando valor="" nota="" />)}
+          </div>
+          <div className={fatura || HORAS_VISIVEIS ? 'k-grade k-g-2-1' : 'k-grade'}>
+            <div className="k-grupo"><Blocos linhas={4} /></div>
+            {(fatura || HORAS_VISIVEIS) && <div className="k-grupo"><Blocos linhas={4} /></div>}
+          </div>
+        </>)}
+        <div className="k-grupo"><div className="k-tabela-caixa"><Blocos tipo="tabela" linhas={8} /></div></div>
       </Pagina>
     );
   }
@@ -466,7 +478,7 @@ export function PaginaFinanceiro({ sessao, onAbrirCliente, filtroInicial = 'tudo
             </div>
           )}
         </div>
-        {!carregado ? <div className="k-tabela-caixa"><div className="k-vazio">Carregando…</div></div> : (
+        {!carregado ? <div className="k-tabela-caixa"><Blocos tipo="tabela" linhas={8} /></div> : (
           <Tabela colunas={colunas} linhas={visiveis} chave={(m) => m.chave} porPagina={20} reiniciarCom={`${filtro}|${busca}|${periodo}`} rotulo="lançamentos"
             vazio={<Vazio icone={Wallet} titulo="Nada aqui">Use “Novo” para lançar um recebimento{HORAS_VISIVEIS ? ', uma despesa ou horas' : ' ou uma despesa'}.</Vazio>} />
         )}
@@ -654,7 +666,7 @@ function FormFatura({ casoId, onFechar, onFeito }: { casoId?: number; onFechar: 
           <Campo rotulo="Até"><input className="k-input" type="date" value={ate} onChange={(e) => setAte(e.target.value)} /></Campo>
           <Campo rotulo="Vencimento (opcional)"><input className="k-input" type="date" value={vencimento} onChange={(e) => setVencimento(e.target.value)} /></Campo>
         </div>
-        {calculando && <div className="k-suave text-[13px]">Calculando…</div>}
+        {calculando && <Blocos tipo="texto" linhas={1} />}
         {v && (
           <div className="k-lista py-3">
             <dl className="k-dados">

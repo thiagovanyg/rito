@@ -6,7 +6,7 @@ import { AlertTriangle, Check, CheckCircle2, Copy, FileCheck2, FolderSync, Plug,
 import { googleApi, type CartaoIntegracao, type ConfigGoogle, type ItemFila, type LogIntegracao, type StatusIntegracoes } from '../lib/api-google';
 import { agentesApi, type ProvedorIa } from '../lib/api-agentes';
 import { mensagem } from '../components/fluxos/Modais';
-import { Abas, Botao, Campo, Pilula, Vazio, emCartoes } from '../ui/kit';
+import { Abas, Botao, Campo, Pilula, Vazio, emCartoes, Blocos } from '../ui/kit';
 import { confirmar as querMesmo } from '../ui/perguntas';
 import { useAba } from '../lib/endereco';
 import { fusoDoEscritorio } from '../lib/format';
@@ -34,7 +34,7 @@ function PilulaEstado({ estado }: { estado: CartaoIntegracao['estado'] }) {
 
 // ---------------------------------------------------------------- Visão geral
 function Geral({ status, irPara }: { status: StatusIntegracoes | null; irPara: (a: Aba, integracao?: string) => void }) {
-  if (!status) return <p className="k-sub">Carregando…</p>;
+  if (!status) return <Blocos linhas={3} />;
   const a = status.automacoes;
   return (
     <div className="space-y-5">
@@ -123,7 +123,7 @@ function Google({ onMudou }: { onMudou: () => void }) {
     try { setAgendas((await googleApi.agendas()).agendas); } catch (e) { setAviso({ tom: 'erro', texto: mensagem(e) }); }
   }
 
-  if (!g) return <p className="k-sub">Carregando…</p>;
+  if (!g) return <Blocos linhas={3} />;
   const real = g.modo === 'real';
   return (
     <div className="space-y-4">
@@ -229,7 +229,7 @@ export function FilaDrive() {
   const carregar = useCallback(() => googleApi.fila().then((r) => { setItens(r.itens); setTipos(r.tipos); setSubpastas(r.subpastas); setEscolha((a) => Object.fromEntries(r.itens.map((i) => [i.id, a[i.id] || { marcado: i.situacao === 'pendente' }]))); }).catch((e) => setAviso({ tom: 'erro', texto: mensagem(e) })), []);
   useEffect(() => { void carregar(); }, [carregar]);
 
-  if (!itens) return <p className="k-sub">Carregando…</p>;
+  if (!itens) return <Blocos linhas={3} />;
   const marcados = itens.filter((i) => escolha[i.id]?.marcado);
 
   async function confirmar() {
@@ -302,7 +302,7 @@ function Registro({ inicial }: { inicial?: string }) {
         <Campo rotulo="Tipo"><select className="k-input" value={nivel} onChange={(e) => setNivel(e.target.value)}><option value="">Tudo</option><option value="erro">Só erros</option><option value="aviso">Avisos</option><option value="info">Normal</option></select></Campo>
         <Botao onClick={() => void carregar()}>Atualizar</Botao>
       </div>
-      {!logs ? <p className="k-sub">Carregando…</p> : logs.length === 0 ? <Vazio icone={ScrollText} titulo="Nada registrado ainda">Aqui aparece cada tentativa das integrações, com a dica de como resolver quando algo falha.</Vazio> : (
+      {!logs ? <Blocos linhas={4} /> : logs.length === 0 ? <Vazio icone={ScrollText} titulo="Nada registrado ainda">Aqui aparece cada tentativa das integrações, com a dica de como resolver quando algo falha.</Vazio> : (
         <ul className="space-y-2">
           {logs.map((l) => (
             <li key={l.id} className="rounded-[var(--rito-canto)] bg-solido p-3 text-sm space-y-1">

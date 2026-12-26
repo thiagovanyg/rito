@@ -37,7 +37,7 @@ import { PerguntarAutos } from '../components/PerguntarAutos';
 import { Peticionar } from '../components/Peticionar';
 import { ModalEditarProcesso, SecaoCapa, SecaoClientes, SecaoEquipe, SecaoResumoCliente } from './ProcessoDetalhe';
 import { EquipeDoProcesso } from '../components/EquipeDoProcesso';
-import { Abas, Botao, Busca, Chips, FalhaAoCarregar, Grupo, Migalha, Pagina, Pilula, reais, Topo, Vazio } from '../ui/kit';
+import { Abas, Botao, Busca, Chips, FalhaAoCarregar, Grupo, Migalha, Pagina, Pilula, reais, Topo, Blocos, Osso } from '../ui/kit';
 import { ehFatal, ordenar } from '../lib/afazeres';
 import { abrirAfazer, useAcoes, useAfazeres } from '../components/afazeres/Comum';
 import { ListaAfazeres } from '../components/afazeres/Lista';
@@ -224,7 +224,13 @@ export function ProcessoAberto({ id, sessao, clientes, onVoltar, onArquivado, on
       <Pagina>
         <Migalha rotulo="Processos" onClick={onVoltar} />
         {erro ? <FalhaAoCarregar oQue="o processo" motivo={erro} onTentar={() => void carregar()} />
-          : <Vazio icone={Loader2} titulo="Abrindo o processo…" />}
+          : (
+          <>
+            <Topo linha={<Osso largura="18ch" />} titulo={<Osso largura="20ch" />} sub={<Osso largura="30ch" />} />
+            <div className="k-grade k-g2"><div className="k-grupo"><Blocos linhas={2} /></div><div className="k-grupo"><Blocos linhas={2} /></div></div>
+            <div className="k-grupo"><Blocos linhas={4} /></div>
+          </>
+        )}
         {erro && <Botao onClick={() => void carregar()}>Tentar de novo</Botao>}
       </Pagina>
     );
@@ -297,7 +303,7 @@ export function ProcessoAberto({ id, sessao, clientes, onVoltar, onArquivado, on
 
       <div className="k-grade k-g2">
         <Grupo cartao icone={Users} titulo={clientesLigados.length > 1 ? 'Clientes' : 'Cliente'}>
-          {!processo ? <p className="k-suave">Carregando…</p> : clientesLigados.length ? (
+          {!processo ? <Blocos tipo="texto" linhas={2} /> : clientesLigados.length ? (
             <div className="k-nomes">
               {clientesLigados.map((cl) => (podeVerCliente
                 ? <button key={cl.id} type="button" className="k-nome-link" onClick={() => abrirCliente(cl.id)}>{cl.nome}</button>
@@ -424,7 +430,7 @@ export function ProcessoAberto({ id, sessao, clientes, onVoltar, onArquivado, on
                 <h2 className="sl-cab-titulo">Prazos do processo {prazos.dados && <span className="k-suave">({fatais.length})</span>}</h2>
               </div>
               {prazos.falha ? <FalhaAoCarregar oQue="os prazos deste processo" motivo={prazos.falha.motivo} onTentar={() => void prazos.carregar()} />
-                : !prazos.dados ? <p className="k-suave">Carregando…</p>
+                : !prazos.dados ? <Blocos linhas={2} />
                   : fatais.length ? <ListaAfazeres itens={fatais} hoje={prazos.dados.hoje} curta concluindo={acoes.concluindo}
                     onCumprir={(i) => void acoes.cumprir(i)} onAbrir={abrirAfazer} />
                     : <p className="k-proximo-nada">Nenhum prazo fatal em aberto.</p>}

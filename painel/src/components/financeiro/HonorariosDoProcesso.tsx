@@ -5,7 +5,7 @@ import { processosExtraApi } from '../../lib/api-processos-extra';
 import { lerReais, reaisParaCampo } from '../../lib/api-faturamento';
 import { comoCobra } from '../../lib/parcelas';
 import { cargoPode } from '../../lib/permissoes';
-import { Botao, Campo, FalhaAoCarregar, Modal, reais } from '../../ui/kit';
+import { Botao, Campo, FalhaAoCarregar, Modal, reais, Blocos } from '../../ui/kit';
 import { VerContrato } from '../VerContrato';
 import { SituacaoContrato } from './Contratos';
 import { ErroForm, exigir, Rodape, useForm, type Feito } from './form';
@@ -39,6 +39,7 @@ export function HonorariosDoProcesso({ processo, sessao, podeEditar, onAlterado 
             <Botao onClick={() => setAberto(h)}>Ver ou alterar</Botao>
           </div>
         ))}
+        {!contratos && <Blocos tipo="texto" linhas={2} />}
         {contratos && !valem.length ? (
           <div className="k-linha">
             <span className="k-linha-corpo"><small>Honorários contratuais</small><b>Não preenchidos</b></span>

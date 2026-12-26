@@ -5,7 +5,7 @@ import { Columns3, Plus, Workflow } from 'lucide-react';
 import { equipeApi, type SessaoRito } from '../lib/api';
 import { fluxosApi, type FluxoComFases, type Setor } from '../lib/api-fluxos';
 import { EVENTO_QUADRO, EVENTO_QUADROS_MUDOU, irParaQuadro, quadroDoEndereco } from '../lib/quadros';
-import { Botao, Campo, Modal, Pagina, Topo, Vazio } from '../ui/kit';
+import { Botao, Campo, Modal, Pagina, Topo, Vazio, Blocos } from '../ui/kit';
 import type { Opcao } from '../components/fluxos/CamposFormulario';
 import { mensagem } from '../components/fluxos/Modais';
 import { MenuSuspenso } from '../components/fluxos/MenuSuspenso';
@@ -52,7 +52,7 @@ export function PaginaProcedimentos({ sessao }: { sessao: SessaoRito }) {
       .catch(() => setPessoas([{ id: sessao.usuario.id, nome: sessao.usuario.nome }]));
   }, [sessao]);
 
-  if (!fluxos) return <Pagina>{erro ? <div className="k-modal-erro" role="alert">Os quadros não carregaram. {erro} <Botao onClick={carregar}>Tentar de novo</Botao></div> : <p>Carregando…</p>}</Pagina>;
+  if (!fluxos) return <Pagina>{erro ? <div className="k-modal-erro" role="alert">Os quadros não carregaram. {erro} <Botao onClick={carregar}>Tentar de novo</Botao></div> : <Blocos linhas={4} />}</Pagina>;
   const escolhido = fluxos.find((f) => f.id === atual) || fluxos[0];
 
   const corpo = !escolhido ? (
@@ -120,7 +120,7 @@ export function PaginaQuadros({ sessao }: { sessao: SessaoRito }) {
           <Botao escuro icone={Plus} onClick={() => setNovo(true)}>Novo quadro</Botao>
         </>} />
       {erro && <div className="k-modal-erro" role="alert">{erro} <Botao onClick={listar}>Tentar de novo</Botao></div>}
-      {!fluxos ? (!erro && <p>Carregando…</p>) : fluxos.length === 0 ? <Vazio icone={Workflow} titulo="Nenhum quadro ainda" /> : (
+      {!fluxos ? (!erro && <Blocos linhas={4} />) : fluxos.length === 0 ? <Vazio icone={Workflow} titulo="Nenhum quadro ainda" /> : (
         <ul className="space-y-2">
           {fluxos.map((f) => (
             <li key={f.id} className="sl-card flex flex-wrap items-center gap-3 p-4">

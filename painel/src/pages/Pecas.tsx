@@ -98,7 +98,7 @@ import {
 import { ModelosPecas } from './ModelosPecas';
 import './pecas.css';
 
-import { Botao, Busca, FalhaAoCarregar, Grupo, Pilula, Tabela, Topo, Vazio } from '../ui/kit';
+import { Botao, Busca, FalhaAoCarregar, Grupo, Pilula, Tabela, Topo, Vazio, Blocos, Osso } from '../ui/kit';
 import { corDaPeca, TOM_DA_COR } from '../lib/semaforo';
 import { PaginaPeticoes } from './Peticoes';
 import { abrirItem, fecharItem, useItem, useAba } from '../lib/endereco';
@@ -216,7 +216,7 @@ export function PaginaPecas({ sessao, buscaGlobal, inicial = 'pecas' }: { sessao
         </nav>
       }>
         {vista === 'peticoes' ? <PaginaPeticoes sessao={sessao} embutida /> : carregando ? (
-          <div className="k-tabela-caixa"><div className="k-vazio">Carregando…</div></div>
+          <div className="k-tabela-caixa"><Blocos tipo="tabela" linhas={8} /></div>
         ) : falhou ? (
           <FalhaAoCarregar oQue="as peças" onTentar={() => { setCarregando(true); carregar(); }} />
         ) : (
@@ -338,6 +338,7 @@ function Editor(props: {
       setEstado(`Salvo · versão ${d.peca.versao}`);
       atualizarPainel();
     } catch (e) {
+      setEstado('Não carregou');
       setErro(mensagemDe(e, 'Não foi possível abrir a peça.'));
     }
   }, [id, atualizarPainel]);
@@ -676,7 +677,7 @@ function Editor(props: {
         </button>
         <input value={titulo} onChange={(e) => { setTitulo(e.target.value); agendar(); }} maxLength={200} aria-label="Título da peça"
           className="min-w-48 flex-1 rounded-[var(--rito-canto-etiqueta)] border border-transparent bg-transparent px-3 py-1.5 text-base font-semibold tracking-tight text-tinta hover:border-apoio focus:border-apoio focus:outline-none" />
-        <span className="text-[13px] text-apoio whitespace-nowrap">{estado}</span>
+        <span className="text-[13px] text-apoio whitespace-nowrap">{estado === 'Carregando…' ? <><span className="sr-only">{estado}</span><Osso largura="14ch" /></> : estado}</span>
         <select value={situacao} onChange={(e) => { const s = e.target.value as SituacaoPeca; setSituacao(s); situacaoRef.current = s; void salvar(s); }}
           aria-label="Situação" className="k-select">
           {(['rascunho', 'revisao', 'pronta', 'protocolada'] as const).filter((s) => s === 'rascunho' || s === 'revisao' || s === situacao)
@@ -811,7 +812,8 @@ function Editor(props: {
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 text-sm">
               <TrocaSuave chave={aba}>
-                {aba === 'campos' && (
+                {aba === 'campos' && !carregada && estado === 'Carregando…' && <Blocos tipo="texto" linhas={4} />}
+                {aba === 'campos' && carregada && (
                   <PainelCampos
                     campos={campos}
                     preenchidos={preenchidos}
@@ -871,8 +873,8 @@ function Editor(props: {
 
       {/* rodapé com os números da peça */}
       <footer className="flex flex-wrap items-center gap-4 border-t border-linha bg-solido px-4 py-1.5 text-[13px] text-apoio max-lg:pb-24">
-        <span className="tabular-nums">{numeros.palavras.toLocaleString('pt-BR')} palavras</span>
-        <span className="tabular-nums">{numeros.caracteres.toLocaleString('pt-BR')} caracteres</span>
+        <span className="tabular-nums">{carregada ? numeros.palavras.toLocaleString('pt-BR') : '—'} palavras</span>
+        <span className="tabular-nums">{carregada ? numeros.caracteres.toLocaleString('pt-BR') : '—'} caracteres</span>
         {campos.length > 0
           ? <button type="button" onClick={() => { setLateral(true); setAba('campos'); }} className="text-tinta hover:underline cursor-pointer">{campos.length} campo(s) a preencher</button>
           : <span className="text-verde">Todos os campos preenchidos</span>}

@@ -14,6 +14,7 @@ import {
   type Regime,
   type TabelaHonorarios,
 } from '../lib/api-faturamento';
+import { Blocos } from '../ui/kit';
 
 const CARTAO = 'k-cartao gap-3';
 const INPUT = 'k-input';
@@ -122,7 +123,7 @@ export function CobrancaDoCaso({ sessao, caso, onAviso, onErro }: { sessao: Sess
     }
   }
 
-  if (!carregado) return <div className="text-[13px] text-apoio">Carregando…</div>;
+  if (!carregado) return <Blocos tipo="texto" linhas={3} />;
 
   return (
     <div className="space-y-5 max-w-3xl">

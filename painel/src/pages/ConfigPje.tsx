@@ -15,6 +15,7 @@ import {
 } from '../lib/api-pje';
 import { confirmar } from '../ui/perguntas';
 import { fusoDoEscritorio } from '../lib/format';
+import { Blocos } from '../ui/kit';
 
 const CLASSE_INPUT = 'k-input';
 const CLASSE_PRIMARIO = 'k-botao k-botao-escuro k-botao-mini';
@@ -44,6 +45,8 @@ const ROTULO_STATUS: Record<Coleta['status'], string> = {
 export function ConfigPje({ sessao }: { sessao: SessaoRito }) {
   const advogado = sessao.permissoes.advogado;
   const [credenciais, setCredenciais] = useState<CredencialPje[]>([]);
+  /** a primeira resposta já veio: antes disso, nada de "nenhum tribunal" */
+  const [veio, setVeio] = useState(false);
   const [tribunais, setTribunais] = useState<TribunalSistema[]>([]);
   const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -57,6 +60,7 @@ export function ConfigPje({ sessao }: { sessao: SessaoRito }) {
     try {
       const [c, t, h] = await Promise.all([pjeApi.credenciais(), pjeApi.tribunais(), pjeApi.coletas()]);
       setCredenciais(c.credenciais);
+      setVeio(true);
       setTribunais(t.tribunais.filter((x) => x.mni_pje));
       // retoma o acompanhamento de uma coleta no site que ainda esteja rodando (ou mostra a última)
       const ultima = h.coletas.find((x) => x.modo === 'servidor') || null;
@@ -184,7 +188,9 @@ export function ConfigPje({ sessao }: { sessao: SessaoRito }) {
           />
         )}
 
-        {credenciais.length === 0 ? (
+        {!veio ? (
+          erro ? <p className="text-[13px] text-apoio">Não carregou.</p> : <Blocos linhas={2} />
+        ) : credenciais.length === 0 ? (
           <p className="text-[13px] text-apoio">
             {advogado ? 'Nenhum tribunal cadastrado ainda.' : 'Só advogado cadastra acesso ao PJe (a credencial é pessoal).'}
           </p>

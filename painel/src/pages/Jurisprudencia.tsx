@@ -9,7 +9,7 @@ import {
 import { arquivoEmBase64 } from '../lib/api-pje';
 import { ComCitacoes } from '../components/PerguntarAutos';
 
-import { Botao, Paginado, Topo, Modal } from '../ui/kit';
+import { Botao, Paginado, Topo, Modal, Blocos } from '../ui/kit';
 import { confirmar } from '../ui/perguntas';
 const CLASSE_INPUT = 'k-input';
 const BOTAO = 'k-botao justify-center';
@@ -105,7 +105,7 @@ export function PaginaJurisprudencia({ sessao }: { sessao: SessaoRito }) {
         )}
 
         {!dados ? (
-          <p className="flex items-center gap-1.5 text-[13px] text-apoio"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Carregando…</p>
+          <Blocos tipo="texto" linhas={3} />
         ) : dados.decisoes.length === 0 ? (
           <p className="text-[13px] text-apoio">
             {dados.total === 0
@@ -357,7 +357,7 @@ function DetalheDecisao({ id, sessao, onFechar, onMudou, onRemovida }: { id: num
       <div className="space-y-4">
         {erro && <p className="text-[13px] text-vermelho">{erro}</p>}
         {aviso && <p className="text-[13px] text-verde">{aviso}</p>}
-        {!d ? <Loader2 className="h-4 w-4 animate-spin text-apoio" /> : (
+        {!d ? <Blocos tipo="texto" linhas={5} /> : (
           <>
             <MetaDecisao d={d} />
             {d.orgao && <p className="text-[13px] text-apoio">{d.orgao}</p>}

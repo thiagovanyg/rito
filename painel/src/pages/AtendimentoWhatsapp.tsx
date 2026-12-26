@@ -47,7 +47,7 @@ import { ErroApi, cargoPode, numerosApi, type NumeroWhatsapp, type SessaoRito } 
 import { NumerosWhatsapp } from '../components/NumerosWhatsapp';
 import { CartaoDaConversa } from '../components/fluxos/CartaoDaConversa';
 import { BotaoAssistente } from '../components/BotaoAssistente';
-import { FalhaAoCarregar, Modal } from '../ui/kit';
+import { FalhaAoCarregar, Modal, Blocos } from '../ui/kit';
 import {
   atendimentoWhatsappApi,
   type WaConexaoResumo,
@@ -794,7 +794,7 @@ export function PaginaAtendimentoWhatsapp({
               </div>
             )}
             {falhaLista && !listaVeio ? null : carregando ? (
-              <div className="p-6 text-center text-[13px] text-apoio">Carregando conversas...</div>
+              <div className="p-3"><Blocos linhas={5} /></div>
             ) : filtradas.length === 0 ? (
               <div className="p-8 text-center space-y-3">
                 <Inbox className="w-7 h-7 text-apoio mx-auto" />
@@ -910,7 +910,7 @@ export function PaginaAtendimentoWhatsapp({
                   <p className="text-[13px] text-vermelho">Não consegui abrir a conversa. {naoAbriu.motivo}</p>
                   <button type="button" className="k-botao" onClick={() => { setNaoAbriu(null); void carregarDetalhe(selecionadaId); }}><RefreshCw className="w-4 h-4" /> Tentar de novo</button>
                 </>
-              ) : <p className="text-[13px] text-apoio">Carregando a conversa…</p>}
+              ) : <div className="w-full max-w-md"><Blocos linhas={4} /></div>}
               {vendo && <button type="button" className="k-botao" onClick={() => fecharItem('conversa')}><ArrowLeft className="w-4 h-4" /> Voltar às conversas</button>}
             </div>
           ) : !conv ? (
@@ -1217,7 +1217,7 @@ export function PaginaAtendimentoWhatsapp({
                   {!seletorAberto && termoBarra !== null && (
                     <div className="absolute bottom-full left-0 mb-2 w-[min(24rem,90vw)] rounded-[var(--rito-canto)] bg-solido border border-contorno shadow-lg z-20 p-1.5">
                       {!respostasCarregadas ? (
-                        <div className="p-2 text-[13px] text-apoio">Carregando respostas...</div>
+                        <div className="p-2"><Blocos tipo="texto" linhas={3} /></div>
                       ) : sugestoesBarra.length ? (
                         sugestoesBarra.map((r, i) => (
                           <button

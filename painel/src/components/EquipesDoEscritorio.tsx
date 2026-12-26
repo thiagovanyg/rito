@@ -8,7 +8,7 @@ import { equipeApi, type MembroEquipe, type SessaoRito } from '../lib/api';
 import { equipesApi, EVENTO_EQUIPES_MUDARAM, type Equipe } from '../lib/api-equipes';
 import { atendimentoWhatsappApi } from '../lib/api-atendimento';
 import { iniciais } from '../lib/format';
-import { AvisoErro, Botao, Campo, Modal } from '../ui/kit';
+import { AvisoErro, Botao, Campo, Modal, Blocos } from '../ui/kit';
 import { confirmar } from '../ui/perguntas';
 
 const CORES = ['#4f46e5', '#0d9488', '#d97706', '#db2777', '#2563eb', '#16a34a', '#7c3aed', '#64748b'];
@@ -127,7 +127,7 @@ export function EquipesDoEscritorio({ sessao, alvoAcoes }: { sessao: SessaoRito;
     window.dispatchEvent(new Event(EVENTO_EQUIPES_MUDARAM)); // o seletor do topo relê os nomes
   }
 
-  if (equipes === null) return <div className="k-cartao text-sm text-apoio">Carregando equipes…</div>;
+  if (equipes === null) return <div className="k-cartao"><Blocos linhas={3} /></div>;
 
   return (
     <div className="space-y-4">

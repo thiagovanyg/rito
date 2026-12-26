@@ -4,20 +4,22 @@ import type { Compromisso } from '../../lib/api-agenda';
 import { etiquetaDe } from '../../lib/afazeres';
 import type { PrazosNaAgenda } from '../../lib/agenda-prazos';
 import { diaLocal, gradeCalendarioMes, horaLocal } from '../../lib/format';
-import { dataBr } from '../../ui/kit';
+import { dataBr, Blocos } from '../../ui/kit';
 import { abrirAfazer } from '../afazeres/Comum';
 import { FichaPrazo } from './Prazos';
 
 const SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const POR_DIA = 4;
 
-export function MesAgenda({ ano, mes, hoje, dia, compromissos, prazos, rotuloDe, selecionado, onDia, onAbrir, onNovo }: {
+export function MesAgenda({ ano, mes, hoje, dia, compromissos, prazos, rotuloDe, selecionado, onDia, onAbrir, onNovo, carregando, falhou }: {
   ano: number; mes: number; hoje: string;
   /** o dia aberto embaixo da grade */
   dia: string;
   compromissos: Compromisso[]; prazos: (PrazosNaAgenda & { hoje: string }) | null;
   rotuloDe: (c: Compromisso) => string; selecionado: number | null;
   onDia: (iso: string) => void; onAbrir: (id: number) => void; onNovo: (iso: string) => void;
+  /** sem resposta (ainda ou de vez): nada de "nada marcado" */
+  carregando?: boolean; falhou?: boolean;
 }) {
   const doDia = (iso: string) => ({
     prazos: prazos?.porDia.get(iso) || [],
@@ -48,7 +50,7 @@ export function MesAgenda({ ano, mes, hoje, dia, compromissos, prazos, rotuloDe,
           return (
             <div key={c.iso} className="k-cal-dia" data-fora={!c.mesAtual} data-hoje={c.iso === hoje} data-escolhido={c.iso === dia}>
               <button type="button" className="k-cal-numero" aria-pressed={c.iso === dia} onClick={() => onDia(c.iso)}
-                aria-label={`${dataBr(c.iso)}: ${total === 0 ? 'nada marcado' : total === 1 ? '1 item' : `${total} itens`}`}>{c.dia}</button>
+                aria-label={`${dataBr(c.iso)}: ${total === 0 ? (carregando ? 'carregando' : falhou ? 'não consegui carregar' : 'nada marcado') : total === 1 ? '1 item' : `${total} itens`}`}>{c.dia}</button>
               {itens.slice(0, total > POR_DIA ? POR_DIA - 1 : POR_DIA)}
               {total > POR_DIA && <button type="button" className="k-cal-mais" onClick={() => onDia(c.iso)}>+{total - POR_DIA + 1} mais</button>}
             </div>
@@ -61,7 +63,8 @@ export function MesAgenda({ ano, mes, hoje, dia, compromissos, prazos, rotuloDe,
           <h3>{dia === hoje ? `Hoje, ${dataBr(dia)}` : dataBr(dia)}</h3>
           <button type="button" className="k-botao" onClick={() => onNovo(dia)}><Plus className="w-4 h-4" />Novo compromisso neste dia</button>
         </div>
-        {!aberto.prazos.length && !aberto.compromissos.length && <p className="k-suave text-[14px]">Nada marcado neste dia.</p>}
+        {carregando ? <Blocos linhas={2} />
+          : !falhou && !aberto.prazos.length && !aberto.compromissos.length && <p className="k-suave text-[14px]">Nada marcado neste dia.</p>}
         {aberto.prazos.map((i) => <FichaPrazo key={i.chave} item={i} hoje={prazos!.hoje} comData />)}
         {aberto.compromissos.map((x) => (
           <button key={x.id} type="button" className="k-agenda-item" data-sel={selecionado === x.id} onClick={() => onAbrir(x.id)}>

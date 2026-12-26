@@ -2,7 +2,7 @@
 // diz que não carregou: nunca "nenhum prazo".
 import { CalendarClock } from 'lucide-react';
 import { etiquetaDe, proximoFatal, type Afazer, type Afazeres } from '../../lib/afazeres';
-import { dataBr, FalhaAoCarregar, Grupo, Pilula } from '../../ui/kit';
+import { dataBr, FalhaAoCarregar, Grupo, Pilula, Blocos } from '../../ui/kit';
 import { Acao } from './Comum';
 
 export function ProximoPrazo({ dados, falha, onTentar, concluindo, onCumprir, onAbrir }: {
@@ -18,7 +18,7 @@ export function ProximoPrazo({ dados, falha, onTentar, concluindo, onCumprir, on
   return (
     <Grupo cartao icone={CalendarClock} titulo="Próximo prazo fatal" className="k-proximo">
       {falha ? <FalhaAoCarregar oQue="o prazo fatal" motivo={falha.motivo} onTentar={onTentar} />
-        : !dados ? <p className="k-suave">Carregando…</p>
+        : !dados ? <Blocos tipo="texto" linhas={2} />
           : !item || !e ? <p className="k-proximo-nada">Nenhum prazo fatal em aberto.</p>
             : (
               <div className="k-proximo-corpo" data-cor={e.cor}>

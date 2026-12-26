@@ -5,7 +5,7 @@ import { ProcessoAberto } from './ProcessoAberto';
 import { clientesApi, ErroApi, processosApi, type Cliente, type ProcessoResumo, type SessaoRito } from '../lib/api';
 import { casosApi, type Caso } from '../lib/api-faturamento';
 
-import { Avatar, Busca, Chips, dataBr, FalhaAoCarregar, Grupo, Pagina, Pilula, Tabela, Topo, Vazio, type Coluna, Modal, Recorte } from '../ui/kit';
+import { Avatar, Busca, Chips, dataBr, FalhaAoCarregar, Grupo, Pagina, Pilula, Tabela, Topo, Vazio, type Coluna, Modal, Recorte, Blocos } from '../ui/kit';
 import { useBuscaDeProcessos } from '../lib/busca-processos';
 import { abrirItem, fecharItem, useItem, useLugarDaLista, useAba, useVer } from '../lib/endereco';
 
@@ -207,7 +207,7 @@ export function PaginaProcessos({ sessao, buscaGlobal, onAtualizarResumo, onAbri
           { id: 'meus', rotulo: 'Meus', qtd: carregando && !processos.length ? undefined : processos.filter((p) => p.responsavel?.id === sessao.usuario.id).length },
         ]} />
       }>
-        {carregando && !processos.length ? <div className="k-tabela-caixa"><div className="k-vazio">Carregando processos…</div></div> : falhou && !processos.length ? <FalhaAoCarregar oQue="os processos" onTentar={() => void carregar()} /> : (
+        {carregando && !processos.length ? <div className="k-tabela-caixa"><Blocos tipo="tabela" linhas={10} /></div> : falhou && !processos.length ? <FalhaAoCarregar oQue="os processos" onTentar={() => void carregar()} /> : (
           <Tabela colunas={colProc} linhas={lista} chave={(p) => p.id} onLinha={(p) => abrir(p.id)} reiniciarCom={`${aba}|${buscaLocal}`} rotulo="processos" porPagina={15}
             vazio={procurando ? <Vazio icone={Briefcase} titulo="Procurando em todos os processos…" />
               : buscaLocal.trim() ? <Vazio icone={Briefcase} titulo={`Nenhum processo com “${buscaLocal.trim()}”`}>{buscaFalhou ? 'Não consegui procurar em todos os processos. Mude a busca para tentar de novo.' : 'Confira o número ou o nome do cliente.'}</Vazio>

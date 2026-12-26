@@ -6,7 +6,7 @@ import { fluxosApi, type DetalheFluxo } from '../lib/api-fluxos';
 import {
   automacoesApi, type Acao, type Automacao, type Condicao, type Definicao, type Execucao, type Gatilho, type Opcoes, type Situacao,
 } from '../lib/api-automacoes';
-import { Abas, Botao, Campo, Modal, Pilula, Vazio } from '../ui/kit';
+import { Abas, Botao, Campo, Modal, Pilula, Vazio, Blocos } from '../ui/kit';
 import { mensagem } from '../components/fluxos/Modais';
 import { confirmar } from '../ui/perguntas';
 import { fusoDoEscritorio } from '../lib/format';
@@ -54,7 +54,7 @@ export function AbaAutomacoes({ detalhe }: { detalhe: DetalheFluxo }) {
     try { await f(); await carregar(); } catch (x) { setErro(mensagem(x)); }
   };
 
-  if (!opcoes) return erro ? <p className="k-modal-erro">{erro}</p> : <p>Carregando…</p>;
+  if (!opcoes) return erro ? <p className="k-modal-erro">{erro}</p> : <Blocos linhas={3} />;
   if (editando) {
     return (
       <Editor key={editando === 'nova' ? 'nova' : editando.id} detalhe={detalhe} opcoes={opcoes} automacao={editando === 'nova' ? null : editando}

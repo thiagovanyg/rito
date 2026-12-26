@@ -4,8 +4,8 @@
  * perto. Dados de GET /api/peticoes (api/src/rotas-peticoes.js).
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, Loader2, RefreshCw } from 'lucide-react';
-import { Botao, FalhaAoCarregar, Migalha, Topo } from '../ui/kit';
+import { CheckCircle2, RefreshCw } from 'lucide-react';
+import { Botao, FalhaAoCarregar, Migalha, Topo, Blocos } from '../ui/kit';
 import { ErroApi, type SessaoRito } from '../lib/api';
 import { peticoesApi, type Peticao } from '../lib/api-peticoes';
 import { CartaoPeticao, ConfirmarProtocolo, EditorPeticao } from '../components/Peticionar';
@@ -82,7 +82,7 @@ export function PaginaPeticoes({ sessao, embutida }: { sessao: SessaoRito; embut
 
       <TrocaSuave chave={aba} className="space-y-4">
         {lista === null && erro ? <FalhaAoCarregar oQue="as petições" onTentar={() => void carregar()} /> : lista === null ? (
-          <p className="flex items-center gap-2 text-[13px] text-apoio"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Carregando…</p>
+          <Blocos linhas={3} />
         ) : lista.length === 0 ? (
           <section className="k-cartao p-6 text-center text-sm text-apoio">
             {aba === 'pendentes' ? 'Nenhuma petição esperando. Para começar, abra um processo e use “Nova petição” no cartão Peticionar.' : 'Nenhuma petição protocolada nos últimos 60 dias.'}

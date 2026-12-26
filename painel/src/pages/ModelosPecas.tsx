@@ -9,7 +9,7 @@ import { desenharDoc, estiloDaFolha, type ConfigPecas, type Documento } from '..
 import { rotuloCampo } from '../lib/pecas/ferramentas';
 import './pecas.css';
 import { confirmar, perguntar } from '../ui/perguntas';
-import { Modal } from '../ui/kit';
+import { Modal, Blocos } from '../ui/kit';
 
 const mensagemDe = (e: unknown, padrao: string) => (e instanceof ErroApi || e instanceof Error ? e.message : padrao);
 const TIPOS: Array<[string, string]> = [['peticao', 'Petição'], ['inicial', 'Petição inicial'], ['contestacao', 'Contestação'], ['recurso', 'Recurso'], ['manifestacao', 'Manifestação'], ['procuracao', 'Procuração'], ['contrato', 'Contrato'], ['outro', 'Outro']];
@@ -74,7 +74,7 @@ export function ModelosPecas({ config, onFechar, onUsar }: { sessao: SessaoRito;
       <section className="k-cartao space-y-3 p-5">
         <h2 className="text-base font-semibold text-tinta">Do escritório <span className="text-sm font-normal text-apoio">{carregou && `(${doEscritorio.length})`}</span></h2>
         {!carregou ? (
-          <p className="k-suave">{erro ? 'Os modelos não carregaram.' : 'Carregando modelos…'}</p>
+          erro ? <p className="k-suave">Os modelos não carregaram.</p> : <Blocos linhas={4} />
         ) : doEscritorio.length === 0 ? (
           <button type="button" onClick={() => setSubindo(true)} className="w-full rounded-[var(--rito-canto)] border-2 border-dashed border-contorno p-8 text-center text-sm text-apoio transition hover:border-apoio cursor-pointer">
             <FileUp className="mx-auto mb-2 h-7 w-7 text-apoio" />

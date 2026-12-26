@@ -1,10 +1,9 @@
 // Resultado das campanhas da Meta (Clientes > Campanhas): gasto e leads da conta de anúncios cruzados com os leads do
 // Rito daquela campanha e quantos viraram cliente (e com processo). Só leitura; só o responsável vê.
 import { useEffect, useState } from 'react';
-import { Loader2 } from 'lucide-react';
 import { ErroApi } from '../lib/api';
 import { metaApi } from '../lib/api-meta';
-import { dataBr, emCartoes } from '../ui/kit';
+import { dataBr, emCartoes, Blocos } from '../ui/kit';
 import { useDestinos } from './Destinos';
 
 const moeda = (v: number | null) => (v == null ? '—' : v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
@@ -32,7 +31,7 @@ export function CampanhasMeta() {
         </select>
       </div>
       {erro && <p className="text-[13px] text-vermelho">{erro}</p>}
-      {!dados && !erro && <p className="flex items-center gap-1.5 text-[13px] text-apoio"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Carregando…</p>}
+      {!dados && !erro && <Blocos linhas={3} />}
       {dados && (
         <>
           {dados.aviso && <p className="text-[13px] text-amarelo">{dados.aviso}</p>}

@@ -39,7 +39,7 @@ import {
 import { formatarDataCurta, formatarDataDiaMes, fusoDoEscritorio, iniciais, tomAvatar } from '../lib/format';
 import { CamposPersonalizados } from '../components/CamposPersonalizados';
 import { confirmar } from '../ui/perguntas';
-import { Modal as Janela } from '../ui/kit';
+import { Modal as Janela, Blocos } from '../ui/kit';
 import { lerReais, reaisParaCampo } from '../lib/api-faturamento';
 
 const msgErro = (err: unknown, padrao: string) => (err instanceof ErroApi ? err.message : padrao);
@@ -204,8 +204,8 @@ export function SecaoCapa({ processoId, podeEditar = false }: { processoId: numb
 
 function Carregando() {
   return (
-    <div className="py-8 flex items-center justify-center text-[13px] text-apoio gap-2">
-      <Loader2 className="w-4 h-4 animate-spin" /> Carregando...
+    <div className="py-2">
+      <Blocos linhas={3} />
     </div>
   );
 }

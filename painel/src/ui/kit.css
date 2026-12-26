@@ -676,6 +676,7 @@ html.tema-escuro .k-pagina input[type='date'] { color-scheme: dark; }
 .k-agenda-agora { position: absolute; left: 58px; right: 0; height: 0; border-top: 1.5px dashed var(--sl-tinta); pointer-events: none; z-index: 3; }
 .k-agenda-agora span { position: absolute; left: -58px; top: -10px; width: 52px; text-align: center; font-size: 13px; background: var(--sl-tinta); color: var(--sl-interno); border-radius: 999px; padding: 2px 0; font-variant-numeric: tabular-nums; }
 .k-agenda-carregando { position: absolute; inset: 70px 0 0; display: grid; place-items: center; font-size: 13px; color: var(--sl-suave); }
+.k-agenda-carregando .k-blocos { width: min(420px, 70%); }
 
 /* compromisso na grade — grafite; audiência (data de tribunal) em granada; encerrado listrado */
 .k-ev { --ev-fundo: var(--k-campo); position: absolute; z-index: 2; display: flex; flex-direction: column; gap: 0; padding: 4px 9px 5px; border-radius: 0 12px 12px 12px; text-align: left; cursor: pointer;
@@ -1175,6 +1176,15 @@ p.k-pessoa-tarefas { cursor: default; color: var(--sl-suave); }
 @keyframes k-bloco { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .k-blocos i { animation: k-bloco-parado 0s linear .2s forwards; } }
 @keyframes k-bloco-parado { to { opacity: 1; } }
+/* linhas de tabela (50 px, como as de verdade), linhas de texto e o bloco no lugar de um número ou palavra */
+.k-blocos[data-tipo='tabela'] { gap: 0; }
+.k-blocos[data-tipo='tabela'] i { height: 50px; border-radius: 0; border-top: 1px solid var(--sl-linha); background: linear-gradient(var(--rito-recuo), var(--rito-recuo)) center / calc(100% - 32px) 22px no-repeat; }
+.k-blocos[data-tipo='tabela'] i:first-of-type { height: 40px; border-top: 0; background-size: calc(100% - 32px) 10px; }
+.k-blocos[data-tipo='texto'] { gap: 0; }
+.k-blocos[data-tipo='texto'] i { height: 14px; width: 72%; margin: 4px 0; border-radius: 6px; }
+.k-blocos[data-tipo='texto'] i:nth-of-type(even) { width: 52%; }
+.k-osso { display: inline-block; height: .7em; max-width: 100%; border-radius: 6px; background: var(--rito-recuo-forte); opacity: 0; animation: k-bloco 1.4s ease-in-out .2s infinite; }
+@media (prefers-reduced-motion: reduce) { .k-osso { animation: k-bloco-parado 0s linear .2s forwards; } }
 
 /* calendário */
 .k-cal { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 14px; align-items: start; }

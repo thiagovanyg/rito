@@ -5,7 +5,7 @@ import { basesApi, type AlvoBase, type BuscaOab, type PreviaImportacao } from '.
 import type { CampoFluxo, TipoCampo } from '../lib/api-fluxos';
 import { NOMES_TIPOS, TIPOS_COM_LISTA } from '../lib/fluxos';
 import { hojeIso, somarDiasIso } from '../lib/format';
-import { Abas, Botao, Grupo, Pilula, Vazio, emCartoes } from '../ui/kit';
+import { Abas, Botao, Grupo, Pilula, Vazio, emCartoes, Blocos } from '../ui/kit';
 import { TrocaSuave } from '../ui/troca';
 
 const falhou = (e: unknown) => (e instanceof Error ? e.message : 'Não foi possível.');
@@ -144,11 +144,13 @@ export function BuscaPorOab() {
 export function CamposDasBases() {
   const [alvo, setAlvo] = useState<AlvoBase>('cliente');
   const [campos, setCampos] = useState<CampoFluxo[]>([]);
+  /** o alvo cujos campos já chegaram */
+  const [veio, setVeio] = useState('');
   const [rotulo, setRotulo] = useState('');
   const [tipo, setTipo] = useState<TipoCampo>('texto_curto');
   const [lista, setLista] = useState('');
   const [erro, setErro] = useState('');
-  const carregar = useCallback(() => { basesApi.camposDoCatalogo(alvo).then((r) => setCampos(r.campos)).catch((e) => setErro(falhou(e))); }, [alvo]);
+  const carregar = useCallback(() => { basesApi.camposDoCatalogo(alvo).then((r) => { setCampos(r.campos); setVeio(alvo); }).catch((e) => setErro(falhou(e))); }, [alvo]);
   useEffect(() => { carregar(); }, [carregar]);
   const criar = async () => {
     setErro('');
@@ -170,7 +172,8 @@ export function CamposDasBases() {
               <Botao onClick={() => void basesApi.atualizarCampo(c.id, { ativo: !c.ativo }).then(carregar).catch((e) => setErro(falhou(e)))}>{c.ativo ? 'Desativar' : 'Reativar'}</Botao>
             </li>
           ))}
-          {!campos.length && <li className="text-[13px]">Nenhum campo criado ainda.</li>}
+          {veio !== alvo && !erro && <li><Blocos tipo="texto" linhas={3} /></li>}
+          {veio === alvo && !campos.length && <li className="text-[13px]">Nenhum campo criado ainda.</li>}
         </ul>
         <div className="flex flex-wrap items-end gap-3">
           <label className="text-[13px]">Nome do campo<input className="k-input block" value={rotulo} onChange={(e) => setRotulo(e.target.value)} /></label>

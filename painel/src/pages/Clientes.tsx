@@ -27,8 +27,7 @@ import { abrirAfazer, useAcoes, useAfazeres } from '../components/afazeres/Comum
 import { ListaAfazeres } from '../components/afazeres/Lista';
 import {
  Avatar, Busca, Campo, Chips, dataBr, FalhaAoCarregar, Grupo, Kpi, Modal, Pagina, Pilula, reais, Tabela, Topo, Vazio, type Coluna,
-  Recorte,
-} from '../ui/kit';
+  Recorte, Blocos, Osso } from '../ui/kit';
 
 interface Props {
   sessao: SessaoRito;
@@ -54,6 +53,8 @@ export function PaginaClientes({ sessao, onAtualizarResumo, onAbrirCaso, abaInic
   const [clientes, setClientes] = useState<Cliente[] | null>(null);
   const [leads, setLeads] = useState<Lead[]>([]);
   const [falha, setFalha] = useState<{ clientes?: boolean; leads?: boolean }>({});
+  /** a primeira resposta dos contatos já veio (antes disso a lista vazia não quer dizer "ninguém") */
+  const [vieramLeads, setVieramLeads] = useState(false);
   const [busca, setBusca] = useState('');
   const [buscaLead, setBuscaLead] = useState('');
   const [situacao, setSituacao] = useState<'ativos' | 'inativos' | 'todos'>('ativos');
@@ -70,6 +71,7 @@ export function PaginaClientes({ sessao, onAtualizarResumo, onAbrirCaso, abaInic
     // sem resposta, nada de "0 clientes" nem "nenhum atrasado": clientes fica nulo e a tela mostra a falha
     setClientes(c.status === 'fulfilled' ? c.value.clientes : null);
     setLeads(l.status === 'fulfilled' ? l.value.leads : []);
+    setVieramLeads(true);
     setFalha({ clientes: c.status === 'rejected', leads: l.status === 'rejected' });
   }, []);
   useEffect(() => { void carregar(); }, [carregar]);
@@ -77,6 +79,7 @@ export function PaginaClientes({ sessao, onAtualizarResumo, onAbrirCaso, abaInic
   const abrirCliente = (id: number) => { guardarLugar(); abrirItem('cliente', id); };
 
   const lista = clientes || [];
+  const esperando = clientes === null;
   const juridico = sessao.permissoes.juridico;
   const financeiro = lista.some((c) => c.a_receber_centavos != null);
   const mesAtual = hojeIso().slice(0, 7);
@@ -200,30 +203,30 @@ export function PaginaClientes({ sessao, onAtualizarResumo, onAbrirCaso, abaInic
       {aviso && <div className="k-aviso" data-tom="ok"><Check className="w-4 h-4 mt-0.5" />{aviso}</div>}
       {erro && <div className="k-aviso" data-tom="urgente"><ShieldAlert className="w-4 h-4 mt-0.5" />{erro}</div>}
 
-      {aba === 'clientes' && clientes === null && (falha.clientes
-        ? <FalhaAoCarregar oQue="os clientes" onTentar={() => { setFalha({}); void carregar(); }} />
-        : <div className="k-grupo"><div className="k-vazio">Carregando clientes…</div></div>)}
+      {aba === 'clientes' && clientes === null && falha.clientes && (
+        <FalhaAoCarregar oQue="os clientes" onTentar={() => { setFalha({}); setVieramLeads(false); void carregar(); }} />
+      )}
 
-      {aba === 'clientes' && clientes !== null && (<>
+      {aba === 'clientes' && !(clientes === null && falha.clientes) && (<>
         {mesPedido && <Recorte titulo={`Mostrando só os clientes cadastrados em ${mesPedido.slice(5)}/${mesPedido.slice(0, 4)}`} onTirar={() => { tirarRecorte(); setSegmento('todos'); }} />}
         <div className="k-grade k-g4">
-          <Kpi icone={Users} rotulo="Clientes ativos" valor={ativos.length} nota={`${lista.length - ativos.length} inativos · ${ativos.filter((c) => c.tipo_pessoa === 'PJ').length} PJ`}
+          <Kpi icone={Users} rotulo="Clientes ativos" carregando={esperando} valor={ativos.length} nota={`${lista.length - ativos.length} inativos · ${ativos.filter((c) => c.tipo_pessoa === 'PJ').length} PJ`}
             onClick={() => { setSegmento('todos'); setSituacao('ativos'); }} />
           {juridico ? (
-            <Kpi icone={CalendarClock} rotulo="Com prazo atrasado" valor={comAtraso.length} tom={comAtraso.length ? 'urgente' : undefined}
+            <Kpi icone={CalendarClock} rotulo="Com prazo atrasado" carregando={esperando} valor={comAtraso.length} tom={comAtraso.length ? 'urgente' : undefined}
               nota={comAtraso.length ? 'ver só esses clientes' : 'nenhum atrasado'} onClick={() => setSegmento(segmento === 'atrasados' ? 'todos' : 'atrasados')} />
           ) : (
-            <Kpi icone={Building2} rotulo="Pessoas jurídicas" valor={ativos.filter((c) => c.tipo_pessoa === 'PJ').length} nota="empresas ativas" />
+            <Kpi icone={Building2} rotulo="Pessoas jurídicas" carregando={esperando} valor={ativos.filter((c) => c.tipo_pessoa === 'PJ').length} nota="empresas ativas" />
           )}
           {financeiro ? (
-            <Kpi icone={Receipt} rotulo="A receber" valor={reais(totalReceber, true)} nota={`${aReceber.length} ${aReceber.length === 1 ? 'cliente' : 'clientes'} com saldo`}
+            <Kpi icone={Receipt} rotulo="A receber" carregando={esperando} valor={reais(totalReceber, true)} nota={`${aReceber.length} ${aReceber.length === 1 ? 'cliente' : 'clientes'} com saldo`}
               onClick={() => setSegmento(segmento === 'receber' ? 'todos' : 'receber')} />
           ) : (
-            <Kpi icone={UserPlus} rotulo="Novos no mês" valor={lista.filter((c) => (c.criado_em || '').slice(0, 7) === mesAtual).length} nota="cadastrados este mês"
+            <Kpi icone={UserPlus} rotulo="Novos no mês" carregando={esperando} valor={lista.filter((c) => (c.criado_em || '').slice(0, 7) === mesAtual).length} nota="cadastrados este mês"
               onClick={() => setSegmento(segmento === 'novos' ? 'todos' : 'novos')} />
           )}
-          <Kpi escuro icone={MessageCircle} rotulo="Contatos esperando" valor={leads.length}
-            nota={leads.length ? 'responder e virar cliente →' : 'nenhum contato na fila'} onClick={() => ir('contatos')} />
+          <Kpi escuro icone={MessageCircle} rotulo="Contatos esperando" carregando={!vieramLeads} valor={falha.leads ? '—' : leads.length}
+            nota={falha.leads ? 'não consegui carregar' : leads.length ? 'responder e virar cliente →' : 'nenhum contato na fila'} onClick={() => ir('contatos')} />
         </div>
 
         <Grupo pasta icone={Users} titulo="Carteira de clientes"
@@ -249,7 +252,7 @@ export function PaginaClientes({ sessao, onAtualizarResumo, onAbrirCaso, abaInic
             </select>
           </>}>
 
-        {clientes === null ? <div className="k-vazio">Carregando clientes…</div> : (
+        {clientes === null ? <div className="k-tabela-caixa"><Blocos tipo="tabela" linhas={10} /></div> : (
           <Tabela
             colunas={colunas}
             linhas={filtrados}
@@ -268,11 +271,11 @@ export function PaginaClientes({ sessao, onAtualizarResumo, onAbrirCaso, abaInic
         </Grupo>
       </>)}
 
-      {aba === 'contatos' && falha.leads && <FalhaAoCarregar oQue="os contatos" onTentar={() => { setFalha({}); void carregar(); }} />}
+      {aba === 'contatos' && falha.leads && <FalhaAoCarregar oQue="os contatos" onTentar={() => { setFalha({}); setVieramLeads(false); void carregar(); }} />}
 
       {aba === 'contatos' && !falha.leads && (
-        <Grupo pasta icone={UserPlus} titulo="Esperando resposta" meio={<Busca valor={buscaLead} onChange={setBuscaLead} placeholder="Nome, telefone ou e-mail" />}><Tabela colunas={colLeads} linhas={leadsVisiveis} reiniciarCom={buscaLead} chave={(l) => l.id} rotulo="contatos" porPagina={25}
-          vazio={<Vazio icone={UserPlus} titulo="Nenhum contato na fila">Quem preencher o formulário do site ou chamar no WhatsApp aparece aqui.</Vazio>} /></Grupo>
+        <Grupo pasta icone={UserPlus} titulo="Esperando resposta" meio={<Busca valor={buscaLead} onChange={setBuscaLead} placeholder="Nome, telefone ou e-mail" />}>{!vieramLeads ? <div className="k-tabela-caixa"><Blocos tipo="tabela" linhas={6} /></div> : <Tabela colunas={colLeads} linhas={leadsVisiveis} reiniciarCom={buscaLead} chave={(l) => l.id} rotulo="contatos" porPagina={25}
+          vazio={<Vazio icone={UserPlus} titulo="Nenhum contato na fila">Quem preencher o formulário do site ou chamar no WhatsApp aparece aqui.</Vazio>} />}</Grupo>
       )}
 
       {aba === 'documentos' && <PaginaDocumentos veDrive={pode(sessao, 'drive')} noDrive={noDrive} />}
@@ -329,8 +332,20 @@ function PaginaDoCliente({ id, sessao, onVoltar, onEditar, onAbrirCaso, recarreg
     return (
       <Pagina>
         <button type="button" className="sl-btn-claro w-fit" onClick={onVoltar}><ArrowLeft className="w-4 h-4" /> Clientes</button>
-        {erro ? <FalhaAoCarregar oQue={`o cliente. ${erro}`} onTentar={() => { setErro(null); void carregar(); }} />
-          : <div className="k-grupo"><div className="k-vazio">Carregando…</div></div>}
+        {erro ? <FalhaAoCarregar oQue={`o cliente. ${erro}`} onTentar={() => { setErro(null); void carregar(); }} /> : (
+          <>
+            <Topo linha={<Osso largura="16ch" />} titulo={<Osso largura="12ch" />} sub={<Osso largura="24ch" />} />
+            <Grupo icone={FolderOpen} titulo="Resumo">
+              <div className="k-grade k-g4">
+                <Kpi icone={Briefcase} rotulo="Processos" carregando valor="" nota="" />
+                <Kpi icone={CalendarClock} rotulo="Prazos em aberto" carregando valor="" nota="" />
+                <Kpi escuro icone={Receipt} rotulo="A receber" carregando valor="" nota="" />
+                <Kpi icone={FileText} rotulo="Documentos pendentes" carregando valor="" nota="" />
+              </div>
+            </Grupo>
+            <Blocos linhas={4} />
+          </>
+        )}
       </Pagina>
     );
   }
@@ -389,8 +404,8 @@ function PaginaDoCliente({ id, sessao, onVoltar, onEditar, onAbrirCaso, recarreg
       <Grupo icone={FolderOpen} titulo="Resumo">
         <div className="k-grade k-g4">
           <Kpi icone={Briefcase} rotulo="Processos" valor={ficha.processos.length} nota={`${ficha.processos.filter((p) => !p.arquivado).length} ativos`} />
-          <Kpi icone={CalendarClock} rotulo="Prazos em aberto" valor={juridico && dosPrazos.dados ? fatais.length : '—'} tom={atrasados ? 'urgente' : undefined}
-            nota={!juridico ? 'sem acesso ao jurídico' : dosPrazos.falha ? 'não consegui carregar' : !dosPrazos.dados ? 'carregando…' : atrasados ? `${atrasados} atrasado${atrasados > 1 ? 's' : ''}` : 'nada atrasado'} />
+          <Kpi icone={CalendarClock} rotulo="Prazos em aberto" carregando={juridico && !dosPrazos.dados && !dosPrazos.falha} valor={juridico && dosPrazos.dados ? fatais.length : '—'} tom={atrasados ? 'urgente' : undefined}
+            nota={!juridico ? 'sem acesso ao jurídico' : dosPrazos.falha ? 'não consegui carregar' : atrasados ? `${atrasados} atrasado${atrasados > 1 ? 's' : ''}` : 'nada atrasado'} />
           <Kpi escuro icone={Receipt} rotulo="A receber" valor={financeiro && honorarios ? reais(emAberto, true) : '—'} nota={!financeiro ? 'sem acesso ao financeiro' : !honorarios ? 'não consegui carregar' : `${reais(recebido, true)} já recebido`} />
           <Kpi icone={FileText} rotulo="Documentos pendentes" valor={pendentes.length} tom={pendentes.length ? 'alerta' : undefined} nota={pendentes.length ? 'aguardando o cliente' : 'nada pendente'} />
         </div>
@@ -423,7 +438,7 @@ function PaginaDoCliente({ id, sessao, onVoltar, onEditar, onAbrirCaso, recarreg
           {juridico && (
             <Grupo icone={CalendarClock} titulo="Prazos em aberto">
               {dosPrazos.falha ? <FalhaAoCarregar oQue="os prazos deste cliente" motivo={dosPrazos.falha.motivo} onTentar={() => void dosPrazos.carregar()} />
-                : !dosPrazos.dados ? <p className="k-suave">Carregando…</p>
+                : !dosPrazos.dados ? <Blocos linhas={2} />
                   : fatais.length ? <ListaAfazeres itens={fatais} hoje={dosPrazos.dados.hoje} curta concluindo={acoes.concluindo} onCumprir={(i) => void acoes.cumprir(i)} onAbrir={abrirAfazer} />
                     : <div className="k-lista"><div className="k-vazio">Nenhum prazo fatal em aberto.</div></div>}
             </Grupo>

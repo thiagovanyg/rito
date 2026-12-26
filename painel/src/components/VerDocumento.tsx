@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Download, FileText } from 'lucide-react';
 import { arquivosApi } from '../lib/api';
-import { Modal } from '../ui/kit';
+import { Modal, Blocos } from '../ui/kit';
 
 // Só mostra dentro do painel o que é seguro: PDF e imagem. O blob é recriado com o tipo
 // fixo, então um arquivo HTML/SVG disfarçado nunca roda na origem do painel.
@@ -47,7 +47,7 @@ export function VerDocumento({ doc, onFechar }: {
         ) : erro ? (
           <div className="k-vazio"><b>{erro}</b></div>
         ) : !url ? (
-          <div className="k-vazio">Abrindo…</div>
+          <Blocos linhas={4} />
         ) : tipo === 'application/pdf' ? (
           <iframe title={doc.titulo} src={url} />
         ) : (

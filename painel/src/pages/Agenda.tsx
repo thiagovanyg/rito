@@ -1,4 +1,4 @@
-import { Chips, FalhaAoCarregar, Pagina, Pilula, Topo, Modal as Janela } from '../ui/kit';
+import { Chips, FalhaAoCarregar, Pagina, Pilula, Topo, Modal as Janela, Blocos, Osso } from '../ui/kit';
 import { contem } from '../lib/busca';
 import { useAfazeres } from '../components/afazeres/Comum';
 import { FaixaDePrazos, FichaPrazo } from '../components/agenda/Prazos';
@@ -589,7 +589,7 @@ function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: P
 
           <div className="k-agenda-opcoes">
             <div className="k-agenda-resumo">
-              {falhouAgenda ? <span className="k-texto-urgente">Sem os compromissos deste período</span> : carregando && lista.length === 0 ? <span>Carregando…</span> : <>
+              {falhouAgenda ? <span className="k-texto-urgente">Sem os compromissos deste período</span> : carregando && lista.length === 0 ? <span role="status"><span className="sr-only">Carregando…</span><Osso largura="26ch" /></span> : <>
               <span><b>{metricas.total}</b> {metricas.total === 1 ? 'compromisso' : 'compromissos'} {visao === 'semana' ? 'na semana' : visao === 'mes' ? 'no mês' : 'no período'}</span>
               <span><b>{metricas.audiencias}</b> audiências e perícias</span>
               {metricas.confirmados > 0 && <span className="k-texto-azul"><b>{metricas.confirmados}</b> confirmados</span>}
@@ -606,7 +606,7 @@ function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: P
           </div>
 
           {vePrazos && dosPrazos.falha && <FalhaAoCarregar oQue="os prazos. A agenda abaixo está sem eles" motivo={dosPrazos.falha.motivo} onTentar={() => void dosPrazos.carregar()} />}
-          {vePrazos && !dosPrazos.falha && !dosPrazos.dados && <p className="k-suave text-[13px] mb-3" role="status">Carregando os prazos…</p>}
+          {vePrazos && !dosPrazos.falha && !dosPrazos.dados && <div className="mb-3"><Blocos tipo="texto" linhas={1} /></div>}
           {prazos && <FaixaDePrazos prazos={prazos} hoje={prazos.hoje} />}
 
           <TrocaSuave chave={visao}>
@@ -652,17 +652,19 @@ function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: P
                     </div>
                   )}
                 </div>
-                {carregando && lista.length === 0 && <div className="k-agenda-carregando">Carregando a agenda…</div>}
+                {carregando && lista.length === 0 && <div className="k-agenda-carregando"><Blocos linhas={3} /></div>}
               </div>
             )}
             {visao === 'mes' && (
               <MesAgenda ano={mesNaTela.ano} mes={mesNaTela.mes} hoje={hoje} dia={diaDoMes} compromissos={filtrados} prazos={prazos} selecionado={selecionadoId}
+                carregando={(carregando && lista.length === 0) || (vePrazos && !dosPrazos.dados && !dosPrazos.falha)} falhou={falhouAgenda || (vePrazos && !!dosPrazos.falha)}
                 rotuloDe={(c) => ROTULO_TIPO[c.tipo]} onDia={setDiaDoMes} onAbrir={setSelecionadoId} onNovo={(d) => novoEm(d, 9)} />
             )}
             {visao !== 'lista' && <div className="k-agenda-legenda"><i data-tipo="atendimento" />Atendimento<i data-tipo="audiencia" />Audiência<i data-tipo="pericia" />Perícia<i data-tipo="outro" />Outro<i data-marca="confirmado" />Confirmado<i data-marca="remarcar" />Pediu remarcação</div>}
 
             {visao === 'lista' && (
               <div className="space-y-2">
+                {carregando && lista.length === 0 && <Blocos linhas={5} />}
                 {!carregando && !falhouAgenda && filtrados.length === 0 && (
                   <p className="k-vazio">Nenhum compromisso neste período.</p>
                 )}
@@ -707,7 +709,7 @@ function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: P
           {!sel ? (
             <div className="py-10 text-center k-suave text-[14px]">
               <CalendarClock className="w-6 h-6 mx-auto mb-2 opacity-60" />
-              {carregandoDetalhe ? 'Carregando…' : 'Clique em um compromisso para ver detalhes, lembrete e ações.'}
+              {carregandoDetalhe ? <Blocos tipo="texto" linhas={4} /> : 'Clique em um compromisso para ver detalhes, lembrete e ações.'}
             </div>
           ) : (
             <>
@@ -1115,7 +1117,7 @@ function AbaTarefas({ sessao, buscaGlobal, clientes, processos, equipe }: PropsA
         </div>
 
         <div>
-          {carregando && tarefas.length === 0 && <p className="k-vazio">Carregando tarefas…</p>}
+          {carregando && tarefas.length === 0 && <Blocos linhas={5} />}
           {!carregando && falhou && <FalhaAoCarregar oQue="as tarefas" onTentar={() => void carregar()} />}
           {!carregando && !falhou && filtradas.length === 0 && <p className="k-vazio">Nenhuma tarefa encontrada.</p>}
           {filtradas.map((t) => {

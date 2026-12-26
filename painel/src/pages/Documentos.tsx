@@ -28,7 +28,7 @@ import {
 } from '../lib/api';
 import { dataDoMomento, formatarDataCurta } from '../lib/format';
 
-import { Avatar, Botao, Busca, Chips, FalhaAoCarregar, Grupo, Pilula, Tabela, Vazio, type Coluna, Modal } from '../ui/kit';
+import { Avatar, Botao, Busca, Chips, FalhaAoCarregar, Grupo, Pilula, Tabela, Vazio, type Coluna, Modal, Blocos } from '../ui/kit';
 import { VerDocumento } from '../components/VerDocumento';
 import { FilaDrive } from './Integracoes';
 import { fecharItem, useItem, useAba } from '../lib/endereco';
@@ -302,7 +302,7 @@ export function PaginaDocumentos({ veDrive = false, noDrive = false }: { veDrive
           {aba === 'drive' ? <FilaDrive /> : falhou && !arquivos.length && !docs.length ? (
             <FalhaAoCarregar oQue="os documentos" onTentar={() => void carregar()} />
           ) : !carregou ? (
-            <div className="k-tabela-caixa"><div className="k-vazio">Carregando documentos…</div></div>
+            <div className="k-tabela-caixa"><Blocos tipo="tabela" linhas={8} /></div>
           ) : aba === 'cofre' ? (
             <Tabela colunas={colArq} linhas={linhasArq} chave={(l) => l.orig.id} rotulo="documentos" reiniciarCom={termo}
               vazio={<Vazio icone={FilePlus2} titulo={termo ? 'Nada encontrado' : 'Nenhum arquivo ainda'}>{termo ? 'Tente outro termo.' : 'Suba contratos, procurações ou comprovantes (PDF, imagem, DOCX ou TXT, até 5 MB).'}</Vazio>} />

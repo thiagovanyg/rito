@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Check, Copy, KeyRound, Plus, Trash2 } from 'lucide-react';
 import { claudeApi, type AcessoClaude, type AcessoCriado, type ConfigClaude } from '../lib/api-mcp';
-import { Botao, Campo, Modal, Pilula } from '../ui/kit';
+import { Botao, Campo, Modal, Pilula, Blocos } from '../ui/kit';
 import { mensagem } from '../components/fluxos/Modais';
 import { fusoDoEscritorio } from '../lib/format';
 
@@ -70,7 +70,7 @@ export function AbaConectarClaude({ ehDono }: { ehDono: boolean }) {
     setRevogar(null);
   }
 
-  if (!cfg) return <div className="text-sm text-apoio">{msg ? <div className="k-aviso" data-tom="erro">{msg.texto}</div> : 'Carregando...'}</div>;
+  if (!cfg) return msg ? <div className="k-aviso" data-tom="erro">{msg.texto}</div> : <Blocos linhas={3} />;
   const endereco = cfg.endereco ?? '(defina RITO_URL_PUBLICA no servidor)';
   const linhaClaudeCode = novo
     ? `claude mcp add --transport http rito ${endereco} --header "Authorization: Bearer ${novo.token}"`

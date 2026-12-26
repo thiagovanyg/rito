@@ -2,7 +2,7 @@
 // cadastro do processo a partir do cartão. A API decide quem pode o quê; aqui só se escondem botões inúteis.
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { api, cargoPode, type SessaoRito } from '../../lib/api';
-import { Botao, Campo, Pilula } from '../../ui/kit';
+import { Botao, Campo, Pilula, Blocos } from '../../ui/kit';
 import { corDaPeca, TOM_DA_COR } from '../../lib/semaforo';
 import { mensagem } from './Modais';
 import { dataDoMomento } from '../../lib/format';
@@ -47,7 +47,7 @@ export function CardJuridico({ cardId, sessao, numeroProcesso, onMudou }: {
   }
   const abrirPeca = (id: number) => window.dispatchEvent(new CustomEvent('rito:abrir-peca', { detail: id }));
 
-  if (!dados) return erro ? <div className="k-modal-erro" role="alert">{erro}</div> : <p className="fx-dica">Carregando…</p>;
+  if (!dados) return erro ? <div className="k-modal-erro" role="alert">{erro}</div> : <Blocos linhas={3} />;
   return (
     <div className="fx-secao">
       {erro && <div className="k-modal-erro" role="alert">{erro}</div>}

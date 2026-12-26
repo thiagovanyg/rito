@@ -2,7 +2,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { ErroApi } from '../lib/api';
 import { faturasApi, formatarDuracao, type Fatura } from '../lib/api-faturamento';
-import { AvisoErro, dataBr, Modal, Pilula, reais } from '../ui/kit';
+import { AvisoErro, dataBr, Modal, Pilula, reais, Blocos } from '../ui/kit';
 import { dataDoMomento } from '../lib/format';
 
 const REGIME: Record<string, string> = { por_hora: 'Por hora', fixo: 'Fixo', por_processo: 'Por processo' };
@@ -51,7 +51,7 @@ export function FaturaAberta({ id, onFechar, onCancelada }: { id: number; onFech
     <Modal titulo={f ? `Fatura nº ${f.numero}` : 'Fatura'} sub={f ? `${f.cliente_nome} · ${f.caso_titulo}` : undefined} onFechar={onFechar} largura={620} semAviso={!motivo.trim()}>
       <div className="space-y-4">
         {erro && <AvisoErro texto={erro} />}
-        {!f && !erro && <p className="k-suave">Carregando…</p>}
+        {!f && !erro && <Blocos tipo="texto" linhas={4} />}
         {f && dados && (
           <>
             <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]">

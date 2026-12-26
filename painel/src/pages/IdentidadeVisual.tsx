@@ -4,7 +4,7 @@ import { ImagePlus, RotateCcw, Trash2 } from 'lucide-react';
 import { ErroApi } from '../lib/api';
 import { EVENTO_IDENTIDADE, identidadeApi, type Identidade } from '../lib/identidade';
 import { MarcaRito } from '../components/MarcaRito';
-import { Botao, Campo } from '../ui/kit';
+import { Botao, Campo, Blocos } from '../ui/kit';
 import { confirmar } from '../ui/perguntas';
 
 const LIMITE = 300 * 1024;
@@ -99,7 +99,7 @@ export function AbaIdentidade() {
     identidadeApi.obter().then((i) => { setGravada(i); setRascunho(i); }).catch((e) => setErro(mensagem(e, 'Erro ao carregar.')));
   }, []);
 
-  if (!rascunho || !gravada) return erro ? <div className="k-aviso">{erro}</div> : <div className="text-sm text-apoio">Carregando...</div>;
+  if (!rascunho || !gravada) return erro ? <div className="k-aviso">{erro}</div> : <Blocos linhas={4} />;
 
   const por = (campo: keyof Identidade, valor: string | null) => {
     setRascunho((r) => (r ? { ...r, [campo]: valor } : r));

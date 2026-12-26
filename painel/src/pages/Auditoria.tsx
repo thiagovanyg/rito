@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { Lock, RefreshCw, ShieldCheck } from 'lucide-react';
 import { auditoriaApi, ErroApi, type RegistroAuditoria } from '../lib/api';
 
-import { Botao, Busca, FalhaAoCarregar, Paginado, emCartoes } from '../ui/kit';
+import { Botao, Busca, FalhaAoCarregar, Paginado, emCartoes, Blocos } from '../ui/kit';
 import { fusoDoEscritorio } from '../lib/format';
 import { descreverAuditoria, moduloDaAuditoria } from '../lib/auditoria';
 
@@ -89,7 +89,9 @@ export function PaginaAuditoria({ alvoAcoes, alvoMeio }: { alvoAcoes?: HTMLEleme
 
       {falha ? <FalhaAoCarregar oQue="os registros da auditoria" motivo={falha.motivo} onTentar={() => void carregar()} /> : (
       <section className="k-cartao">
-        {!carregando && registros.length === 0 ? (
+        {carregando && registros.length === 0 ? (
+          <div className="k-tabela-caixa"><Blocos tipo="tabela" linhas={10} /></div>
+        ) : registros.length === 0 ? (
           <div className="py-12 text-center">
             <ShieldCheck className="w-8 h-8 mx-auto text-apoio mb-2" />
             <p className="text-sm font-semibold text-tinta">Nenhum evento neste filtro</p>

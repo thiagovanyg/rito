@@ -10,7 +10,7 @@ import { FormTarefa } from './FormTarefa';
 import { PrazoDoCartao } from './PrazoDoCartao';
 import { diffDiasIso, fusoDoEscritorio } from '../../lib/format';
 import { semaforoPorDias } from '../../lib/semaforo';
-import { Abas, AvisoErro, Botao, Campo, dataBr, Modal, Pilula, Vazio } from '../../ui/kit';
+import { Abas, AvisoErro, Botao, Campo, dataBr, Modal, Pilula, Vazio, Blocos } from '../../ui/kit';
 import { arquivoEmBase64, CamposFormulario, paraRascunho, Vinculo, type Opcao } from './CamposFormulario';
 import { CardJuridico } from './CardJuridico';
 import { CardConversa } from './CardConversa';
@@ -101,7 +101,7 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
   useTextoNaoSalvo((novo) => sujo && !descartado.current && new URL(novo).searchParams.get('cartao') !== String(cardId), descartar);
 
   if (!dados || !detalhe) {
-    return <Modal titulo="Cartão" onFechar={onFechar} largura={820}>{erro ? <p className="k-modal-erro">{erro}</p> : <p>Carregando…</p>}</Modal>;
+    return <Modal titulo="Cartão" onFechar={onFechar} largura={820}>{erro ? <p className="k-modal-erro">{erro}</p> : <Blocos linhas={5} />}</Modal>;
   }
   const { card } = dados;
   const fechar = () => { setJanela(null); carregar(); };

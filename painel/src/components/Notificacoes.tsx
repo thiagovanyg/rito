@@ -8,6 +8,7 @@ import { type Notificacao } from '../lib/api';
 import { diffDiasIso, fusoDoEscritorio } from '../lib/format';
 import { corDoItem } from '../lib/semaforo';
 import { carregarNotificacoes, marcarNotificacoes, useNotificacoes } from '../lib/notificacoes-estado';
+import { Blocos } from '../ui/kit';
 
 const ICONE: Record<string, typeof Bell> = {
   prazo: Hourglass, intimacao: Gavel, movimentacao: Gavel, tarefa: CalendarClock, compromisso: CalendarClock,
@@ -96,7 +97,7 @@ export function Notificacoes({ onAbrir, versao }: { onAbrir: (item: Notificacao)
             {!erro && !visiveis.length && (
               <div className="k-notif-vazio">
                 <BellOff className="w-5 h-5" strokeWidth={1.6} />
-                {carregando || !carregado ? 'Carregando…' : filtro === 'nao_lidas' ? 'Tudo lido por aqui.' : 'Nenhuma notificação.'}
+                {carregando || !carregado ? <Blocos tipo="texto" linhas={3} /> : filtro === 'nao_lidas' ? 'Tudo lido por aqui.' : 'Nenhuma notificação.'}
               </div>
             )}
             {visiveis.map((i) => {

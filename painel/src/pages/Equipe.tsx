@@ -5,12 +5,13 @@ import { Check, Copy, Plus, Shield, UserCheck, UserX, X } from 'lucide-react';
 import { cargosApi, equipeApi, ErroApi, type Cargo, type MembroEquipe } from '../lib/api';
 import { iniciais, tomAvatar } from '../lib/format';
 
-import { AvisoErro, Botao, Busca, Campo, Modal, Paginado } from '../ui/kit';
+import { AvisoErro, Botao, Busca, Campo, Modal, Paginado, Blocos } from '../ui/kit';
 export function PaginaEquipe({ alvoAcoes, alvoMeio }: { alvoAcoes?: HTMLElement | null; alvoMeio?: HTMLElement | null } = {}) {
   const [busca, setBusca] = useState('');
   const campoBusca = <Busca valor={busca} onChange={setBusca} placeholder="Nome, e-mail, papel ou OAB" />;
   const acoes = (n: ReactNode) => (alvoAcoes ? createPortal(n, alvoAcoes) : <div className="flex justify-end gap-2">{n}</div>);
   const [equipe, setEquipe] = useState<MembroEquipe[]>([]);
+  const [carregou, setCarregou] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [modalNovo, setModalNovo] = useState(false);
   const [nome, setNome] = useState('');
@@ -39,6 +40,7 @@ export function PaginaEquipe({ alvoAcoes, alvoMeio }: { alvoAcoes?: HTMLElement 
     try {
       const r = await equipeApi.listar();
       setEquipe(r.equipe);
+      setCarregou(true);
     } catch (err) {
       setErro(err instanceof ErroApi ? err.message : 'Erro ao carregar a equipe.');
     }
@@ -130,6 +132,7 @@ export function PaginaEquipe({ alvoAcoes, alvoMeio }: { alvoAcoes?: HTMLElement 
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        {!carregou && !erro && [1, 2, 3].map((n) => <div key={n} className="k-cartao"><Blocos linhas={3} /></div>)}
         <Paginado itens={equipe.filter((m) => contem(busca, `${m.nome} ${m.email} ${m.papel_rotulo} ${m.oab ?? ''}`))} rotulo="pessoas" reiniciarCom={busca}>{(visEquipe) => visEquipe.map((m) => (
           <section key={m.id} className={`k-cartao k-pessoa ${m.ativo ? '' : 'k-pessoa-inativa'}`}>
             <div className="k-pessoa-quem">

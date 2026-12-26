@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { AlertTriangle, Bot, Brain, Hand, CalendarCheck, CheckCircle2, FileText, Flame, Image as ImageIcon, Loader2, MessageSquareText, Paperclip, Plus, RefreshCw, RotateCcw, Send, Settings2, ShieldCheck, Snowflake, ThermometerSun, Trash2, UserCheck, Users, ArrowLeft } from 'lucide-react';
 import { useCelular } from '../lib/celular';
 import { abrirItem, fecharItem, useItem } from '../lib/endereco';
-import { Abas, Botao, Campo, Grupo, Kpi, Pilula, Topo, Vazio } from '../ui/kit';
+import { Abas, Botao, Campo, Grupo, Kpi, Pilula, Topo, Vazio, Blocos } from '../ui/kit';
 import { ErroApi, leadsApi, type SessaoRito } from '../lib/api';
 import { atendimentoWhatsappApi, type WaMensagem } from '../lib/api-atendimento';
 import { triagemApi, type AreaTriagem, type ConversaAssistente, type ConfigTriagem, type Entendido, type EstadoTriagem, type EtapaFunil, type LeadFunil, type PainelTriagem, type Temperatura } from '../lib/api-triagem';
@@ -76,7 +76,7 @@ export function PaginaAssistente({ sessao, parte = 'atendimento' }: { sessao: Se
   }, []);
   useEffect(() => { void carregar(); }, [carregar]);
 
-  if (!dados || !rascunho) return <p className="flex items-center gap-2 text-sm text-apoio">{erro ?? <><Loader2 className="w-4 h-4 animate-spin" /> Carregando…</>}</p>;
+  if (!dados || !rascunho) return erro ? <p className="text-sm text-apoio">{erro}</p> : <Blocos linhas={4} />;
   const ligado = dados.config.ativo;
 
   return (
@@ -170,7 +170,7 @@ function ConversasAssistente({ nomeAssistente }: { nomeAssistente: string }) {
     finally { setAssumindo(false); }
   }
 
-  if (!lista) return <p className="flex items-center gap-2 text-sm text-apoio">{erro ?? <><Loader2 className="w-4 h-4 animate-spin" /> Carregando…</>}</p>;
+  if (!lista) return erro ? <p className="text-sm text-apoio">{erro}</p> : <Blocos linhas={4} />;
   const agora = lista.filter((c) => c.com_assistente).length;
   return (
     <div className="space-y-3">

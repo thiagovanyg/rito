@@ -15,7 +15,7 @@ import {
   aplicarMudancas, corDaFase, destinos, escondidasSalvas, ORDENS, ordemSalva, parteDoCartao, prazoNoCartao, proximaFase, tarefaNoCartao,
   salvarEscondidas, salvarOrdem, type Coluna as ColunaCards, type Mudanca, type Ordem,
 } from '../lib/quadros-cartao';
-import { AvisoErro, baixarCsv, Botao, Busca, Campo, dataBr, Modal, Pilula, Tabela, Topo, Vazio, type Coluna } from '../ui/kit';
+import { AvisoErro, baixarCsv, Botao, Busca, Campo, dataBr, Modal, Pilula, Tabela, Topo, Vazio, type Coluna, Blocos } from '../ui/kit';
 import { CartaoQuadro, type LinhaDoCartao } from '../components/fluxos/CartaoQuadro';
 import { EntradaCampo, type Opcao } from '../components/fluxos/CamposFormulario';
 import { CardDetalhe } from '../components/fluxos/CardDetalhe';
@@ -135,7 +135,7 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
   if (!detalhe) {
     return erro
       ? <div className="k-modal-erro" role="alert">{erro} <Botao onClick={() => { setErro(''); void carregar(); }}>Tentar de novo</Botao></div>
-      : <p>Carregando…</p>;
+      : <Blocos linhas={4} />;
   }
   const { fluxo } = detalhe;
   const fases = detalhe.fases.filter((f) => f.ativo);
@@ -473,7 +473,7 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
               <Botao onClick={() => setMarcados(new Set())}>Limpar seleção</Botao>
             </div>
           )}
-          {!lista ? (!erro && <p className="fx-carregando">Carregando…</p>) : (
+          {!lista ? (!erro && <Blocos linhas={5} />) : (
             <>
               {lista.quantidade > lista.cards.length && <p className="fx-nota">Mostrando {lista.cards.length} de {lista.quantidade}. Use os filtros para ver o restante.</p>}
               <div className="fx-barra">

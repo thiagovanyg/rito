@@ -1,4 +1,4 @@
-import { Pagina, Topo, emCartoes } from '../ui/kit';
+import { Pagina, Topo, emCartoes, Blocos } from '../ui/kit';
 // WhatsApp do escritório: conversas (secretária + assistente), conexão por QR, secretária e fila de lembretes,
 // IA do assistente e simulador. Referência funcional: api/hud/whatsapp.html. Todo texto vindo da API entra como
 // texto do React (nunca como HTML).
@@ -268,6 +268,7 @@ function AbaSecretaria(props: { ehDono: boolean; onOk: (t: string) => void; onEr
   const [padrao, setPadrao] = useState<ConfigSecretaria | null>(null);
   const [salvando, setSalvando] = useState(false);
   const [fila, setFila] = useState<ItemFila[] | null>(null);
+  const [naoVeio, setNaoVeio] = useState({ config: false, fila: false });
 
   useEffect(() => {
     whatsappApi
@@ -276,13 +277,13 @@ function AbaSecretaria(props: { ehDono: boolean; onOk: (t: string) => void; onEr
         setForm(r.config);
         setPadrao(r.padrao);
       })
-      .catch((e) => onErro(e, 'Não foi possível ler a configuração da secretária.'));
+      .catch((e) => { setNaoVeio((n) => ({ ...n, config: true })); onErro(e, 'Não foi possível ler a configuração da secretária.'); });
   }, [onErro]);
   const carregarFila = useCallback(() => {
     whatsappApi
       .fila()
       .then((r) => setFila(r.fila))
-      .catch((e) => onErro(e, 'Não foi possível ler a fila de lembretes.'));
+      .catch((e) => { setNaoVeio((n) => ({ ...n, fila: true })); onErro(e, 'Não foi possível ler a fila de lembretes.'); });
   }, [onErro]);
   useEffect(carregarFila, [carregarFila]);
 
@@ -317,7 +318,7 @@ function AbaSecretaria(props: { ehDono: boolean; onOk: (t: string) => void; onEr
       <section className="rounded-[var(--rito-canto-painel)] card-superficie p-6">
         <h2 className="text-sm font-semibold text-tinta mb-4">Secretária</h2>
         {!form ? (
-          <p className="text-sm text-apoio">Carregando…</p>
+          naoVeio.config ? <p className="text-sm text-apoio">Não carregou. Atualize a página.</p> : <Blocos linhas={5} />
         ) : (
           <form onSubmit={(e) => void salvar(e)}>
             <fieldset disabled={!ehDono || salvando} className="space-y-4">
@@ -504,7 +505,7 @@ function AbaSecretaria(props: { ehDono: boolean; onOk: (t: string) => void; onEr
           </button>
         </div>
         {!fila ? (
-          <p className="text-sm text-apoio">Carregando…</p>
+          naoVeio.fila ? <p className="text-sm text-apoio">A fila não carregou.</p> : <Blocos linhas={3} />
         ) : fila.length === 0 ? (
           <p className="text-sm text-apoio">
             Fila vazia. Os lembretes entram sozinhos quando chega a hora (marque o compromisso na Agenda).
@@ -577,6 +578,7 @@ function AbaIa(props: {
     setAceite(ia.aceite_nuvem);
     setChave('');
   }, []);
+  const [naoVeio, setNaoVeio] = useState(false);
   const carregar = useCallback(() => {
     whatsappApi
       .ia()
@@ -584,11 +586,11 @@ function AbaIa(props: {
         setInfo(r);
         aplicar(r.ia);
       })
-      .catch((e) => onErro(e, 'Não foi possível ler a IA do assistente.'));
+      .catch((e) => { setNaoVeio(true); onErro(e, 'Não foi possível ler a IA do assistente.'); });
   }, [aplicar, onErro]);
   useEffect(carregar, [carregar]);
 
-  if (!info) return <p className="text-sm text-apoio">Carregando…</p>;
+  if (!info) return naoVeio ? <p className="text-sm text-apoio">Não carregou. Atualize a página.</p> : <Blocos linhas={4} />;
   const { ia, provedores } = info;
   const p = provedores[escolhido];
   const mesmo = escolhido === ia.provedor;
@@ -792,6 +794,7 @@ function ContaChatgpt(props: {
   const [modelos, setModelos] = useState<string[]>([]);
   const [ocupado, setOcupado] = useState(false);
 
+  const [naoVeio, setNaoVeio] = useState(false);
   const ler = useCallback(() => {
     whatsappApi
       .contaChatgpt()
@@ -799,7 +802,7 @@ function ContaChatgpt(props: {
         setSit(r);
         setLogin(r.login);
       })
-      .catch((e) => onErro(e, 'Não foi possível ler a conta do ChatGPT.'));
+      .catch((e) => { setNaoVeio(true); onErro(e, 'Não foi possível ler a conta do ChatGPT.'); });
   }, [onErro]);
   useEffect(ler, [ler]);
 
@@ -863,7 +866,7 @@ function ContaChatgpt(props: {
         parar de funcionar e a OpenAI pode bloquear a conta. O resumo do processo passa pela sua conta pessoal.
       </p>
       {!sit ? (
-        <p className="text-apoio">Carregando…</p>
+        naoVeio ? <p className="text-apoio">Não carregou. Atualize a página.</p> : <Blocos tipo="texto" linhas={2} />
       ) : sit.conta ? (
         <>
           <div className="flex items-center gap-2">
@@ -945,11 +948,12 @@ function ContaClaude(props: {
   const [sit, setSit] = useState<SituacaoContaClaude | null>(null);
   const [ocupado, setOcupado] = useState(false);
 
+  const [naoVeio, setNaoVeio] = useState(false);
   const ler = useCallback(() => {
     whatsappApi
       .contaClaude()
       .then(setSit)
-      .catch((e) => onErro(e, 'Não foi possível ler a conta da Claude.'));
+      .catch((e) => { setNaoVeio(true); onErro(e, 'Não foi possível ler a conta da Claude.'); });
   }, [onErro]);
   useEffect(ler, [ler]);
 
@@ -991,7 +995,7 @@ function ContaClaude(props: {
         sua conta pessoal.
       </p>
       {!sit ? (
-        <p className="text-apoio">Carregando…</p>
+        naoVeio ? <p className="text-apoio">Não carregou. Atualize a página.</p> : <Blocos tipo="texto" linhas={2} />
       ) : conectada ? (
         <>
           <div className="flex items-center gap-2">

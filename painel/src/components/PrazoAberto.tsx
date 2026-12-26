@@ -5,7 +5,7 @@ import { ErroApi, prazosApi, type Prazo, type SessaoRito } from '../lib/api';
 import { diffDiasIso } from '../lib/format';
 import { semaforoPorDias } from '../lib/semaforo';
 import { DoPrazo } from '../pages/Prazos';
-import { AvisoErro, Botao, dataBr, FalhaAoCarregar, Modal, Pilula } from '../ui/kit';
+import { AvisoErro, Botao, dataBr, FalhaAoCarregar, Modal, Pilula, Blocos } from '../ui/kit';
 
 export function PrazoAberto({ id, sessao, onFechar, onMudou }: { id: number; sessao: SessaoRito; onFechar: () => void; onMudou: () => void }) {
   const [prazo, setPrazo] = useState<Prazo | null | undefined>(undefined); // undefined: carregando
@@ -35,7 +35,7 @@ export function PrazoAberto({ id, sessao, onFechar, onMudou }: { id: number; ses
         ? <Botao escuro icone={Check} disabled={ocupado} onClick={() => void fazer('cumprir')}>Cumprir o prazo</Botao>
         : <Botao icone={RotateCcw} disabled={ocupado} onClick={() => void fazer('reabrir')}>Reabrir o prazo</Botao>) : undefined}>
       {falha ? <FalhaAoCarregar oQue="este prazo" motivo={falha.motivo} onTentar={() => void carregar()} />
-        : prazo === undefined ? <p className="k-suave">Carregando…</p>
+        : prazo === undefined ? <Blocos tipo="texto" linhas={4} />
           : !prazo ? <p>Este prazo não existe mais, ou você não tem acesso a ele.</p>
             : (
               <div className="k-form">

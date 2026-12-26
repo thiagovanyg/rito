@@ -10,7 +10,7 @@ import { HORAS_VISIVEIS } from '../lib/horas';
 import { AbaCrmContratos } from './CrmContratos';
 import { AbaConectarClaude } from './ConectarClaude';
 import { ConfigMeta } from '../components/ConfigMeta';
-import { Pagina, Topo, Modal as Janela, emCartoes } from '../ui/kit';
+import { Pagina, Topo, Modal as Janela, emCartoes, Blocos } from '../ui/kit';
 import { FaturamentoConfig } from '../components/FaturamentoConfig';
 import { podeGerirCobranca } from '../lib/api-faturamento';
 import { Camera, ChevronDown, ExternalLink, Globe, ImagePlus, Wallet } from 'lucide-react';
@@ -590,7 +590,7 @@ function AbaRadar({ podeEditar }: { podeEditar: boolean }) {
     void salvar(limites, feriados, 'Ajustes salvos. O Radar já usa os novos limites.');
   }
 
-  if (carregando) return <div className="text-sm text-apoio">Carregando ajustes...</div>;
+  if (carregando) return <Blocos linhas={4} />;
 
   return (
     <form onSubmit={enviar} className="space-y-4">
@@ -723,11 +723,15 @@ function AbaTokens() {
   const [novo, setNovo] = useState<{ nome: string; valor: string; aviso: string } | null>(null);
   const [revogar, setRevogar] = useState<TokenApi | null>(null);
 
+  const [falhou, setFalhou] = useState(false);
+
   async function carregar() {
     try {
       const r = await tokensApi.listar();
       setTokens(r.tokens);
+      setFalhou(false);
     } catch (err) {
+      setFalhou(true);
       setErro(mensagemDe(err, 'Erro ao carregar os tokens.'));
     } finally {
       setCarregando(false);
@@ -782,7 +786,9 @@ function AbaTokens() {
         }
       >
         {carregando ? (
-          <div className="text-sm text-apoio">Carregando...</div>
+          <Blocos linhas={3} />
+        ) : falhou && !tokens.length ? (
+          <div className="text-sm text-apoio">Não carregou.</div>
         ) : tokens.length === 0 ? (
           <div className="text-sm text-apoio">Nenhum token ativo.</div>
         ) : (
@@ -901,12 +907,16 @@ function AbaWebhooks() {
   const [entregas, setEntregas] = useState<EntregaWebhook[]>([]);
   const [ocupado, setOcupado] = useState<number | null>(null);
 
+  const [falhou, setFalhou] = useState(false);
+
   async function carregar() {
     try {
       const r = await webhooksApi.listar();
       setWebhooks(r.webhooks);
+      setFalhou(false);
       setEventos(r.eventos);
     } catch (err) {
+      setFalhou(true);
       setErro(mensagemDe(err, 'Erro ao carregar os webhooks.'));
     } finally {
       setCarregando(false);
@@ -1027,7 +1037,9 @@ function AbaWebhooks() {
         }
       >
         {carregando ? (
-          <div className="text-sm text-apoio">Carregando...</div>
+          <Blocos linhas={3} />
+        ) : falhou && !webhooks.length ? (
+          <div className="text-sm text-apoio">Não carregou.</div>
         ) : webhooks.length === 0 ? (
           <div className="text-sm text-apoio">Nenhum webhook cadastrado.</div>
         ) : (
@@ -1262,7 +1274,7 @@ function AbaIntegracoes() {
         }
       >
         {carregando ? (
-          <div className="text-sm text-apoio">Carregando...</div>
+          <Blocos linhas={3} />
         ) : lista.length === 0 ? (
           <div className="text-sm text-apoio">Nenhuma chave gerada.</div>
         ) : (
@@ -1451,7 +1463,7 @@ function AbaSite() {
     }
   }
 
-  if (!site) return erro ? <CaixaErro texto={erro} /> : <div className="text-sm text-apoio">Carregando o site...</div>;
+  if (!site) return erro ? <CaixaErro texto={erro} /> : <Blocos linhas={4} />;
   const linkSite = `/landing/?conta=${site.conta_id}`;
 
   return (

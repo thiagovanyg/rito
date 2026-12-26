@@ -8,7 +8,7 @@ import { ErroApi } from '../lib/api';
 import { arquivoEmBase64 } from '../lib/api-pje';
 import { api } from '../lib/api';
 import { abrirPdf, peticoesApi, type ArquivoEnvio, type Peticao, type Preparo, type PrazoAberto, type SituacaoPeticao, type TipoDocumento } from '../lib/api-peticoes';
-import { FalhaAoCarregar, Pilula, Grupo, Botao, Modal } from '../ui/kit';
+import { FalhaAoCarregar, Pilula, Grupo, Botao, Modal, Blocos } from '../ui/kit';
 import { dataDoMomento, diffDiasIso, fusoDoEscritorio, hojeIso } from '../lib/format';
 import { semaforoPorDias, type TomPilula } from '../lib/semaforo';
 import { confirmar as querMesmo } from '../ui/perguntas';
@@ -214,7 +214,7 @@ export function ConfirmarProtocolo({ peticaoId, onFeito, onFechar }: { peticaoId
   return (
     <Modal titulo="Protocolar no tribunal" onFechar={() => { if (!enviando) onFechar(); }} largura={460}>
       <div className="space-y-4">
-        {!prep && !erro && <p className="flex items-center gap-2 text-[13px] text-apoio"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Conferindo certificado e arquivos…</p>}
+        {!prep && !erro && <Blocos linhas={3} />}
         {p && prep && (
           <>
             <div className="space-y-1 rounded-[var(--rito-canto)] bg-recuo p-3 text-[13px] text-tinta">
@@ -351,7 +351,7 @@ export function Peticionar({ processoId, advogado, aprova }: { processoId: numbe
       )}
       {aviso && <p className="k-aviso" data-tom="ok" role="status"><CheckCircle2 className="h-3.5 w-3.5 shrink-0" /> {aviso}</p>}
       {erro && <p className="k-aviso" data-tom="urgente" role="alert">{erro}</p>}
-      {lista === null && erro ? <FalhaAoCarregar oQue="as petições" onTentar={() => { setErro(null); void carregar(); }} /> : lista === null ? <p className="flex items-center gap-2 text-[13px] text-apoio"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Carregando…</p>
+      {lista === null && erro ? <FalhaAoCarregar oQue="as petições" onTentar={() => { setErro(null); void carregar(); }} /> : lista === null ? <Blocos linhas={3} />
         : lista.length === 0 && !editor ? <p className="text-[13px] text-apoio">Nenhuma petição por aqui ainda.</p>
         : lista.map((p) => (
           <div key={p.id} className="border-t border-linha pt-3 first:border-0 first:pt-0">

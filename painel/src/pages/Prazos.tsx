@@ -8,7 +8,7 @@ import {
 } from '../lib/api';
 import { formatarDataDiaMes, gradeCalendarioMes, somarDiasIso } from '../lib/format';
 import { colunaDe, etiquetaDe, type Afazer } from '../lib/afazeres';
-import { AvisoErro, Botao, Campo, dataBr, Modal } from '../ui/kit';
+import { AvisoErro, Botao, Campo, dataBr, Modal, Blocos } from '../ui/kit';
 import { ListaAfazeres } from '../components/afazeres/Lista';
 import { podeReabrir } from '../components/afazeres/Comum';
 
@@ -203,7 +203,7 @@ export function DoPrazo({ item, podeAdiar, aberto, onMudou }: { item: Pick<Afaze
             </form>
           )}
           {historico === 'falhou' ? <p className="k-suave">Não consegui carregar o histórico.</p>
-            : historico === null ? <p className="k-suave">Carregando…</p>
+            : historico === null ? <Blocos linhas={2} />
               : historico.length === 0 ? <p className="k-suave">Sem adiamentos registrados.</p>
                 : (
                   <ul>

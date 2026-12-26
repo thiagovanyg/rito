@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Check, Copy, RefreshCw, Plus, Trash2 } from 'lucide-react';
 import { ativacaoApi, crmApi, type ConfigAtivacao, type ConfigCrm, type ConfigZapsign } from '../lib/api-crm';
 import { automacoesApi, type Opcoes } from '../lib/api-automacoes';
-import { Botao, Campo } from '../ui/kit';
+import { Botao, Campo, Blocos } from '../ui/kit';
 import { mensagem } from '../components/fluxos/Modais';
 
 const CAIXA = 'k-cartao gap-3';
@@ -64,7 +64,7 @@ export function AbaCrmContratos() {
     setMsg(null);
     try { const r = await ativacaoApi.salvar({ ...ativ, listas: textoParaListas(listasTexto) }); setAtiv(r.config); setListasTexto(listasParaTexto(r.config.listas)); setMsg({ tom: 'ok', texto: 'Ativação salva.' }); } catch (e) { setMsg({ tom: 'erro', texto: mensagem(e) }); }
   }
-  if (!crm || !zap || !base || !ativ) return <p className="fx-dica">{msg?.texto || 'Carregando…'}</p>;
+  if (!crm || !zap || !base || !ativ) return msg?.texto ? <p className="fx-dica">{msg.texto}</p> : <Blocos linhas={4} />;
   const fluxos = base.fluxos.filter((f) => f.ativo);
   const campos = base.campos;
   const pessoas = base.membros;

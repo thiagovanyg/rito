@@ -6,7 +6,7 @@ import {
 } from '../lib/api-intimacoes';
 import { fluxosApi, type FluxoComFases } from '../lib/api-fluxos';
 import { formatarDataCurta, fusoDoEscritorio } from '../lib/format';
-import { Botao, Campo, FalhaAoCarregar, Grupo, Pilula, Tabela, Vazio } from '../ui/kit';
+import { Botao, Campo, FalhaAoCarregar, Grupo, Pilula, Tabela, Vazio, Blocos } from '../ui/kit';
 import { confirmar } from '../ui/perguntas';
 
 const falhou = (e: unknown) => (e instanceof Error ? e.message : 'Não foi possível.');
@@ -76,7 +76,7 @@ export function PainelConferencia({ setAviso, setErro }: Avisos) {
       )}
 
       {semResposta ? <FalhaAoCarregar oQue="a conferência entre fontes" onTentar={() => void carregar()} /> : !conf ? (
-        <div className="k-grupo"><div className="k-vazio">Carregando…</div></div>
+        <div className="k-grupo"><Blocos linhas={4} /></div>
       ) : conf.length === 0 ? (
         <Vazio titulo="Ainda não há o que comparar">A comparação começa quando a primeira fonte além do DJEN enviar publicações.</Vazio>
       ) : conf.map((c) => (

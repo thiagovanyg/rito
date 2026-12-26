@@ -10,12 +10,11 @@ import { publicacoesApi, type Vigilancia } from '../lib/api-intimacoes';
 import { colunaDe, contar, detalheDe, ehFatal, ordenar } from '../lib/afazeres';
 import { diaLocal, hojeIso, horaLocal as hora, instanteDe, primeiroNome, saudacao } from '../lib/format';
 import type { SecaoDestino } from '../lib/menu';
-import { FalhaAoCarregar, Kpi, Pagina, Pilula, Vazio } from '../ui/kit';
+import { FalhaAoCarregar, Kpi, Pagina, Pilula, Vazio, Blocos } from '../ui/kit';
 import { abrirAfazer, useAcoes, useAfazeres } from './afazeres/Comum';
 import { abrirItem, useAba } from '../lib/endereco';
 import { ListaAfazeres } from './afazeres/Lista';
 import { GraficoSemanas } from './afazeres/GraficoSemanas';
-import { Blocos } from './afazeres/Blocos';
 
 export type { SecaoDestino };
 

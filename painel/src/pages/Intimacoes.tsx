@@ -45,7 +45,7 @@ import {
 } from '../lib/api-intimacoes';
 import { formatarDataCurta, hojeIso, somarDiasIso, fusoDoEscritorio } from '../lib/format';
 
-import { Abas, Botao, Busca, Chips, FalhaAoCarregar, Grupo, Tabela, Topo, Modal as Janela, Pilula, Recorte, emCartoes } from '../ui/kit';
+import { Abas, Botao, Busca, Chips, FalhaAoCarregar, Grupo, Tabela, Topo, Modal as Janela, Pilula, Recorte, emCartoes, Blocos, Osso } from '../ui/kit';
 import { PilulaPrazo } from '../components/PilulaPrazo';
 import { PainelConferencia, PainelFontes } from './Conferencia';
 import { ConfigPje } from './ConfigPje';
@@ -556,7 +556,7 @@ function AbaIntimacoes({
       <div className="flex flex-wrap items-center gap-2">
         <Chips opcoes={[{ id: 'cartoes', rotulo: 'Cartões' }, { id: 'tabela', rotulo: 'Tabela' }]} valor={modo} onChange={setModo} />
         <span className="text-[13px] text-apoio">
-          {carregando && lista.length === 0 ? 'Carregando…' : <>{filtrada.length} {filtrada.length === 1 ? 'publicação' : 'publicações'}{datas ? ` de ${formatarDataCurta(desde)} a ${formatarDataCurta(ate)}` : ` nos últimos ${dias} dias`}
+          {carregando && lista.length === 0 ? <Osso largura="22ch" /> : <>{filtrada.length} {filtrada.length === 1 ? 'publicação' : 'publicações'}{datas ? ` de ${formatarDataCurta(desde)} a ${formatarDataCurta(ate)}` : ` nos últimos ${dias} dias`}
           {filtrada.length !== lista.length ? ` (de ${lista.length})` : ''}</>}
         </span>
       </div>
@@ -580,9 +580,7 @@ function AbaIntimacoes({
       <div className={modo === 'cartoes' ? 'grid grid-cols-1 lg:grid-cols-12 gap-4' : 'flex flex-col gap-4'}>
         <section className={`rounded-[var(--rito-canto-painel)] bg-solido p-3 ${modo === 'cartoes' ? 'lg:col-span-5' : ''}`}>
           {carregando && lista.length === 0 ? (
-            <div className="py-12 flex justify-center text-apoio">
-              <Loader2 className="w-5 h-5 animate-spin" />
-            </div>
+            <Blocos linhas={5} />
           ) : (
             <div className={modo === 'cartoes' ? 'space-y-3 max-h-[75vh] overflow-y-auto pr-1' : 'space-y-3'}>
               {juntarDiasVazios(porDia(filtrada, ate, desde), semItens).map(({ ate: dia, de, dias: quantos, itens, vazio }) => (
@@ -665,8 +663,8 @@ function AbaIntimacoes({
               texto="O texto completo, o link oficial e o prazo sugerido aparecem aqui."
             />
           ) : carregandoDetalhe || !detalhe ? (
-            <div className="py-12 flex justify-center text-apoio">
-              {carregandoDetalhe ? <Loader2 className="w-5 h-5 animate-spin" /> : null}
+            <div className="py-4">
+              {carregandoDetalhe ? <Blocos linhas={4} /> : null}
             </div>
           ) : (
             <DetalheView
@@ -1365,9 +1363,7 @@ function AbaOabs({
       <section className="k-cartao p-6">
         <h2 className="text-sm font-semibold text-tinta mb-4">OABs monitoradas ({falhou || carregando ? '—' : filtradas.length})</h2>
         {carregando && oabs.length === 0 ? (
-          <div className="py-12 flex justify-center text-apoio">
-            <Loader2 className="w-5 h-5 animate-spin" />
-          </div>
+          <Blocos linhas={3} />
         ) : falhou ? (
           <FalhaAoCarregar oQue="as OABs monitoradas" onTentar={() => void carregar()} />
         ) : filtradas.length === 0 ? (
@@ -1721,9 +1717,7 @@ function AbaTermos({
         {gestao && <section className="k-cartao p-6">
           <h2 className="text-sm font-semibold text-tinta mb-4">Nomes monitorados ({termosF.length})</h2>
           {carregando && termos.length === 0 ? (
-            <div className="py-12 flex justify-center text-apoio">
-              <Loader2 className="w-5 h-5 animate-spin" />
-            </div>
+            <Blocos linhas={3} />
           ) : falhou ? (
             <FalhaAoCarregar oQue="os nomes monitorados" onTentar={() => void carregar()} />
           ) : termosF.length === 0 ? (
@@ -1797,7 +1791,7 @@ function AbaTermos({
           {falhou ? (
             <FalhaAoCarregar oQue="onde os nomes apareceram" onTentar={() => void carregar()} />
           ) : carregando ? (
-            <div className="py-12 flex justify-center text-apoio"><Loader2 className="w-5 h-5 animate-spin" /></div>
+            <Blocos linhas={4} />
           ) : aparicoesF.length === 0 ? (
             <Vazio
               icone={<Bell className="w-8 h-8" />}

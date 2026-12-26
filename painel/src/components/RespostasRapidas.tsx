@@ -4,7 +4,7 @@ import { Building2, Loader2, Pencil, Plus, Search, Trash2, UserRound, X, Zap } f
 import { ErroApi } from '../lib/api';
 import { atendimentoWhatsappApi, type WaRespostaDados, type WaRespostaRapida } from '../lib/api-atendimento';
 import { confirmar } from '../ui/perguntas';
-import { Modal } from '../ui/kit';
+import { Modal, Blocos } from '../ui/kit';
 
 // Respostas rápidas do WhatsApp (como as macros da GPI): escolhidas pelo botão ⚡, por Ctrl+/ ou digitando /atalho.
 // Escolher NÃO envia: o texto (com {nome}, {atendente}... já preenchidos) vai para a caixa de mensagem.
@@ -77,9 +77,7 @@ export function SeletorRespostas({
       </div>
       <div className="max-h-72 overflow-y-auto p-1.5">
         {carregando ? (
-          <div className="flex items-center gap-2 p-3 text-[13px] text-apoio">
-            <Loader2 className="w-3.5 h-3.5 animate-spin" /> Carregando...
-          </div>
+          <Blocos linhas={3} />
         ) : !filtradas.length ? (
           <div className="p-4 text-center text-[13px] text-apoio">
             <Zap className="w-6 h-6 mx-auto mb-1.5 text-apoio" />

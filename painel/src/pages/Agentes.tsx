@@ -7,7 +7,7 @@ import type { SessaoRito } from '../lib/api';
 import {
   agentesApi, type Agente, type ConfigAgente, type ProvedorIa, type ConfigJusratio, type ExecucaoAgente, type OpcoesAgentes, type ResultadoAgente, type TipoAgente, type VersaoAgente,
 } from '../lib/api-agentes';
-import { Abas, Botao, Campo, Modal, Pilula, Tabela, Topo, Vazio } from '../ui/kit';
+import { Abas, Botao, Campo, Modal, Pilula, Tabela, Topo, Vazio, Blocos } from '../ui/kit';
 import { mensagem } from '../components/fluxos/Modais';
 import { confirmar } from '../ui/perguntas';
 import { dataDoMomento } from '../lib/format';
@@ -48,7 +48,7 @@ export function PaginaAgentes({ sessao }: { sessao: SessaoRito }) {
   useEffect(() => { void carregar(); }, [carregar]);
 
   if (erro) return <p className="k-modal-erro" role="alert">{erro}</p>;
-  if (!opcoes || !agentes) return <p className="fx-dica">Carregando…</p>;
+  if (!opcoes || !agentes) return <Blocos linhas={4} />;
 
   return (
     <div className="space-y-5">
@@ -367,7 +367,7 @@ function DetalheAgente({ id, opcoes, podeEditar, onFechar, onEditar }: { id: num
     if (!agente || !await confirmar({ titulo: `Arquivar “${agente.nome}”?`, texto: 'Ele sai da lista e deixa de rodar.', botao: 'Arquivar' })) return;
     try { await agentesApi.editar(agente.id, { arquivado: true }); onFechar(); } catch (e) { setErro(mensagem(e)); }
   }
-  if (!agente) return <Modal titulo="Agente" onFechar={onFechar}><p className="p-4 fx-dica">{erro || 'Carregando…'}</p></Modal>;
+  if (!agente) return <Modal titulo="Agente" onFechar={onFechar}><div className="p-4">{erro ? <p className="fx-dica">{erro}</p> : <Blocos linhas={4} />}</div></Modal>;
   return (
     <Modal titulo={<span className="flex items-center gap-2"><Sparkles className="w-4 h-4" />{agente.nome}</span>} sub={`${opcoes.tipos[agente.tipo]} · versão ${agente.versao} · ${agente.ativo ? 'ligado' : 'desligado'}`} onFechar={onFechar} largura={820}
       rodape={podeEditar ? (
@@ -468,7 +468,7 @@ function Resultado({ r }: { r: ResultadoAgente }) {
 function Versoes({ id }: { id: number }) {
   const [v, setV] = useState<VersaoAgente[] | null>(null);
   useEffect(() => { agentesApi.versoes(id).then((r) => setV(r.versoes)).catch(() => setV([])); }, [id]);
-  if (!v) return <p className="fx-dica">Carregando…</p>;
+  if (!v) return <Blocos linhas={3} />;
   return (
     <ul className="space-y-2 text-[13.5px]">
       {v.map((x) => <li key={x.versao} className={CAIXA}><b>Versão {x.versao}</b> · {dataDoMomento(x.criado_em)}{x.criado_por_nome ? ` · ${x.criado_por_nome}` : ''}
@@ -480,7 +480,7 @@ function Versoes({ id }: { id: number }) {
 function Execucoes({ id }: { id: number }) {
   const [e, setE] = useState<ExecucaoAgente[] | null>(null);
   useEffect(() => { agentesApi.execucoes(id).then((r) => setE(r.execucoes)).catch(() => setE([])); }, [id]);
-  if (!e) return <p className="fx-dica">Carregando…</p>;
+  if (!e) return <Blocos linhas={3} />;
   if (!e.length) return <Vazio titulo="Ainda não rodou">As execuções aparecem aqui, com a versão usada.</Vazio>;
   return (
     <Tabela<ExecucaoAgente> colunas={[
