@@ -158,7 +158,9 @@ const POST_DE_LEITURA = [/^\/api\/bases\/(importar-infinitum\/previa|oab\/buscar
 const POST_DE_EDICAO = [/^\/api\/whatsapp\/inbox\/\d+\/(puxar|soltar)$/, /^\/api\/cards\/\d+\/(mover|enviar|arquivar|desarquivar|conferir-prazo|desfazer-cumprir)$/, /\/concluir$/, /\/reabrir$/, /\/desfazer-reabertura$/, /\/(ler|lida|vista|vistas|cumprir|adiar)$/,
   /^\/api\/honorarios\/\d+\/(parcelas|encerrar)$/,
   /^\/api\/(intimacoes\/\d+\/(juntar|separar|nao-repetida|data-conferida)|publicacoes\/(recebidas\/\d+\/(reprocessar|resolver)|consultar-agora))$/];
-const DELETE_DA_PROPRIA_AUTORIA = [/^\/api\/chat\/mensagens\/\d+$/];
+// despesa: quem só pode criar mexe na que ela mesma lançou (rotas-despesas.js confere a autoria, a situação e o cargo)
+const DESPESA = /^\/api\/despesas\/\d+$/;
+const DELETE_DA_PROPRIA_AUTORIA = [/^\/api\/chat\/mensagens\/\d+$/, DESPESA];
 // rotas que exigem uma ação especial além do módulo
 const ESPECIAL_DA_ROTA = [
   [/^\/api\/clientes\/\d+\/exportar$/, 'exportar'],
@@ -176,8 +178,9 @@ export function moduloDaRota(caminho, metodo) {
 
 export function acaoDoMetodo(caminho, metodo) {
   if (metodo === 'GET' || metodo === 'HEAD') return 'ver';
-  // apagar a própria mensagem do chat (a rota confere que é de quem pede): conta como escrever, não como apagar
+  // apagar a própria mensagem do chat ou a própria despesa (a rota confere que é de quem pede): conta como escrever, não como apagar
   if (metodo === 'DELETE') return DELETE_DA_PROPRIA_AUTORIA.some((re) => re.test(caminho)) ? 'criar' : 'apagar';
+  if (metodo === 'PATCH' && DESPESA.test(caminho)) return 'criar';
   if (metodo === 'PATCH' || metodo === 'PUT') return 'editar';
   if (POST_DE_LEITURA.some((re) => re.test(caminho))) return 'ver';
   if (POST_DE_EDICAO.some((re) => re.test(caminho))) return 'editar';

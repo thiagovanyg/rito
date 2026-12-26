@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { linha, linhas, query } from './db.js';
+import { linha, linhas, query, transacao } from './db.js';
 import { booleano, falha, inteiro, texto } from './http.js';
 import { ehJuridico } from './auth.js';
 import { registrarAuditoria } from './auditoria.js';
@@ -36,6 +36,58 @@ function sanitizarNome(nome) {
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 140) || 'documento';
+}
+
+// confere o arquivo que chegou (nome, tamanho e tipo de verdade)
+function lerArquivo(corpo, tipos = null) {
+  const nomeArquivo = sanitizarNome(texto(corpo.nome_arquivo, { campo: 'o nome do arquivo', max: 140, obrigatorio: true }));
+  const base64 = typeof corpo.conteudo_base64 === 'string' ? corpo.conteudo_base64.replace(/^data:[^;]+;base64,/, '').trim() : '';
+  if (!base64) falha(400, 'Envie o arquivo em conteudo_base64.');
+  const buf = Buffer.from(base64, 'base64');
+  if (!buf.length) falha(400, 'Arquivo vazio.');
+  if (buf.length > LIMITE_BYTES) falha(413, 'Arquivo acima do limite de 5 MB.');
+  const mimeReal = detectarMimeReal(buf, nomeArquivo);
+  if (tipos && !tipos.includes(mimeReal)) falha(400, 'Tipo de arquivo não aceito. Envie PDF, PNG, JPG ou WEBP.');
+  if (!mimeReal) falha(400, 'Tipo de arquivo não aceito. Envie PDF, PNG, JPG, WEBP, DOCX ou TXT.');
+  return { nomeArquivo, buf, mimeReal, sha256: crypto.createHash('sha256').update(buf).digest('hex') };
+}
+// grava fora da raiz web e devolve o caminho relativo
+async function gravarNoDisco(u, buf) {
+  await fs.mkdir(path.join(pastaDocs(), `conta-${u.conta_id}`), { recursive: true });
+  const caminhoRel = path.join(`conta-${u.conta_id}`, `${crypto.randomUUID()}.bin`);
+  await fs.writeFile(path.join(pastaDocs(), caminhoRel), buf, { mode: 0o600 });
+  return caminhoRel;
+}
+
+/**
+ * Comprovante de despesa: guarda o arquivo nos Documentos do cliente e chama `usar(id)` na mesma transação. Se `usar`
+ * falhar, nem o documento nem o arquivo ficam. Quem chama já conferiu se a pessoa pode mexer na despesa: por isso vale
+ * para cargo que lança despesa e não envia documentos.
+ */
+export async function comComprovante({ u, clienteId, arquivo, req }, usar) {
+  if (!arquivo || typeof arquivo !== 'object') falha(400, 'Envie o comprovante com nome_arquivo e conteudo_base64.');
+  const a = lerArquivo(arquivo, ['application/pdf', 'image/png', 'image/jpeg', 'image/webp']);
+  const caminhoRel = await gravarNoDisco(u, a.buf);
+  let docId;
+  let saida;
+  try {
+    saida = await transacao(async () => {
+      docId = (await linha(
+        `INSERT INTO documentos_arquivos (cliente_id, titulo, nome_arquivo, mime, tamanho_bytes, sha256, caminho_disco, assinado, criado_por)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, false, $8) RETURNING id`,
+        [clienteId, `Comprovante de despesa: ${a.nomeArquivo}`.slice(0, 200), a.nomeArquivo, a.mimeReal, a.buf.length, a.sha256, caminhoRel, u.id],
+      )).id;
+      return usar(docId);
+    });
+  } catch (e) {
+    await fs.rm(path.join(pastaDocs(), caminhoRel), { force: true });
+    throw e;
+  }
+  await registrarAuditoria({
+    usuario: u, acao: 'documento.upload', entidade: 'documento', entidadeId: docId,
+    depois: { documento_id: docId, cliente_id: clienteId, processo_id: null, documento_pai_id: null, assinado: false, sha256: a.sha256 }, req,
+  });
+  return saida;
 }
 
 // anexo de um cartão: segue o acesso ao quadro dele (e a RLS esconde cartão de processo que a pessoa não vê)
@@ -80,15 +132,7 @@ export async function rotasDocumentos(req, caminho, corpo, u, params) {
 
   if (caminho === '/api/documentos' && m === 'POST') {
     const titulo = texto(corpo.titulo, { campo: 'o título do documento', max: 200, obrigatorio: true });
-    const nomeArquivo = sanitizarNome(texto(corpo.nome_arquivo, { campo: 'o nome do arquivo', max: 140, obrigatorio: true }));
-    const base64 = typeof corpo.conteudo_base64 === 'string' ? corpo.conteudo_base64.replace(/^data:[^;]+;base64,/, '').trim() : '';
-    if (!base64) falha(400, 'Envie o arquivo em conteudo_base64.');
-    const buf = Buffer.from(base64, 'base64');
-    if (!buf.length) falha(400, 'Arquivo vazio.');
-    if (buf.length > LIMITE_BYTES) falha(413, 'Arquivo acima do limite de 5 MB.');
-
-    const mimeReal = detectarMimeReal(buf, nomeArquivo);
-    if (!mimeReal) falha(400, 'Tipo de arquivo não aceito. Envie PDF, PNG, JPG, WEBP, DOCX ou TXT.');
+    const { nomeArquivo, buf, mimeReal, sha256 } = lerArquivo(corpo);
 
     let clienteId = inteiro(corpo.cliente_id, { campo: 'cliente' });
     let processoId = inteiro(corpo.processo_id, { campo: 'processo' });
@@ -117,13 +161,7 @@ export async function rotasDocumentos(req, caminho, corpo, u, params) {
 
     const assinado = paiId ? true : booleano(corpo.assinado, false);
     const observacoes = texto(corpo.observacoes, { campo: 'observações', max: 1000 });
-    const sha256 = crypto.createHash('sha256').update(buf).digest('hex');
-
-    const dirConta = path.join(pastaDocs(), `conta-${u.conta_id}`);
-    await fs.mkdir(dirConta, { recursive: true });
-    const nomeFisico = `${crypto.randomUUID()}.bin`;
-    const caminhoRel = path.join(`conta-${u.conta_id}`, nomeFisico);
-    await fs.writeFile(path.join(pastaDocs(), caminhoRel), buf, { mode: 0o600 });
+    const caminhoRel = await gravarNoDisco(u, buf);
 
     const salvo = await linha(
       `INSERT INTO documentos_arquivos (cliente_id, processo_id, documento_pai_id, titulo, nome_arquivo, mime, tamanho_bytes, sha256, caminho_disco, assinado, observacoes, criado_por, card_id)

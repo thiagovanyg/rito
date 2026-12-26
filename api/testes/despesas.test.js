@@ -2,13 +2,15 @@
 // de horas, despesa com escopo e revisão iguais às horas, despesa reembolsável na fatura, reembolso ao profissional.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PGlite } from '@electric-sql/pglite';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
-let pglite, socket, servidor, base, fecharBanco;
+let pglite, socket, servidor, base, fecharBanco, pastaDocs;
 
 function sessao() {
   let cookie = null;
@@ -25,6 +27,7 @@ function sessao() {
 }
 
 before(async () => {
+  pastaDocs = await fs.mkdtemp(path.join(os.tmpdir(), 'rito-despesas-'));
   pglite = new PGlite();
   await pglite.exec('CREATE ROLE rito_app NOLOGIN');
   socket = new PGLiteSocketServer({ db: pglite, port: 0, host: '127.0.0.1' });
@@ -38,6 +41,7 @@ before(async () => {
     MONITOR: '0',
     WHATSAPP_PROVEDOR: 'simulador',
     IA_PROVEDOR: 'nenhum',
+    DOCS_PASTA: pastaDocs,
   });
   delete process.env.DATAJUD_API_KEY;
   const db = await import('../src/db.js');
@@ -56,6 +60,7 @@ after(async () => {
   await fecharBanco?.();
   await socket?.stop();
   await pglite?.close();
+  await fs.rm(pastaDocs, { recursive: true, force: true });
 });
 
 const A = sessao(); // dono
@@ -189,4 +194,83 @@ test('fatura: despesas reembolsáveis aprovadas entram; cancelar devolve', async
   assert.equal((await FAT('POST', `/api/faturas/${f.id}/cancelar`, { motivo: 'Erro' })).status, 200);
   assert.equal((await ADV('GET', `/api/despesas/${ctx.d1}`)).corpo.despesa.situacao, 'aprovado');
   assert.equal((await FAT('GET', `/api/casos/${ctx.caso}/pre-fatura?de=2026-09-01&ate=2026-09-30`)).corpo.pre_fatura.despesas.length, 3);
+});
+
+// cargos que só podem ver e criar no Financeiro (Advogado associado) ou não enviam documentos (Financeiro)
+test('quem lançou corrige, exclui e anexa a própria, em cargo que só cria', async () => {
+  const PDF = { nome_arquivo: 'recibo.pdf', conteudo_base64: Buffer.from('%PDF-1.4 exemplo').toString('base64') };
+  const arquivos = async () => (await fs.readdir(pastaDocs, { recursive: true })).filter((x) => x.endsWith('.bin')).length;
+  const modelos = (await A('GET', '/api/cargos')).corpo.modelos;
+  const comCargo = async (modelo, chave, mudar = (m) => m) => {
+    const base = structuredClone(modelos.find((m) => m.nome === modelo));
+    const cargo = (await A('POST', '/api/cargos', mudar({ ...base, nome: `${modelo} ${chave}` }))).corpo.cargo.id;
+    const p = await A('POST', '/api/equipe', { nome: `Pessoa ${chave}`, email: `${chave}@alfa.test`, papel: 'advogado' });
+    assert.equal((await A('POST', '/api/cargos/atribuir', { usuario_id: p.corpo.usuario.id, cargo_id: cargo })).status, 200);
+    const s = sessao();
+    assert.equal((await s('POST', '/api/auth/entrar', { email: `${chave}@alfa.test`, senha: p.corpo.senha_provisoria })).status, 200);
+    return { s, id: p.corpo.usuario.id };
+  };
+  const { s: ASSOC, id: assocId } = await comCargo('Advogado associado', 'assoc');
+  const { s: FIN } = await comCargo('Financeiro', 'fin');
+  const { s: SOVE } = await comCargo('Financeiro', 'sove', (m) => ({ ...m, permissoes: { ...m.permissoes, modulos: { ...m.permissoes.modulos, financeiro: ['ver'] } } }));
+  // vê e pode aprovar as de todos, mas o cargo só cria: não alcança a dos outros
+  await A('PATCH', `/api/equipe/${assocId}/faturamento`, { permissoes_extras: ['aprovar_horas_todos'] });
+  const nova = async (s, x = {}) => {
+    const r = await s('POST', '/api/despesas', { caso_id: ctx.caso, descricao: 'Diligência', valor_centavos: 5000, ...x });
+    assert.equal(r.status, 201, JSON.stringify(r.corpo));
+    return r.corpo.despesa;
+  };
+
+  // em aberto: corrige, anexa, troca e exclui a própria
+  const d = await nova(ASSOC);
+  assert.equal((await ASSOC('PATCH', `/api/despesas/${d.id}`, { valor_centavos: 5500 })).corpo.despesa.valor_centavos, 5500);
+  let r = await ASSOC('PATCH', `/api/despesas/${d.id}`, { comprovante: PDF });
+  assert.equal(r.status, 200, JSON.stringify(r.corpo));
+  assert.equal(r.corpo.despesa.comprovante_nome, 'recibo.pdf');
+  r = await ASSOC('PATCH', `/api/despesas/${d.id}`, { comprovante: { ...PDF, nome_arquivo: 'certo.pdf' } });
+  assert.equal(r.corpo.despesa.comprovante_nome, 'certo.pdf', 'em aberto ainda troca');
+  const engano = await nova(ASSOC);
+  assert.equal((await ASSOC('DELETE', `/api/despesas/${engano.id}`, {})).status, 200);
+
+  // a de outra pessoa continua fora, mesmo vendo e aprovando; e a lançada por outra pessoa em nome dela também
+  const alheia = await nova(ADV);
+  const emNomeDela = await nova(A, { usuario_id: assocId });
+  for (const id of [alheia.id, emNomeDela.id]) {
+    assert.equal((await ASSOC('GET', `/api/despesas/${id}`)).status, 200);
+    assert.equal((await ASSOC('PATCH', `/api/despesas/${id}`, { valor_centavos: 1 })).status, 403);
+    assert.equal((await ASSOC('PATCH', `/api/despesas/${id}`, { comprovante: PDF })).status, 403);
+    assert.equal((await ASSOC('DELETE', `/api/despesas/${id}`, {})).status, 403);
+  }
+  assert.equal((await SOVE('POST', '/api/despesas', { caso_id: ctx.caso, descricao: 'x', valor_centavos: 1 })).status, 403, 'quem só vê não lança');
+  assert.equal((await SOVE('PATCH', `/api/despesas/${alheia.id}`, { valor_centavos: 1 })).status, 403);
+
+  // depois da aprovação: nada de corrigir ou excluir; anexa o que faltou uma vez, sem trocar nem tirar
+  const semRecibo = await nova(ASSOC);
+  for (const id of [d.id, semRecibo.id]) assert.equal((await A('POST', `/api/despesas/${id}/aprovar`, {})).status, 200);
+  assert.equal((await ASSOC('PATCH', `/api/despesas/${semRecibo.id}`, { valor_centavos: 1 })).status, 409);
+  assert.equal((await ASSOC('PATCH', `/api/despesas/${semRecibo.id}`, { valor_centavos: 1, comprovante: PDF })).status, 409, 'o comprovante não abre caminho para o valor');
+  assert.equal((await ASSOC('DELETE', `/api/despesas/${semRecibo.id}`, {})).status, 409);
+  assert.equal((await ASSOC('PATCH', `/api/despesas/${semRecibo.id}`, { comprovante: PDF })).status, 200);
+  const antes = await arquivos();
+  for (const id of [d.id, semRecibo.id]) {
+    assert.equal((await ASSOC('PATCH', `/api/despesas/${id}`, { comprovante: PDF })).status, 409, 'não troca');
+    assert.equal((await ASSOC('PATCH', `/api/despesas/${id}`, { comprovante_id: null })).status, 409, 'não tira');
+  }
+  assert.equal(await arquivos(), antes, 'recusado não deixa arquivo');
+
+  // cargo Financeiro não envia documentos, mas anexa o comprovante da despesa que lançou
+  assert.equal((await FIN('POST', '/api/documentos', { cliente_id: ctx.cli, titulo: 'x', ...PDF })).status, 403);
+  const doFin = await nova(FIN, { comprovante: PDF });
+  assert.equal(doFin.comprovante_nome, 'recibo.pdf');
+  const total = (await A('GET', '/api/despesas')).corpo.despesas.length;
+  const n = await arquivos();
+  r = await FIN('POST', '/api/despesas', { caso_id: ctx.caso, descricao: 'x', valor_centavos: 100, comprovante: { nome_arquivo: 'x.pdf', conteudo_base64: Buffer.from('nada').toString('base64') } });
+  assert.equal(r.status, 400, 'arquivo que não é PDF nem imagem');
+  assert.equal((await A('GET', '/api/despesas')).corpo.despesas.length, total, 'sem comprovante válido, a despesa não nasce');
+  assert.equal(await arquivos(), n);
+
+  // sem cargo, a mesma regra do comprovante
+  const doAdv = await nova(ADV, { comprovante: PDF });
+  await A('POST', `/api/despesas/${doAdv.id}/aprovar`, {});
+  assert.equal((await ADV('PATCH', `/api/despesas/${doAdv.id}`, { comprovante: PDF })).status, 409);
 });

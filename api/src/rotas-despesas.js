@@ -4,10 +4,14 @@
 // Reembolsável = cobrar do cliente: aprovada e sem fatura, entra na próxima fatura do caso (bloco Despesas).
 // Pago pelo profissional: depois de aprovada fica "a reembolsar" até alguém com faturar marcar como pago.
 // Glosada: não vai para a fatura nem é reembolsada.
+// Quem lançou corrige e exclui a própria até a revisão, mesmo com cargo que só pode "criar" no Financeiro. Depois da
+// revisão, anexa o comprovante que faltou, mas não troca nem tira o que já existe.
 import { linha, linhas, query, transacao } from './db.js';
 import { data, falha, inteiro, opcao, texto } from './http.js';
 import { hoje } from './datas.js';
 import { registrarAuditoria } from './auditoria.js';
+import { comCargo, pode } from './cargos.js';
+import { comComprovante } from './rotas-documentos.js';
 import { exigirFaturar } from './rotas-cobranca.js';
 import { casoAtivo, escopoDe, filtroEscopo, processoDoCaso } from './rotas-apontamentos.js';
 
@@ -33,7 +37,7 @@ const escopoSql = (esc) => filtroEscopo(esc).replaceAll('a.usuario_id', 'd.usuar
 function formatar(d) {
   return {
     id: d.id, caso_id: d.caso_id, caso_titulo: d.caso_titulo, cliente_id: d.cliente_id, cliente_nome: d.cliente_nome,
-    processo_id: d.processo_id, numero_cnj: d.numero_cnj || null, usuario_id: d.usuario_id, usuario_nome: d.usuario_nome,
+    processo_id: d.processo_id, numero_cnj: d.numero_cnj || null, usuario_id: d.usuario_id, usuario_nome: d.usuario_nome, criado_por: d.criado_por,
     data: d.data, tipo_despesa_id: d.tipo_despesa_id, tipo_despesa_nome: d.tipo_despesa_nome || null, descricao: d.descricao,
     valor_centavos: d.valor_centavos, reembolsavel: d.reembolsavel, pago_por: d.pago_por, reembolso_situacao: d.reembolso_situacao,
     reembolsado_em: d.reembolsado_em, comprovante_id: d.comprovante_id, comprovante_nome: d.comprovante_nome || null,
@@ -48,9 +52,16 @@ async function buscar(id, u, esc) {
   if (!d) falha(404, 'Despesa não encontrada.');
   return d;
 }
+// o cargo sem "editar" (ou "apagar") no Financeiro alcança só a despesa que a própria pessoa lançou
+function exigirAutoria(d, u, acao) {
+  if (comCargo(u) && d.criado_por !== u.id && !pode(u.cargo.permissoes, 'financeiro', acao)) {
+    falha(403, `Seu cargo (${u.cargo.nome}) só permite mexer na despesa que você lançou.`);
+  }
+}
+const ehDela = (d, u) => d.usuario_id === u.id || d.criado_por === u.id;
 function exigirEditavel(d, u, esc) {
   if (d.situacao !== 'aberto') falha(409, 'Despesa já revisada ou faturada não pode ser alterada.');
-  if (d.usuario_id !== u.id && d.criado_por !== u.id && !esc.lancarPorOutros) falha(403, 'Só quem lançou (ou quem aprova horas de todos) altera esta despesa.');
+  if (!ehDela(d, u) && !esc.lancarPorOutros) falha(403, 'Só quem lançou (ou quem aprova horas de todos) altera esta despesa.');
 }
 function exigirRevisor(d, u, esc) {
   const pode = esc.aprovaTodos || (esc.aprovaResponsavel && d.caso_responsavel_id === u.id);
@@ -136,12 +147,16 @@ export async function rotasDespesas(req, caminho, corpo, u, params) {
     if (dia > hoje()) falha(400, 'Não dá para lançar despesa no futuro.');
     const cliente = (await linha('SELECT cliente_id FROM casos WHERE id = $1', [casoId])).cliente_id;
     const pp = pagoPor(corpo.pago_por);
-    const novo = await linha(
+    const doc = await comprovante(corpo.comprovante_id, cliente);
+    const dados = [casoId, processoId, usuarioId, dia, await tipoDespesa(corpo.tipo_despesa_id), texto(corpo.descricao, { campo: 'a descrição da despesa', max: 2000, obrigatorio: true }),
+      valor(corpo.valor_centavos), corpo.reembolsavel !== false, pp, pp === 'profissional' ? 'pendente' : null];
+    const inserir = (docId) => linha(
       `INSERT INTO despesas (caso_id, processo_id, usuario_id, data, tipo_despesa_id, descricao, valor_centavos, reembolsavel, pago_por, reembolso_situacao, comprovante_id, criado_por)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id`,
-      [casoId, processoId, usuarioId, dia, await tipoDespesa(corpo.tipo_despesa_id), texto(corpo.descricao, { campo: 'a descrição da despesa', max: 2000, obrigatorio: true }),
-        valor(corpo.valor_centavos), corpo.reembolsavel !== false, pp, pp === 'profissional' ? 'pendente' : null, await comprovante(corpo.comprovante_id, cliente), u.id],
+      [...dados, docId, u.id],
     );
+    // arquivo junto (comprovante): a despesa e o documento nascem juntos ou nenhum dos dois
+    const novo = corpo.comprovante ? await comComprovante({ u, clienteId: cliente, arquivo: corpo.comprovante, req }, inserir) : await inserir(doc);
     const d = await linha(`${SELECT_DESPESA} WHERE d.id = $1`, [novo.id]);
     await registrarAuditoria({ usuario: u, acao: 'despesa.criar', entidade: 'despesa', entidadeId: d.id, depois: resumoAuditoria(d), req });
     return [201, { despesa: formatar(d) }];
@@ -234,12 +249,15 @@ export async function rotasDespesas(req, caminho, corpo, u, params) {
       const sets = [];
       const vals = [id];
       const definir = (col, v) => { vals.push(v); sets.push(`${col} = $${vals.length}`); };
-      // anexar/trocar o comprovante não muda valores: quem lançou pode fazer em qualquer situação
-      const soComprovante = Object.keys(corpo).every((k) => k === 'comprovante_id');
+      exigirAutoria(atual, u, 'editar');
+      // o comprovante não muda valores: depois da revisão, quem lançou ainda anexa o que faltou, mas não troca o que já existe
+      const soComprovante = Object.keys(corpo).every((k) => k === 'comprovante_id' || k === 'comprovante');
+      const soSeFaltar = soComprovante && ehDela(atual, u);
       if (soComprovante) {
-        if (atual.usuario_id !== u.id && atual.criado_por !== u.id && !esc.lancarPorOutros) falha(403, 'Só quem lançou anexa o comprovante.');
+        if (!ehDela(atual, u) && !esc.lancarPorOutros) falha(403, 'Só quem lançou anexa o comprovante.');
+        if (soSeFaltar && atual.situacao !== 'aberto' && atual.comprovante_id) falha(409, 'Depois da revisão, quem lançou não troca o comprovante que já existe.');
       } else exigirEditavel(atual, u, esc);
-      if (corpo.comprovante_id !== undefined) definir('comprovante_id', await comprovante(corpo.comprovante_id, atual.cliente_id));
+      if (corpo.comprovante_id !== undefined && !corpo.comprovante) definir('comprovante_id', await comprovante(corpo.comprovante_id, atual.cliente_id));
       if (corpo.processo_id !== undefined) definir('processo_id', await processoDoCaso(inteiro(corpo.processo_id, { campo: 'processo' }), atual.caso_id));
       if (corpo.tipo_despesa_id !== undefined) definir('tipo_despesa_id', await tipoDespesa(corpo.tipo_despesa_id, atual.tipo_despesa_id));
       if (corpo.descricao !== undefined) definir('descricao', texto(corpo.descricao, { campo: 'a descrição da despesa', max: 2000, obrigatorio: true }));
@@ -255,15 +273,22 @@ export async function rotasDespesas(req, caminho, corpo, u, params) {
         if (dia > hoje()) falha(400, 'Não dá para lançar despesa no futuro.');
         definir('data', dia);
       }
-      if (!sets.length) falha(400, 'Nada para alterar.');
-      sets.push('atualizado_em = now()');
-      const res = await query(`UPDATE despesas SET ${sets.join(', ')} WHERE id = $1 ${soComprovante ? '' : "AND situacao = 'aberto' AND fatura_id IS NULL"}`, vals);
-      if (!res.rowCount) falha(409, MUDOU);
+      if (!sets.length && !corpo.comprovante) falha(400, 'Nada para alterar.');
+      const trava = !soComprovante ? "AND situacao = 'aberto' AND fatura_id IS NULL" : soSeFaltar ? "AND (situacao = 'aberto' OR comprovante_id IS NULL)" : '';
+      const gravar = async (docId) => {
+        if (docId) definir('comprovante_id', docId);
+        sets.push('atualizado_em = now()');
+        const res = await query(`UPDATE despesas SET ${sets.join(', ')} WHERE id = $1 ${trava}`, vals);
+        if (!res.rowCount) falha(409, MUDOU);
+      };
+      if (corpo.comprovante) await comComprovante({ u, clienteId: atual.cliente_id, arquivo: corpo.comprovante, req }, gravar);
+      else await gravar();
       const depois = await linha(`${SELECT_DESPESA} WHERE d.id = $1`, [id]);
       await registrarAuditoria({ usuario: u, acao: 'despesa.editar', entidade: 'despesa', entidadeId: id, antes: resumoAuditoria(atual), depois: resumoAuditoria(depois), req });
       return [200, { despesa: formatar(depois) }];
     }
     if (m === 'DELETE') {
+      exigirAutoria(atual, u, 'apagar');
       exigirEditavel(atual, u, esc);
       const res = await query("DELETE FROM despesas WHERE id = $1 AND situacao = 'aberto' AND fatura_id IS NULL", [id]);
       if (!res.rowCount) falha(409, MUDOU);

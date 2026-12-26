@@ -268,6 +268,7 @@ export async function tratar(req, res) {
       || (/^\/api\/pecas(\/\d+|\/modelos|\/modelos\/importar)?$/.test(caminho) && (req.method === 'POST' || req.method === 'PUT'))
       || (MIDIA_WA.test(caminho) && req.method === 'POST')
       || (caminho === '/api/acervo' && req.method === 'POST')
+      || (/^\/api\/despesas(\/\d+)?$/.test(caminho) && (req.method === 'POST' || req.method === 'PATCH')) // comprovante (até 5 MB)
       || (caminho === '/api/identidade' && req.method === 'PUT') // logos (até 300 KB cada)
       || (/^\/api\/site\/fotos\/[a-z0-9-]{1,20}$/.test(caminho) && req.method === 'PUT') // foto da landing (até 3 MB)
       || (PETICAO_NOVA.test(caminho) && req.method === 'POST')

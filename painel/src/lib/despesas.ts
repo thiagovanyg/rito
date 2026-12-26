@@ -10,17 +10,20 @@ export const aReembolsar = (d: Pick<Despesa, 'pago_por' | 'reembolso_situacao' |
 export function podeNaDespesa(s: SessaoRito, d: Despesa) {
   const dono = s.usuario.papel === 'dono';
   const minha = d.usuario_id === s.usuario.id;
-  const mexe = minha || temPermissao(s, 'aprovar_horas_todos');
+  const lancei = d.criado_por === s.usuario.id;
+  const mexe = minha || lancei || temPermissao(s, 'aprovar_horas_todos');
+  // cargo que só pode "criar" no Financeiro alcança a despesa que a própria pessoa lançou, e nenhuma outra
+  const cargo = (acao: 'editar' | 'apagar') => cargoPode(s, 'financeiro', acao) || (lancei && cargoPode(s, 'financeiro', 'criar'));
   const aberta = d.situacao === 'aberto';
   return {
-    corrigir: aberta && mexe && cargoPode(s, 'financeiro', 'editar'),
-    excluir: aberta && mexe && cargoPode(s, 'financeiro', 'apagar'),
-    // o comprovante não muda valores: vale em qualquer situação
-    anexar: mexe && cargoPode(s, 'financeiro', 'editar') && cargoPode(s, 'documentos', 'criar'),
+    corrigir: aberta && mexe && cargo('editar'),
+    excluir: aberta && mexe && cargo('apagar'),
+    // depois da revisão, quem lançou anexa o comprovante que faltou, mas não troca o que já existe
+    anexar: mexe && cargo('editar') && (aberta || !d.comprovante_id || !(minha || lancei)),
     abrirComprovante: cargoPode(s, 'documentos'),
     // ninguém revisa a própria despesa, menos o dono; reembolso já pago é desfeito antes
     reabrir: (d.situacao === 'aprovado' || d.situacao === 'glosado') && !d.fatura_id && d.reembolso_situacao !== 'pago'
-      && podeRevisar(s) && (!minha || dono) && cargoPode(s, 'financeiro', 'editar'),
+      && podeRevisar(s) && (!(minha || lancei) || dono) && cargoPode(s, 'financeiro', 'editar'),
     reembolsar: d.pago_por === 'profissional' && (d.situacao === 'aprovado' || d.situacao === 'faturado')
       && podeFaturar(s) && cargoPode(s, 'financeiro', 'criar'),
   };

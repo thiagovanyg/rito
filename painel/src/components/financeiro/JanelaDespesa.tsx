@@ -6,7 +6,7 @@ import { aReembolsar, podeNaDespesa } from '../../lib/despesas';
 import { dataDoMomento } from '../../lib/format';
 import { AvisoErro, Botao, dataBr, Modal, Pilula, reais } from '../../ui/kit';
 import { confirmar } from '../../ui/perguntas';
-import { enviarComprovante, FormDespesa, TIPOS_COMPROVANTE } from './FormDespesa';
+import { FormDespesa, lerComprovante, TIPOS_COMPROVANTE } from './FormDespesa';
 import { situacaoRevisao } from './situacao';
 import { Paperclip, Pencil, RotateCcw, Trash2, Undo2, Wallet } from 'lucide-react';
 
@@ -81,7 +81,7 @@ export function JanelaDespesa({ despesa, sessao, onFechar, onMudou, onExcluida }
               <Botao className="k-botao-mini" icone={d.comprovante_id ? undefined : Paperclip} disabled={ocupado} onClick={() => arquivo.current?.click()}>{d.comprovante_id ? 'Trocar' : 'Anexar'}</Botao>
               <input ref={arquivo} type="file" className="hidden" accept={TIPOS_COMPROVANTE} aria-label="Arquivo do comprovante" onChange={(e) => {
                 const a = e.target.files?.[0]; e.target.value = '';
-                if (a) void fazer(async () => despesasApi.editar(d.id, { comprovante_id: await enviarComprovante(a, d.cliente_id) }),
+                if (a) void fazer(async () => despesasApi.editar(d.id, { comprovante: await lerComprovante(a) }),
                   d.comprovante_id ? 'Comprovante trocado. O anterior continua nos Documentos do cliente.' : 'Comprovante anexado.');
               }} />
               <small className="k-suave text-[13px]">PDF ou imagem, até 5 MB</small>

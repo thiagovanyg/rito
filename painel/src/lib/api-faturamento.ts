@@ -377,6 +377,8 @@ export interface Despesa {
   numero_cnj: string | null;
   usuario_id: number;
   usuario_nome: string;
+  /** quem lançou (pode ser outra pessoa, em nome dela) */
+  criado_por: number | null;
   data: string;
   tipo_despesa_id: number | null;
   tipo_despesa_nome: string | null;
@@ -404,6 +406,8 @@ export interface NovaDespesa {
   reembolsavel?: boolean;
   pago_por?: 'escritorio' | 'profissional';
   comprovante_id?: number | null;
+  /** o arquivo do comprovante, guardado junto nos Documentos do cliente */
+  comprovante?: { nome_arquivo: string; conteudo_base64: string };
 }
 export interface FiltroDespesas {
   de?: string;
