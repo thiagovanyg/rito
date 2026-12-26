@@ -80,9 +80,15 @@ html.tema-escuro { --k-escuro: #0d0f13; --k-escuro-2: #1a1d24; }
   backdrop-filter: blur(24px) saturate(150%);
   -webkit-backdrop-filter: blur(24px) saturate(150%);
 }
-/* painel com lista ou gráfico: quase sólido */
-.k-grupo:has(.k-tabela-caixa, .k-lista, .k-grafico)::before,
-.k-cartao:has(.k-tabela-caixa, .k-lista, .k-grafico, .k-rank)::before { background: var(--rito-vidro-denso); }
+/* painel com lista, gráfico ou agenda: quase sólido. Sem desfoque: atrás de tanta cor ele não aparece, e são
+   justamente os painéis maiores, que pesavam na rolagem */
+.k-grupo.k-pasta::before,
+.k-grupo:has(.k-tabela-caixa, .k-lista, .k-grafico, .k-agenda, .k-mes)::before,
+.k-cartao:has(.k-tabela-caixa, .k-lista, .k-grafico, .k-rank, .k-agenda, .k-mes)::before {
+  background: var(--rito-vidro-denso);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
 .k-grupo { padding: 16px; min-width: 0; }
 .k-grupo > .sl-cab + * { margin-top: 14px; }
 .k-grupo-escuro { color: var(--k-claro-no-escuro); }
@@ -346,8 +352,6 @@ button.k-kpi:hover { transform: translateY(-2px); border-color: color-mix(in srg
   max-height: calc(100vh - 40px);
   overflow: auto;
   background: color-mix(in srgb, var(--rito-solido) 94%, transparent);
-  backdrop-filter: blur(24px) saturate(150%);
-  -webkit-backdrop-filter: blur(24px) saturate(150%);
   border: 1px solid var(--rito-linha);
   color: var(--sl-tinta);
   border-radius: var(--rito-canto-menu);
@@ -1173,7 +1177,7 @@ p.k-pessoa-tarefas { cursor: default; color: var(--sl-suave); }
 @media (min-width: 1024px) { .k-feitos { bottom: 24px; } }
 
 /* carregando: blocos cinza, só depois de 0,2 s */
-.k-blocos { display: flex; flex-direction: column; gap: 10px; }
+.k-blocos { width: 100%; display: flex; flex-direction: column; gap: 10px; }
 .k-blocos i { display: block; height: 56px; border-radius: var(--rito-canto); background: var(--rito-recuo); opacity: 0; animation: k-bloco 1.4s ease-in-out .2s infinite; }
 @keyframes k-bloco { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .k-blocos i { animation: k-bloco-parado 0s linear .2s forwards; } }
