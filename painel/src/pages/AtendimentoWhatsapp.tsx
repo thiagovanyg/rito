@@ -776,7 +776,7 @@ export function PaginaAtendimentoWhatsapp({
                     vista === id ? 'bg-botao text-botao-letra font-semibold' : 'text-apoio hover:text-tinta'
                   }`}
                 >
-                  {rotulo} <span className="max-md:block md:inline-block md:min-w-[3.4ch] tabular-nums">({contagem(quantas)})</span>
+                  {rotulo} <span className="max-md:block">({contagem(quantas)})</span>
                 </button>
               ))}
             </div>

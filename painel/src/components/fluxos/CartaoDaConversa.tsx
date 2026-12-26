@@ -15,6 +15,7 @@ import { trocarNoEndereco } from '../../lib/endereco';
 export function CartaoDaConversa({ conversaId, sessao, pessoas }: { conversaId: number; sessao: SessaoRito; pessoas: Opcao[] }) {
   const [cards, setCards] = useState<CardDaConversa[]>([]);
   const [fluxos, setFluxos] = useState<FluxoComFases[]>([]);
+  const [veio, setVeio] = useState(false);
   const [cfg, setCfg] = useState<ConfigCrm | null>(null);
   const [aberto, setAberto] = useState<number | null>(null);
   const [criando, setCriando] = useState(false);
@@ -27,10 +28,12 @@ export function CartaoDaConversa({ conversaId, sessao, pessoas }: { conversaId: 
   useEffect(() => { setCards([]); void carregar(); }, [carregar]);
   useEffect(() => adiados.aoGravar(carregar), [carregar]);
   useEffect(() => {
-    fluxosApi.listar().then((r) => setFluxos(r.fluxos.filter((f) => f.ativo))).catch(() => setFluxos([]));
+    fluxosApi.listar().then((r) => setFluxos(r.fluxos.filter((f) => f.ativo))).catch(() => setFluxos([])).finally(() => setVeio(true));
     crmApi.config().then((r) => setCfg(r.config)).catch(() => setCfg(null));
   }, []);
 
+  // o lugar do botão fica guardado, para as mensagens não descerem quando ele chega
+  if (!veio && !cards.length) return <span className="invisible" aria-hidden="true"><Botao className="k-botao-mini" icone={KanbanSquare} disabled>Criar cartão</Botao></span>;
   if (!fluxos.length && !cards.length) return null; // sem acesso a nenhum quadro: nada a mostrar
   const fluxoEscolhido = fluxos.find((f) => f.id === escolha.fluxo);
 
