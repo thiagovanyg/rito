@@ -48,6 +48,7 @@ import { NumerosWhatsapp } from '../components/NumerosWhatsapp';
 import { CartaoDaConversa } from '../components/fluxos/CartaoDaConversa';
 import { BotaoAssistente } from '../components/BotaoAssistente';
 import { FalhaAoCarregar, Modal, Blocos } from '../ui/kit';
+import { useAlturaLembrada } from '../lib/altura';
 import {
   atendimentoWhatsappApi,
   type WaConexaoResumo,
@@ -138,10 +139,12 @@ export function PaginaAtendimentoWhatsapp({
   const [setorFiltro, setSetorFiltro] = useState<number | 'todos'>('todos');
   // vários números do escritório (api/src/wa-numeros.js): filtro, etiqueta na conversa e simulador por número
   const [numeros, setNumeros] = useState<NumeroWhatsapp[]>([]);
+  const [numerosVieram, setNumerosVieram] = useState(false);
+  const [assistenteVeio, setAssistenteVeio] = useState(false);
   const [numeroFiltro, setNumeroFiltro] = useState<number | 'todos' | 'principal'>('todos');
   const [numerosAberto, setNumerosAberto] = useState(false);
   const [simNumeroId, setSimNumeroId] = useState<number | ''>('');
-  const carregarNumeros = useCallback(() => { numerosApi.listar().then((r) => setNumeros(r.numeros)).catch(() => setNumeros([])); }, []);
+  const carregarNumeros = useCallback(() => { numerosApi.listar().then((r) => setNumeros(r.numeros)).catch(() => setNumeros([])).finally(() => setNumerosVieram(true)); }, []);
   useEffect(() => { carregarNumeros(); }, [carregarNumeros]);
   const [busca, setBusca] = useState('');
   // vinda de uma notificação: abre exatamente essa conversa
@@ -181,6 +184,8 @@ export function PaginaAtendimentoWhatsapp({
   // a lista não veio: null = tudo certo; o motivo só quando é recusa de acesso (aí não adianta tentar de novo)
   const [falhaLista, setFalhaLista] = useState<{ motivo: string | null } | null>(null);
   const [listaVeio, setListaVeio] = useState(false);
+  // setores, números e botão do assistente chegam em tempos diferentes: o lugar deles fica reservado, para a lista não descer
+  const faixaTopo = useAlturaLembrada('whatsapp-topo', !carregando && numerosVieram && assistenteVeio);
   const contagem = (n: number) => (listaVeio ? n : '–');
   const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -611,10 +616,10 @@ export function PaginaAtendimentoWhatsapp({
         </span>
         <ChevronDown className={`w-4 h-4 shrink-0 ${filtrosAbertos ? 'rotate-180' : ''}`} />
       </button>
-      <div className={`space-y-4 ${filtrosAbertos ? '' : 'max-md:hidden'}`}>
+      <div ref={faixaTopo.ref} style={faixaTopo.estilo} className={`space-y-4 ${filtrosAbertos ? '' : 'max-md:hidden'}`}>
       {/* Assistente de atendimento: vem desligado, liga aqui */}
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        <BotaoAssistente />
+      <div className={`flex flex-wrap items-center justify-end gap-2 ${assistenteVeio ? '' : 'min-h-10'}`}>
+        <BotaoAssistente onVeio={() => setAssistenteVeio(true)} />
       </div>
 
       {/* Barra de setores */}
@@ -771,7 +776,7 @@ export function PaginaAtendimentoWhatsapp({
                     vista === id ? 'bg-botao text-botao-letra font-semibold' : 'text-apoio hover:text-tinta'
                   }`}
                 >
-                  {rotulo} <span className="max-md:block">({contagem(quantas)})</span>
+                  {rotulo} <span className="max-md:block md:inline-block md:min-w-[3.4ch] tabular-nums">({contagem(quantas)})</span>
                 </button>
               ))}
             </div>

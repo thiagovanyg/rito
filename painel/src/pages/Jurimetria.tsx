@@ -13,10 +13,10 @@ import {
   RefreshCw,
   Users,
 } from 'lucide-react';
-import { ErroApi, jurimetriaApi, type Jurimetria } from '../lib/api';
+import { ErroApi, falhaDe, jurimetriaApi, type Jurimetria } from '../lib/api';
 import { dataDoMomento } from '../lib/format';
 import { useDestinos } from '../components/Destinos';
-import { Botao, Grupo, Topo, type CorNumero, EsqueletoPainel } from '../ui/kit';
+import { Botao, Grupo, Topo, type CorNumero, EsqueletoPainel, FalhaAoCarregar, Osso } from '../ui/kit';
 
 const real = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
 const inteiro = new Intl.NumberFormat('pt-BR');
@@ -89,6 +89,7 @@ export function PaginaJurimetria() {
   const [dados, setDados] = useState<Jurimetria | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
+  const [recusa, setRecusa] = useState<string | null>(null);
 
   async function carregar() {
     setErro(null);
@@ -97,6 +98,7 @@ export function PaginaJurimetria() {
       setDados(await jurimetriaApi.carregar());
     } catch (err) {
       setErro(err instanceof ErroApi ? err.message : 'Erro ao carregar a jurimetria.');
+      setRecusa(falhaDe(err).motivo);
     } finally {
       setCarregando(false);
     }
@@ -107,15 +109,18 @@ export function PaginaJurimetria() {
   }, []);
 
   if (carregando && !dados) {
-    return <EsqueletoPainel paineis={4} />;
+    return (
+      <div className="space-y-6">
+        <Topo titulo="Jurimetria" sub={<Osso largura="60ch" />} acoes={<Botao icone={RefreshCw} disabled>Atualizar</Botao>} />
+        <EsqueletoPainel paineis={4} />
+      </div>
+    );
   }
   if (erro && !dados) {
     return (
-      <div className="k-cartao text-sm text-vermelho">
-        {erro}
-        <button type="button" onClick={() => void carregar()} className="k-botao k-botao-mini self-start mt-3 text-tinta">
-          Tentar de novo
-        </button>
+      <div className="space-y-6">
+        <Topo titulo="Jurimetria" />
+        <FalhaAoCarregar oQue="a jurimetria" motivo={recusa} onTentar={() => void carregar()} />
       </div>
     );
   }

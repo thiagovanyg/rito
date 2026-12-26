@@ -45,6 +45,7 @@ import { PaginaEquipeArea } from './pages/EquipeArea';
 import { PaginaPraFazer } from './pages/PraFazer';
 import { Pagina, Topo } from './ui/kit';
 import { TrocaSuave } from './ui/troca';
+import { teclaDaBusca } from './lib/atalho';
 import { ChipCronometro } from './components/ChipCronometro';
 import { PaginaCaso } from './pages/Caso';
 import { PaginaJurisprudencia } from './pages/Jurisprudencia';
@@ -77,6 +78,8 @@ const FILTRO_FIN: Partial<Record<SecaoDestino, FiltroFin>> = {
 
 const secaoDoEndereco = () => telaDoEndereco(window.location.hash);
 const chaveRecolhidas = (usuario: number) => `rito-menu-recolhido:${usuario}`;
+
+const ATALHO_BUSCA = teclaDaBusca(navigator.platform);
 
 export function App() {
   const [sessao, setSessao] = useState<SessaoRito | null>(null);
@@ -535,12 +538,12 @@ export function App() {
             <button
               type="button"
               onClick={() => setPaleta(true)}
-              aria-label="Buscar no escritório (⌘K)"
+              aria-label={`Buscar no escritório (${ATALHO_BUSCA})`}
               className="flex-none w-9 h-9 justify-center sm:h-auto sm:justify-start sm:w-56 lg:w-72 max-w-xs flex items-center gap-2 rito-input border sm:pl-3.5 sm:pr-2 sm:py-1.5 text-[13px] hover:brightness-95 transition cursor-pointer"
             >
               <Search className="w-3.5 h-3.5 shrink-0" />
               <span className="hidden sm:inline flex-1 text-left truncate">Buscar cliente, processo, prazo…</span>
-              <span className="hidden lg:inline-block rito-chip-suave border px-1.5 text-[13px] font-medium">⌘K</span>
+              <span className="hidden lg:inline-block rito-chip-suave border px-1.5 text-[13px] font-medium whitespace-nowrap">{ATALHO_BUSCA}</span>
             </button>
 
             {HORAS_VISIVEIS && (tela !== 'horas' || casoAberto !== null) && (

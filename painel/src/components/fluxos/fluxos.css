@@ -96,6 +96,14 @@
 .fx-escondidos { padding: 12px 8px; border-radius: 10px; border: 1px dashed color-mix(in srgb, var(--sl-suave) 50%, transparent); font-size: 14px; color: var(--sl-suave); cursor: pointer; }
 .fx-escondidos:hover { color: var(--sl-tinta); background: var(--sl-grupo); }
 /* carregando e falha: nunca "0" nem coluna vazia sem aviso */
+/* o quadro inteiro ainda não chegou: barra de botões, filtros e colunas */
+.fx-quadro-vindo { display: grid; gap: 14px; margin-top: 14px; opacity: 0; animation: k-bloco 1.4s ease-in-out .2s infinite; }
+.fx-quadro-vindo i { display: block; height: 40px; border-radius: var(--rito-canto); background: var(--rito-recuo); }
+.fx-quadro-vindo > div { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(270px, 1fr); gap: 14px; overflow: hidden; }
+.fx-quadro-vindo > div > div { display: grid; gap: 8px; align-content: start; }
+.fx-quadro-vindo > div i { height: 74px; }
+.fx-quadro-vindo > div i:first-child { height: 40px; }
+@media (prefers-reduced-motion: reduce) { .fx-quadro-vindo { animation: k-bloco-parado 0s linear .2s forwards; } }
 .fx-esqueleto { display: flex; flex-direction: column; gap: 8px; }
 .fx-esqueleto i { height: 74px; border-radius: 10px; background: var(--rito-recuo); animation: fx-pulsa 1.4s ease-in-out infinite; }
 @keyframes fx-pulsa { 50% { opacity: .45; } }

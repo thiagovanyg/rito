@@ -11,8 +11,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { AlertTriangle, Bot, Brain, Hand, CalendarCheck, CheckCircle2, FileText, Flame, Image as ImageIcon, Loader2, MessageSquareText, Paperclip, Plus, RefreshCw, RotateCcw, Send, Settings2, ShieldCheck, Snowflake, ThermometerSun, Trash2, UserCheck, Users, ArrowLeft } from 'lucide-react';
 import { useCelular } from '../lib/celular';
 import { abrirItem, fecharItem, useItem } from '../lib/endereco';
-import { Abas, Botao, Campo, Grupo, Kpi, Pilula, Topo, Vazio, Blocos } from '../ui/kit';
-import { ErroApi, leadsApi, type SessaoRito } from '../lib/api';
+import { Abas, Botao, Campo, FalhaAoCarregar, Grupo, Kpi, Pilula, Topo, Vazio, Blocos, Osso } from '../ui/kit';
+import { ErroApi, falhaDe, leadsApi, type SessaoRito } from '../lib/api';
 import { atendimentoWhatsappApi, type WaMensagem } from '../lib/api-atendimento';
 import { triagemApi, type AreaTriagem, type ConversaAssistente, type ConfigTriagem, type Entendido, type EstadoTriagem, type EtapaFunil, type LeadFunil, type PainelTriagem, type Temperatura } from '../lib/api-triagem';
 import { BotaoAssistente } from '../components/BotaoAssistente';
@@ -69,31 +69,44 @@ export function PaginaAssistente({ sessao, parte = 'atendimento' }: { sessao: Se
   const [aba, setAba] = useAba<Aba>(parte === 'configurar' ? ['teste', 'config'] : ['conversas', 'funil'], parte === 'configurar' ? 'teste' : 'conversas');
   const [erro, setErro] = useState<string | null>(null);
   const [rascunho, setRascunho] = useState<ConfigTriagem | null>(null);
+  /** a tela não veio (com ela já aberta, o aviso é o `erro`) */
+  const [falha, setFalha] = useState<{ motivo: string | null } | null>(null);
 
   const carregar = useCallback(async () => {
-    try { const d = await triagemApi.painel(); setDados(d); setRascunho((r) => r ?? structuredClone(d.config)); setErro(null); }
-    catch (e) { setErro(mensagem(e, 'Não foi possível carregar o assistente.')); }
+    try { const d = await triagemApi.painel(); setDados(d); setRascunho((r) => r ?? structuredClone(d.config)); setErro(null); setFalha(null); }
+    catch (e) { setErro(mensagem(e, 'Não foi possível carregar o assistente.')); setFalha(falhaDe(e)); }
   }, []);
   useEffect(() => { void carregar(); }, [carregar]);
 
-  if (!dados || !rascunho) return erro ? <p className="text-sm text-apoio">{erro}</p> : <Blocos linhas={4} />;
-  const ligado = dados.config.ativo;
-
-  return (
-    <div className="space-y-5">
+  const ligado = !!dados?.config.ativo;
+  // o título e as abas aparecem logo; só os dados viram blocos
+  const topo = (
+    <>
       <Topo
         titulo={<span className="inline-flex items-center gap-2"><Bot className="w-6 h-6" strokeWidth={1.7} /> Assistente de atendimento</span>}
-        lado={<Pilula tom={ligado ? 'azul' : 'suave'}>{ligado ? `${dados.config.nome} está atendendo` : 'Desligado'}</Pilula>}
+        lado={!dados ? !falha && <Osso largura="14ch" /> : <Pilula tom={ligado ? 'azul' : 'suave'}>{ligado ? `${dados.config.nome} está atendendo` : 'Desligado'}</Pilula>}
         sub="Atende quem ainda não é cliente no WhatsApp: entende o caso, pede documentos, classifica e marca a reunião. Sem preço e sem opinião sobre o caso."
-        acoes={<><BotaoAssistente semSituacao key={String(ligado)} onMudou={(c) => { setDados({ ...dados, config: c }); setRascunho(structuredClone(c)); }} /><Botao icone={RefreshCw} onClick={() => void carregar()}>Atualizar</Botao></>}
+        acoes={<>{dados && <BotaoAssistente semSituacao key={String(ligado)} onMudou={(c) => { setDados({ ...dados, config: c }); setRascunho(structuredClone(c)); }} />}<Botao icone={RefreshCw} onClick={() => void carregar()}>Atualizar</Botao></>}
       />
       <Abas<Aba> valor={aba} onChange={setAba} opcoes={parte === 'atendimento' ? [
         { id: 'conversas', rotulo: 'Conversas', icone: MessageSquareText },
-        { id: 'funil', rotulo: 'Funil', icone: Users, qtd: dados.leads.filter((l) => !['cliente', 'perdido'].includes(l.funil)).length },
+        { id: 'funil', rotulo: 'Funil', icone: Users, qtd: dados?.leads.filter((l) => !['cliente', 'perdido'].includes(l.funil)).length },
       ] : [
         { id: 'teste', rotulo: 'Testar conversa', icone: Brain },
         { id: 'config', rotulo: 'Configurar', icone: Settings2 },
       ]} />
+    </>
+  );
+  if (!dados || !rascunho) return (
+    <div className="space-y-5">
+      {topo}
+      {falha ? <FalhaAoCarregar oQue="o assistente" motivo={falha.motivo} onTentar={() => { setFalha(null); void carregar(); }} /> : <Blocos linhas={4} />}
+    </div>
+  );
+
+  return (
+    <div className="space-y-5">
+      {topo}
       {erro && <p className="k-aviso" data-tom="urgente">{erro}</p>}
       <TrocaSuave chave={aba} className="space-y-5">
         {aba === 'conversas' && <ConversasAssistente nomeAssistente={dados.config.nome} />}

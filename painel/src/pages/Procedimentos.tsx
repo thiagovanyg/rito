@@ -6,6 +6,7 @@ import { equipeApi, type SessaoRito } from '../lib/api';
 import { fluxosApi, type FluxoComFases, type Setor } from '../lib/api-fluxos';
 import { EVENTO_QUADRO, EVENTO_QUADROS_MUDOU, irParaQuadro, quadroDoEndereco } from '../lib/quadros';
 import { Botao, Campo, Modal, Pagina, Topo, Vazio, Blocos } from '../ui/kit';
+import { EsqueletoQuadro } from '../components/fluxos/EsqueletoQuadro';
 import type { Opcao } from '../components/fluxos/CamposFormulario';
 import { mensagem } from '../components/fluxos/Modais';
 import { MenuSuspenso } from '../components/fluxos/MenuSuspenso';
@@ -52,7 +53,7 @@ export function PaginaProcedimentos({ sessao }: { sessao: SessaoRito }) {
       .catch(() => setPessoas([{ id: sessao.usuario.id, nome: sessao.usuario.nome }]));
   }, [sessao]);
 
-  if (!fluxos) return <Pagina>{erro ? <div className="k-modal-erro" role="alert">Os quadros não carregaram. {erro} <Botao onClick={carregar}>Tentar de novo</Botao></div> : <Blocos linhas={4} />}</Pagina>;
+  if (!fluxos) return <Pagina>{erro ? <div className="k-modal-erro" role="alert">Os quadros não carregaram. {erro} <Botao onClick={carregar}>Tentar de novo</Botao></div> : <EsqueletoQuadro />}</Pagina>;
   const escolhido = fluxos.find((f) => f.id === atual) || fluxos[0];
 
   const corpo = !escolhido ? (

@@ -2,6 +2,7 @@ import { Chips, FalhaAoCarregar, Pagina, Pilula, Topo, Modal as Janela, Blocos, 
 import { contem } from '../lib/busca';
 import { useAfazeres } from '../components/afazeres/Comum';
 import { FaixaDePrazos, FichaPrazo } from '../components/agenda/Prazos';
+import { useAlturaLembrada } from '../lib/altura';
 import { MesAgenda } from '../components/agenda/MesAgenda';
 import { separarPrazos } from '../lib/agenda-prazos';
 import { cargoPode } from '../lib/permissoes';
@@ -344,6 +345,10 @@ function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: P
   // prazos fatais: a lista da tela Prazos (cada um vê só os que vê lá). Quem não vê prazo não lê nada sobre eles.
   const vePrazos = sessao.permissoes.juridico && (cargoPode(sessao, 'processos') || cargoPode(sessao, 'fluxos'));
   const dosPrazos = useAfazeres(undefined, filtroCliente ? { cliente: Number(filtroCliente) } : undefined);
+  // atrasados e prazos da semana ficam acima dos horários: o lugar fica reservado, para a grade não descer sob o dedo
+  const prazosVieram = !vePrazos || !!dosPrazos.dados || !!dosPrazos.falha;
+  const lugarFaixa = useAlturaLembrada('agenda-faixa', prazosVieram);
+  const lugarSemana = useAlturaLembrada('agenda-semana', prazosVieram);
   const prazos = useMemo(() => {
     if (!vePrazos || !dosPrazos.dados) return null;
     const q = buscaGlobal.trim();
@@ -609,8 +614,14 @@ function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: P
           </div>
 
           {vePrazos && dosPrazos.falha && <FalhaAoCarregar oQue="os prazos. A agenda abaixo está sem eles" motivo={dosPrazos.falha.motivo} onTentar={() => void dosPrazos.carregar()} />}
-          {vePrazos && !dosPrazos.falha && !dosPrazos.dados && <div className="mb-3"><Blocos tipo="texto" linhas={1} /></div>}
-          {prazos && <FaixaDePrazos prazos={prazos} hoje={prazos.hoje} />}
+          {vePrazos && (
+            <div ref={lugarFaixa.ref} className="k-lugar" style={lugarFaixa.estilo}>
+              {!prazosVieram && (lugarFaixa.altura === 0 ? <span className="sr-only" role="status">Carregando os prazos…</span>
+                : lugarFaixa.altura ? <Blocos linhas={Math.max(1, Math.floor(lugarFaixa.altura / 66))} />
+                  : <div className="mb-3"><Blocos tipo="texto" linhas={1} /></div>)}
+              {prazos && <FaixaDePrazos prazos={prazos} hoje={prazos.hoje} />}
+            </div>
+          )}
 
           <TrocaSuave chave={visao}>
             {visao === 'semana' && (
@@ -623,6 +634,7 @@ function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: P
                     </span>
                   ))}
                 </div>
+                <div ref={lugarSemana.ref} className="k-lugar" style={lugarSemana.estilo}>
                 {temPrazoNaSemana && prazos && (
                   <div className="k-agenda-prazos">
                     <span>Prazos</span>
@@ -633,6 +645,7 @@ function AbaCompromissos({ sessao, buscaGlobal, clientes, processos, equipe }: P
                     ))}
                   </div>
                 )}
+                </div>
                 <div className="k-agenda-corpo" style={{ height: horas.length * HORA_PX, '--k-hora': `${HORA_PX}px` } as CSSProperties}>
                   <div className="k-agenda-horas">
                     {horas.map((h) => <span key={h} style={{ top: (h - faixa.de) * HORA_PX }}>{String(h).padStart(2, '0')}:00</span>)}

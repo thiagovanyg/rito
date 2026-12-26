@@ -16,6 +16,7 @@ import {
   salvarEscondidas, salvarOrdem, type Coluna as ColunaCards, type Mudanca, type Ordem,
 } from '../lib/quadros-cartao';
 import { AvisoErro, baixarCsv, Botao, Busca, Campo, dataBr, Modal, Pilula, Tabela, Topo, Vazio, type Coluna, Blocos } from '../ui/kit';
+import { EsqueletoQuadro } from '../components/fluxos/EsqueletoQuadro';
 import { CartaoQuadro, type LinhaDoCartao } from '../components/fluxos/CartaoQuadro';
 import { EntradaCampo, type Opcao } from '../components/fluxos/CamposFormulario';
 import { CardDetalhe } from '../components/fluxos/CardDetalhe';
@@ -135,7 +136,7 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
   if (!detalhe) {
     return erro
       ? <div className="k-modal-erro" role="alert">{erro} <Botao onClick={() => { setErro(''); void carregar(); }}>Tentar de novo</Botao></div>
-      : <Blocos linhas={4} />;
+      : <EsqueletoQuadro nome={fluxos.find((f) => f.id === id)?.nome} />;
   }
   const { fluxo } = detalhe;
   const fases = detalhe.fases.filter((f) => f.ativo);

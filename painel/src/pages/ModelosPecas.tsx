@@ -10,6 +10,7 @@ import { rotuloCampo } from '../lib/pecas/ferramentas';
 import './pecas.css';
 import { confirmar, perguntar } from '../ui/perguntas';
 import { Modal, Blocos } from '../ui/kit';
+import { useAlturaLembrada } from '../lib/altura';
 
 const mensagemDe = (e: unknown, padrao: string) => (e instanceof ErroApi || e instanceof Error ? e.message : padrao);
 const TIPOS: Array<[string, string]> = [['peticao', 'Petição'], ['inicial', 'Petição inicial'], ['contestacao', 'Contestação'], ['recurso', 'Recurso'], ['manifestacao', 'Manifestação'], ['procuracao', 'Procuração'], ['contrato', 'Contrato'], ['outro', 'Outro']];
@@ -52,6 +53,7 @@ export function ModelosPecas({ config, onFechar, onUsar }: { sessao: SessaoRito;
     catch (e) { setErro(mensagemDe(e, 'Não foi possível apagar.')); }
   };
 
+  const lugar = useAlturaLembrada('modelos-escritorio', carregou);
   const doEscritorio = modelos.filter((m) => !m.padrao);
   const padrao = modelos.filter((m) => m.padrao);
 
@@ -73,8 +75,9 @@ export function ModelosPecas({ config, onFechar, onUsar }: { sessao: SessaoRito;
 
       <section className="k-cartao space-y-3 p-5">
         <h2 className="text-base font-semibold text-tinta">Do escritório <span className="text-sm font-normal text-apoio">{carregou && `(${doEscritorio.length})`}</span></h2>
+        <div ref={lugar.ref} className="k-lugar" style={erro ? undefined : lugar.estilo}>
         {!carregou ? (
-          erro ? <p className="k-suave">Os modelos não carregaram.</p> : <Blocos linhas={4} />
+          erro ? <p className="k-suave">Os modelos não carregaram.</p> : <Blocos linhas={Math.max(1, Math.floor((lugar.altura ?? 264) / 66))} />
         ) : doEscritorio.length === 0 ? (
           <button type="button" onClick={() => setSubindo(true)} className="w-full rounded-[var(--rito-canto)] border-2 border-dashed border-contorno p-8 text-center text-sm text-apoio transition hover:border-apoio cursor-pointer">
             <FileUp className="mx-auto mb-2 h-7 w-7 text-apoio" />
@@ -85,10 +88,12 @@ export function ModelosPecas({ config, onFechar, onUsar }: { sessao: SessaoRito;
             {doEscritorio.map((m) => <CartaoModelo key={String(m.id)} m={m} onUsar={() => void onUsar(m.id, m.nome)} onVer={() => void ver(m)} onRenomear={() => void renomear(m)} onApagar={() => void apagar(m)} />)}
           </div>
         )}
+        </div>
       </section>
 
       <section className="k-cartao space-y-3 p-5">
         <h2 className="text-base font-semibold text-tinta">Padrão do Rito <span className="text-sm font-normal text-apoio">{carregou && `(${padrao.length})`}</span></h2>
+        {!carregou && !erro && <Blocos linhas={3} />}
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {padrao.map((m) => <CartaoModelo key={String(m.id)} m={m} onUsar={() => void onUsar(m.id, m.nome)} onVer={() => void ver(m)} />)}
         </div>
