@@ -1337,7 +1337,7 @@ function AbaOabs({
             {ehDono && equipe.length > 0 && (
               <div className="min-w-[200px]">
                 <label className={rotuloCls}>De quem é a inscrição</label>
-                <select value={usuarioId} onChange={(e) => setUsuarioId(e.target.value)} className={campoCls}>
+                <select value={usuarioId} onChange={(e) => setUsuarioId(e.target.value)} className={campoCls} aria-label="De quem é a inscrição">
                   <option value="">Você</option>
                   {equipe
                     .filter((m) => m.id !== sessao.usuario.id)
@@ -1482,7 +1482,7 @@ function AbaConsulta({ buscaGlobal, setErro }: { buscaGlobal: string; setErro: A
         <form onSubmit={consultar} className="flex flex-wrap items-end gap-3">
           <div className="min-w-[150px]">
             <label className={rotuloCls}>Consultar por</label>
-            <select value={tipo} onChange={(e) => setTipo(e.target.value as 'oab' | 'parte' | 'processo')} className={campoCls}>
+            <select value={tipo} onChange={(e) => setTipo(e.target.value as 'oab' | 'parte' | 'processo')} className={campoCls} aria-label="Consultar por">
               <option value="oab">OAB</option>
               <option value="parte">Nome da parte</option>
               <option value="processo">Número do processo</option>
@@ -1501,11 +1501,11 @@ function AbaConsulta({ buscaGlobal, setErro }: { buscaGlobal: string; setErro: A
             <>
               <div className="min-w-[140px]">
                 <label className={rotuloCls}>De</label>
-                <input type="date" value={de} onChange={(e) => setDe(e.target.value)} className={campoCls} />
+                <input type="date" value={de} onChange={(e) => setDe(e.target.value)} className={campoCls} aria-label="De" />
               </div>
               <div className="min-w-[140px]">
                 <label className={rotuloCls}>Até</label>
-                <input type="date" value={ate} onChange={(e) => setAte(e.target.value)} className={campoCls} />
+                <input type="date" value={ate} onChange={(e) => setAte(e.target.value)} className={campoCls} aria-label="Até" />
               </div>
             </>
           )}

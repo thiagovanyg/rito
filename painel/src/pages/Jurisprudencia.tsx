@@ -86,15 +86,15 @@ export function PaginaJurisprudencia({ sessao }: { sessao: SessaoRito }) {
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-apoio" />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar no texto das decisões (ex.: negativação indevida dano moral)" className={`${CLASSE_INPUT} pl-9!`} />
           </div>
-          <select value={tipo} onChange={(e) => setTipo(e.target.value)} className="k-input w-auto!">
+          <select value={tipo} onChange={(e) => setTipo(e.target.value)} className="k-input w-auto!" aria-label="Tipo de decisão">
             <option value="">Todos os tipos</option>
             {(Object.keys(ROTULO_TIPO) as TipoAto[]).map((t) => <option key={t} value={t}>{ROTULO_TIPO[t]}</option>)}
           </select>
-          <select value={resultado} onChange={(e) => setResultado(e.target.value)} className="k-input w-auto!">
+          <select value={resultado} onChange={(e) => setResultado(e.target.value)} className="k-input w-auto!" aria-label="Resultado">
             <option value="">Qualquer resultado</option>
             {(Object.keys(ROTULO_RESULTADO) as Resultado[]).map((r) => <option key={r} value={r}>{ROTULO_RESULTADO[r]}</option>)}
           </select>
-          <select value={tribunal} onChange={(e) => setTribunal(e.target.value)} className="k-input w-auto!">
+          <select value={tribunal} onChange={(e) => setTribunal(e.target.value)} className="k-input w-auto!" aria-label="Tribunal">
             <option value="">Todos os tribunais</option>
             {tribunais.map((t) => <option key={t} value={t}>{t.toUpperCase()}</option>)}
           </select>

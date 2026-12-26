@@ -26,7 +26,7 @@ export function CampanhasMeta() {
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <span className="text-[13px] k-suave">Período</span>
-        <select value={dias} onChange={(e) => setDias(Number(e.target.value))} className="k-select">
+        <select value={dias} onChange={(e) => setDias(Number(e.target.value))} className="k-select" aria-label="Período">
           {[7, 30, 90, 180, 365].map((d) => <option key={d} value={d}>Últimos {d} dias</option>)}
         </select>
       </div>

@@ -222,7 +222,7 @@ export function ImportarInfinitum() {
         depois do seu clique em “Importar”. Registros que já existem (mesmo código de origem, CPF/CNPJ ou número do processo) não são alterados nem
         duplicados: rodar duas vezes é seguro. <strong>Faça o backup antes</strong> de importar dados de verdade.
       </p>
-      <input type="file" accept="application/json,.json" onChange={(e) => void escolher(e.target.files?.[0])} />
+      <input type="file" accept="application/json,.json" aria-label="Arquivo de exportação do Infinitum" onChange={(e) => void escolher(e.target.files?.[0])} />
       {erro && <div className="k-aviso my-3" data-tom="urgente">{erro}</div>}
       {aviso && <div className="k-aviso my-3" data-tom="ok">{aviso}</div>}
       {previa && (

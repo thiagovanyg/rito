@@ -7,7 +7,7 @@ import { separarPrazos } from '../lib/agenda-prazos';
 import { cargoPode } from '../lib/permissoes';
 import { semaforoPorDias } from '../lib/semaforo';
 import { SeletorCliente } from '../components/SeletorCliente';
-import { useEffect, useMemo, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
+import { isValidElement, useEffect, useMemo, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import {
   AlertTriangle,
   CalendarClock,
@@ -138,7 +138,10 @@ function Modal({ titulo, onFechar, children }: { titulo: string; onFechar: () =>
 }
 
 function Campo({ rotulo, children }: { rotulo: string; children: ReactNode }) {
-  return <div className="k-campo"><span>{rotulo}</span>{children}</div>;
+  // com um campo só, o rótulo é dele (o leitor de tela diz o nome e tocar no texto leva ao campo)
+  const um = isValidElement(children) && typeof children.type === 'string' && ['input', 'select', 'textarea'].includes(children.type);
+  const Caixa = um ? 'label' : 'div';
+  return <Caixa className="k-campo"><span>{rotulo}</span>{children}</Caixa>;
 }
 
 function Linha({ rotulo, children }: { rotulo: string; children: ReactNode }) {

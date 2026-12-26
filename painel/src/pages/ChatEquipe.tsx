@@ -141,7 +141,7 @@ export function PaginaChatEquipe({ sessao, onLidas }: { sessao: SessaoRito; onLi
             </div>
           </header>
           <div className="k-chat-msgs">
-            {veio !== sala && !erro && <Blocos linhas={4} />}
+            {sala && veio !== sala && !erro && <Blocos linhas={4} />}
             {veio === sala && msgs.length === 0 && !erro && (
               <Vazio icone={UsersRound} titulo="Nenhuma mensagem aqui ainda">Escreva a primeira: a equipe vê na hora.</Vazio>
             )}

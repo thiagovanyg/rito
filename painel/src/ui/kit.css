@@ -460,9 +460,9 @@ button.k-linha { width: 100%; text-align: left; cursor: pointer; }
 .k-paleta { width: min(680px, 100%); max-height: 72vh; display: flex; flex-direction: column; background: var(--rito-solido); color: var(--sl-tinta); border: 1px solid var(--rito-linha); border-radius: var(--rito-canto-menu); box-shadow: 0 40px 90px -30px rgba(0, 0, 0, 0.5); overflow: hidden; }
 .k-paleta-entrada { display: flex; align-items: center; gap: 12px; padding: 18px 20px; border-bottom: 1px solid var(--sl-linha); }
 .k-paleta-entrada input { flex: 1; font-size: 17px; background: transparent; outline: none; color: var(--sl-tinta); }
-.k-paleta-entrada kbd, .k-kbd { font-size: 11px; padding: 2px 7px; border-radius: 7px; background: var(--k-campo); color: var(--sl-suave); font-family: inherit; }
+.k-paleta-entrada kbd, .k-kbd { font-size: 13px; padding: 2px 7px; border-radius: 7px; background: var(--k-campo); color: var(--sl-suave); font-family: inherit; }
 .k-paleta-corpo { overflow: auto; padding: 8px 10px 12px; }
-.k-paleta-grupo { padding: 12px 10px 6px; font-size: 11.5px; color: var(--sl-suave); }
+.k-paleta-grupo { padding: 12px 10px 6px; font-size: 13px; color: var(--sl-suave); }
 .k-paleta-item { width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 14px; text-align: left; cursor: pointer; }
 .k-paleta-item[data-ativo='true'] { background: var(--k-hover); }
 .k-paleta-item .sl-mini-icone { flex-shrink: 0; }
@@ -550,6 +550,8 @@ html.tema-escuro .k-botao-escuro:hover:not(:disabled) { filter: brightness(0.9);
   background: var(--k-campo); font-size: 14px; color: var(--sl-tinta); outline: none; font-variant-numeric: tabular-nums;
 }
 .k-pagina select:focus, .k-pagina input[type='date']:focus { border-color: color-mix(in srgb, var(--sl-tinta) 25%, transparent); background-color: var(--sl-interno); }
+/* pelo teclado, o contorno diz onde se está (algumas caixas de escolha não mudavam nada) */
+.k-pagina select:focus-visible:focus, .k-pagina input[type='date']:focus-visible:focus { outline: 2px solid color-mix(in srgb, var(--sl-tinta) 55%, transparent); outline-offset: 1px; }
 .k-pagina input[type='checkbox'], .k-pagina input[type='radio'] { accent-color: var(--sl-tinta); width: 15px; height: 15px; }
 html.tema-escuro .k-pagina input[type='date'] { color-scheme: dark; }
 .k-g5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
@@ -676,7 +678,7 @@ html.tema-escuro .k-pagina input[type='date'] { color-scheme: dark; }
   background-image: linear-gradient(var(--sl-linha) 1px, transparent 1px); background-size: 100% var(--k-hora); }
 .k-agenda-col[data-hoje='true'] { background-color: color-mix(in srgb, var(--sl-tinta) 3%, transparent); }
 .k-agenda-vaga { position: absolute; left: 0; right: 0; display: grid; place-items: center; color: var(--sl-suave); opacity: 0; transition: opacity .15s, background .15s; cursor: pointer; }
-.k-agenda-vaga:hover { opacity: 1; background: var(--k-hover); }
+.k-agenda-vaga:hover, .k-agenda-vaga:focus-visible { opacity: 1; background: var(--k-hover); }
 .k-agenda-agora { position: absolute; left: 58px; right: 0; height: 0; border-top: 1.5px dashed var(--sl-tinta); pointer-events: none; z-index: 3; }
 .k-agenda-agora span { position: absolute; left: -58px; top: -10px; width: 52px; text-align: center; font-size: 13px; background: var(--sl-tinta); color: var(--sl-interno); border-radius: 999px; padding: 2px 0; font-variant-numeric: tabular-nums; }
 .k-agenda-carregando { position: absolute; inset: 70px 0 0; display: grid; place-items: center; font-size: 13px; color: var(--sl-suave); }
@@ -801,8 +803,8 @@ html.tema-escuro .k-pagina input[type='date'] { color-scheme: dark; }
 .k-msg[data-minha='true'] .k-msg-balao { background: var(--sl-tinta); color: var(--sl-interno); border-radius: 18px 18px 6px 18px; }
 .k-msg-balao b { display: block; font-size: 13px; font-weight: 600; margin-bottom: 2px; }
 .k-msg-balao p { font-size: 13.5px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
-.k-msg-balao small { display: block; font-size: 13px; opacity: 0.55; text-align: right; margin-top: 2px; }
-.k-msg-balao[data-apagada='true'] p { font-style: italic; opacity: 0.6; }
+.k-msg-balao small { display: block; font-size: 13px; opacity: 0.72; text-align: right; margin-top: 2px; }
+.k-msg-balao[data-apagada='true'] p { font-style: italic; opacity: 0.75; }
 .k-msg-apagar { opacity: 0; color: var(--sl-suave); padding: 6px; border-radius: 8px; cursor: pointer; transition: opacity 120ms ease; }
 .k-msg:hover .k-msg-apagar { opacity: 1; }
 .k-chat-escrever { display: flex; gap: 8px; padding: 12px; border-top: 1px solid var(--sl-linha); }

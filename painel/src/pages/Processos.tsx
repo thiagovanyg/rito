@@ -250,6 +250,7 @@ export function PaginaProcessos({ sessao, buscaGlobal, onAtualizarResumo, onAbri
                 <div>
                   <label className="block text-[14px] text-apoio mb-1.5">Cliente</label>
                   <select
+                    aria-label="Cliente"
                     value={clienteId}
                     onChange={(e) => setClienteId(e.target.value)}
                     className="k-input"
@@ -265,6 +266,7 @@ export function PaginaProcessos({ sessao, buscaGlobal, onAtualizarResumo, onAbri
                 <div>
                   <label className="block text-[14px] text-apoio mb-1.5">Polo do cliente</label>
                   <select
+                    aria-label="Polo do cliente"
                     value={polo}
                     onChange={(e) => setPolo(e.target.value as 'ativo' | 'passivo' | 'terceiro')}
                     className="k-input"

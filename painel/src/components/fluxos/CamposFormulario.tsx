@@ -126,10 +126,10 @@ export function EntradaCampo({ campo, valor, onChange, pessoas, cardId, nomeClie
   const lista = campo.opcoes.lista || [];
   const marcados = Array.isArray(valor) ? (valor as string[]) : [];
   const simples = (type: string, extra: Record<string, unknown> = {}) => (
-    <input className="k-input" type={type} value={texto} onChange={(e) => onChange(e.target.value)} {...extra} />
+    <input className="k-input" aria-label={campo.rotulo} type={type} value={texto} onChange={(e) => onChange(e.target.value)} {...extra} />
   );
   switch (campo.tipo) {
-    case 'texto_longo': return <textarea className="k-textarea" value={texto} onChange={(e) => onChange(e.target.value)} />;
+    case 'texto_longo': return <textarea className="k-textarea" aria-label={campo.rotulo} value={texto} onChange={(e) => onChange(e.target.value)} />;
     case 'email': return simples('email');
     case 'telefone': return simples('tel', { placeholder: '(00) 00000-0000' });
     case 'data': case 'vencimento': return simples('date');
@@ -140,7 +140,7 @@ export function EntradaCampo({ campo, valor, onChange, pessoas, cardId, nomeClie
     case 'link': return simples('url', { placeholder: 'https://' });
     case 'tag': return <Etiquetas valor={marcados} onChange={onChange} />;
     case 'selecao': return (
-      <select className="k-input" value={texto} onChange={(e) => onChange(e.target.value)}>
+      <select className="k-input" aria-label={campo.rotulo} value={texto} onChange={(e) => onChange(e.target.value)}>
         <option value="">— escolha —</option>
         {lista.map((o) => <option key={o}>{o}</option>)}
       </select>
@@ -162,7 +162,7 @@ export function EntradaCampo({ campo, valor, onChange, pessoas, cardId, nomeClie
       <div className="fx-opcoes"><label><input type="checkbox" checked={valor === true} onChange={(e) => onChange(e.target.checked)} />Confirmo</label></div>
     );
     case 'responsavel': return (
-      <select className="k-input" value={texto} onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}>
+      <select className="k-input" aria-label={campo.rotulo} value={texto} onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}>
         <option value="">— escolha —</option>
         {pessoas.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
       </select>
@@ -182,7 +182,7 @@ export function EntradaCampo({ campo, valor, onChange, pessoas, cardId, nomeClie
               <button type="button" aria-label="Tirar arquivo" onClick={() => onChange(ids.filter((x) => x !== id))}><X className="w-3.5 h-3.5" /></button>
             </span>
           ))}
-          <input type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.docx,.txt" onChange={async (e) => {
+          <input type="file" aria-label={campo.rotulo} accept=".pdf,.png,.jpg,.jpeg,.webp,.docx,.txt" onChange={async (e) => {
             const f = e.target.files?.[0];
             if (!f) return;
             e.target.value = '';
