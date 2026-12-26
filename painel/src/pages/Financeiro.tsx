@@ -8,7 +8,12 @@ import { Contratos, soExito } from '../components/financeiro/Contratos';
 import { Esperados } from '../components/financeiro/Esperados';
 import { ErroForm, exigir, FORMA, Rodape, useForm, type Feito } from '../components/financeiro/form';
 import { FormContrato } from '../components/financeiro/FormContrato';
+import { FormDespesa } from '../components/financeiro/FormDespesa';
 import { FormRecebimento } from '../components/financeiro/FormRecebimento';
+import { JanelaDespesa } from '../components/financeiro/JanelaDespesa';
+import { SeletorCaso, useCasos } from '../components/financeiro/SeletorCaso';
+import { situacaoRevisao, type Situacao } from '../components/financeiro/situacao';
+import { aReembolsar } from '../lib/despesas';
 import { comoCobra, emAberto } from '../lib/parcelas';
 import { cargoPode, veValores } from '../lib/permissoes';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -17,15 +22,15 @@ import {
 } from 'lucide-react';
 import { ErroApi, honorariosApi, type Honorario, type SessaoRito } from '../lib/api';
 import {
-  despesasApi, faturasApi, formatarDuracao, horasApi, lerDuracao, lerReais, podeFaturar, podeRevisar, tiposDespesaApi,
-  type Apontamento, type CasoParaLancar, type Despesa, type Fatura, type PreFatura, type TipoDespesa,
+  despesasApi, faturasApi, formatarDuracao, horasApi, lerDuracao, podeFaturar, podeRevisar,
+  type Apontamento, type Despesa, type Fatura, type PreFatura,
 } from '../lib/api-faturamento';
 import { relatoriosApi, type ResumoFinanceiro } from '../lib/api-relatorios';
 import { hojeIso } from '../lib/format';
 import { Avatar, baixarCsv, Busca, Campo, Chips, dataBr, GraficoHastes, Grupo, horasMin, Kpi, Legenda, Modal, Pagina, Pilula, reais, Ranking, rotuloMes, Tabela, Topo, Vazio, FalhaAoCarregar, type Coluna, Blocos } from '../ui/kit';
 import { useVer } from '../lib/endereco';
 
-export type FiltroFin = 'tudo' | 'pendente' | 'receber' | 'recebido' | 'contratos' | 'despesa' | 'horas' | 'fatura';
+export type FiltroFin = 'tudo' | 'pendente' | 'receber' | 'recebido' | 'contratos' | 'despesa' | 'reembolsar' | 'horas' | 'fatura';
 
 // submódulos: cada um é um recorte da mesma lista
 const SUB: Partial<Record<FiltroFin, { titulo: string; sub: string }>> = {
@@ -54,10 +59,14 @@ interface Mov {
   cliente_id: number | null;
   valor: number | null;
   sinal: 1 | -1 | 0;
-  situacao: { rotulo: string; tom?: 'ok' | 'urgente' | 'alerta' | 'azul' | 'suave' };
+  situacao: Situacao;
+  /** segunda etiqueta: o reembolso de quem pagou do bolso */
+  reembolso?: Situacao;
   pendente: boolean;
   /** parcela que ainda vai demorar: só em "A receber", para não encobrir os lançamentos do período */
   futura?: boolean;
+  /** despesa a reembolsar de antes do período: só no filtro "A reembolsar" */
+  antiga?: boolean;
   parcela?: number;
   bruto: Honorario | Despesa | Apontamento | Fatura | null;
 }
@@ -68,10 +77,6 @@ const TIPO: Record<Tipo, { rotulo: string; icone: typeof Wallet }> = {
   horas: { rotulo: 'Horas', icone: Clock },
   fatura: { rotulo: 'Fatura', icone: FileText },
 };
-const situacaoRevisao = (s: string): Mov['situacao'] =>
-  s === 'aberto' ? { rotulo: 'A aprovar', tom: 'alerta' } : s === 'aprovado' ? { rotulo: 'Aprovada', tom: 'azul' }
-    : s === 'glosado' ? { rotulo: 'Glosada', tom: 'suave' } : { rotulo: 'Faturada', tom: 'azul' };
-
 export function PaginaFinanceiro({ sessao, onAbrirCliente, filtroInicial = 'tudo', acaoInicial, cliente = null, onAbrirContratos }: {
   sessao: SessaoRito; onAbrirCliente: (id: number) => void; filtroInicial?: FiltroFin; acaoInicial?: (AcaoFin & { n: number }) | null;
   /** Contratos aberto só com os deste cliente */
@@ -85,6 +90,8 @@ export function PaginaFinanceiro({ sessao, onAbrirCliente, filtroInicial = 'tudo
   const [resumo, setResumo] = useState<ResumoFinanceiro | null>(null);
   const [contratos, setContratos] = useState<Honorario[]>([]);
   const [despesas, setDespesas] = useState<Despesa[]>([]);
+  const [aDevolver, setADevolver] = useState<Despesa[]>([]); // a reembolsar, de qualquer época
+  const [despesaAberta, setDespesaAberta] = useState<Despesa | null>(null);
   const [horas, setHoras] = useState<Apontamento[]>([]);
   const [faturas, setFaturas] = useState<Fatura[]>([]);
   const [carregado, setCarregado] = useState(false);
@@ -121,14 +128,15 @@ export function PaginaFinanceiro({ sessao, onAbrirCliente, filtroInicial = 'tudo
       if (!(e instanceof ErroApi && e.status === 403)) faltou.push(nome);
       return vazio;
     });
-    const [r, c, d, h, f] = await Promise.all([
+    const [r, c, d, dv, h, f] = await Promise.all([
       fatura ? tenta('o resumo', relatoriosApi.financeiro(de), null) : Promise.resolve(null),
       fatura ? tenta('os contratos', honorariosApi.listar().then((x) => { setIncompleta(!!x.resumo.lista_incompleta); return x.honorarios; }), []) : Promise.resolve([]),
       tenta('as despesas', despesasApi.listar({ de, situacao: 'todos' }).then((x) => x.despesas), []),
+      tenta('as despesas a reembolsar', despesasApi.listar({ reembolso: 'pendente' }).then((x) => x.despesas), []),
       HORAS_VISIVEIS ? tenta('as horas', horasApi.listar({ de, situacao: 'todos' }).then((x) => x.apontamentos), []) : Promise.resolve([]),
       fatura ? tenta('as faturas', faturasApi.listar({ situacao: 'todas' }).then((x) => x.faturas), []) : Promise.resolve([]),
     ]);
-    setResumo(r); setContratos(c); setDespesas(d); setHoras(h); setFaturas(f); setFalta(faltou); setCarregado(true);
+    setResumo(r); setContratos(c); setDespesas(d); setADevolver(dv); setHoras(h); setFaturas(f); setFalta(faltou); setCarregado(true);
   }, [periodo, fatura]);
   useEffect(() => { void carregar(); }, [carregar]);
 
@@ -169,12 +177,14 @@ export function PaginaFinanceiro({ sessao, onAbrirCliente, filtroInicial = 'tudo
         cliente_nome: l.cliente_nome, cliente_id: l.cliente_id, valor: l.valor, sinal: 1, situacao: { rotulo: 'Recebido', tom: 'ok' }, pendente: false, bruto: null,
       });
     }
-    for (const d of despesas) {
+    const noPeriodo = new Set(despesas.map((d) => d.id));
+    for (const d of [...despesas, ...aDevolver.filter((x) => !noPeriodo.has(x.id))]) {
       out.push({
         chave: `desp-${d.id}`, tipo: 'despesa', id: d.id, data: d.data, titulo: d.descricao,
         sub: [d.tipo_despesa_nome, d.caso_titulo, d.usuario_nome, d.reembolsavel ? 'cobrar do cliente' : null].filter(Boolean).join(' · '),
         cliente_nome: d.cliente_nome, cliente_id: d.cliente_id, valor: d.valor_centavos, sinal: -1, situacao: situacaoRevisao(d.situacao),
-        pendente: d.situacao === 'aberto', bruto: d,
+        reembolso: aReembolsar(d) ? { rotulo: 'A reembolsar', tom: 'alerta' } : d.reembolso_situacao === 'pago' ? { rotulo: 'Reembolsada', tom: 'ok' } : undefined,
+        pendente: d.situacao === 'aberto', antiga: !noPeriodo.has(d.id), bruto: d,
       });
     }
     for (const a of horas) {
@@ -196,7 +206,7 @@ export function PaginaFinanceiro({ sessao, onAbrirCliente, filtroInicial = 'tudo
       });
     }
     return out.sort((a, b) => (b.data || '').localeCompare(a.data || '') || a.chave.localeCompare(b.chave));
-  }, [contratos, resumo, despesas, horas, faturas, periodo]);
+  }, [contratos, resumo, despesas, aDevolver, horas, faturas, periodo]);
 
   const conta = (f: FiltroFin) => movs.filter((m) => passa(m, f)).length;
   const visiveis = useMemo(() => {
@@ -254,7 +264,7 @@ export function PaginaFinanceiro({ sessao, onAbrirCliente, filtroInicial = 'tudo
   }, [resumo, contratos, despesas, horas, periodo, onAbrirContratos]);
 
   const t = resumo?.totais;
-  const pendentes = movs.filter((m) => m.pendente);
+  const pendentes = movs.filter((m) => m.pendente && !m.antiga);
   const aprovaveis = visiveis.filter((m) => m.pendente && (m.tipo === 'horas' || m.tipo === 'despesa')).length;
   const minutosPeriodo = horas.reduce((s, a) => s + a.minutos, 0);
   const despesasPeriodo = despesas.filter((d) => d.situacao !== 'glosado').reduce((s, d) => s + d.valor_centavos, 0);
@@ -278,7 +288,8 @@ export function PaginaFinanceiro({ sessao, onAbrirCliente, filtroInicial = 'tudo
         ? <button type="button" className="k-celula-nome text-left" title="Abrir a ficha do cliente" onClick={() => onAbrirCliente(m.cliente_id!)}>{quem}</button>
         : <span className="k-celula-nome">{quem}</span>;
     } },
-    { id: 'sit', titulo: 'Situação', celula: (m) => <Pilula tom={m.situacao.tom}>{m.situacao.rotulo}</Pilula> },
+    { id: 'sit', titulo: 'Situação', celula: (m) => (!m.reembolso ? <Pilula tom={m.situacao.tom}>{m.situacao.rotulo}</Pilula>
+      : <span className="inline-flex flex-wrap gap-1"><Pilula tom={m.situacao.tom}>{m.situacao.rotulo}</Pilula><Pilula tom={m.reembolso.tom}>{m.reembolso.rotulo}</Pilula></span>) },
     { id: 'valor', titulo: 'Valor', classe: 'k-num', celula: (m) => (m.valor == null ? <span className="k-suave">—</span>
       : <span className={m.sinal === 1 ? 'k-texto-ok' : m.sinal === -1 ? 'k-texto-urgente' : ''}>{m.sinal === 1 ? '+ ' : m.sinal === -1 ? '− ' : ''}{reais(m.valor)}</span>) },
     { id: 'acao', titulo: '', classe: 'k-acao', celula: (m) => {
@@ -298,11 +309,13 @@ export function PaginaFinanceiro({ sessao, onAbrirCliente, filtroInicial = 'tudo
           </div>
         );
       }
-      if ((m.tipo === 'despesa' || m.tipo === 'horas') && m.pendente && revisa) {
+      const revisar = m.pendente && revisa;
+      if (m.tipo === 'despesa' || (m.tipo === 'horas' && revisar)) {
         return (
           <div className="flex gap-1.5 justify-end">
-            <button type="button" className="sl-btn-escuro sl-btn-mini" onClick={() => void aprovar(m)}><Check className="w-3.5 h-3.5" /> Aprovar</button>
-            <button type="button" className="sl-icone-btn border border-[var(--sl-linha)]" title="Glosar (não cobrar)" aria-label="Glosar" onClick={() => setModal({ acao: 'glosar', mov: m })}><X className="w-3.5 h-3.5" /></button>
+            {m.tipo === 'despesa' && <button type="button" className="sl-icone-btn k-icone-borda" title="Ver a despesa" aria-label={`Ver a despesa: ${m.titulo}`} onClick={() => setDespesaAberta(m.bruto as Despesa)}><Eye className="w-3.5 h-3.5" /></button>}
+            {revisar && <><button type="button" className="sl-btn-escuro sl-btn-mini" onClick={() => void aprovar(m)}><Check className="w-3.5 h-3.5" /> Aprovar</button>
+            <button type="button" className="sl-icone-btn border border-[var(--sl-linha)]" title="Glosar (não cobrar)" aria-label="Glosar" onClick={() => setModal({ acao: 'glosar', mov: m })}><X className="w-3.5 h-3.5" /></button></>}
           </div>
         );
       }
@@ -469,6 +482,7 @@ export function PaginaFinanceiro({ sessao, onAbrirCliente, filtroInicial = 'tudo
               { id: 'recebido' as FiltroFin, rotulo: 'Recebido', qtd: conta('recebido') },
             ] : []),
             { id: 'despesa', rotulo: 'Despesas', qtd: conta('despesa') },
+            ...(aDevolver.length || filtro === 'reembolsar' ? [{ id: 'reembolsar' as FiltroFin, rotulo: 'A reembolsar', qtd: conta('reembolsar') }] : []),
             ...(HORAS_VISIVEIS ? [{ id: 'horas' as FiltroFin, rotulo: 'Horas', qtd: conta('horas') }] : []),
             ...(fatura ? [{ id: 'fatura' as FiltroFin, rotulo: 'Faturas', qtd: conta('fatura') }] : []),
           ]} />}
@@ -489,11 +503,13 @@ export function PaginaFinanceiro({ sessao, onAbrirCliente, filtroInicial = 'tudo
       {modal?.acao === 'recebimento' && (
         <FormRecebimento contratos={contratos.filter((c) => c.situacao === 'aberto')} contratoId={modal.caso} parcelaId={modal.parcela} onFechar={() => setModal(null)} onFeito={feito} />
       )}
-      {modal?.acao === 'despesa' && <FormDespesa casoId={modal.caso} processoId={modal.processo} onFechar={() => setModal(null)} onFeito={feito} />}
+      {modal?.acao === 'despesa' && <FormDespesa sessao={sessao} casoId={modal.caso} processoId={modal.processo} onFechar={() => setModal(null)} onFeito={feito} />}
       {modal?.acao === 'horas' && <FormHoras casoId={modal.caso} processoId={modal.processo} onFechar={() => setModal(null)} onFeito={feito} />}
       {modal?.acao === 'fatura' && <FormFatura casoId={modal.caso} onFechar={() => setModal(null)} onFeito={feito} />}
       {modal?.acao === 'glosar' && <FormGlosa mov={modal.mov} onFechar={() => setModal(null)} onFeito={feito} />}
       {contratoAberto && <VerContrato contrato={contratoAberto} sessao={sessao} onFechar={() => setContratoAberto(null)} onMudou={() => carregar()} />}
+      {despesaAberta && <JanelaDespesa key={despesaAberta.id} despesa={despesaAberta} sessao={sessao} onFechar={() => setDespesaAberta(null)} onMudou={() => void carregar()}
+        onExcluida={() => { setDespesaAberta(null); void feito('Despesa excluída.'); }} />}
       {faturaAberta !== null && (
         <FaturaAberta id={faturaAberta} onFechar={() => setFaturaAberta(null)}
           onCancelada={(fat) => { setFaturaAberta(null); void feito(`Fatura nº ${fat.numero} cancelada. A conta dela também foi cancelada.`); }} />
@@ -503,6 +519,8 @@ export function PaginaFinanceiro({ sessao, onAbrirCliente, filtroInicial = 'tudo
 }
 
 function passa(m: Mov, f: FiltroFin) {
+  if (f === 'reembolsar') return m.reembolso?.rotulo === 'A reembolsar';
+  if (m.antiga) return false;
   if (f === 'tudo') return !m.futura;
   if (f === 'pendente') return m.pendente;
   if (f === 'receber') return m.tipo === 'contrato' && (m.bruto as Honorario).situacao === 'aberto';
@@ -541,65 +559,6 @@ function MenuNovo({ aberto, setAberto, opcoes, onEscolher }: {
 }
 
 // ---------------- formulários (modais) ----------------
-function useCasos() {
-  const [casos, setCasos] = useState<CasoParaLancar[] | null>([]); // nulo: não carregou
-  useEffect(() => { horasApi.casos().then((r) => setCasos(r.casos)).catch(() => setCasos(null)); }, []);
-  return casos;
-}
-function SeletorCaso({ casos, valor, onChange }: { casos: CasoParaLancar[] | null; valor: string; onChange: (v: string) => void }) {
-  return (
-    <Campo rotulo="Caso">
-      <select className="k-input" value={valor} onChange={(e) => onChange(e.target.value)}>
-        <option value="">{casos ? 'Escolha o caso…' : 'Não consegui carregar os casos. Feche e abra de novo.'}</option>
-        {(casos || []).map((c) => <option key={c.id} value={c.id}>{c.cliente_nome} — {c.titulo}{c.codigo ? ` (${c.codigo})` : ''}</option>)}
-      </select>
-    </Campo>
-  );
-}
-
-function FormDespesa({ casoId, processoId, onFechar, onFeito }: { casoId?: number; processoId?: number | null; onFechar: () => void; onFeito: Feito }) {
-  const casos = useCasos();
-  const [tipos, setTipos] = useState<TipoDespesa[] | null>([]); // nulo: não carregou
-  const [caso, setCaso] = useState(casoId ? String(casoId) : '');
-  const [tipo, setTipo] = useState('');
-  const [descricao, setDescricao] = useState('');
-  const [valor, setValor] = useState('');
-  const [data, setData] = useState(hojeIso());
-  const [reembolsavel, setReembolsavel] = useState(true);
-  const [pagoPor, setPagoPor] = useState<'escritorio' | 'profissional'>('escritorio');
-  const f = useForm(onFeito);
-  useEffect(() => { tiposDespesaApi.listar().then((r) => setTipos(r.tipos.filter((x) => x.ativo))).catch(() => setTipos(null)); }, []);
-  return (
-    <Modal titulo="Lançar despesa" sub="Custas, cartório, deslocamento… Vai para aprovação." onFechar={onFechar} largura={600}>
-      <form className="k-form" onSubmit={f.enviar(async () => {
-        exigir(caso, 'Escolha o caso.');
-        exigir(descricao.trim(), 'Descreva a despesa.');
-        const v = lerReais(valor); exigir(v != null && v > 0, 'Informe o valor.');
-        await despesasApi.criar({ caso_id: Number(caso), processo_id: processoId ?? null, tipo_despesa_id: tipo ? Number(tipo) : null, descricao: descricao.trim(), valor_centavos: v!, data, reembolsavel, pago_por: pagoPor });
-        return 'Despesa lançada.';
-      })}>
-        <SeletorCaso casos={casos} valor={caso} onChange={setCaso} />
-        <div className="k-form k-form-2">
-          <Campo rotulo="Tipo">
-            <select className="k-input" value={tipo} onChange={(e) => setTipo(e.target.value)}>
-              <option value="">Sem tipo</option>
-              {!tipos && <option value="" disabled>Não consegui carregar os tipos. Feche e abra de novo.</option>}
-              {(tipos || []).map((x) => <option key={x.id} value={x.id}>{x.nome}</option>)}
-            </select>
-          </Campo>
-          <Campo rotulo="Data"><input className="k-input" type="date" value={data} onChange={(e) => setData(e.target.value)} /></Campo>
-          <Campo rotulo="Descrição"><input className="k-input" value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Ex.: Guia de custas iniciais" /></Campo>
-          <Campo rotulo="Valor (R$)"><input className="k-input" inputMode="decimal" value={valor} onChange={(e) => setValor(e.target.value)} placeholder="0,00" /></Campo>
-        </div>
-        <Chips valor={pagoPor} onChange={setPagoPor} opcoes={[{ id: 'escritorio', rotulo: 'Pago pelo escritório' }, { id: 'profissional', rotulo: 'Paguei do meu bolso' }]} />
-        <label className="flex items-center gap-2 text-[13.5px]"><input type="checkbox" checked={reembolsavel} onChange={(e) => setReembolsavel(e.target.checked)} /> Cobrar do cliente na fatura</label>
-        <ErroForm erro={f.erro} />
-        <Rodape salvando={f.salvando} rotulo="Lançar despesa" onFechar={onFechar} />
-      </form>
-    </Modal>
-  );
-}
-
 function FormHoras({ casoId, processoId, onFechar, onFeito }: { casoId?: number; processoId?: number | null; onFechar: () => void; onFeito: Feito }) {
   const casos = useCasos();
   const [caso, setCaso] = useState(casoId ? String(casoId) : '');
