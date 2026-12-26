@@ -483,8 +483,8 @@ export function App() {
           {/* Esquerda: data e equipe */}
           <div className="flex items-center gap-3 min-w-0">
             <div className="flex items-center gap-2.5 min-w-0">
-              <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-white rito-chip-suave border border-black/[0.06] px-2.5 py-1 text-[11px] font-medium text-neutral-500 tabular-nums shadow-[0_1px_2px_rgba(21,24,30,0.03)]">
-                <CalendarDays className="w-3 h-3 opacity-70" />
+              <span className="hidden sm:inline-flex items-center gap-1.5 rito-chip-suave border px-2.5 py-1.5 text-[13px] font-medium tabular-nums whitespace-nowrap">
+                <CalendarDays className="w-3.5 h-3.5 opacity-70" />
                 {formatarDataDiaMes(hojeIso())}
               </span>
               <SeletorEquipe />
@@ -536,11 +536,11 @@ export function App() {
               type="button"
               onClick={() => setPaleta(true)}
               aria-label="Buscar no escritório (⌘K)"
-              className="flex-none w-9 h-9 justify-center sm:h-auto sm:justify-start sm:w-56 lg:w-72 max-w-xs flex items-center gap-2 rounded-full bg-white rito-input border border-black/[0.07] sm:pl-3.5 sm:pr-2 sm:py-2 text-xs text-neutral-400 hover:border-black/20 transition cursor-pointer"
+              className="flex-none w-9 h-9 justify-center sm:h-auto sm:justify-start sm:w-56 lg:w-72 max-w-xs flex items-center gap-2 rito-input border sm:pl-3.5 sm:pr-2 sm:py-1.5 text-[13px] hover:brightness-95 transition cursor-pointer"
             >
               <Search className="w-3.5 h-3.5 shrink-0" />
               <span className="hidden sm:inline flex-1 text-left truncate">Buscar cliente, processo, prazo…</span>
-              <span className="hidden lg:inline-block rounded-md bg-[#f5f5f3] rito-chip-suave border border-black/[0.05] px-1.5 py-0.5 text-[10px] font-medium text-neutral-500">⌘K</span>
+              <span className="hidden lg:inline-block rito-chip-suave border px-1.5 text-[13px] font-medium">⌘K</span>
             </button>
 
             {HORAS_VISIVEIS && (tela !== 'horas' || casoAberto !== null) && (
@@ -562,7 +562,7 @@ export function App() {
             <button
               type="button"
               onClick={() => (sessao.permissoes.juridico ? pedirNovaPeca({ processo: numeroDoEndereco('processo') ?? undefined }) : irPara('clientes'))}
-              className="btn-primario-rito hidden sm:inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold tracking-[-0.01em] cursor-pointer shrink-0"
+              className="btn-primario-rito hidden sm:inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[13px] font-semibold tracking-[-0.01em] cursor-pointer shrink-0"
             >
               <Plus className="w-3.5 h-3.5 stroke-[2.4]" />
               <span>{sessao.permissoes.juridico ? 'Nova peça' : 'Novo cliente'}</span>

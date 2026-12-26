@@ -85,7 +85,7 @@ export function SeletorEquipe() {
         onClick={() => setAberto((v) => !v)}
         aria-haspopup="listbox"
         aria-expanded={aberto}
-        className="seletor-equipe inline-flex items-center gap-1.5 rounded-[var(--rito-canto)] px-3 py-1.5 text-[13px] font-medium cursor-pointer"
+        className="seletor-equipe inline-flex items-center gap-1.5 rounded-[var(--rito-canto)] px-3 py-1.5 max-sm:h-10 text-[13px] font-medium cursor-pointer"
         data-ativo={escolhida ? 'true' : 'false'}
       >
         {escolhida ? (
