@@ -2,14 +2,14 @@
 // advogado enviar), com busca, filtros e pergunta à IA citando a decisão e a página. API em api/src/acervo.js.
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { BookMarked, Download, FileUp, Loader2, MessageSquareQuote, Plus, Search, Sparkles, Trash2, X } from 'lucide-react';
-import { ErroApi, type SessaoRito } from '../lib/api';
+import { ErroApi, falhaDe, type SessaoRito } from '../lib/api';
 import {
   acervoApi, ROTULO_RESULTADO, ROTULO_TIPO, type Decisao, type Resultado, type TipoAto, type TrechoAcervo,
 } from '../lib/api-acervo';
 import { arquivoEmBase64 } from '../lib/api-pje';
 import { ComCitacoes } from '../components/PerguntarAutos';
 
-import { Botao, Paginado, Topo, Modal, Blocos } from '../ui/kit';
+import { Botao, FalhaAoCarregar, Paginado, Topo, Modal, Blocos, Osso } from '../ui/kit';
 import { confirmar } from '../ui/perguntas';
 const CLASSE_INPUT = 'k-input';
 const BOTAO = 'k-botao justify-center';
@@ -49,6 +49,7 @@ export function PaginaJurisprudencia({ sessao }: { sessao: SessaoRito }) {
   const [tema, setTema] = useState('');
   const [dados, setDados] = useState<Awaited<ReturnType<typeof acervoApi.listar>> | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+  const [falha, setFalha] = useState<{ motivo: string | null } | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [aberta, setAberta] = useState<number | null>(null);
   const [adicionando, setAdicionando] = useState(false);
@@ -56,8 +57,10 @@ export function PaginaJurisprudencia({ sessao }: { sessao: SessaoRito }) {
   const carregar = useCallback(async () => {
     try {
       setDados(await acervoApi.listar({ q: busca, tipo, resultado, tribunal, tema }));
+      setFalha(null);
     } catch (e) {
-      setErro(mensagem(e, 'Não foi possível carregar o acervo.'));
+      setDados(null); // o resultado do filtro anterior não pode passar por resultado deste
+      setFalha(falhaDe(e));
     }
   }, [busca, tipo, resultado, tribunal, tema]);
   useEffect(() => { void carregar(); }, [carregar]);
@@ -67,7 +70,7 @@ export function PaginaJurisprudencia({ sessao }: { sessao: SessaoRito }) {
   return (
     <div className="space-y-4">
       <Topo
-        linha={<>{dados && <span>{dados.total === 1 ? '1 decisão' : `${dados.total} decisões`} no acervo · {dados.dos_processos} dos processos do escritório</span>}</>}
+        linha={<>{dados && <span>{dados.total === 1 ? '1 decisão' : `${dados.total} decisões`} no acervo · {dados.dos_processos} dos processos do escritório</span>}{!dados && !falha && <span><Osso largura="34ch" /></span>}</>}
         titulo="Jurisprudência"
         sub="Sentenças, acórdãos e decisões guardados com o texto, para buscar e perguntar à IA quando precisar."
         acoes={advogado ? <Botao icone={Plus} onClick={() => setAdicionando(true)}>Adicionar decisão</Botao> : undefined}
@@ -104,7 +107,9 @@ export function PaginaJurisprudencia({ sessao }: { sessao: SessaoRito }) {
           <p className="text-[13px] text-apoio">Tema: <Selo>{tema}</Selo> <button type="button" onClick={() => setTema('')} className="ml-1 text-[13px] text-apoio underline cursor-pointer">limpar</button></p>
         )}
 
-        {!dados ? (
+        {falha ? (
+          <FalhaAoCarregar oQue="as decisões do acervo" motivo={falha.motivo} onTentar={() => { setFalha(null); void carregar(); }} />
+        ) : !dados ? (
           <Blocos tipo="texto" linhas={3} />
         ) : dados.decisoes.length === 0 ? (
           <p className="text-[13px] text-apoio">

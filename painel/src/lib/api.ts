@@ -511,6 +511,9 @@ export interface Jurimetria {
   parados: { dias: number; n: number };
 }
 
+/** para o FalhaAoCarregar: o motivo só quando é recusa de acesso (aí não adianta tentar de novo) */
+export const falhaDe = (e: unknown): { motivo: string | null } => ({ motivo: e instanceof ErroApi && e.status === 403 ? e.message : null });
+
 export class ErroApi extends Error {
   status: number;
   /** corpo da resposta de erro (ex.: 409 da peça traz quem salvou antes) */

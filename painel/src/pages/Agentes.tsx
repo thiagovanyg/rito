@@ -3,11 +3,11 @@
 // Sai para a nuvem só o que passou pelo sigilo (CPF, telefone, nomes viram marcadores) e só com o aceite do responsável.
 import { useCallback, useEffect, useState } from 'react';
 import { Bot, ChevronLeft, ChevronRight, ExternalLink, History, Play, Plus, Power, Scale, Sparkles } from 'lucide-react';
-import type { SessaoRito } from '../lib/api';
+import { falhaDe, type SessaoRito } from '../lib/api';
 import {
   agentesApi, type Agente, type ConfigAgente, type ProvedorIa, type ConfigJusratio, type ExecucaoAgente, type OpcoesAgentes, type ResultadoAgente, type TipoAgente, type VersaoAgente,
 } from '../lib/api-agentes';
-import { Abas, Botao, Campo, Modal, Pilula, Tabela, Topo, Vazio, Blocos } from '../ui/kit';
+import { Abas, Botao, Campo, FalhaAoCarregar, Modal, Pilula, Tabela, Topo, Vazio, Blocos } from '../ui/kit';
 import { mensagem } from '../components/fluxos/Modais';
 import { confirmar } from '../ui/perguntas';
 import { dataDoMomento } from '../lib/format';
@@ -33,7 +33,7 @@ const configVazia = (tipo: TipoAgente): ConfigAgente => ({
 export function PaginaAgentes({ sessao }: { sessao: SessaoRito }) {
   const [opcoes, setOpcoes] = useState<OpcoesAgentes | null>(null);
   const [agentes, setAgentes] = useState<Agente[] | null>(null);
-  const [erro, setErro] = useState('');
+  const [falha, setFalha] = useState<{ motivo: string | null } | null>(null);
   const [editor, setEditor] = useState<{ agente: Agente | null } | null>(null);
   const [aberto, setAberto] = useState<Agente | null>(null);
   const podeEditar = sessao.permissoes.advogado;
@@ -42,18 +42,22 @@ export function PaginaAgentes({ sessao }: { sessao: SessaoRito }) {
   const carregar = useCallback(async () => {
     try {
       const [o, l] = await Promise.all([agentesApi.opcoes(), agentesApi.listar()]);
-      setOpcoes(o); setAgentes(l.agentes); setErro('');
-    } catch (e) { setErro(mensagem(e)); }
+      setOpcoes(o); setAgentes(l.agentes); setFalha(null);
+    } catch (e) { setFalha(falhaDe(e)); }
   }, []);
   useEffect(() => { void carregar(); }, [carregar]);
 
-  if (erro) return <p className="k-modal-erro" role="alert">{erro}</p>;
-  if (!opcoes || !agentes) return <Blocos linhas={4} />;
+  const semDados = falha && <FalhaAoCarregar oQue="os agentes" motivo={falha.motivo} onTentar={() => { setFalha(null); void carregar(); }} />;
+  const topo = (
+    <Topo titulo="Agentes de IA" sub="Monte agentes que escrevem rascunhos, atendem e analisam. Quem decide e aprova é sempre uma pessoa."
+      acoes={podeEditar && <Botao escuro icone={Plus} disabled={!opcoes} onClick={() => setEditor({ agente: null })}>Novo agente</Botao>} />
+  );
+  if (!opcoes || !agentes) return <div className="space-y-5">{topo}{semDados || <div className="k-tabela-caixa"><Blocos tipo="tabela" linhas={4} /></div>}</div>;
 
   return (
     <div className="space-y-5">
-      <Topo titulo="Agentes de IA" sub="Monte agentes que escrevem rascunhos, atendem e analisam. Quem decide e aprova é sempre uma pessoa."
-        acoes={podeEditar && <Botao escuro icone={Plus} onClick={() => setEditor({ agente: null })}>Novo agente</Botao>} />
+      {topo}
+      {semDados}
 
       <Tabela<Agente>
         colunas={[
@@ -467,7 +471,10 @@ function Resultado({ r }: { r: ResultadoAgente }) {
 
 function Versoes({ id }: { id: number }) {
   const [v, setV] = useState<VersaoAgente[] | null>(null);
-  useEffect(() => { agentesApi.versoes(id).then((r) => setV(r.versoes)).catch(() => setV([])); }, [id]);
+  const [falha, setFalha] = useState<{ motivo: string | null } | null>(null);
+  const carregar = useCallback(() => { agentesApi.versoes(id).then((r) => { setV(r.versoes); setFalha(null); }).catch((e) => setFalha(falhaDe(e))); }, [id]);
+  useEffect(() => { carregar(); }, [carregar]);
+  if (falha) return <FalhaAoCarregar oQue="as versões" motivo={falha.motivo} onTentar={() => { setFalha(null); carregar(); }} />;
   if (!v) return <Blocos linhas={3} />;
   return (
     <ul className="space-y-2 text-[13.5px]">
@@ -479,7 +486,10 @@ function Versoes({ id }: { id: number }) {
 
 function Execucoes({ id }: { id: number }) {
   const [e, setE] = useState<ExecucaoAgente[] | null>(null);
-  useEffect(() => { agentesApi.execucoes(id).then((r) => setE(r.execucoes)).catch(() => setE([])); }, [id]);
+  const [falha, setFalha] = useState<{ motivo: string | null } | null>(null);
+  const carregar = useCallback(() => { agentesApi.execucoes(id).then((r) => { setE(r.execucoes); setFalha(null); }).catch((x) => setFalha(falhaDe(x))); }, [id]);
+  useEffect(() => { carregar(); }, [carregar]);
+  if (falha) return <FalhaAoCarregar oQue="as execuções" motivo={falha.motivo} onTentar={() => { setFalha(null); carregar(); }} />;
   if (!e) return <Blocos linhas={3} />;
   if (!e.length) return <Vazio titulo="Ainda não rodou">As execuções aparecem aqui, com a versão usada.</Vazio>;
   return (

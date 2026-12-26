@@ -6,7 +6,8 @@ import { AlertTriangle, Check, CheckCircle2, Copy, FileCheck2, FolderSync, Plug,
 import { googleApi, type CartaoIntegracao, type ConfigGoogle, type ItemFila, type LogIntegracao, type StatusIntegracoes } from '../lib/api-google';
 import { agentesApi, type ProvedorIa } from '../lib/api-agentes';
 import { mensagem } from '../components/fluxos/Modais';
-import { Abas, Botao, Campo, Pilula, Vazio, emCartoes, Blocos } from '../ui/kit';
+import { Abas, Botao, Campo, FalhaAoCarregar, Pilula, Vazio, emCartoes, Blocos } from '../ui/kit';
+import { falhaDe } from '../lib/api';
 import { confirmar as querMesmo } from '../ui/perguntas';
 import { useAba } from '../lib/endereco';
 import { fusoDoEscritorio } from '../lib/format';
@@ -90,6 +91,7 @@ function Google({ onMudou }: { onMudou: () => void }) {
   const [aviso, setAviso] = useState<Aviso>(null);
   const [cid, setCid] = useState('');
   const [segredo, setSegredo] = useState('');
+  const [falha, setFalha] = useState<{ motivo: string | null } | null>(null);
   const [agendas, setAgendas] = useState<Array<{ id: string; nome: string }>>([]);
   const [provedores, setProvedores] = useState<ProvedorIa[]>([]);
   const [subpastas, setSubpastas] = useState('');
@@ -97,7 +99,7 @@ function Google({ onMudou }: { onMudou: () => void }) {
   const [copiado, setCopiado] = useState(false);
   const [ocupado, setOcupado] = useState(false);
 
-  const carregar = useCallback(() => googleApi.config().then((r) => { setG(r.google); setSubpastas(r.google.subpastas.join(', ')); setRaiz(r.google.raiz_nome); }).catch((e) => setAviso({ tom: 'erro', texto: mensagem(e) })), []);
+  const carregar = useCallback(() => googleApi.config().then((r) => { setG(r.google); setSubpastas(r.google.subpastas.join(', ')); setRaiz(r.google.raiz_nome); setFalha(null); }).catch((e) => setFalha(falhaDe(e))), []);
   useEffect(() => {
     void carregar();
     agentesApi.provedores().then((r) => setProvedores(r.provedores)).catch(() => undefined);
@@ -123,11 +125,13 @@ function Google({ onMudou }: { onMudou: () => void }) {
     try { setAgendas((await googleApi.agendas()).agendas); } catch (e) { setAviso({ tom: 'erro', texto: mensagem(e) }); }
   }
 
-  if (!g) return <Blocos linhas={3} />;
+  const semDados = falha && <FalhaAoCarregar oQue="a conexão com o Google" motivo={falha.motivo} onTentar={() => { setFalha(null); void carregar(); }} />;
+  if (!g) return <div className="space-y-4"><AvisoTela aviso={aviso} />{semDados || <Blocos linhas={3} />}</div>;
   const real = g.modo === 'real';
   return (
     <div className="space-y-4">
       <AvisoTela aviso={aviso} />
+      {semDados}
       <section className={CAIXA}>
         <h3 className="font-semibold">1. Modo</h3>
         <p className="text-sm">No modo <b>simulado</b> nada sai do servidor: é um Google de mentirinha para ensaiar. No modo <b>real</b> o Rito usa o Google do escritório. Trocar de modo desconecta.</p>
@@ -221,15 +225,17 @@ function Google({ onMudou }: { onMudou: () => void }) {
 export function FilaDrive() {
   const [itens, setItens] = useState<ItemFila[] | null>(null);
   const [tipos, setTipos] = useState<string[]>([]);
+  const [falha, setFalha] = useState<{ motivo: string | null } | null>(null);
   const [subpastas, setSubpastas] = useState<string[]>([]);
   const [escolha, setEscolha] = useState<Record<number, { tipo?: string; subpasta?: string; marcado: boolean }>>({});
   const [aviso, setAviso] = useState<Aviso>(null);
   const [ocupado, setOcupado] = useState(false);
 
-  const carregar = useCallback(() => googleApi.fila().then((r) => { setItens(r.itens); setTipos(r.tipos); setSubpastas(r.subpastas); setEscolha((a) => Object.fromEntries(r.itens.map((i) => [i.id, a[i.id] || { marcado: i.situacao === 'pendente' }]))); }).catch((e) => setAviso({ tom: 'erro', texto: mensagem(e) })), []);
+  const carregar = useCallback(() => googleApi.fila().then((r) => { setItens(r.itens); setTipos(r.tipos); setSubpastas(r.subpastas); setEscolha((a) => Object.fromEntries(r.itens.map((i) => [i.id, a[i.id] || { marcado: i.situacao === 'pendente' }]))); setFalha(null); }).catch((e) => setFalha(falhaDe(e))), []);
   useEffect(() => { void carregar(); }, [carregar]);
 
-  if (!itens) return <Blocos linhas={3} />;
+  const semDados = falha && <FalhaAoCarregar oQue="os documentos para o Drive" motivo={falha.motivo} onTentar={() => { setFalha(null); void carregar(); }} />;
+  if (!itens) return semDados || <Blocos linhas={3} />;
   const marcados = itens.filter((i) => escolha[i.id]?.marcado);
 
   async function confirmar() {
@@ -291,18 +297,17 @@ function Registro({ inicial }: { inicial?: string }) {
   const [logs, setLogs] = useState<LogIntegracao[] | null>(null);
   const [integracao, setIntegracao] = useState(inicial || '');
   const [nivel, setNivel] = useState('');
-  const [aviso, setAviso] = useState<Aviso>(null);
-  const carregar = useCallback(() => googleApi.logs(integracao || undefined, nivel || undefined).then((r) => setLogs(r.logs)).catch((e) => setAviso({ tom: 'erro', texto: mensagem(e) })), [integracao, nivel]);
+  const [falha, setFalha] = useState<{ motivo: string | null } | null>(null);
+  const carregar = useCallback(() => googleApi.logs(integracao || undefined, nivel || undefined).then((r) => { setLogs(r.logs); setFalha(null); }).catch((e) => { setLogs(null); setFalha(falhaDe(e)); }), [integracao, nivel]);
   useEffect(() => { void carregar(); }, [carregar]);
   return (
     <div className="space-y-3">
-      <AvisoTela aviso={aviso} />
       <div className="flex flex-wrap gap-3 items-end">
         <Campo rotulo="Integração"><select className="k-input" value={integracao} onChange={(e) => setIntegracao(e.target.value)}><option value="">Todas</option>{Object.entries(ROTULO_INTEGRACAO).map(([id, nome]) => <option key={id} value={id}>{nome}</option>)}</select></Campo>
         <Campo rotulo="Tipo"><select className="k-input" value={nivel} onChange={(e) => setNivel(e.target.value)}><option value="">Tudo</option><option value="erro">Só erros</option><option value="aviso">Avisos</option><option value="info">Normal</option></select></Campo>
         <Botao onClick={() => void carregar()}>Atualizar</Botao>
       </div>
-      {!logs ? <Blocos linhas={4} /> : logs.length === 0 ? <Vazio icone={ScrollText} titulo="Nada registrado ainda">Aqui aparece cada tentativa das integrações, com a dica de como resolver quando algo falha.</Vazio> : (
+      {falha ? <FalhaAoCarregar oQue="o registro" motivo={falha.motivo} onTentar={() => { setFalha(null); void carregar(); }} /> : !logs ? <Blocos linhas={4} /> : logs.length === 0 ? <Vazio icone={ScrollText} titulo="Nada registrado ainda">Aqui aparece cada tentativa das integrações, com a dica de como resolver quando algo falha.</Vazio> : (
         <ul className="space-y-2">
           {logs.map((l) => (
             <li key={l.id} className="rounded-[var(--rito-canto)] bg-solido p-3 text-sm space-y-1">
@@ -329,19 +334,19 @@ export function IntegracoesGoogle() {
   const [aba, setAba] = useAba<Aba>(['geral', 'google', 'registro'], inicial, 'sub');
   const [status, setStatus] = useState<StatusIntegracoes | null>(null);
   const [filtroLog, setFiltroLog] = useState<string | undefined>(undefined);
-  const [erro, setErro] = useState('');
-  const carregar = useCallback(() => googleApi.status().then(setStatus).catch((e) => setErro(mensagem(e))), []);
+  const [falha, setFalha] = useState<{ motivo: string | null } | null>(null);
+  const carregar = useCallback(() => googleApi.status().then((s) => { setStatus(s); setFalha(null); }).catch((e) => setFalha(falhaDe(e))), []);
   useEffect(() => { void carregar(); }, [carregar]);
   return (
     <>
       <p className="k-sub mb-3">Tudo o que o Rito conversa com serviços de fora: situação, conexão com o Google e o registro de erros com a dica de como resolver.</p>
-      {erro && <p role="alert" className="k-aviso k-aviso-erro">{erro}</p>}
       <Abas<Aba> valor={aba} onChange={setAba} opcoes={[
         { id: 'geral', rotulo: 'Visão geral', icone: Plug }, { id: 'google', rotulo: 'Google', icone: FolderSync },
         { id: 'registro', rotulo: 'Registro', icone: ScrollText },
       ]} />
       <TrocaSuave chave={aba} className="mt-4">
-          {aba === 'geral' && <Geral status={status} irPara={(a, integracao) => { setFiltroLog(integracao); setAba(a); }} />}
+          {aba === 'geral' && falha && <FalhaAoCarregar oQue="a situação das integrações" motivo={falha.motivo} onTentar={() => { setFalha(null); void carregar(); }} />}
+          {aba === 'geral' && (status || !falha) && <Geral status={status} irPara={(a, integracao) => { setFiltroLog(integracao); setAba(a); }} />}
           {aba === 'google' && <Google onMudou={() => void carregar()} />}
           {aba === 'registro' && <Registro key={filtroLog || 'todas'} inicial={filtroLog} />}
       </TrocaSuave>
