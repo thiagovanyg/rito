@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import type { SessaoRito } from '../lib/api';
 import { fluxosApi, type CampoFluxo, type Card, type DetalheFluxo, type Fase, type FluxoComFases, type GrupoDuplicado } from '../lib/api-fluxos';
-import { mostrarValor, prazoQueVale, reaisDe } from '../lib/fluxos';
+import { mostrarValor, prazoQueVale } from '../lib/fluxos';
 import { diffDiasIso, hojeIso, fusoDoEscritorio } from '../lib/format';
 import { TOM_DA_COR } from '../lib/semaforo';
 import { adiados } from '../lib/adiados';
@@ -35,11 +35,6 @@ function PrazoPilula({ card, conclusao, perda }: { card: Card; conclusao?: boole
   const s = prazoNoCartao(prazo ? diffDiasIso(prazo) : null, card, { conclusao, perda });
   if (!s) return null;
   return <Pilula tom={TOM_DA_COR[s.cor]} completo={s.completo}>{s.texto}</Pilula>;
-}
-
-function somaEmTexto(soma: number | undefined, campo: CampoFluxo | undefined) {
-  if (soma === undefined || !campo) return '';
-  return campo.tipo === 'moeda' ? reaisDe(soma) : soma.toLocaleString('pt-BR');
 }
 
 export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudouQuadros }: {
@@ -187,6 +182,7 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
     const r = el.getBoundingClientRect();
     const inicio = { x: e.clientX, y: e.clientY };
     const ponto = { ...inicio };
+    const semMovimento = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let copia: HTMLElement | null = null;
     let alvoAtual: number | null = null;
     let quadro = 0;
@@ -214,8 +210,9 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
         arrastou.current = true;
         copia = el.cloneNode(true) as HTMLElement;
         copia.classList.add('fx-fantasma');
-        Object.assign(copia.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px` });
-        el.parentElement!.appendChild(copia); // no mesmo lugar, para manter as cores das etiquetas
+        copia.setAttribute('aria-hidden', 'true');
+        Object.assign(copia.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+        document.body.appendChild(copia); // fora da coluna, que corta o que passa da borda
         el.classList.add('fx-origem');
         document.body.classList.add('fx-arrastando');
         quadro = requestAnimationFrame(rolar);
@@ -228,12 +225,23 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
       window.removeEventListener('pointercancel', terminar);
       window.removeEventListener('keydown', tecla);
       cancelAnimationFrame(quadro);
-      const moveu = !!copia;
-      copia?.remove();
-      el.classList.remove('fx-origem');
       document.body.classList.remove('fx-arrastando');
       setAlvo(null);
-      if (moveu && ev.type === 'pointerup' && alvoAtual) void moverPara(card, alvoAtual);
+      if (!copia) return;
+      const solta = copia;
+      const mudou = ev.type === 'pointerup' && !!alvoAtual && alvoAtual !== card.fase_id;
+      const fim = () => { solta.remove(); el.classList.remove('fx-origem'); };
+      if (semMovimento) fim();
+      else if (mudou) {
+        el.classList.remove('fx-origem');
+        solta.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: 'ease-out' }).finished.then(fim, fim);
+      } else {
+        // soltou fora ou na mesma fase: o cartão volta deslizando para o lugar
+        const volta = el.getBoundingClientRect();
+        solta.animate([{ transform: solta.style.transform }, { transform: `translate(${volta.left - r.left}px, ${volta.top - r.top}px)` }],
+          { duration: 180, easing: 'cubic-bezier(.2, .8, .2, 1)', fill: 'forwards' }).finished.then(fim, fim);
+      }
+      if (mudou) void moverPara(card, alvoAtual!);
     };
     const tecla = (ev: KeyboardEvent) => { if (ev.key === 'Escape') terminar(ev); };
     window.addEventListener('pointermove', andar);
@@ -519,7 +527,6 @@ export function PaginaFluxo({ id, fluxos, pessoas, sessao, onConfigurar, onMudou
                     </>
                   )}
                 </div>
-                {!escondida && dados?.soma !== undefined && campoValor && <div className="fx-soma">{somaEmTexto(dados.soma, campoValor)}</div>}
                 <div className="fx-coluna-corpo">
                   {!col && !erro && <div className="fx-esqueleto" role="status"><span className="sr-only">Carregando…</span><i /><i /></div>}
                   {(col === 'erro' || (!col && erro)) && (

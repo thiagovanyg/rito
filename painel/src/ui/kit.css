@@ -491,7 +491,7 @@ button.k-linha { width: 100%; text-align: left; cursor: pointer; }
 /* telas antigas embutidas numa tela nova: o título delas some (a tela nova já tem) */
 .k-embutido h1.text-2xl, .k-embutido h1.text-2xl + p,
 .k-config-corpo h1.text-2xl, .k-config-corpo h1.text-2xl + p { display: none; }
-html.tema-escuro .k-pagina .sl-avatar, html.tema-escuro .k-paleta .sl-avatar { background: #2a2c33 !important; color: #d9d9de !important; }
+html.tema-escuro .k-pagina .sl-avatar, html.tema-escuro .k-paleta .sl-avatar, html.tema-escuro .fx-fantasma .sl-avatar { background: #2a2c33 !important; color: #d9d9de !important; }
 .k-tabela td { max-width: 480px; }
 
 /* ---------- submódulos (menu lateral de cada área) ---------- */

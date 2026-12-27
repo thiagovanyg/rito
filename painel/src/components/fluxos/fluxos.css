@@ -30,7 +30,7 @@
 
 /* arrastar cartão */
 .fx-card { user-select: none; transition: border-color .12s, box-shadow .12s, opacity .12s; }
-.fx-fantasma { position: fixed; z-index: 90; margin: 0; pointer-events: none; transition: none; box-shadow: var(--rito-sombra); cursor: grabbing; }
+.fx-card.fx-fantasma, .fx-card[data-seta].fx-fantasma { position: fixed; box-sizing: border-box; will-change: transform; z-index: 90; margin: 0; pointer-events: none; transition: none; box-shadow: var(--rito-sombra); cursor: grabbing; }
 .fx-origem { opacity: .3; }
 .fx-arrastando, .fx-arrastando * { cursor: grabbing !important; user-select: none; }
 .fx-arrastando .fx-colunas { scroll-snap-type: none; }
@@ -59,8 +59,7 @@
 .fx-coluna-cab button { flex: none; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 8px; color: var(--sl-suave); cursor: pointer; }
 .fx-coluna-cab button + button { margin-left: -6px; }
 .fx-coluna-cab button:hover, .fx-coluna-cab button:focus-visible { background: var(--sl-grupo); color: var(--sl-tinta); }
-.fx-soma { align-self: flex-start; margin-left: 6px; padding: 2px 8px; border-radius: 8px; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; background: var(--sl-grupo); }
-.fx-coluna-corpo { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.fx-coluna-corpo { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; margin-top: -3px; padding-top: 3px; /* o cartão sobe 2px sob o mouse */ }
 .fx-coluna-corpo > .k-botao { flex: none; justify-content: center; }
 
 .fx-card[data-seta] { position: relative; gap: 2px; padding: 9px 11px 10px; border-radius: 10px; background: var(--rito-cartao); border-color: var(--rito-linha-interna); transition: transform .15s, border-color .12s, opacity .12s; }

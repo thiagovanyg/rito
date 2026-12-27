@@ -148,9 +148,9 @@ function Geral({ detalhe, recarregar, sujar, onApagado }: Parte & { onApagado: (
         ))}{!campos.length && <span className="k-campo-dica">Crie os campos na aba “Campos”.</span>}</div>
       </div>
 
-      <Campo rotulo="Campo de valor (soma no topo de cada fase)">
+      <Campo rotulo="Campo de valor (aparece no cartão e nos Painéis)">
         <select value={c.campo_valor || ''} onChange={(e) => config({ campo_valor: e.target.value || null })}>
-          <option value="">— sem soma —</option>
+          <option value="">— nenhum —</option>
           {campos.filter((x) => x.ativo && ['moeda', 'numero'].includes(x.tipo)).map((x) => <option key={x.id} value={x.chave}>{x.rotulo}</option>)}
         </select>
       </Campo>
