@@ -1,5 +1,5 @@
 // Formulário de um quadro: desenha cada tipo de campo e respeita a condição "só aparece se".
-import { useEffect, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { contem, semAcento } from '../../lib/busca';
 import { Paperclip, X } from 'lucide-react';
 import { api, clientesApi, ErroApi, processosApi } from '../../lib/api';
@@ -118,10 +118,14 @@ function Etiquetas({ valor, onChange }: { valor: string[]; onChange: (v: string[
   );
 }
 
-export function EntradaCampo({ campo, valor, onChange, pessoas, cardId, nomeCliente }: {
-  campo: CampoFluxo; valor: Valor | undefined; onChange: (v: Valor) => void; pessoas: Opcao[]; cardId?: number; nomeCliente?: string | null;
+/** Arquivos do cartão, para o campo mostrar o nome em vez do número. */
+export type AnexoCampo = { id: number; nome_arquivo: string };
+
+export function EntradaCampo({ campo, valor, onChange, pessoas, cardId, nomeCliente, anexos }: {
+  campo: CampoFluxo; valor: Valor | undefined; onChange: (v: Valor) => void; pessoas: Opcao[]; cardId?: number; nomeCliente?: string | null; anexos?: AnexoCampo[];
 }) {
   const [erro, setErro] = useState('');
+  const [enviados, setEnviados] = useState<AnexoCampo[]>([]); // anexados agora, antes de o cartão reler
   const texto = typeof valor === 'string' || typeof valor === 'number' ? String(valor) : '';
   const lista = campo.opcoes.lista || [];
   const marcados = Array.isArray(valor) ? (valor as string[]) : [];
@@ -178,7 +182,7 @@ export function EntradaCampo({ campo, valor, onChange, pessoas, cardId, nomeClie
         <div className="k-form" style={{ gap: 6 }}>
           {ids.map((id) => (
             <span key={id} className="fx-linha">
-              <a href={`/api/documentos/${id}/download`} target="_blank" rel="noreferrer"><Paperclip className="w-3.5 h-3.5 inline" /> Arquivo nº {id}</a>
+              <a href={`/api/documentos/${id}/download`} target="_blank" rel="noreferrer"><Paperclip className="w-3.5 h-3.5 inline" /> {[...enviados, ...(anexos || [])].find((a) => a.id === id)?.nome_arquivo || `Arquivo nº ${id}`}</a>
               <button type="button" aria-label="Tirar arquivo" onClick={() => onChange(ids.filter((x) => x !== id))}><X className="w-3.5 h-3.5" /></button>
             </span>
           ))}
@@ -188,6 +192,7 @@ export function EntradaCampo({ campo, valor, onChange, pessoas, cardId, nomeClie
             e.target.value = '';
             try {
               const r = await fluxosApi.anexar(cardId, { titulo: campo.rotulo, nome_arquivo: f.name, conteudo_base64: await arquivoEmBase64(f) });
+              setEnviados((e0) => [...e0, { id: r.documento.id, nome_arquivo: f.name }]);
               onChange([...ids, r.documento.id]);
               setErro('');
             } catch (x) { setErro(x instanceof ErroApi ? x.message : 'Não foi possível enviar o arquivo.'); }
@@ -202,25 +207,31 @@ export function EntradaCampo({ campo, valor, onChange, pessoas, cardId, nomeClie
 
 const LARGOS = ['texto_longo', 'lista_verificacao', 'checklist_horizontal', 'opcoes', 'arquivo'];
 
-export function CamposFormulario({ itens, campos, valores, onChange, pessoas, cardId, nomeCliente, rodapeCampo }: {
+export function CamposFormulario({ itens, campos, valores, onChange, pessoas, cardId, nomeCliente, rodapeCampo, anexos }: {
   itens: ItemFormulario[]; campos: CampoFluxo[]; valores: Valores; onChange: (v: Valores) => void; pessoas: Opcao[];
-  cardId?: number; nomeCliente?: string | null; rodapeCampo?: (c: CampoFluxo) => ReactNode;
+  cardId?: number; nomeCliente?: string | null; rodapeCampo?: (c: CampoFluxo) => ReactNode; anexos?: AnexoCampo[];
 }) {
   const porId = new Map(campos.map((c) => [c.id, c]));
+  let grupo = ''; // o título sai uma vez, antes do primeiro campo visível do grupo
   return (
     <div className="fx-duas">
       {itens.map((item) => {
         const campo = porId.get(item.campo_id);
         if (!campo || !campo.ativo || !visivel(item, valores, porId)) return null;
+        const titulo = (item.grupo || '') !== grupo ? item.grupo : '';
+        grupo = item.grupo || '';
         // <div> e não <label>: um rótulo em volta de várias caixas marcaria a primeira ao clicar no título
         return (
-          <div key={campo.id} className={`k-campo ${LARGOS.includes(campo.tipo) ? 'fx-campo-largo' : ''}`}>
+          <Fragment key={campo.id}>
+          {titulo && <h3 className="fx-grupo">{titulo}</h3>}
+          <div className={`k-campo ${LARGOS.includes(campo.tipo) ? 'fx-campo-largo' : ''}`}>
             <span>{campo.rotulo}{item.obrigatorio && ' *'}</span>
-            <EntradaCampo campo={campo} valor={valores[campo.chave]} pessoas={pessoas} cardId={cardId} nomeCliente={nomeCliente}
+            <EntradaCampo campo={campo} valor={valores[campo.chave]} pessoas={pessoas} cardId={cardId} nomeCliente={nomeCliente} anexos={anexos}
               onChange={(v) => onChange({ ...valores, [campo.chave]: v })} />
             {campo.ajuda && <span className="k-campo-dica">{campo.ajuda}</span>}
             {rodapeCampo?.(campo)}
           </div>
+          </Fragment>
         );
       })}
     </div>

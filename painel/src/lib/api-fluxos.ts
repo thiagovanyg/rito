@@ -23,6 +23,8 @@ export interface ItemFormulario {
   campo_id: number;
   obrigatorio: boolean;
   visivel_se: { campo_id: number; operador: Operador; valor: string | null } | null;
+  /** título escrito acima do primeiro campo do grupo */
+  grupo?: string;
   posicao: number;
 }
 export interface Formulario { fase_id: number | null; itens: ItemFormulario[] }

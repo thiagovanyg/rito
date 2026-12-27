@@ -88,7 +88,7 @@ async function importar(modelo, req, u) {
   const itensDe = (itens) => lista(itens, 'Formulário', 200).map((item) => {
     const i = typeof item === 'string' ? { campo: item } : item;
     const se = i.visivel_se;
-    return { campo_id: campo(i.campo).id, obrigatorio: i.obrigatorio === true,
+    return { campo_id: campo(i.campo).id, obrigatorio: i.obrigatorio === true, grupo: i.grupo,
       visivel_se: se ? { campo_id: campo(se.campo).id, operador: se.operador, valor: se.valor } : null };
   });
 

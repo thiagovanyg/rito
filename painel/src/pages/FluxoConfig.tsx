@@ -370,6 +370,8 @@ function Formularios({ detalhe, recarregar, sujar, pessoas, faseInicial }: Parte
                   <Botao icone={ArrowDown} aria-label="Descer" disabled={n === itens.length - 1} onClick={() => colocar(n, n + 1)} />
                   <Botao icone={X} aria-label="Tirar do formulário" onClick={() => alterar(itens.filter((_, k) => k !== n))} />
                 </div>
+                <input className="k-input" aria-label="Grupo" placeholder="Grupo (título acima, opcional)" maxLength={60} value={item.grupo || ''}
+                  onChange={(e) => mudarItem(n, { grupo: e.target.value || undefined })} />
                 <select className="k-select" aria-label="Condição para aparecer" value={c?.campo_id ?? ''}
                   onChange={(e) => mudarItem(n, { visivel_se: e.target.value ? { campo_id: Number(e.target.value), operador: 'igual', valor: '' } : null })}>
                   <option value="">Aparece sempre</option>

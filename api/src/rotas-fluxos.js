@@ -20,7 +20,7 @@ import {
 } from './prazo-cartao.js';
 import { cumprirPrazoDoCartao, levarDataAoPrazo, marcarPublicacoesLidas, reabrirPrazosDoCartao } from './prazo-ligado.js';
 import {
-  OPERADORES, SETORES, TIPOS_CAMPO, TIPOS_COM_LISTA, VINCULOS, aoMudarCard, calcularSemValores, chaveDe, chaveValida, escondeValores, faltando,
+  areaDoTipo, OPERADORES, SETORES, TIPOS_CAMPO, TIPOS_COM_LISTA, VINCULOS, aoMudarCard, calcularSemValores, chaveDe, chaveValida, escondeValores, faltando,
   lerCsv, normalizarOpcoes, podeVerFluxo, validarValor, valorEmTexto, vazio,
 } from './fluxos.js';
 
@@ -103,6 +103,11 @@ async function prepararValores(entrada, cat, u, cardId, atual = {}) {
       await conferirReferencia(campo, v, u, cardId);
     }
     out[chave] = v;
+  }
+  // tipo de ação escolhido agora ("Família - Divórcio"): a área ("Família e Sucessões") vem junto
+  if (out.tipo_acao && out.tipo_acao !== atual.tipo_acao && (!Object.hasOwn(out, 'area_direito') || out.area_direito === atual.area_direito)) {
+    const area = areaDoTipo(out.tipo_acao, cat.porChave.get('area_direito'));
+    if (area) out.area_direito = area;
   }
   return out;
 }
@@ -927,7 +932,8 @@ async function salvarFormulario(fluxoId, corpo, u, req) {
       visivelSe = { campo_id: outro, operador: opcao(c.operador, OPERADORES, { campo: 'operador', padrao: 'igual' }),
         valor: c.valor === undefined || c.valor === null ? null : String(c.valor).slice(0, 200) };
     }
-    return { campo_id: campoId, obrigatorio: booleano(item.obrigatorio, false), visivel_se: visivelSe,
+    const grupo = texto(item.grupo, { campo: 'o nome do grupo', max: 60 });
+    return { campo_id: campoId, obrigatorio: booleano(item.obrigatorio, false), visivel_se: visivelSe, ...(grupo ? { grupo } : {}),
       posicao: inteiro(item.posicao, { campo: 'a posição', min: 0 }) ?? i };
   }).sort((a, b) => a.posicao - b.posicao);
   await transacao(async () => {

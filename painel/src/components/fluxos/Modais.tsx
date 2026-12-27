@@ -36,8 +36,10 @@ function semOTopo(itens: ItemFormulario[], d: DetalheFluxo, card: Card): ItemFor
 export function NovoCard({ detalhe, pessoas, onFechar, onCriado }: {
   detalhe: DetalheFluxo; pessoas: Opcao[]; onFechar: () => void; onCriado: (c: Card) => void;
 }) {
-  const [titulo, setTitulo] = useState('');
+  const [escrito, setTitulo] = useState<string | null>(null);
   const [valores, setValores] = useState<Valores>({});
+  // enquanto ninguém escreve um título, vale o nome digitado no formulário
+  const titulo = escrito ?? String(valores.nome_completo ?? '');
   const [erro, setErro] = useState('');
   const [salvando, setSalvando] = useState(false);
   async function criar(e: FormEvent) {

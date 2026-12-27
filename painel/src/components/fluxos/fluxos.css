@@ -207,3 +207,21 @@ main:has(.fx-colunas) { max-width: none; padding-left: 14px; padding-right: 14px
   .fx-item:has(> div:first-child) { flex-wrap: wrap; }
   .fx-item > div:first-child { flex-basis: 100%; }
 }
+
+/* cartão aberto: resumo do caso, grupos de campos e o Salvar sempre à vista */
+.fx-resumo { margin-bottom: 14px; padding: 12px; border-radius: 12px; border: 1px solid var(--rito-contorno); font-size: 14px; }
+.fx-resumo dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 8px 16px; margin: 0; }
+.fx-resumo dt { font-size: 13px; color: var(--sl-suave); }
+.fx-resumo dd { margin: 0; overflow-wrap: anywhere; }
+.fx-resumo [data-largo='true'] { grid-column: 1 / -1; }
+.fx-resumo [data-largo='true'] dd { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.fx-resumo > dl + .fx-linha { margin-top: 12px; }
+.fx-sobre { margin-bottom: 12px; font-size: 14px; }
+.fx-sobre summary { cursor: pointer; color: var(--sl-suave); }
+.fx-sobre p { margin-top: 6px; }
+.fx-outros { scroll-margin-top: 12px; }
+.fx-grupo { grid-column: 1 / -1; margin: 0; font-size: 15px; font-weight: 600; }
+.fx-duas > * + .fx-grupo { margin-top: 6px; padding-top: 16px; border-top: 1px solid var(--rito-linha); }
+.fx-salvar { position: sticky; bottom: -22px; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: 8px -22px -22px; padding: 12px 22px;
+  background: var(--rito-solido); border-top: 1px solid var(--rito-linha); font-size: 14px; }
+@media (max-width: 767px) { .fx-salvar { bottom: -16px; margin: 8px -16px -16px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); } }

@@ -1,9 +1,11 @@
 // O cartão aberto: formulário da fase, demais campos, ligações, tarefas, comentários, histórico e arquivos.
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent } from 'react';
 import { Archive, Briefcase, MessageCircle, Paperclip, RotateCcw, Send } from 'lucide-react';
 import { cargoPode, type SessaoRito } from '../../lib/api';
 import { fluxosApi, type DetalheCard, type DetalheFluxo, type EventoCard, type FluxoComFases, type Valores } from '../../lib/api-fluxos';
 import { mostrarValor, mudancas } from '../../lib/fluxos';
+import { adiados } from '../../lib/adiados';
+import { resumoDoCaso } from '../../lib/resumo-caso';
 import { arquivarComDesfazer, moverComDesfazer, SEM_CONFERENCIA } from '../../lib/mover-cartao';
 import { CAMPOS_DO_TOPO, corDaFase } from '../../lib/quadros-cartao';
 import { FormTarefa } from './FormTarefa';
@@ -12,6 +14,7 @@ import { diffDiasIso, fusoDoEscritorio } from '../../lib/format';
 import { semaforoPorDias } from '../../lib/semaforo';
 import { Abas, AvisoErro, Botao, Campo, dataBr, Modal, Pilula, Vazio, Blocos } from '../../ui/kit';
 import { arquivoEmBase64, CamposFormulario, paraRascunho, Vinculo, type Opcao } from './CamposFormulario';
+import { ResumoDoCaso } from './ResumoDoCaso';
 import { CardJuridico } from './CardJuridico';
 import { CardConversa } from './CardConversa';
 import { CardContrato } from './CardContrato';
@@ -65,6 +68,9 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
   const [erro, setErro] = useState('');
   const [aviso, setAviso] = useState('');
   const [comentario, setComentario] = useState('');
+  const [foiPara, setFoiPara] = useState(''); // uma automação levou o cartão a outro lugar
+  const [verOutros, setVerOutros] = useState(false);
+  const outrosRef = useRef<HTMLDetailsElement>(null);
 
   /** manterRascunho: depois de comentar ou anexar, o que está sendo digitado não se perde */
   const carregar = useCallback(async (manterRascunho = false) => {
@@ -87,7 +93,10 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
   async function fazer(f: () => Promise<unknown>, manterRascunho = true, ok = '') {
     setErro('');
     setAviso('');
-    try { await f(); await carregar(manterRascunho); onMudou(); setAviso(ok); return true; } catch (e) { setErro(mensagem(e)); return false; }
+    try {
+      await adiados.gravarDoCartao(cardId); // a mudança de fase que esperava o "Desfazer" vem antes
+      await f(); await carregar(manterRascunho); onMudou(); setAviso(ok); vigiar(); return true;
+    } catch (e) { setErro(mensagem(e)); return false; }
   }
 
   // Esc, clique fora e "voltar" do navegador não podem jogar fora o que foi digitado e não salvo
@@ -95,6 +104,29 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
   const sujo = !!c0 && (Object.keys(mudancas(original, rascunho)).length > 0 || base.titulo !== c0.titulo
     || (base.responsavel_id || 0) !== (c0.responsavel_id || 0) || base.tags !== c0.tags.join(', ')
     || (base.cliente_id || 0) !== (c0.cliente_id || 0) || (base.processo_id || 0) !== (c0.processo_id || 0) || (base.caso_id || 0) !== (c0.caso_id || 0));
+  // a mudança de fase nos 5 segundos do "Desfazer": o cartão aberto já mostra a fase nova
+  const { fila } = useSyncExternalStore(adiados.assinar, adiados.estado);
+  const pendente = fila.flatMap((a) => a.mudancas).find((m) => m.card.id === cardId && m.para !== undefined)?.para;
+  const agora = useRef({ sujo, fluxo: 0, fase: 0, pendente });
+  agora.current = { sujo, fluxo: c0?.fluxo_id ?? 0, fase: c0?.fase_id ?? 0, pendente };
+
+  // automações rodam logo depois de gravar e podem levar o cartão a outra fase ou quadro: sem isto ele "sumiria" daqui
+  const relogios = useRef<number[]>([]);
+  const vigiar = useCallback(() => {
+    relogios.current.forEach((t) => window.clearTimeout(t));
+    relogios.current = [2000, 6000].map((ms) => window.setTimeout(async () => {
+      const d = await fluxosApi.card(cardId).catch(() => null);
+      const a = agora.current;
+      if (!d || !a.fluxo || a.pendente !== undefined || (d.card.fluxo_id === a.fluxo && d.card.fase_id === a.fase)) return;
+      setFoiPara(`O cartão seguiu sozinho para ${d.card.fluxo_nome}: ${d.card.fase_nome}.`);
+      await carregar(a.sujo);
+      onMudou();
+    }, ms));
+  }, [cardId, carregar, onMudou]);
+  useEffect(() => () => relogios.current.forEach((t) => window.clearTimeout(t)), []);
+  useEffect(() => adiados.aoGravar(() => { vigiar(); return carregar(agora.current.sujo); }), [carregar, vigiar]);
+  useEffect(() => { if (verOutros) outrosRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, [verOutros]);
+
   const descartar = () => confirmar({ titulo: 'Descartar as mudanças deste cartão?', texto: 'Há mudanças não salvas. Elas se perdem.', botao: 'Descartar', cancelar: 'Continuar editando' });
   const podeSair = async () => !sujo || descartar();
   const descartado = useRef(false); // já aceitou perder: não pergunta de novo
@@ -103,10 +135,11 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
   if (!dados || !detalhe) {
     return <Modal titulo="Cartão" onFechar={onFechar} largura={820}>{erro ? <p className="k-modal-erro">{erro}</p> : <Blocos linhas={5} />}</Modal>;
   }
-  const { card } = dados;
+  const fasePendente = detalhe.fases.find((f) => f.id === pendente);
+  const card = fasePendente ? { ...dados.card, fase_id: fasePendente.id, fase_nome: fasePendente.nome } : dados.card;
   const fechar = () => { setJanela(null); carregar(); };
   const depois = () => { setJanela(null); carregar(); onMudou(); };
-  if (janela === 'mover') return <MoverCard detalhe={detalhe} card={card} faseInicial={destino} pessoas={pessoas} onFechar={fechar} onMovido={onFechar} />;
+  if (janela === 'mover') return <MoverCard detalhe={detalhe} card={card} faseInicial={destino} pessoas={pessoas} onFechar={fechar} onMovido={() => setJanela(null)} />;
   if (janela === 'enviar') return <EnviarCard detalhe={detalhe} card={card} fluxos={fluxos} pessoas={pessoas} onFechar={fechar} onEnviado={depois} />;
 
   const juridico = sessao.permissoes.juridico;
@@ -120,25 +153,29 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
   const outros = detalhe.campos.filter((c) => !naFase.has(c.id) && !doTopo.has(c.id) && (inicial.has(c.id) || original[c.chave] !== undefined))
     .map((c, n) => ({ campo_id: c.id, obrigatorio: false, visivel_se: null, posicao: n }));
   const fase = detalhe.fases.find((f) => f.id === card.fase_id);
+  const resumo = resumoDoCaso(card, detalhe.campos, naFase);
 
   const { restringir_movimento, fases_perda } = detalhe.fluxo.config;
   const permitida = (para: number) => !card.arquivado && para !== card.fase_id
     && (!restringir_movimento || detalhe.transicoes.some((t) => t.de === card.fase_id && t.para === para));
   /** clique na linha do tempo: move direto; se faltar algo (obrigatório ou motivo), abre o formulário */
   async function irPara(para: number) {
-    if (!permitida(para) || !(await podeSair())) return;
+    if (!permitida(para)) return;
+    if (sujo) {
+      if (!(await confirmar({ titulo: 'Salvar antes de mudar de fase?', texto: 'Há mudanças não salvas neste cartão.', botao: 'Salvar e mover', cancelar: 'Continuar editando' }))) return;
+      if (!(await gravarMudancas())) return;
+    }
     const destinoFase = detalhe!.fases.find((f) => f.id === para)!;
     const pedir = () => { setDestino(para); setJanela('mover'); };
     if (fases_perda?.includes(para)) { pedir(); return; }
-    setErro(''); setAviso('');
-    // a janela fecha para o quadro mostrar o cartão no lugar novo, com o "Desfazer"
-    try { await moverComDesfazer(card, destinoFase); onFechar(); } catch (x) {
+    setErro(''); setAviso(''); setFoiPara('');
+    // o cartão continua aberto, já com o formulário da fase nova; o "Desfazer" aparece embaixo
+    try { await moverComDesfazer(card, destinoFase); setAba('dados'); } catch (x) {
       if ((x as { dados?: { faltando?: string[] } }).dados?.faltando) pedir(); else setErro(mensagem(x));
     }
   }
 
-  async function salvar(e: FormEvent) {
-    e.preventDefault();
+  async function gravarMudancas(): Promise<boolean> {
     const c = card;
     const tags = base.tags.split(',').map((x) => x.trim()).filter(Boolean);
     const colunas = {
@@ -150,9 +187,15 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
       ...((base.caso_id || null) !== c.caso_id ? { caso_id: base.caso_id || null } : {}),
     };
     const valores = mudancas(original, rascunho);
-    if (!Object.keys(colunas).length && !Object.keys(valores).length) { setAviso('Não há nada para salvar.'); return; }
-    await fazer(() => fluxosApi.editarCard(card.id, { ...colunas, valores }), false, 'Salvo.');
+    if (!Object.keys(colunas).length && !Object.keys(valores).length) { setAviso('Não há nada para salvar.'); return true; }
+    return fazer(() => fluxosApi.editarCard(card.id, { ...colunas, valores }), false, 'Salvo.');
   }
+  const salvar = (e: FormEvent) => { e.preventDefault(); void gravarMudancas(); };
+  const abrirCliente = () => void podeSair().then((ok) => {
+    if (!ok) return;
+    descartado.current = true;
+    window.dispatchEvent(new CustomEvent('rito:abrir-cliente', { detail: card.cliente_id }));
+  });
 
   return (
     <Modal titulo={card.titulo} sub={`${card.fluxo_nome} · ${card.fase_nome}${card.motivo_perda ? ` · ${card.motivo_perda}` : ''}`} onFechar={() => void podeSair().then((ok) => { if (ok) onFechar(); })} largura={1040}>
@@ -169,9 +212,13 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
           );
         })}
       </ol>
-      <div className="fx-linha" style={{ marginBottom: 14 }}>
-        {card.arquivado && <Pilula tom="suave">Arquivado</Pilula>}
-        <span className="fx-fim" />
+      {card.arquivado && <p style={{ marginBottom: 12 }}><Pilula tom="suave">Arquivado</Pilula></p>}
+      {erro && <AvisoErro texto={erro} />}
+      {foiPara && <p className="k-texto-ok" role="status" style={{ marginBottom: 12 }}>{foiPara}</p>}
+      <PrazoDoCartao key={card.id} dados={dados} desfecho={{ conclusao: fase?.conclusao, perda: fases_perda?.includes(card.fase_id) }}
+        podeConferir={sessao.permissoes.advogado} pessoas={pessoas} eu={sessao.usuario} fazer={fazer} onVerTarefas={() => setAba('tarefas')} />
+      <ResumoDoCaso resumo={resumo} onEditar={card.arquivado || !outros.length ? undefined : () => { setAba('dados'); setVerOutros(true); }}
+        onCliente={card.cliente_id && cargoPode(sessao, 'clientes') ? abrirCliente : undefined}>
         {/* o processo escolhido no formulário, mesmo antes de salvar (sair com algo por salvar pergunta antes) */}
         {juridico && !!base.processo_id && cargoPode(sessao, 'processos') && (
           <Botao icone={Briefcase} onClick={() => window.dispatchEvent(new CustomEvent('rito:abrir-processo', { detail: base.processo_id }))}>Abrir processo</Botao>
@@ -193,11 +240,10 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
           await arquivarComDesfazer(card);
           onFechar();
         }}>{card.arquivado ? 'Desarquivar' : 'Arquivar'}</Botao>
-      </div>
-      {erro && <AvisoErro texto={erro} />}
-      <PrazoDoCartao key={card.id} dados={dados} desfecho={{ conclusao: fase?.conclusao, perda: fases_perda?.includes(card.fase_id) }}
-        podeConferir={sessao.permissoes.advogado} pessoas={pessoas} eu={sessao.usuario} fazer={fazer} onVerTarefas={() => setAba('tarefas')} />
-      {fase?.descricao && <p className="k-campo-dica fx-texto" style={{ marginBottom: 12 }}>{fase.descricao}</p>}
+      </ResumoDoCaso>
+      {fase?.descricao && (fase.descricao.length <= 140
+        ? <p className="k-campo-dica fx-texto" style={{ marginBottom: 12 }}>{fase.descricao}</p>
+        : <details key={`fase-${fase.id}`} className="fx-sobre"><summary>Como funciona esta fase</summary><p className="k-campo-dica fx-texto">{fase.descricao}</p></details>)}
 
       <Abas<Aba> valor={aba} onChange={setAba} opcoes={[
         { id: 'dados', rotulo: 'Formulário' }, ...(juridico && cargoPode(sessao, 'pecas') ? [{ id: 'juridico' as const, rotulo: 'Peça e protocolo' }] : []), ...(temConversa ? [{ id: 'conversa' as const, rotulo: 'Conversa' }] : []), ...(detalhe.fluxo.setor === 'comercial' && cargoPode(sessao, 'fluxos', 'editar') ? [{ id: 'contrato' as const, rotulo: 'Contrato' }] : []),
@@ -206,7 +252,7 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
         { id: 'comentarios', rotulo: 'Comentários', qtd: dados.comentarios.length }, { id: 'historico', rotulo: 'Histórico' },
         { id: 'arquivos', rotulo: 'Arquivos', qtd: dados.anexos.length },
       ]} />
-      {aviso && <p className="k-texto-ok" role="status">{aviso}</p>}
+      {aviso && aba !== 'dados' && <p className="k-texto-ok" role="status">{aviso}</p>}
 
       <TrocaSuave chave={aba}>
         {aba === 'dados' && (
@@ -214,13 +260,13 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
             <fieldset disabled={card.arquivado} className="k-form" style={{ border: 0, padding: 0 }}>
               {daFase.length > 0 && (
                 <CamposFormulario itens={daFase} campos={detalhe.campos} valores={rascunho} onChange={setRascunho} pessoas={pessoas}
-                  cardId={card.id} nomeCliente={card.cliente_nome} />
+                  cardId={card.id} nomeCliente={card.cliente_nome} anexos={dados.anexos} />
               )}
               {outros.length > 0 && (
-                <details>
+                <details ref={outrosRef} className="fx-outros" open={verOutros} onToggle={(e) => setVerOutros(e.currentTarget.open)}>
                   <summary style={{ cursor: 'pointer', marginBottom: 10 }}>Outros campos do cartão ({outros.length})</summary>
                   <CamposFormulario itens={outros} campos={detalhe.campos} valores={rascunho} onChange={setRascunho} pessoas={pessoas}
-                    cardId={card.id} nomeCliente={card.cliente_nome}
+                    cardId={card.id} nomeCliente={card.cliente_nome} anexos={dados.anexos}
                     rodapeCampo={(c) => (c.ativo ? null : <span className="k-campo-dica">{mostrarValor(c, original[c.chave])}</span>)} />
                 </details>
               )}
@@ -239,7 +285,12 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
                 {juridico && <div className="k-campo"><span>Caso</span><Vinculo tipo="caso" valor={base.caso_id || null} onChange={(v) => setBase((b) => ({ ...b, caso_id: v || 0 }))} /></div>}
               </div>
             </fieldset>
-            {!card.arquivado && <div className="k-modal-rodape"><Botao escuro type="submit">Salvar</Botao></div>}
+            {!card.arquivado && (
+              <div className="fx-salvar">
+                <span role="status" className={erro ? 'k-texto-urgente' : sujo ? 'k-suave' : 'k-texto-ok'}>{erro || (sujo ? 'Há mudanças por salvar.' : aviso)}</span>
+                <Botao escuro type="submit">Salvar</Botao>
+              </div>
+            )}
           </form>
         )}
 

@@ -156,6 +156,15 @@ export function validarValor(campo, v) {
   }
 }
 
+/** Área do direito de um tipo de ação escrito como "Área - ação"; null quando não dá para saber. */
+export function areaDoTipo(tipo, campoArea) {
+  const [comeco, resto] = String(tipo).split(' - ');
+  if (!campoArea?.ativo || !resto || !Array.isArray(campoArea.opcoes?.lista)) return null;
+  const c = comeco.trim().toLowerCase();
+  const achadas = campoArea.opcoes.lista.filter((o) => { const a = o.toLowerCase(); return a === c || a.startsWith(`${c} `); });
+  return achadas.length === 1 ? achadas[0] : null;
+}
+
 /** O item do formulário aparece? (condição "visivel_se" olhando o valor de outro campo) */
 export function visivel(item, valores, campos) {
   const c = item.visivel_se;

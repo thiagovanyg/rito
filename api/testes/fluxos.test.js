@@ -481,3 +481,30 @@ test('lista de cartões: soma do campo de valor e marca de formulário pendente 
   assert.equal(sec.soma, undefined, 'quem não vê valores não recebe a soma');
   assert.equal((await B('GET', `/api/fluxos/${fluxo}/cards`)).status, 404, 'o outro escritório não vê');
 });
+
+test('grupo do formulário é guardado; a área do direito acompanha o tipo de ação', async () => {
+  const { areaDoTipo } = await import('../src/fluxos.js');
+  const area = { ativo: true, opcoes: { lista: ['Cível', 'Consumidor', 'Família e Sucessões', 'Outra', 'Outra coisa'] } };
+  assert.equal(areaDoTipo('Família - Divórcio', area), 'Família e Sucessões');
+  assert.equal(areaDoTipo('Consumidor - Aéreo', area), 'Consumidor');
+  for (const t of ['Outro', 'Fam - X', 'Outra - X', 'Eleitoral - X']) assert.equal(areaDoTipo(t, area), null, t);
+  assert.equal(areaDoTipo('Cível - Execução', undefined), null);
+
+  const campo = async (chave, lista) => (await ok(A, 'POST', '/api/fluxo-campos', { rotulo: chave, chave, tipo: 'selecao', opcoes: { lista } })).campo;
+  const cArea = await campo('area_direito', ['Cível', 'Família e Sucessões']);
+  const cTipo = await campo('tipo_acao', ['Cível - Execução', 'Família - Divórcio', 'Outro']);
+  const fluxo = (await ok(A, 'POST', '/api/fluxos', { nome: 'Grupos' })).fluxo.id;
+  const fase = (await ok(A, 'POST', `/api/fluxos/${fluxo}/fases`, { nome: 'Única' })).fase.id;
+  await ok(A, 'PUT', `/api/fluxos/${fluxo}/formularios`, { fase_id: fase, itens: [{ campo_id: cTipo.id, grupo: '  O caso ' }, { campo_id: cArea.id }] });
+  const { itens } = (await ok(A, 'GET', `/api/fluxos/${fluxo}`)).formularios[0];
+  assert.deepEqual(itens.map((i) => i.grupo), ['O caso', undefined]);
+  assert.equal((await A('PUT', `/api/fluxos/${fluxo}/formularios`, { fase_id: fase, itens: [{ campo_id: cTipo.id, grupo: 'x'.repeat(61) }] })).status, 400);
+
+  const { card } = await ok(A, 'POST', `/api/fluxos/${fluxo}/cards`, { titulo: 'Caso', valores: { tipo_acao: 'Família - Divórcio' } });
+  assert.equal(card.valores.area_direito, 'Família e Sucessões');
+  const editar = async (valores) => (await ok(A, 'PATCH', `/api/cards/${card.id}`, { valores })).card.valores.area_direito;
+  assert.equal(await editar({ tipo_acao: 'Cível - Execução' }), 'Cível', 'trocou o tipo, trocou a área');
+  assert.equal(await editar({ tipo_acao: 'Família - Divórcio', area_direito: null }), undefined, 'a escolha da pessoa vale');
+  assert.equal(await editar({ area_direito: 'Cível' }), 'Cível', 'mexer só na área não é desfeito');
+  assert.equal(await editar({ tipo_acao: 'Outro' }), 'Cível', 'tipo sem área conhecida não apaga nada');
+});
