@@ -6,6 +6,8 @@ import { ativacaoApi, crmApi, type ConfigAtivacao, type ConfigCrm, type ConfigZa
 import { automacoesApi, type Opcoes } from '../lib/api-automacoes';
 import { Botao, Campo, Blocos } from '../ui/kit';
 import { mensagem } from '../components/fluxos/Modais';
+import { ListasDeDocumentos } from '../components/ListasDeDocumentos';
+import { erroNasListas, limpar } from '../lib/listas-documentos';
 
 const CAIXA = 'k-cartao gap-3';
 const ROTULO_CAMPOS: Array<[string, string, string]> = [
@@ -17,19 +19,11 @@ const ROTULO_CAMPOS: Array<[string, string, string]> = [
   ['email', 'E-mail do cliente (opcional)', 'Vai ao ZapSign junto com o contrato.'],
 ];
 
-// "Trabalhista: RG, CTPS" por linha; "*" vale para todos os tipos
-const listasParaTexto = (l: Record<string, string[]>) => Object.entries(l).map(([tipo, docs]) => `${tipo}: ${docs.join(', ')}`).join('\n');
-const textoParaListas = (t: string) => Object.fromEntries(t.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
-  const i = l.indexOf(':');
-  return [(i < 0 ? '*' : l.slice(0, i)).trim(), (i < 0 ? l : l.slice(i + 1)).split(',').map((x) => x.trim()).filter(Boolean)];
-}));
-
 export function AbaCrmContratos() {
   const [base, setBase] = useState<Opcoes | null>(null);
   const [crm, setCrm] = useState<ConfigCrm | null>(null);
   const [zap, setZap] = useState<ConfigZapsign | null>(null);
   const [ativ, setAtiv] = useState<ConfigAtivacao | null>(null);
-  const [listasTexto, setListasTexto] = useState('');
   const [token, setToken] = useState('');
   const [modelos, setModelos] = useState<Array<{ token: string; nome: string }>>([]);
   const [msg, setMsg] = useState<{ tom: 'ok' | 'erro'; texto: string } | null>(null);
@@ -38,7 +32,7 @@ export function AbaCrmContratos() {
   useEffect(() => {
     automacoesApi.opcoes().then(setBase).catch(() => undefined);
     crmApi.config().then((r) => setCrm(r.config)).catch((e) => setMsg({ tom: 'erro', texto: mensagem(e) }));
-    ativacaoApi.config().then((r) => { setAtiv(r.config); setListasTexto(listasParaTexto(r.config.listas)); }).catch((e) => setMsg({ tom: 'erro', texto: mensagem(e) }));
+    ativacaoApi.config().then((r) => setAtiv(r.config)).catch((e) => setMsg({ tom: 'erro', texto: mensagem(e) }));
     crmApi.zapsign().then((r) => setZap(r.config)).catch((e) => setMsg({ tom: 'erro', texto: mensagem(e) }));
   }, []);
 
@@ -61,8 +55,10 @@ export function AbaCrmContratos() {
   }
   async function salvarAtivacao() {
     if (!ativ) return;
+    const erro = erroNasListas(ativ.listas);
+    if (erro) { setMsg({ tom: 'erro', texto: erro }); return; }
     setMsg(null);
-    try { const r = await ativacaoApi.salvar({ ...ativ, listas: textoParaListas(listasTexto) }); setAtiv(r.config); setListasTexto(listasParaTexto(r.config.listas)); setMsg({ tom: 'ok', texto: 'Ativação salva.' }); } catch (e) { setMsg({ tom: 'erro', texto: mensagem(e) }); }
+    try { setAtiv((await ativacaoApi.salvar({ ...ativ, listas: limpar(ativ.listas) })).config); setMsg({ tom: 'ok', texto: 'Ativação salva.' }); } catch (e) { setMsg({ tom: 'erro', texto: mensagem(e) }); }
   }
   if (!crm || !zap || !base || !ativ) return msg?.texto ? <p className="fx-dica">{msg.texto}</p> : <Blocos linhas={4} />;
   const fluxos = base.fluxos.filter((f) => f.ativo);
@@ -125,10 +121,7 @@ export function AbaCrmContratos() {
           <Campo rotulo="Campo do tipo de ação (ex.: Trabalhista)">{seletorCampo(ativ.campo_tipo_acao || '', (v) => setAtiv({ ...ativ, campo_tipo_acao: v || null }))}</Campo>
           <Campo rotulo="Campo que recebe a lista do que falta (opcional)">{seletorCampo(ativ.campo_documentos || '', (v) => setAtiv({ ...ativ, campo_documentos: v || null }), ['texto_longo', 'texto_curto'])}</Campo>
         </div>
-        <Campo rotulo="Documentos por tipo de ação (uma linha por tipo)">
-          <textarea className="k-textarea" rows={6} value={listasTexto} onChange={(e) => setListasTexto(e.target.value)} placeholder={'*: RG, CPF, Comprovante de residência\nTrabalhista: CTPS, Contracheques'} />
-          <small className="k-campo-dica">Use “*” para o que vale para qualquer tipo; os documentos do tipo escolhido são somados a esses.</small>
-        </Campo>
+        <ListasDeDocumentos listas={ativ.listas} tiposDeAcao={campos.find((c) => c.chave === ativ.campo_tipo_acao)?.opcoes?.lista || []} onMudar={(listas) => setAtiv({ ...ativ, listas })} />
         <div><Botao escuro onClick={() => void salvarAtivacao()}>Salvar Ativação</Botao></div>
       </section>
 
