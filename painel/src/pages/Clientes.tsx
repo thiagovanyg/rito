@@ -3,7 +3,7 @@ import { semaforoPorDias } from '../lib/semaforo';
 import { contem } from '../lib/busca';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
-  Archive, ArrowLeft, ArrowRight, Briefcase, Building2, CalendarClock, Check, Download, FileText, FolderOpen,
+  Archive, ArrowLeft, ArrowRight, Briefcase, Building2, CalendarClock, CalendarDays, Check, Download, FileText, FolderOpen,
   Mail, MapPin, Megaphone, MessageCircle, Pencil, Phone, Plus, Receipt, RotateCcw, ShieldAlert, UserCheck, UserPlus, Users, UserX,
 } from 'lucide-react';
 import {
@@ -475,6 +475,11 @@ function PaginaDoCliente({ id, sessao, onVoltar, onEditar, onAbrirCaso, recarreg
                 <dt><Phone className="w-3.5 h-3.5 inline mr-1.5" />Telefone</dt><dd className="tabular-nums">{c.telefone || '—'}</dd>
                 <dt><Mail className="w-3.5 h-3.5 inline mr-1.5" />E-mail</dt><dd>{c.email || '—'}</dd>
                 <dt><MapPin className="w-3.5 h-3.5 inline mr-1.5" />Endereço</dt><dd>{c.endereco || '—'}</dd>
+                {c.tipo_pessoa === 'PF' && <>
+                  <dt><Users className="w-3.5 h-3.5 inline mr-1.5" />Qualificação</dt><dd>{[c.nacionalidade, c.estado_civil, c.profissao].filter(Boolean).join(', ') || '—'}</dd>
+                  <dt><FileText className="w-3.5 h-3.5 inline mr-1.5" />RG</dt><dd>{c.rg || '—'}</dd>
+                  <dt><CalendarDays className="w-3.5 h-3.5 inline mr-1.5" />Nascimento</dt><dd className="tabular-nums">{c.data_nascimento ? dataBr(c.data_nascimento) : '—'}</dd>
+                </>}
                 <dt><MessageCircle className="w-3.5 h-3.5 inline mr-1.5" />WhatsApp</dt><dd>{c.whatsapp_autorizado ? 'autorizou avisos' : 'não autorizou avisos'}</dd>
               </dl>
               {c.observacoes && <p className="mt-4 text-[13px] k-suave">{c.observacoes}</p>}
@@ -558,6 +563,10 @@ function FormCliente({ cliente, onFechar, onSalvo }: { cliente: Cliente | null; 
   const [tel, setTel] = useState(cliente?.telefone || '');
   const [email, setEmail] = useState(cliente?.email || '');
   const [endereco, setEndereco] = useState(cliente?.endereco || '');
+  const [q, setQ] = useState({
+    nacionalidade: cliente?.nacionalidade || '', estado_civil: cliente?.estado_civil || '', profissao: cliente?.profissao || '',
+    rg: cliente?.rg || '', data_nascimento: cliente?.data_nascimento || '',
+  });
   const [obs, setObs] = useState(cliente?.observacoes || '');
   const [whats, setWhats] = useState(cliente?.whatsapp_autorizado ?? false);
   const [erro, setErro] = useState<string | null>(null);
@@ -570,17 +579,21 @@ function FormCliente({ cliente, onFechar, onSalvo }: { cliente: Cliente | null; 
     if (!documentoValido(doc, tipo)) return setErro(tipo === 'PJ' ? 'CNPJ inválido.' : 'CPF inválido.');
     if (!emailValido(email)) return setErro('E-mail inválido.');
     setSalvando(true);
+    const pessoais = tipo === 'PF' ? {
+      nacionalidade: q.nacionalidade.trim() || null, estado_civil: q.estado_civil.trim() || null, profissao: q.profissao.trim() || null,
+      rg: q.rg.trim() || null, data_nascimento: q.data_nascimento || null,
+    } : {};
     try {
       if (cliente) {
         const r = await clientesApi.atualizar(cliente.id, {
           nome: nome.trim(), tipo_pessoa: tipo, cpf_cnpj: limparDocumento(doc, tipo) || null, telefone: tel.trim() || null,
-          email: email.trim() || null, endereco: endereco.trim() || null, observacoes: obs.trim() || null, whatsapp_autorizado: whats,
+          email: email.trim() || null, endereco: endereco.trim() || null, observacoes: obs.trim() || null, whatsapp_autorizado: whats, ...pessoais,
         });
         await onSalvo(r.cliente, false);
       } else {
         const r = await clientesApi.criar({
           nome: nome.trim(), tipo_pessoa: tipo, cpf_cnpj: limparDocumento(doc, tipo) || undefined, telefone: tel.trim() || undefined,
-          email: email.trim() || undefined, endereco: endereco.trim() || undefined, observacoes: obs.trim() || undefined, whatsapp_autorizado: whats,
+          email: email.trim() || undefined, endereco: endereco.trim() || undefined, observacoes: obs.trim() || undefined, whatsapp_autorizado: whats, ...pessoais,
         });
         await onSalvo(r.cliente, true);
       }
@@ -599,6 +612,13 @@ function FormCliente({ cliente, onFechar, onSalvo }: { cliente: Cliente | null; 
           <Campo rotulo="Telefone"><input className="k-input" value={tel} onChange={(e) => setTel(e.target.value)} placeholder="(11) 90000-0000" /></Campo>
           <Campo rotulo="E-mail"><input className="k-input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></Campo>
           <Campo rotulo="Endereço"><input className="k-input" value={endereco} onChange={(e) => setEndereco(e.target.value)} /></Campo>
+          {tipo === 'PF' && <>
+            <Campo rotulo="Nacionalidade"><input className="k-input" value={q.nacionalidade} onChange={(e) => setQ({ ...q, nacionalidade: e.target.value })} /></Campo>
+            <Campo rotulo="Estado civil"><input className="k-input" value={q.estado_civil} onChange={(e) => setQ({ ...q, estado_civil: e.target.value })} /></Campo>
+            <Campo rotulo="Profissão"><input className="k-input" value={q.profissao} onChange={(e) => setQ({ ...q, profissao: e.target.value })} /></Campo>
+            <Campo rotulo="RG e órgão emissor"><input className="k-input" value={q.rg} onChange={(e) => setQ({ ...q, rg: e.target.value })} /></Campo>
+            <Campo rotulo="Data de nascimento"><input className="k-input" type="date" value={q.data_nascimento} onChange={(e) => setQ({ ...q, data_nascimento: e.target.value })} /></Campo>
+          </>}
         </div>
         <Campo rotulo="Observações (internas)"><textarea className="k-textarea" value={obs} onChange={(e) => setObs(e.target.value)} /></Campo>
         <label className="flex items-center gap-2 text-[13.5px]"><input type="checkbox" checked={whats} onChange={(e) => setWhats(e.target.checked)} /> O cliente autorizou receber avisos pelo WhatsApp</label>

@@ -27,6 +27,7 @@ export const ROTULOS_CAMPOS: Record<string, string> = {
   'advogado.oab': 'OAB do advogado',
   'parte_contraria': 'Parte contrária',
   'valor_causa': 'Valor da causa',
+  'caso.relato': 'Relato do atendimento',
   'data': 'Data',
   'data_extenso': 'Data por extenso',
 };

@@ -6,6 +6,7 @@
 import { linha, linhas, query } from './db.js';
 import { falha } from './http.js';
 import { cnpjValido, cpfValido } from './sigilo.js';
+import { dataValida } from './datas.js';
 
 export async function lerConfigAtivacao() {
   const c = await linha('SELECT * FROM ativacao_config');
@@ -62,6 +63,22 @@ export function pessoaDoCartao(valores, cfg) {
 }
 
 /**
+ * Qualificação que o cartão traz (campos do modelo do escritório, pela chave). Endereço sem a rua não é montado: sairia
+ * pela metade na petição. Empresa só leva o endereço.
+ */
+export function qualificacaoDoCartao(v, tipoPessoa) {
+  const de = (chave, max = 100) => textoDe(v[chave]).slice(0, max) || null;
+  const cep = soDigitos(v.cep);
+  const cidade = [de('cidade'), de('uf')].filter(Boolean).join('/');
+  const endereco = de('endereco', 200) && [de('endereco', 200), de('numero_complemento'), de('bairro'), cidade,
+    cep.length === 8 ? `CEP ${cep.slice(0, 5)}-${cep.slice(5)}` : null].filter(Boolean).join(', ').slice(0, 400);
+  if (tipoPessoa === 'PJ') return { endereco };
+  const nascimento = de('data_nascimento');
+  return { endereco, nacionalidade: de('nacionalidade'), estado_civil: de('estado_civil'), profissao: de('profissao'), rg: de('rg'),
+    data_nascimento: dataValida(nascimento) ? nascimento : null };
+}
+
+/**
  * Cadastra ou atualiza o cliente do cartão e abre o caso. Reaproveita o cliente que já tem o mesmo CPF/CNPJ (ou o que o
  * cartão já tem ligado). Não apaga nada: só preenche o que está vazio na ficha. Devolve o que aconteceu.
  */
@@ -87,6 +104,14 @@ export async function cadastrarClienteDoCartao(card, cfg) {
       ON CONFLICT (conta_id, cpf_cnpj) DO NOTHING RETURNING *`, [nome, tipoPessoa, doc || null, telefone, email, card.responsavel_id || null]);
     criadoCliente = !!cliente;
     if (!cliente) cliente = await linha('SELECT * FROM clientes WHERE cpf_cnpj = $1', [doc]);
+  }
+  // só quando a ficha é da mesma pessoa do cartão: um cliente escolhido à mão pode ter outro CPF
+  if (criadoCliente || (doc && cliente.cpf_cnpj === doc)) {
+    const q = Object.entries(qualificacaoDoCartao(v, tipoPessoa)).filter(([, x]) => x);
+    if (q.length) {
+      cliente = await linha(`UPDATE clientes SET ${q.map(([k], i) => `${k} = COALESCE(${k}, $${i + 2})`).join(', ')}, atualizado_em = now()
+        WHERE id = $1 RETURNING *`, [cliente.id, ...q.map(([, x]) => x)]);
+    }
   }
 
   let caso = card.caso_id ? await linha('SELECT * FROM casos WHERE id = $1', [card.caso_id]) : null;

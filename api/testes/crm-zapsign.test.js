@@ -570,3 +570,41 @@ test('Ativação: o campo "Cliente" do formulário é preenchido junto e não pr
   const escolhido = await ativar({ tipo_de_cliente: 'Pessoa Física', [cliente.chave]: outro.id });
   assert.deepEqual([escolhido.cliente_id, escolhido.valores[cliente.chave]], [outro.id, outro.id]);
 });
+
+test('Ativação: a qualificação do cartão completa a ficha, sem trocar o que já estava nem misturar pessoas', async () => {
+  const quadro = (await ok(A, 'POST', '/api/fluxos', { nome: 'Ativação com qualificação' })).fluxo.id;
+  const inicio = (await ok(A, 'POST', `/api/fluxos/${quadro}/fases`, { nome: 'Fechado' })).fase.id;
+  const destino = (await ok(A, 'POST', `/api/fluxos/${quadro}/fases`, { nome: 'Ativar' })).fase.id;
+  for (const chave of ['nacionalidade', 'estado_civil', 'profissao', 'rg', 'cep', 'endereco', 'numero_complemento', 'bairro', 'cidade', 'uf']) {
+    await ok(A, 'POST', '/api/fluxo-campos', { rotulo: chave, chave, tipo: 'texto_curto' });
+  }
+  await ok(A, 'POST', '/api/fluxo-campos', { rotulo: 'Nascimento', chave: 'data_nascimento', tipo: 'data' });
+  await ok(A, 'POST', '/api/automacoes', { fluxo_id: quadro, nome: 'Cadastrar', ativa: true, gatilho: { tipo: 'entrou_fase', fase_id: destino }, acoes: [{ tipo: 'ativar_cliente' }] });
+  const ativar = async (valores, extra = {}) => {
+    const { card } = await ok(A, 'POST', `/api/fluxos/${quadro}/cards`, { titulo: 'Qualificada Fictícia', fase_id: inicio, valores, ...extra });
+    await ok(A, 'POST', `/api/cards/${card.id}/mover`, { fase_id: destino }, 200);
+    await rodar();
+    return (await ok(A, 'GET', `/api/clientes/${(await cartao(card.id)).cliente_id}`)).cliente;
+  };
+  const dados = { nacionalidade: 'brasileira', estado_civil: 'solteira', profissao: 'aposentada', rg: '0000000-0 SSP/AM', data_nascimento: '1955-05-10',
+    cep: '69005010', endereco: 'Rua do Exemplo', numero_complemento: '100, casa A', bairro: 'Centro', cidade: 'Manaus', uf: 'AM' };
+  const c = await ativar({ tipo_de_cliente: 'Pessoa Física', cpf: '12345678909', ...dados });
+  assert.deepEqual([c.nacionalidade, c.estado_civil, c.profissao, c.rg, c.data_nascimento], ['brasileira', 'solteira', 'aposentada', '0000000-0 SSP/AM', '1955-05-10']);
+  assert.equal(c.endereco, 'Rua do Exemplo, 100, casa A, Centro, Manaus/AM, CEP 69005-010');
+
+  // segundo caso da mesma pessoa: completa o que falta, não troca o que a equipe já tem na ficha
+  await ok(A, 'PATCH', `/api/clientes/${c.id}`, { profissao: null, estado_civil: 'casada' }, 200);
+  const de2 = await ativar({ tipo_de_cliente: 'Pessoa Física', cpf: '12345678909', ...dados, profissao: 'costureira', estado_civil: 'viúva' });
+  assert.deepEqual([de2.id, de2.profissao, de2.estado_civil], [c.id, 'costureira', 'casada']);
+
+  // cliente escolhido à mão com outro CPF não recebe a qualificação do cartão; empresa só recebe o endereço
+  const outro = (await ok(A, 'POST', '/api/clientes', { nome: 'Outra Pessoa Fictícia', cpf_cnpj: '98765432100' })).cliente;
+  assert.equal((await ativar({ tipo_de_cliente: 'Pessoa Física', cpf: '12345678909', ...dados }, { cliente_id: outro.id })).rg, null);
+  const pj = await ativar({ tipo_de_cliente: 'Pessoa Jurídica', cnpj_do_lead: '19131243000197', ...dados });
+  assert.deepEqual([pj.tipo_pessoa, pj.estado_civil, pj.endereco?.startsWith('Rua do Exemplo')], ['PJ', null, true]);
+
+  // LGPD: a anonimização leva a qualificação junto
+  await ok(A, 'POST', `/api/clientes/${c.id}/anonimizar`, { confirmar: true }, 200);
+  const [anon] = await sql('SELECT nacionalidade, estado_civil, profissao, rg, data_nascimento, endereco FROM clientes WHERE id = $1', [c.id]);
+  assert.ok(Object.values(anon).every((x) => x === null));
+});

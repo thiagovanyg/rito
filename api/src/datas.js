@@ -93,6 +93,20 @@ export function temExpediente(s, extras = new Set(), calendario = null) {
   return !emRecessoForense(s);
 }
 
+// Dia de trabalho do ESCRITÓRIO (tarefa interna e compromisso): o recesso e a suspensão do art. 220 não contam aqui,
+// porque suspendem prazo processual, e não o trabalho. Os dias em que o escritório fecha ficam em ajustes.feriados.
+export function diaDeTrabalho(s, extras = new Set()) {
+  const dow = paraData(s).getUTCDay();
+  return dow !== 0 && dow !== 6 && !feriadosNacionais(Number(s.slice(0, 4))).has(s) && !extras.has(s);
+}
+/** Vencimento de tarefa interna: `dias` dias de trabalho depois de `inicio`. Nunca use para prazo processual. */
+export function somarDiasDeTrabalho(inicio, dias, feriados = []) {
+  const extras = new Set(feriados);
+  let d = inicio;
+  for (let contados = 0; contados < dias;) { d = somarDias(d, 1); if (diaDeTrabalho(d, extras)) contados++; }
+  return d;
+}
+
 // Vencimento de um prazo que começa a correr a partir de `inicio` (data da intimação/publicação).
 // Em dias corridos, { suspenderRecesso: true } aplica o art. 220 do CPC (curso suspenso de 20/12 a 20/01) para prazos
 // processuais. O padrão é NÃO suspender: prazo material, decadencial ou penal em dias corridos corre no recesso, e

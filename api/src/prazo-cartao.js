@@ -28,7 +28,7 @@ import { ehAdvogado, ehJuridico } from './auth.js';
 import { linha } from './db.js';
 import { falha } from './http.js';
 import { lerAjustes } from './ajustes.js';
-import { feriadosNacionais, hoje, somarDias } from './datas.js';
+import { diaDeTrabalho, hoje, somarDias } from './datas.js';
 
 /** Quem confere prazo: advogado, responsável ou assistente jurídico, clicando com o próprio login (nunca por token). */
 export const podeConferirPrazo = (u) => ehAdvogado(u) && !u.via_token;
@@ -141,9 +141,8 @@ export async function espelharPrazoFatal(antes, colunas, { automacao = false } =
  */
 export async function vencimentoAntesDe(base, dias = DIAS_ANTES_DO_FATAL) {
   const feriados = new Set((await lerAjustes()).feriados);
-  const folga = (d) => [0, 6].includes(new Date(`${d}T12:00:00Z`).getUTCDay()) || feriadosNacionais(Number(d.slice(0, 4))).has(d) || feriados.has(d);
   let d = somarDias(base, -dias);
-  while (folga(d)) d = somarDias(d, -1);
+  while (!diaDeTrabalho(d, feriados)) d = somarDias(d, -1);
   return d < hoje() ? hoje() : d;
 }
 

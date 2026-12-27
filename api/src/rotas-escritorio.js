@@ -45,10 +45,11 @@ async function corpoCliente(c, u, parcial = false) {
   if (!parcial || c.nome !== undefined) out.nome = texto(c.nome, { campo: 'o nome', max: 200, obrigatorio: true });
   if (tipo !== undefined && tipo !== null) out.tipo_pessoa = tipo;
   if (c.cpf_cnpj !== undefined) out.cpf_cnpj = documento(c.cpf_cnpj, tipo || c.tipo_atual || 'PF');
-  for (const [k, max] of [['telefone', 30], ['email', 200], ['endereco', 400], ['observacoes', 5000]]) {
+  for (const [k, max] of [['telefone', 30], ['email', 200], ['endereco', 400], ['observacoes', 5000], ['nacionalidade', 100], ['estado_civil', 100], ['profissao', 100], ['rg', 100]]) {
     if (c[k] !== undefined) out[k] = texto(c[k], { campo: k, max });
   }
   if (c.responsavel_id !== undefined) out.responsavel_id = await exigirMembro(inteiro(c.responsavel_id, { campo: 'responsável' }), u.conta_id);
+  if (c.data_nascimento !== undefined) out.data_nascimento = data(c.data_nascimento, { campo: 'a data de nascimento' });
   if (c.ativo !== undefined) out.ativo = booleano(c.ativo, true);
   if (c.whatsapp_autorizado !== undefined) {
     // LGPD: marque só depois de o cliente aceitar receber mensagens pelo WhatsApp

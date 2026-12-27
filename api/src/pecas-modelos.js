@@ -3,7 +3,7 @@
 //
 // Campos: escritorio.nome · escritorio.cidade · data · data_extenso · advogado.nome · advogado.oab
 //         cliente.nome · cliente.documento · cliente.endereco · cliente.qualificacao
-//         processo.numero · processo.vara · processo.classe · processo.tribunal · parte_contraria · valor_causa
+//         processo.numero · processo.vara · processo.classe · processo.tribunal · parte_contraria · valor_causa · caso.relato (os três vêm do cartão)
 
 const t = (x, extra = {}) => ({ x, ...extra });
 const p = (...c) => ({ t: 'p', c: c.map((x) => (typeof x === 'string' ? t(x) : x)) });
@@ -35,7 +35,8 @@ export const MODELOS_PADRAO = [
       pAlinhado('centro', t('AÇÃO [NOME DA AÇÃO]', { n: true })),
       p('em face de ', t('{{parte_contraria}}', { n: true }), ', [qualificação da parte contrária], pelos fatos e fundamentos a seguir expostos.'),
       titulo('Dos fatos'),
-      p('[Narre os fatos em ordem cronológica, com datas e documentos que os comprovam.]'),
+      p('[Narre os fatos em ordem cronológica, com datas e documentos que os comprovam. Abaixo, se houver, o relato do atendimento: reescreva antes de aprovar.]'),
+      p('{{caso.relato}}'),
       titulo('Do direito'),
       p('[Fundamente o pedido na lei e na jurisprudência.]'),
       citacao('[Cole aqui a citação com mais de três linhas: o Rito aplica sozinho o recuo de 4 cm, a fonte menor e o espaçamento simples (ABNT NBR 10520).]'),

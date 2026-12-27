@@ -174,6 +174,11 @@ export interface Cliente {
   telefone: string | null;
   email: string | null;
   endereco?: string | null;
+  nacionalidade?: string | null;
+  estado_civil?: string | null;
+  profissao?: string | null;
+  rg?: string | null;
+  data_nascimento?: string | null;
   observacoes?: string | null;
   responsavel_id: number | null;
   ativo: boolean;
@@ -702,7 +707,7 @@ export const clientesApi = {
     endereco?: string;
     observacoes?: string;
     whatsapp_autorizado?: boolean;
-  }) => api<{ cliente: Cliente }>('/api/clientes', { method: 'POST', body: dados }),
+  } & Partial<Pick<Cliente, 'nacionalidade' | 'estado_civil' | 'profissao' | 'rg' | 'data_nascimento'>>) => api<{ cliente: Cliente }>('/api/clientes', { method: 'POST', body: dados }),
   ficha: (id: number) => api<FichaCliente>(`/api/clientes/${id}`),
   atualizar: (id: number, dados: Partial<Cliente>) =>
     api<{ cliente: Cliente }>(`/api/clientes/${id}`, { method: 'PATCH', body: dados }),

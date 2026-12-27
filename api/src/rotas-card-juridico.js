@@ -66,7 +66,7 @@ export async function rotasCardJuridico(req, caminho, corpo, u, params) {
       exigirModulo(u, 'pecas', 'criar', 'Peças e petições');
       const [, nova] = await rotasPecas({ method: 'POST', headers: req.headers, socket: req.socket }, '/api/pecas',
         { modelo: corpo.modelo, titulo: texto(corpo.titulo, { campo: 'o título', max: 200 }) || card.titulo.slice(0, 200),
-          tipo: corpo.tipo, processo_id: card.processo_id, cliente_id: card.cliente_id }, u, new URLSearchParams());
+          tipo: corpo.tipo, processo_id: card.processo_id, cliente_id: card.cliente_id }, u, new URLSearchParams(), { cardId: card.id });
       pecaId = nova.peca.id;
       await query('UPDATE pecas SET card_id = $2 WHERE id = $1', [pecaId, card.id]);
     }
@@ -113,7 +113,9 @@ export async function rotasCardJuridico(req, caminho, corpo, u, params) {
       processoId = novo.processo.id;
       aviso = novo.aviso;
     }
-    const valorBruto = corpo.valor_causa ?? v.valor_causa;
+    // no cartão, campo de R$ fica em centavos; no processo, em reais
+    const emCentavos = await linha("SELECT 1 FROM fluxo_campos WHERE chave = 'valor_causa' AND tipo = 'moeda'");
+    const valorBruto = corpo.valor_causa ?? (emCentavos && v.valor_causa ? v.valor_causa / 100 : v.valor_causa);
     const valor = valorBruto === undefined || valorBruto === null || valorBruto === '' ? null : Number(valorBruto);
     if (valor !== null && !(valor >= 0 && valor < 1e13)) falha(400, 'Valor da causa inválido.');
     await query(`UPDATE processos SET orgao_julgador = coalesce($2, orgao_julgador), area = coalesce($3, area),

@@ -11,7 +11,7 @@
 import crypto from 'node:crypto';
 import { fusoAtual, banco, comConta, ctx, foraDoContexto, linha, linhas, query, transacao } from './db.js';
 import { data, falha } from './http.js';
-import { calcularVencimento, hoje, dataValida } from './datas.js';
+import { somarDiasDeTrabalho, hoje, dataValida } from './datas.js';
 import { lerAjustes } from './ajustes.js';
 import { decifrar, CONTEXTO } from './segredos.js';
 import { assinar, postar, validarUrl } from './webhooks.js';
@@ -316,7 +316,8 @@ async function ligarAoCartao(card, tipo, rotulo, id, [de, para], amb, au, mudanc
   for (const dados of linhas) await registrar(mudancas, card, 'campo', au.id, { de, para, dados });
 }
 
-const diaUtilDaqui = async (dias) => (dias === 0 ? hoje() : calcularVencimento(hoje(), dias, { feriados: (await lerAjustes()).feriados }));
+// tarefa e compromisso internos: o recesso forense não conta (ver somarDiasDeTrabalho)
+const diaUtilDaqui = async (dias) => somarDiasDeTrabalho(hoje(), dias, (await lerAjustes()).feriados);
 
 const PASSOS = {
   async mover(a, amb, au) {

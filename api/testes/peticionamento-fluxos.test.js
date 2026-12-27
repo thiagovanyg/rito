@@ -179,6 +179,39 @@ test('cadastrar o processo a partir do cartão liga cartão, processo e peça', 
   assert.equal((await ok(A, 'GET', `/api/pecas/${ctx.peca}`)).peca.processo_id, r.corpo.processo_id);
 });
 
+test('petição criada pelo cartão usa a qualificação, a parte contrária, o relato e o valor da causa', async () => {
+  for (const [chave, tipo] of [['parte_contraria', 'texto_curto'], ['relato_fatos', 'texto_longo'], ['valor_causa', 'moeda']]) {
+    await ok(A, 'POST', '/api/fluxo-campos', { rotulo: chave, chave, tipo });
+  }
+  const cliente = (await ok(A, 'POST', '/api/clientes', { nome: 'Joana Exemplo', cpf_cnpj: '11144477735', endereco: 'Rua do Exemplo, 100, Manaus/AM',
+    nacionalidade: 'Brasileira', estado_civil: 'solteira', profissao: 'aposentada', rg: '0000000-0 SSP/AM' })).cliente.id;
+  const novo = async (valores) => (await ok(A, 'POST', `/api/fluxos/${ctx.fluxo}/cards`, { titulo: 'Caso com dados', cliente_id: cliente, valores })).card.id;
+  const criar = async (card) => {
+    const { peca_id: id } = await ok(A, 'POST', `/api/cards/${card}/pecas`, { modelo: 'padrao:inicial' });
+    const r = await ok(A, 'GET', `/api/pecas/${id}`);
+    return { ...r, texto: r.peca.conteudo.blocos.map((b) => (b.c || []).map((t) => t.x).join('')).join('\n') };
+  };
+  const card = await novo({ parte_contraria: 'Banco Fictício S.A.', relato_fatos: 'Descontos desde março.', valor_causa: 1234550 });
+  const cheia = await criar(card);
+  assert.match(cheia.texto, /JOANA EXEMPLO, brasileira, solteira, aposentada, portador\(a\) do RG nº 0000000-0 SSP\/AM, inscrito\(a\) no CPF sob o nº 111\.444\.777-35, residente e domiciliado\(a\) em Rua do Exemplo/);
+  assert.match(cheia.texto, /em face de BANCO FICTÍCIO S\.A\./);
+  assert.match(cheia.texto, /Descontos desde março\./);
+  assert.match(cheia.texto, /R\$ 12\.345,50/);
+  assert.ok(!cheia.pendentes.some((p) => ['parte_contraria', 'valor_causa', 'caso.relato'].includes(p)));
+
+  // sem os dados no cartão: a parte contrária fica marcada para preencher e o relato não vira pendência
+  const vazia = await criar(await novo({}));
+  assert.ok(vazia.pendentes.includes('parte_contraria') && !vazia.pendentes.includes('caso.relato'));
+
+  // o número do cartão não entra pelo corpo do pedido
+  const avulsa = await ok(A, 'POST', '/api/pecas', { modelo: 'padrao:inicial', cliente_id: cliente, card_id: card, cardId: card });
+  assert.ok(avulsa.pendentes.includes('parte_contraria'));
+
+  // valor da causa do cartão (centavos) chega em reais ao processo
+  const r = await ok(A, 'POST', `/api/cards/${card}/processo`, { numero_cnj: '0000001-57.2024.8.04.0001' }, 200);
+  assert.equal((await comoDono('SELECT valor_causa::text AS v FROM processos WHERE id = $1', [r.processo_id]))[0].v, '12345.50');
+});
+
 test('auditoria de quem gerou, editou, aprovou e protocolou; e o outro escritório não alcança nada', async () => {
   const aud = await comoDono("SELECT acao FROM auditoria WHERE acao LIKE 'peca.%'");
   for (const a of ['peca.gerar', 'peca.editar', 'peca.aprovar', 'peca.protocolar_por_fora']) assert.ok(aud.some((x) => x.acao === a), a);

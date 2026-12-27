@@ -6,7 +6,7 @@ process.env.DJEN_INTERVALO_MS = '0';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { lerNumeroCnj, indiceDataJud, digitoVerificador } from '../src/cnj.js';
-import { calcularVencimento, feriadosNacionais, motivoNaoUtil } from '../src/datas.js';
+import { calcularVencimento, feriadosNacionais, motivoNaoUtil, somarDiasDeTrabalho } from '../src/datas.js';
 import { classificar, sugerirPrazo, impressao } from '../src/movimentos.js';
 import { ordenarRadar, classificarItem } from '../src/urgencia.js';
 import { normalizar } from '../src/datajud.js';
@@ -264,4 +264,12 @@ test('jurimetria: concentração devolve topo anônimo e a parcela do topo, sem 
   assert.ok(!JSON.stringify(c).toLowerCase().includes('cliente'), 'não traz identificação');
   const vazio = concentracaoTop([]);
   assert.deepEqual([vazio.entidades, vazio.total, vazio.top.length, vazio.parcela_top], [0, 0, 0, 0]);
+});
+
+test('tarefa interna conta dias de trabalho do escritório: o recesso não empurra, feriado e fim de semana sim', () => {
+  assert.equal(somarDiasDeTrabalho('2026-12-27', 2), '2026-12-29'); // domingo no recesso: antes ia para 22/01
+  assert.equal(somarDiasDeTrabalho('2026-12-31', 1), '2027-01-04'); // 01/01 e o fim de semana
+  assert.equal(somarDiasDeTrabalho('2026-12-28', 1, ['2026-12-29']), '2026-12-30'); // dia em que o escritório fecha
+  assert.equal(somarDiasDeTrabalho('2026-12-27', 0), '2026-12-27');
+  assert.equal(calcularVencimento('2026-12-27', 2), '2027-01-22', 'o prazo processual continua suspenso');
 });

@@ -9,6 +9,7 @@ import { extrairCitacoes } from './legislacao-citacoes.js';
 import { validarDoc, camposPendentes, preencherCampos, dataExtenso, formatarDocumento, gerarDocx, mesclarConfig, validarConfig, CONFIG_PADRAO, FONTES } from './pecas-doc.js';
 import { MODELOS_PADRAO } from './pecas-modelos.js';
 import { importarArquivo } from './pecas-importar.js';
+import { escondeValores } from './fluxos.js';
 
 // resposta em arquivo (o servidor envia os bytes em vez de JSON)
 export const ARQUIVO = Symbol.for('rito.arquivo');
@@ -20,8 +21,25 @@ const INTERVALO_VERSAO_MIN = 5; // guarda uma versão a cada 5 min de edição (
 
 export const lerConfigPecas = async () => mesclarConfig((await linha('SELECT dados FROM pecas_config'))?.dados || {});
 
-// valores dos campos {{...}} a partir do escritório, de quem está escrevendo, do cliente e do processo
-export async function valoresDosCampos(u, { processoId, clienteId } = {}) {
+// o que a peça aproveita do cartão de onde nasceu; quem não vê o cartão (ou os valores em R$) não recebe nada dele
+async function valoresDoCartao(u, cardId) {
+  if (!cardId) return {};
+  const { buscarCard } = await import('./rotas-fluxos.js'); // na hora: evita importação circular
+  const card = await buscarCard(cardId, u).catch((e) => { if (e.status === 404) return null; throw e; });
+  if (!card) return {};
+  const v = card.valores || {};
+  const simples = (x) => (typeof x === 'string' ? x.trim() : '');
+  const moeda = await linha("SELECT 1 FROM fluxo_campos WHERE chave = 'valor_causa' AND tipo = 'moeda'"); // guardada em centavos
+  const causa = moeda && Number.isInteger(v.valor_causa) && !escondeValores(u)
+    ? (v.valor_causa / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : null;
+  return { parte_contraria: simples(v.parte_contraria).toUpperCase(), valor_causa: causa, 'caso.relato': simples(v.relato_fatos) };
+}
+
+// parágrafo só com {{caso.relato}} e cartão sem relato (ou peça sem cartão): sai, em vez de ficar pendente
+const semRelatoVazio = (doc) => ({ ...doc, blocos: doc.blocos.filter((b) => !(b.c?.length === 1 && b.c[0].x.trim() === '{{caso.relato}}')) });
+
+// valores dos campos {{...}} a partir do escritório, de quem está escrevendo, do cliente, do processo e do cartão
+export async function valoresDosCampos(u, { processoId, clienteId, cardId } = {}) {
   const cfg = await lerConfigPecas();
   const conta = await linha('SELECT nome FROM contas WHERE id = conta_atual()');
   // o assistente jurídico não é advogado: a peça que ele gera leva o nome e a OAB do responsável, não os dele
@@ -29,25 +47,29 @@ export async function valoresDosCampos(u, { processoId, clienteId } = {}) {
     ? await linha("SELECT nome, oab FROM usuarios WHERE papel = 'dono' AND ativo ORDER BY id LIMIT 1")
     : await linha('SELECT nome, oab FROM usuarios WHERE id = $1', [u.id]);
   const p = processoId ? await linha('SELECT numero_cnj, orgao_julgador, classe, tribunal FROM processos WHERE id = $1', [processoId]) : null;
-  let c = clienteId ? await linha('SELECT nome, tipo_pessoa, cpf_cnpj, endereco FROM clientes WHERE id = $1', [clienteId]) : null;
+  let c = clienteId ? await linha('SELECT nome, tipo_pessoa, cpf_cnpj, endereco, nacionalidade, estado_civil, profissao, rg FROM clientes WHERE id = $1', [clienteId]) : null;
   if (!c && processoId) {
-    c = await linha(`SELECT c.nome, c.tipo_pessoa, c.cpf_cnpj, c.endereco FROM clientes c JOIN processo_clientes pc ON pc.cliente_id = c.id
+    c = await linha(`SELECT c.nome, c.tipo_pessoa, c.cpf_cnpj, c.endereco, c.nacionalidade, c.estado_civil, c.profissao, c.rg FROM clientes c JOIN processo_clientes pc ON pc.cliente_id = c.id
       WHERE pc.processo_id = $1 ORDER BY c.id LIMIT 1`, [processoId]);
   }
   let qualificacao = null;
   if (c) {
     const doc = c.cpf_cnpj ? (c.tipo_pessoa === 'PJ' ? `, pessoa jurídica inscrita no CNPJ sob o nº ${formatarDocumento(c.cpf_cnpj)}` : `, inscrito(a) no CPF sob o nº ${formatarDocumento(c.cpf_cnpj)}`) : '';
     const end = c.endereco ? (c.tipo_pessoa === 'PJ' ? `, com sede em ${c.endereco}` : `, residente e domiciliado(a) em ${c.endereco}`) : '';
-    qualificacao = `${c.nome.toUpperCase()}${doc}${end}`;
+    const minuscula = (x) => x.charAt(0).toLowerCase() + x.slice(1);
+    const pessoa = c.tipo_pessoa === 'PJ' ? '' : [...[c.nacionalidade, c.estado_civil, c.profissao].filter(Boolean).map(minuscula),
+      c.rg && `portador(a) do RG nº ${c.rg}`].filter(Boolean).map((x) => `, ${x}`).join('');
+    qualificacao = `${c.nome.toUpperCase()}${pessoa}${doc}${end}`;
   }
   const v = {
     'escritorio.nome': conta?.nome, 'escritorio.cidade': cfg.cidade || null,
     data: new Date().toLocaleDateString('pt-BR', { timeZone: fusoAtual() }), data_extenso: dataExtenso(),
-    'advogado.nome': eu?.nome, 'advogado.oab': eu?.oab,
+    'advogado.nome': eu?.nome, 'advogado.oab': eu?.oab?.replace(/^\s*OAB\s*[/-]?\s*/i, ''), // os modelos já escrevem "OAB"
     'cliente.nome': c?.nome?.toUpperCase(), 'cliente.documento': c?.cpf_cnpj ? formatarDocumento(c.cpf_cnpj) : null,
     'cliente.endereco': c?.endereco, 'cliente.qualificacao': qualificacao,
     'processo.numero': p?.numero_cnj, 'processo.vara': p?.orgao_julgador ? p.orgao_julgador.toUpperCase() : null,
     'processo.classe': p?.classe, 'processo.tribunal': p?.tribunal?.toUpperCase(),
+    ...(await valoresDoCartao(u, cardId)),
   };
   return Object.fromEntries(Object.entries(v).filter(([, x]) => x));
 }
@@ -131,7 +153,8 @@ async function salvar(peca, novo, u) {
   return salva;
 }
 
-export async function rotasPecas(req, caminho, corpo, u, params) {
+// cardId vem só de dentro do sistema (rotas-card-juridico.js, que já conferiu quem vê o cartão), nunca do corpo do pedido
+export async function rotasPecas(req, caminho, corpo, u, params, { cardId = null } = {}) {
   if (!caminho.startsWith('/api/pecas')) return null;
   exigirJuridico(u);
   const m = req.method;
@@ -221,7 +244,7 @@ export async function rotasPecas(req, caminho, corpo, u, params) {
     const clienteId = inteiro(corpo.cliente_id, { campo: 'cliente' });
     await exigirVinculos(processoId, clienteId);
     const modelo = corpo.modelo ? await modeloPorId(corpo.modelo) : { nome: 'Peça em branco', tipo: 'peticao', conteudo: { versao: 1, blocos: [{ t: 'p', c: [] }] }, modelo_id: null };
-    const conteudo = preencherCampos(validarDoc(modelo.conteudo), await valoresDosCampos(u, { processoId, clienteId }));
+    const conteudo = semRelatoVazio(preencherCampos(validarDoc(modelo.conteudo), await valoresDosCampos(u, { processoId, clienteId, cardId })));
     const pc = await linha(`INSERT INTO pecas (titulo, tipo, processo_id, cliente_id, modelo_id, conteudo, criado_por, atualizado_por)
       VALUES ($1, $2, $3, $4, $5, $6, $7, $7) RETURNING id`,
     [texto(corpo.titulo, { campo: 'o título', max: 200 }) || modelo.nome, opcao(corpo.tipo, TIPOS, { campo: 'tipo', padrao: modelo.tipo }),
@@ -303,7 +326,7 @@ export async function rotasPecas(req, caminho, corpo, u, params) {
     // preencher de novo os campos {{...}} com os dados atuais (ex.: o processo foi sincronizado e agora tem a vara)
     if (sub === 'preencher' && m === 'POST') {
       if (inteiro(corpo.versao, { campo: 'versão', obrigatorio: true }) !== peca.versao) falha(409, 'Esta peça mudou. Recarregue antes de preencher.', { versao_atual: peca.versao });
-      const conteudo = preencherCampos(peca.conteudo, await valoresDosCampos(u, { processoId: peca.processo_id, clienteId: peca.cliente_id }));
+      const conteudo = preencherCampos(peca.conteudo, await valoresDosCampos(u, { processoId: peca.processo_id, clienteId: peca.cliente_id, cardId: peca.card_id }));
       const salva = await salvar(peca, { conteudo }, u);
       if (!salva) falha(409, 'Esta peça mudou. Recarregue antes de preencher.');
       return [200, { peca: salva, versao: salva.versao, pendentes: camposPendentes(salva.conteudo) }];
