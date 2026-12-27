@@ -1526,3 +1526,10 @@ button.k-rank-nome:hover { text-decoration-color: currentColor; }
   /* escrevendo: as ações da conversa se recolhem para o campo e o Enviar caberem; voltam quando o teclado fecha */
   .k-tela-conversa:has(textarea:focus) :is(.k-wa-acoes, .k-wa-resumo) { display: none; }
 }
+
+/* Painel de contratos: número com a barra ao lado, nas cores das séries do gráfico */
+.pc-barra { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: center; gap: 8px; min-width: 90px; }
+.pc-barra b { font-weight: 500; }
+.pc-barra i { display: block; height: 6px; border-radius: 3px; background: var(--sl-tinta); }
+.pc-barra i[data-serie='novas'] { background: var(--sem-verde); }
+.pc-barra i[data-serie='outras'] { background: var(--k-grafite-claro); }

@@ -2,7 +2,7 @@
 // cadastro do processo a partir do cartão. A API decide quem pode o quê; aqui só se escondem botões inúteis.
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { api, cargoPode, type SessaoRito } from '../../lib/api';
-import { Botao, Campo, Pilula, Blocos } from '../../ui/kit';
+import { Botao, Campo, dataBr, Pilula, Blocos } from '../../ui/kit';
 import { corDaPeca, TOM_DA_COR } from '../../lib/semaforo';
 import { mensagem } from './Modais';
 import { dataDoMomento } from '../../lib/format';
@@ -10,7 +10,7 @@ import { dataDoMomento } from '../../lib/format';
 interface PecaDoCard { id: number; titulo: string; situacao: string; aprovada: boolean; aprovada_por: string | null; aprovada_em: string | null }
 interface Resumo {
   pecas: PecaDoCard[];
-  protocolos: Array<{ id: number; origem: 'rito' | 'fora'; numero: string; por: string | null; criado_em: string }>;
+  protocolos: Array<{ id: number; origem: 'rito' | 'fora'; numero: string; por: string | null; criado_em: string; data_protocolo: string | null; acao_nova: boolean }>;
   anexos: Array<{ id: number; titulo: string }>;
   processo_id: number | null;
 }
@@ -23,7 +23,8 @@ export function CardJuridico({ cardId, sessao, numeroProcesso, onMudou }: {
   const [dados, setDados] = useState<Resumo | null>(null);
   const [modelos, setModelos] = useState<Array<{ id: number | string; nome: string }>>([]);
   const [modelo, setModelo] = useState('');
-  const [protocolo, setProtocolo] = useState({ numero: '', anexo_id: 0 });
+  const [protocolo, setProtocolo] = useState({ numero: '', anexo_id: 0, data_protocolo: '' });
+  const [acaoNova, setAcaoNova] = useState<boolean | null>(null); // null = o palpite: sem processo ligado, abre um
   const [numero, setNumero] = useState(numeroProcesso);
   const [erro, setErro] = useState('');
   const [aviso, setAviso] = useState('');
@@ -79,18 +80,25 @@ export function CardJuridico({ cardId, sessao, numeroProcesso, onMudou }: {
       <h3>Protocolo</h3>
       {dados.protocolos.map((p) => (
         <div key={p.id} className="fx-item">
-          <div>{p.numero}<small>{p.origem === 'rito' ? 'protocolado pelo Rito' : 'protocolado por fora'}{p.por ? ` por ${p.por}` : ''} em {dataDoMomento(p.criado_em)}</small></div>
+          <div>{p.numero}<small>{p.origem === 'rito' ? 'protocolado pelo Rito' : 'protocolado por fora'}{p.por ? ` por ${p.por}` : ''} em {p.data_protocolo ? dataBr(p.data_protocolo) : dataDoMomento(p.criado_em)} · {p.acao_nova ? 'ação nova' : 'petição em processo existente'}</small></div>
           <Pilula tom="ok">Protocolado</Pilula>
         </div>
       ))}
       {!dados.protocolos.length && <p className="fx-dica">Para protocolar pelo Rito, abra o processo, use “Peticionar” e escolha ali a peça deste cartão. Se o protocolo foi feito fora, registre aqui.</p>}
       {advogado && pode('pecas', 'criar') && (
-        <form className="fx-duas" onSubmit={(e: FormEvent) => { e.preventDefault(); void fazer('protocolo', protocolo, 'Protocolo registrado.'); }}>
+        <form className="fx-duas" onSubmit={(e: FormEvent) => { e.preventDefault(); void fazer('protocolo', { ...protocolo, data_protocolo: protocolo.data_protocolo || null, acao_nova: acaoNova ?? !dados.processo_id }, 'Protocolo registrado.'); }}>
           <Campo rotulo="Número do protocolo"><input className="k-input" required maxLength={100} value={protocolo.numero} onChange={(e) => setProtocolo({ ...protocolo, numero: e.target.value })} /></Campo>
           <Campo rotulo="Comprovante (anexado na aba Arquivos)">
             <select required value={protocolo.anexo_id || ''} onChange={(e) => setProtocolo({ ...protocolo, anexo_id: Number(e.target.value) })}>
               <option value="">Escolha o arquivo</option>
               {dados.anexos.map((a) => <option key={a.id} value={a.id}>{a.titulo}</option>)}
+            </select>
+          </Campo>
+          <Campo rotulo="Data do protocolo (vazio = hoje)"><input className="k-input" type="date" value={protocolo.data_protocolo} onChange={(e) => setProtocolo({ ...protocolo, data_protocolo: e.target.value })} /></Campo>
+          <Campo rotulo="O que foi protocolado">
+            <select value={(acaoNova ?? !dados.processo_id) ? 'nova' : 'outra'} onChange={(e) => setAcaoNova(e.target.value === 'nova')}>
+              <option value="nova">Ação nova</option>
+              <option value="outra">Petição em processo que já existe</option>
             </select>
           </Campo>
           <Botao type="submit">Registrar protocolo feito por fora</Botao>

@@ -668,11 +668,30 @@ export interface PainelUso {
   /** só o dono recebe; os demais recebem null */
   equipe: Array<{ usuario_id: number | null; nome: string; criados: number; movidos: number; outros: number; n: number }> | null;
 }
+export interface ContagemContratos { contratos: number; novas: number; outras: number }
+interface LinhaContrato {
+  card_id: number | null; fluxo_id: number | null; titulo: string; data: string; cliente: string | null; parte_contraria: string | null;
+  tipo: string | null; area: string | null; canal: string | null; responsavel: string | null; tribunal: string | null; processo: string | null;
+}
+export type DimensaoContratos = 'tipo' | 'area' | 'canal' | 'responsavel' | 'tribunal';
+export interface PainelContratos {
+  ano: number; mes: number | null; anos: number[];
+  /** há quadro comercial com fase de ganho escolhida */
+  configurado: boolean;
+  resumo: { mes_atual: ContagemContratos & { mes: string }; periodo: ContagemContratos; dias_ate_protocolo: number | null };
+  por_mes: Array<ContagemContratos & { mes: string }>;
+  por: Record<DimensaoContratos, Array<ContagemContratos & { nome: string }>>;
+  esperando: Array<LinhaContrato & { card_id: number; fluxo_id: number; onde: string; dias: number }>;
+  contratos: Array<LinhaContrato & { onde: string; protocolado_em: string | null }>;
+  protocolos: Array<LinhaContrato & { numero: string; acao_nova: boolean }>;
+  pode_exportar: boolean;
+}
 export interface BlocoPainel { id: string; visivel: boolean }
 
 export const paineisApi = {
   comercial: (quadro?: number, meses = 6) => api<PainelComercial>(`/api/paineis/comercial?meses=${meses}${quadro ? `&quadro=${quadro}` : ''}`),
   uso: (dias = 30) => api<PainelUso>(`/api/paineis/uso?dias=${dias}`),
+  contratos: (ano?: number, mes?: number) => api<PainelContratos>(`/api/paineis/contratos?${new URLSearchParams({ ...(ano ? { ano: String(ano) } : {}), ...(mes ? { mes: String(mes) } : {}) })}`),
   /** prazos fatais cumpridos pela própria pessoa nos últimos `dias` dias */
   meusPrazos: () => api<{ dias: number; cumpridos: number }>('/api/paineis/meus-prazos'),
   preferencias: () => api<{ blocos: BlocoPainel[]; todos: string[] }>('/api/paineis/preferencias'),

@@ -162,7 +162,12 @@ test('por fora: número e comprovante, só com peça aprovada; depois o cartão 
   assert.equal((await registrar(SEC, { numero: '123', anexo_id: anexo })).status, 403);
   assert.equal((await registrar(ASS, { numero: '123' })).status, 400, 'sem comprovante');
   assert.equal((await registrar(ASS, { numero: '', anexo_id: anexo })).status, 400, 'sem número');
-  assert.equal((await registrar(ASS, { numero: 'PROT-123', anexo_id: anexo })).status, 201);
+  assert.equal((await registrar(ASS, { numero: 'X', anexo_id: anexo, data_protocolo: '2999-01-01' })).status, 400, 'data futura');
+  const feito = await registrar(ASS, { numero: 'PROT-123', anexo_id: anexo, data_protocolo: '2026-03-10' });
+  assert.equal(feito.status, 201);
+  assert.deepEqual([feito.corpo.protocolos[0].data_protocolo, feito.corpo.protocolos[0].acao_nova], ['2026-03-10', true], 'cartão sem processo: ação nova');
+  const painel = await ok(A, 'GET', '/api/paineis/contratos?ano=2026&mes=3');
+  assert.deepEqual(painel.protocolos.map((p) => [p.numero, p.data, p.cliente]), [['PROT-123', '2026-03-10', 'Maria Exemplo']]);
   await ok(ASS, 'POST', `/api/cards/${ctx.card}/mover`, { fase_id: ctx.feito });
 });
 

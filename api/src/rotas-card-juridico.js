@@ -2,7 +2,8 @@
 // partir dos campos do cartão. Quem vê o cartão é decidido como nas demais rotas dos quadros; cada ação confere o
 // papel e o cargo do módulo que ela mexe (peças ou processos), e não só o de quadros.
 import { linha, linhas, query, transacao } from './db.js';
-import { falha, texto, inteiro } from './http.js';
+import { booleano, data, falha, texto, inteiro } from './http.js';
+import { hoje } from './datas.js';
 import { exigirJuridico, exigirAdvogado } from './auth.js';
 import { comCargo, pode } from './cargos.js';
 import { registrarAuditoria } from './auditoria.js';
@@ -29,7 +30,7 @@ async function resumo(card) {
   const pecas = await linhas(`SELECT p.id, p.titulo, p.situacao, (${APROVADA}) AS aprovada, a.nome AS aprovada_por, p.aprovada_em,
       p.atualizado_em FROM pecas p LEFT JOIN usuarios a ON a.id = p.aprovada_por
     WHERE p.card_id = $1 AND p.situacao <> 'arquivada' ORDER BY p.atualizado_em DESC`, [card.id]);
-  const protocolos = await linhas(`SELECT c.id, c.origem, c.numero, c.anexo_id, c.peticao_id, c.criado_em, us.nome AS por
+  const protocolos = await linhas(`SELECT c.id, c.origem, c.numero, c.anexo_id, c.peticao_id, c.criado_em, c.data_protocolo::text AS data_protocolo, c.acao_nova, us.nome AS por
     FROM card_protocolos c LEFT JOIN usuarios us ON us.id = c.usuario_id WHERE c.card_id = $1 ORDER BY c.id DESC`, [card.id]);
   const anexos = await linhas('SELECT id, titulo FROM documentos_arquivos WHERE card_id = $1 ORDER BY id DESC', [card.id]);
   return { pecas, protocolos, anexos, processo_id: card.processo_id, cliente_id: card.cliente_id };
@@ -84,15 +85,18 @@ export async function rotasCardJuridico(req, caminho, corpo, u, params) {
     if (!(await linha('SELECT 1 FROM documentos_arquivos WHERE id = $1 AND card_id = $2', [anexoId, card.id]))) {
       falha(400, 'O comprovante precisa estar anexado a este cartão.');
     }
+    const feitoEm = data(corpo.data_protocolo, { campo: 'a data do protocolo' }) || hoje();
+    if (feitoEm > hoje()) falha(400, 'A data do protocolo não pode ser futura.');
+    const acaoNova = booleano(corpo.acao_nova, !card.processo_id); // sem processo ligado, é a petição que abre um
     const peca = await pecaAprovadaDoCard(card.id);
     if (!peca) falha(409, 'Antes do protocolo, um advogado precisa aprovar a versão final da peça deste cartão.');
     await transacao(async () => {
-      await query("INSERT INTO card_protocolos (card_id, origem, numero, anexo_id, usuario_id) VALUES ($1, 'fora', $2, $3, $4)", [card.id, numero, anexoId, u.id]);
+      await query("INSERT INTO card_protocolos (card_id, origem, numero, anexo_id, usuario_id, data_protocolo, acao_nova) VALUES ($1, 'fora', $2, $3, $4, $5, $6)", [card.id, numero, anexoId, u.id, feitoEm, acaoNova]);
       await query("UPDATE pecas SET situacao = 'protocolada' WHERE id = $1", [peca.id]);
       await evento(card.id, 'protocolo', u, `Protocolado por fora: ${numero}`, { peca_id: peca.id, anexo_id: anexoId });
     });
     await registrarAuditoria({ usuario: u, acao: 'peca.protocolar_por_fora', entidade: 'pecas', entidadeId: peca.id, req, obrigatoria: true,
-      depois: { card_id: card.id, numero, anexo_id: anexoId } });
+      depois: { card_id: card.id, numero, anexo_id: anexoId, data_protocolo: feitoEm, acao_nova: acaoNova } });
     return [201, await resumo(card)];
   }
 

@@ -226,3 +226,68 @@ test('jurimetria da Gestão: cargo sem "ver valores" continua vendo as contagens
   assert.deepEqual(c.funil.map((f) => f.n), [1, 1, 1]);
   assert.ok(c.funil.every((f) => f.valor === null));
 });
+
+test('contratos: contam pelo histórico, mesmo depois de o cartão seguir para outro quadro', async () => {
+  const { agrupar, celula } = await import('../src/contratos-protocolos.js');
+  assert.equal(celula('=SOMA(A1)'), '"\'=SOMA(A1)"');
+  assert.equal(celula('Diz "oi"; ok'), '"Diz ""oi""; ok"');
+  assert.deepEqual(agrupar([{ tipo: 'A' }, { tipo: null }], [{ tipo: 'A', acao_nova: true }, { tipo: 'A', acao_nova: false }], 'tipo'),
+    [{ nome: 'A', contratos: 1, novas: 1, outras: 1 }, { nome: 'Não informado', contratos: 1, novas: 0, outras: 0 }]);
+
+  await ok(A, 'POST', '/api/fluxo-campos', { rotulo: 'Tipo', chave: 'tipo_acao', tipo: 'texto_curto' });
+  const analise = (await ok(A, 'GET', `/api/fluxos/${ctx.outro}`)).fases[0].id;
+  await ok(A, 'PATCH', `/api/cards/${ctx.c1}`, { valores: { tipo_acao: 'Consumidor - Aéreo' } });
+  await ok(A, 'POST', `/api/cards/${ctx.c1}/enviar`, { fluxo_id: ctx.outro }, 200);
+  const novo = async (titulo) => (await ok(A, 'POST', `/api/fluxos/${ctx.crm}/cards`, { titulo, valores: { origem: 'Indicação' } })).card.id;
+  // fechou por engano e voltou: não é contrato; fechou e foi arquivado no outro quadro: é, mas não espera mais protocolo
+  const engano = await novo('Engano');
+  await ok(A, 'POST', `/api/cards/${engano}/mover`, { fase_id: ctx.ganho }, 200);
+  await ok(A, 'POST', `/api/cards/${engano}/mover`, { fase_id: ctx.lead }, 200);
+  const encerrado = await novo('Encerrado');
+  await ok(A, 'POST', `/api/cards/${encerrado}/mover`, { fase_id: ctx.ganho }, 200);
+  await ok(A, 'POST', `/api/cards/${encerrado}/enviar`, { fluxo_id: ctx.outro }, 200);
+  await ok(A, 'POST', `/api/cards/${encerrado}/arquivar`, {}, 200);
+
+  const r = await ok(A, 'GET', '/api/paineis/contratos');
+  assert.deepEqual(r.contratos.map((c) => c.titulo).sort(), ['Encerrado', 'Lead Um']);
+  assert.deepEqual([r.resumo.mes_atual.contratos, r.resumo.periodo.contratos, r.resumo.periodo.novas], [2, 2, 0]);
+  assert.equal(r.por_mes.length, 12);
+  assert.equal(r.por_mes.reduce((s, m) => s + m.contratos, 0), 2);
+  assert.deepEqual(r.por.tipo.map((x) => [x.nome, x.contratos]), [['Consumidor - Aéreo', 1], ['Não informado', 1]]);
+  assert.deepEqual(r.por.canal.map((x) => [x.nome, x.contratos]).sort(), [['Indicação', 1], ['Instagram', 1]]);
+  assert.deepEqual(r.esperando.map((c) => [c.titulo, c.dias]), [['Lead Um', 0]]);
+
+  // o painel Comercial também deixa de zerar
+  const c = await ok(A, 'GET', `/api/paineis/comercial?quadro=${ctx.crm}`);
+  assert.equal(c.resumo.ganhos, 2);
+  assert.deepEqual([c.ganhos_por_mes.at(-1).n, c.ganhos_por_mes.at(-1).valor], [2, 10000]);
+  assert.equal(c.funil.find((f) => f.fase_id === ctx.ganho).n, 2);
+  assert.ok(analise);
+});
+
+test('protocolos: data informada, ação nova separada, petição sem cartão, arquivo e permissões', async () => {
+  // dados inventados, direto no banco: o caminho pela tela é testado em peticionamento-fluxos.test.js
+  const dono = async (sql, p) => { await pglite.exec('RESET ROLE'); try { return (await pglite.query(sql, p)).rows; } finally { await pglite.exec('SET ROLE rito_app'); } };
+  const [{ conta_id: conta }] = await dono('SELECT conta_id FROM cards WHERE id = $1', [ctx.c1]);
+  const ano = Number((await ok(A, 'GET', '/api/paineis/contratos')).ano);
+  await dono(`INSERT INTO card_protocolos (conta_id, card_id, origem, numero, data_protocolo, acao_nova) VALUES ($1, $2, 'fora', 'P-1', $3, true), ($1, $2, 'fora', 'P-2', $4, false)`,
+    [conta, ctx.c1, `${ano - 1}-03-10`, `${ano - 1}-04-02`]);
+  const [{ id: proc }] = await dono(`INSERT INTO processos (conta_id, numero_cnj, numero_limpo, segmento, tribunal) VALUES ($1, '0000832-35.2018.4.01.3202', '00008323520184013202', 4, 'trf1') RETURNING id`, [conta]);
+  await dono(`INSERT INTO peticoes (conta_id, processo_id, titulo, situacao, protocolo, data_protocolo) VALUES ($1, $2, 'Réplica', 'protocolada', '=1+1', $3)`, [conta, proc, `${ano - 1}-03-20T15:00:00Z`]);
+
+  const r = await ok(A, 'GET', `/api/paineis/contratos?ano=${ano - 1}`);
+  assert.deepEqual(r.resumo.periodo, { contratos: 0, novas: 1, outras: 2 });
+  assert.deepEqual([r.por_mes[2].novas, r.por_mes[2].outras, r.por_mes[3].outras], [1, 1, 1]);
+  assert.deepEqual(r.por.tribunal.map((x) => x.nome).sort(), ['Não informado', 'TRF1']);
+  assert.ok(r.anos.includes(ano) && r.anos.includes(ano - 1));
+  assert.equal(r.esperando.length, 0, 'já tem protocolo');
+  assert.deepEqual((await ok(A, 'GET', `/api/paineis/contratos?ano=${ano - 1}&mes=4`)).protocolos.map((p) => p.numero), ['P-2']);
+
+  const { status } = await A('GET', `/api/paineis/contratos/planilha?lista=protocolos&ano=${ano - 1}`);
+  assert.equal(status, 200);
+  assert.ok((await dono("SELECT 1 FROM auditoria WHERE acao = 'painel.exportar'")).length, 'quem baixou fica registrado');
+  assert.equal((await A('GET', '/api/paineis/contratos?mes=13')).status, 400);
+  for (const s of [EST, SEC]) for (const c of ['contratos', 'contratos/planilha']) assert.equal((await s('GET', `/api/paineis/${c}`)).status, 403, c);
+  const b = await ok(B, 'GET', `/api/paineis/contratos?ano=${ano - 1}`);
+  assert.deepEqual([b.contratos.length, b.protocolos.length, b.configurado], [0, 0, false], 'o outro escritório não vê nada');
+});

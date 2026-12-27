@@ -10,9 +10,10 @@ import { Abas, Botao, Chips, GraficoHastes, Kpi, Legenda, Pagina, Ranking, Topo,
 import { AbaJurimetria, Barras, CartoesAtencao, Lista, Quadro, nomeMes, numero, type Item } from './JurimetriaJuridica';
 import { useAba } from '../lib/endereco';
 import { useDestinos } from '../components/Destinos';
+import { AbaContratos } from './PainelContratos';
 import { TrocaSuave } from '../ui/troca';
 
-type Aba = 'juridico' | 'comercial' | 'uso' | 'meu';
+type Aba = 'juridico' | 'comercial' | 'contratos' | 'uso' | 'meu';
 
 const reais = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const dinheiro = (v: number | null | undefined, emReais: boolean) => (v === null || v === undefined ? '—' : emReais ? reais.format(v / 100) : numero.format(v));
@@ -65,7 +66,7 @@ function BlocoGanhos({ c }: { c: PainelComercial }) {
   const emReais = c.quadro!.valor_em_reais;
   return (
     <Quadro titulo="Ganhos por mês" onAbrir={abrir} colunas={['Mês', 'Ganhos', 'Valor']} linhas={g.map((m) => [nomeMes(m.mes), m.n, dinheiro(m.valor, emReais)])}
-      nota="Cartões que estão hoje numa fase de ganho, no mês em que entraram nela.">
+      nota="Cartões que entraram numa fase de ganho, no mês em que entraram, mesmo que já tenham seguido para outro quadro.">
       <GraficoHastes dados={g.map((m) => ({ rotulo: nomeMes(m.mes), valores: [m.n] }))} series={[{ nome: 'Ganhos', tom: 'ok' }]} onAbrir={abrir} />
     </Quadro>
   );
@@ -274,17 +275,18 @@ function AbaMeuPainel({ setErro }: { setErro: (m: string | null) => void }) {
 }
 
 export function PaginaPaineis() {
-  const [aba, setAba] = useAba<Aba>(['juridico', 'comercial', 'uso', 'meu'], 'juridico');
+  const [aba, setAba] = useAba<Aba>(['juridico', 'comercial', 'contratos', 'uso', 'meu'], 'juridico');
   const [erro, setErro] = useState<string | null>(null);
   return (
     <Pagina>
-      <Topo titulo="Painéis" sub="Jurídico, comercial e uso do sistema. Cada gráfico tem a opção de ver como tabela." />
+      <Topo titulo="Painéis" sub="Jurídico, comercial, contratos e uso do sistema. Cada gráfico tem a opção de ver como tabela." />
       <Abas valor={aba} onChange={(a) => { setAba(a); setErro(null); }}
-        opcoes={[{ id: 'juridico', rotulo: 'Jurídico' }, { id: 'comercial', rotulo: 'Comercial' }, { id: 'uso', rotulo: 'Uso' }, { id: 'meu', rotulo: 'Meu painel' }]} />
+        opcoes={[{ id: 'juridico', rotulo: 'Jurídico' }, { id: 'comercial', rotulo: 'Comercial' }, { id: 'contratos', rotulo: 'Contratos e protocolos' }, { id: 'uso', rotulo: 'Uso' }, { id: 'meu', rotulo: 'Meu painel' }]} />
       {erro && <div className="k-aviso" data-tom="alerta">{erro}</div>}
       <TrocaSuave chave={aba} className="mt-4">
           {aba === 'juridico' && <AbaJurimetria setErro={setErro} />}
           {aba === 'comercial' && <AbaComercial />}
+          {aba === 'contratos' && <AbaContratos />}
           {aba === 'uso' && <AbaUso />}
           {aba === 'meu' && <AbaMeuPainel setErro={setErro} />}
       </TrocaSuave>
