@@ -2,9 +2,11 @@
 //   • contrato fechado = o cartão entrou numa fase de ganho de um quadro comercial e não voltou atrás. Vale mesmo depois
 //     de ele seguir para outro quadro (a automação leva na hora) ou ser arquivado no fim do caminho;
 //   • protocolo = card_protocolos (feito pelo Rito ou registrado "por fora") e petição protocolada direto do processo.
+//   • antes do Rito = contratos_historico, a planilha do escritório importada uma vez.
 // Quem não pode ver um processo não vê nem conta o cartão dele (RLS).
-import { linha, linhas, fusoAtual } from './db.js';
-import { falha } from './http.js';
+import { linha, linhas, query, transacao, fusoAtual } from './db.js';
+import { booleano, data, falha, texto } from './http.js';
+import { lerNumeroCnj } from './cnj.js';
 import { hoje, diasEntre } from './datas.js';
 import { comCargo, temEspecial } from './cargos.js';
 
@@ -84,9 +86,18 @@ export async function montarContratos(quadros, { ano = null, mes = null } = {}) 
   const contratos = brutos.map((x) => ({ ...arrumar(x), onde: `${x.fluxo_nome}: ${x.fase_nome}`, parado: x.arquivado || x.desistiu }));
   const protocolos = (await protocolosFeitos()).map((x) => ({ ...arrumar(x), numero: x.numero, acao_nova: x.acao_nova }));
 
+  for (const h of await linhas(`SELECT cliente, parte_contraria, tipo, area, canal, responsavel, contrato_em::text, desistiu, protocolo_em::text, acao_nova,
+      processo, tribunal FROM contratos_historico ORDER BY id`)) {
+    const { contrato_em, protocolo_em, desistiu, acao_nova, ...resto } = h;
+    const base = { card_id: null, fluxo_id: null, titulo: h.cliente, ...resto };
+    if (contrato_em) contratos.push({ ...base, data: contrato_em, protocolado_em: protocolo_em, parado: desistiu, onde: desistiu ? 'Desistiu' : 'Anterior ao Rito' });
+    if (protocolo_em) protocolos.push({ ...base, data: protocolo_em, numero: h.processo, acao_nova });
+  }
+  for (const lista of [contratos, protocolos]) lista.sort((a, b) => a.data.localeCompare(b.data));
+
   const primeiro = new Map(); // cartão -> data do primeiro protocolo
   for (const p of protocolos) if (p.card_id && !primeiro.has(p.card_id)) primeiro.set(p.card_id, p.data);
-  for (const c of contratos) c.protocolado_em = primeiro.get(c.card_id) || null;
+  for (const c of contratos) if (c.card_id) c.protocolado_em = primeiro.get(c.card_id) || null;
 
   const anoAtual = Number(atual.slice(0, 4));
   const escolhido = ano || anoAtual;
@@ -110,6 +121,39 @@ export async function montarContratos(quadros, { ano = null, mes = null } = {}) 
     esperando: contratos.filter((c) => !c.protocolado_em && !c.parado).map((c) => ({ ...c, dias: diasEntre(c.data, atual) })),
     contratos: dentro.contratos, protocolos: dentro.protocolos,
   };
+}
+
+// ---------- histórico de antes do Rito ----------
+/** Confere tudo antes; só grava com simular = false. O que já entrou (mesma linha de origem ou mesmo processo) é pulado. */
+export async function importarHistorico(corpo) {
+  const origem = texto(corpo.origem, { campo: 'a origem', max: 60, obrigatorio: true });
+  if (!Array.isArray(corpo.itens) || !corpo.itens.length || corpo.itens.length > 2000) falha(400, 'Envie de 1 a 2.000 linhas.');
+  const itens = corpo.itens.map((x, i) => {
+    const onde = `linha ${i + 1}`;
+    const t = (chave, max = 200, obrigatorio = false) => texto(x?.[chave], { campo: `${chave} (${onde})`, max, obrigatorio });
+    const cnj = x?.processo ? lerNumeroCnj(String(x.processo)) : null;
+    if (cnj?.erro) falha(400, `Processo da ${onde}: ${cnj.erro}`);
+    const item = { origem_id: t('origem_id', 60, true), cliente: t('cliente', 200, true), parte_contraria: t('parte_contraria'), tipo: t('tipo'), area: t('area'),
+      canal: t('canal'), responsavel: t('responsavel'), contrato_em: data(x.contrato_em, { campo: `a data do contrato (${onde})` }), desistiu: booleano(x.desistiu, false),
+      protocolo_em: data(x.protocolo_em, { campo: `a data do protocolo (${onde})` }), acao_nova: booleano(x.acao_nova, true), processo: cnj?.formatado || null, tribunal: t('tribunal', 20) };
+    if (!item.contrato_em && !item.protocolo_em) falha(400, `A ${onde} não tem data de contrato nem de protocolo.`);
+    if ([item.contrato_em, item.protocolo_em].some((d) => d && d > hoje())) falha(400, `A ${onde} tem data futura.`);
+    return item;
+  });
+  const simular = booleano(corpo.simular, true);
+  let novos = 0;
+  const DESFAZER = Symbol('prévia');
+  try {
+    await transacao(async () => {
+      for (const item of itens) {
+        const chaves = Object.keys(item);
+        novos += (await query(`INSERT INTO contratos_historico (origem, ${chaves.join(', ')}) VALUES ($1, ${chaves.map((_, i) => `$${i + 2}`).join(', ')})
+          ON CONFLICT DO NOTHING`, [origem, ...chaves.map((k) => item[k])])).rowCount;
+      }
+      if (simular) throw DESFAZER;
+    });
+  } catch (e) { if (e !== DESFAZER) throw e; }
+  return { simulado: simular, novos, ja_existiam: itens.length - novos };
 }
 
 // ---------- arquivo para abrir no Excel ----------

@@ -291,3 +291,45 @@ test('protocolos: data informada, ação nova separada, petição sem cartão, a
   const b = await ok(B, 'GET', `/api/paineis/contratos?ano=${ano - 1}`);
   assert.deepEqual([b.contratos.length, b.protocolos.length, b.configurado], [0, 0, false], 'o outro escritório não vê nada');
 });
+
+test('histórico de antes do Rito: prévia não grava, não duplica, conta no painel e respeita quem vê', async () => {
+  const rota = '/api/paineis/contratos/historico';
+  const antes = await ok(A, 'GET', '/api/paineis/contratos?ano=2020');
+  const itens = [
+    { origem_id: 'C1/P1', cliente: 'Zeca Fictício', tipo: 'Consumidor - Aéreo', canal: 'Tráfego', contrato_em: '2020-01-24', protocolo_em: '2020-01-30', processo: '0000832-35.2018.4.01.3202', tribunal: 'TRF1', acao_nova: false },
+    { origem_id: 'C2', cliente: 'Lia Fictícia', contrato_em: '2020-02-03', desistiu: true },
+    { origem_id: 'C3', cliente: 'Rui Fictício', contrato_em: '2020-02-04' },
+    { origem_id: 'P9', cliente: 'Nina Fictícia', protocolo_em: '2020-02-05' },
+  ];
+  assert.equal((await ADV('POST', rota, { origem: 'x', itens })).status, 403, 'só o responsável');
+  assert.deepEqual(await ok(A, 'POST', rota, { origem: 'planilha', itens }, 200), { simulado: true, novos: 4, ja_existiam: 0 });
+  assert.deepEqual((await ok(A, 'GET', '/api/paineis/contratos?ano=2020')).resumo.periodo, antes.resumo.periodo, 'a prévia não grava');
+  for (const ruim of [{ cliente: 'X', contrato_em: '2020-01-01' }, { origem_id: 'a', cliente: 'X' }, { origem_id: 'a', cliente: 'X', contrato_em: '2999-01-01' }, { origem_id: 'a', cliente: 'X', contrato_em: '2020-01-01', processo: '123' }]) {
+    assert.equal((await A('POST', rota, { origem: 'planilha', simular: false, itens: [itens[0], ruim] })).status, 400, JSON.stringify(ruim));
+  }
+  assert.deepEqual(await ok(A, 'POST', rota, { origem: 'planilha', simular: false, itens }), { simulado: false, novos: 4, ja_existiam: 0 });
+  assert.equal((await ok(A, 'POST', rota, { origem: 'planilha', simular: false, itens })).novos, 0, 'de novo não duplica');
+  assert.equal((await ok(A, 'POST', rota, { origem: 'outra', simular: false, itens: [{ ...itens[0], origem_id: 'z' }] })).novos, 0, 'nem o mesmo processo por outra origem');
+
+  const r = await ok(A, 'GET', '/api/paineis/contratos?ano=2020');
+  assert.deepEqual(r.resumo.periodo, { contratos: 3, novas: 1, outras: 1 });
+  assert.equal(r.resumo.dias_ate_protocolo, 6);
+  assert.deepEqual(r.contratos.map((c) => [c.cliente, c.onde, c.protocolado_em]), [['Zeca Fictício', 'Anterior ao Rito', '2020-01-30'], ['Lia Fictícia', 'Desistiu', null], ['Rui Fictício', 'Anterior ao Rito', null]]);
+  const espera = r.esperando.map((c) => c.cliente);
+  assert.ok(espera.includes('Rui Fictício') && !espera.includes('Lia Fictícia') && !espera.includes('Zeca Fictício'));
+
+  // outro escritório não vê; quem só vê os próprios processos também não
+  assert.equal((await ok(B, 'GET', '/api/paineis/contratos?ano=2020')).contratos.length, 0);
+  const { comConta, linhas } = await import('../src/db.js');
+  const [{ conta_id: conta }] = await comConta(1, () => linhas('SELECT conta_id FROM cards WHERE id = $1', [ctx.c1]));
+  assert.equal((await comConta(conta, () => linhas('SELECT 1 FROM contratos_historico'), { usuarioId: ctx.advogado, veTodos: false })).length, 0);
+
+  // LGPD: anonimizar o cliente de mesmo nome limpa a linha
+  const cli = (await ok(A, 'POST', '/api/clientes', { nome: 'Zeca Fictício' })).cliente.id;
+  assert.equal((await ok(A, 'GET', `/api/clientes/${cli}/exportar`)).contratos_anteriores.length, 1);
+  await ok(A, 'POST', `/api/clientes/${cli}/anonimizar`, { confirmar: true }, 200);
+  assert.ok(!JSON.stringify((await ok(A, 'GET', '/api/paineis/contratos?ano=2020'))).includes('Zeca'));
+
+  assert.deepEqual(await ok(A, 'DELETE', `${rota}?origem=planilha`, {}), { apagados: 4 });
+  assert.equal((await ok(A, 'GET', '/api/paineis/contratos?ano=2020')).contratos.length, 0);
+});

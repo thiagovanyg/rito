@@ -69,6 +69,10 @@ export async function rotasLgpd(req, caminho, corpo, u) {
       [id],
     );
 
+    // contratos de antes do Rito: a lista só guarda o nome
+    const contratos_anteriores = await linhas(`SELECT parte_contraria, tipo, area, contrato_em::text, protocolo_em::text, processo FROM contratos_historico
+      WHERE lower(cliente) = lower($1) ORDER BY id`, [cliente.nome]);
+
     const pacote = {
       exportado_em: new Date().toISOString(),
       base_legal: 'LGPD art. 18 — portabilidade e acesso aos dados do titular',
@@ -82,6 +86,7 @@ export async function rotasLgpd(req, caminho, corpo, u) {
       leads,
       termos_monitorados,
       cartoes,
+      contratos_anteriores,
     };
     await registrarAuditoria({
       usuario: u,
@@ -113,6 +118,7 @@ export async function rotasLgpd(req, caminho, corpo, u) {
          RETURNING id, nome, tipo_pessoa, ativo`,
         [id, novoNome],
       );
+      await query('UPDATE contratos_historico SET cliente = $2, processo = NULL WHERE lower(cliente) = lower($1)', [antes.nome, novoNome]);
       const convs = await linhas(
         `SELECT id FROM wa_conversas
          WHERE cliente_id = $1 OR lead_id IN (SELECT id FROM leads WHERE cliente_id = $1)`,

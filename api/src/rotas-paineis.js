@@ -6,11 +6,11 @@
 // os valores em R$ usam `valor` (em centavos) e saem nulos para quem não vê valores.
 import { linha, linhas, query, fusoAtual } from './db.js';
 import { booleano, falha, inteiro, opcao } from './http.js';
-import { exigirAdvogado, exigirJuridico } from './auth.js';
+import { exigirAdvogado, exigirDono, exigirJuridico } from './auth.js';
 import { DIAS_FEITOS, listarAfazeres } from './rotas-afazeres.js';
 import { podeVerFluxo, calcularSemValores } from './fluxos.js';
 import { permissoesDe } from './rotas-cobranca.js';
-import { chaveDaOrigem, contratosFechados, montarContratos, planilha, podeExportar } from './contratos-protocolos.js';
+import { chaveDaOrigem, contratosFechados, importarHistorico, montarContratos, planilha, podeExportar } from './contratos-protocolos.js';
 import { registrarAuditoria } from './auditoria.js';
 
 // os blocos que a pessoa pode ligar, desligar e reordenar no "Meu painel" (a tela decide o que cada um mostra)
@@ -189,6 +189,23 @@ export async function rotasPaineis(req, caminho, corpo, u, params) {
       await query(`INSERT INTO painel_preferencias (usuario_id, blocos) VALUES ($1, $2::jsonb)
         ON CONFLICT (conta_id, usuario_id) DO UPDATE SET blocos = EXCLUDED.blocos, atualizado_em = now()`, [u.id, JSON.stringify(blocos)]);
       return [200, { blocos }];
+    }
+    return null;
+  }
+  // contratos e protocolos de antes do Rito: só o responsável, com login; a prévia (simular) é o padrão
+  if (caminho === '/api/paineis/contratos/historico') {
+    exigirDono(u);
+    if (u.via_token) falha(403, 'Faça isso com login, não com token.');
+    if (req.method === 'POST') {
+      const r = await importarHistorico(corpo || {});
+      if (!r.simulado) await registrarAuditoria({ usuario: u, acao: 'painel.importar_historico', entidade: 'painel', req, depois: { origem: corpo.origem, novos: r.novos } });
+      return [r.simulado ? 200 : 201, r];
+    }
+    if (req.method === 'DELETE') { // desfaz uma importação inteira
+      const origem = params.get('origem') || falha(400, 'Diga qual importação desfazer.');
+      const { rowCount } = await query('DELETE FROM contratos_historico WHERE origem = $1', [origem]);
+      await registrarAuditoria({ usuario: u, acao: 'painel.apagar_historico', entidade: 'painel', req, depois: { origem, linhas: rowCount } });
+      return [200, { apagados: rowCount }];
     }
     return null;
   }

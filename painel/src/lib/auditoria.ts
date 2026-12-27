@@ -27,6 +27,8 @@ const FRASES: Record<string, string> = {
   'lead.virar_cliente': 'Transformou o contato em cliente:',
   'lgpd.exportar_cliente': 'Exportou os dados pessoais do cliente (LGPD)',
   'lgpd.anonimizar_cliente': 'Apagou os dados pessoais de um cliente (LGPD)',
+  'painel.importar_historico': 'Importou contratos e protocolos de antes do Rito',
+  'painel.apagar_historico': 'Apagou uma importação de contratos e protocolos',
   'painel.exportar': 'Baixou a lista de contratos ou de protocolos',
   // processos
   'processo.criar': 'Cadastrou o processo',

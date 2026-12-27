@@ -92,7 +92,7 @@ export function AbaContratos() {
 
       <Grupo cartao titulo={`Contratos esperando protocolo (${dados.esperando.length})`}>
         <div className="mt-3">
-          <Tabela linhas={dados.esperando} chave={(c) => c.card_id} onLinha={abrirCartao} rotulo="contratos" vazio="Nenhum contrato esperando protocolo."
+          <Tabela linhas={dados.esperando.map((c, n) => ({ ...c, n }))} chave={(c) => c.n} onLinha={abrirCartao} rotulo="contratos" vazio="Nenhum contrato esperando protocolo."
             colunas={[
               { id: 'cliente', titulo: 'Cliente', celula: (c) => c.cliente || c.titulo, ordem: (c) => c.cliente || c.titulo },
               { id: 'tipo', titulo: 'Tipo de ação', celula: (c) => c.tipo || '—', ordem: (c) => c.tipo || '' },
@@ -106,14 +106,14 @@ export function AbaContratos() {
 
       <Grupo cartao titulo={`Contratos de ${periodo}`} extra={<Baixar d={dados} lista="contratos" />}>
         <div className="mt-3">
-          <Tabela linhas={dados.contratos} chave={(c) => c.card_id!} onLinha={abrirCartao} rotulo="contratos" reiniciarCom={periodo} vazio="Nenhum contrato neste período."
+          <Tabela linhas={dados.contratos.map((c, n) => ({ ...c, n }))} chave={(c) => c.n} onLinha={abrirCartao} rotulo="contratos" reiniciarCom={periodo} vazio="Nenhum contrato neste período."
             colunas={[
               { id: 'data', titulo: 'Data', celula: (c) => dataBr(c.data), ordem: (c) => c.data },
               { id: 'cliente', titulo: 'Cliente', celula: (c) => c.cliente || c.titulo, ordem: (c) => c.cliente || c.titulo },
               { id: 'parte', titulo: 'Parte contrária', celula: (c) => c.parte_contraria || '—', ordem: (c) => c.parte_contraria || '' },
               { id: 'tipo', titulo: 'Tipo de ação', celula: (c) => c.tipo || '—', ordem: (c) => c.tipo || '' },
               { id: 'canal', titulo: 'Canal', celula: (c) => c.canal || '—', ordem: (c) => c.canal || '' },
-              { id: 'prot', titulo: 'Protocolo', celula: (c) => (c.protocolado_em ? dataBr(c.protocolado_em) : '—'), ordem: (c) => c.protocolado_em || '' },
+              { id: 'prot', titulo: 'Protocolo', celula: (c) => (c.protocolado_em ? dataBr(c.protocolado_em) : c.onde === 'Desistiu' ? 'Desistiu' : '—'), ordem: (c) => c.protocolado_em || '' },
             ]} />
         </div>
       </Grupo>

@@ -681,7 +681,8 @@ export interface PainelContratos {
   resumo: { mes_atual: ContagemContratos & { mes: string }; periodo: ContagemContratos; dias_ate_protocolo: number | null };
   por_mes: Array<ContagemContratos & { mes: string }>;
   por: Record<DimensaoContratos, Array<ContagemContratos & { nome: string }>>;
-  esperando: Array<LinhaContrato & { card_id: number; fluxo_id: number; onde: string; dias: number }>;
+  esperando: Array<LinhaContrato & { onde: string; dias: number }>;
+  /** sem card_id: caso de antes do Rito */
   contratos: Array<LinhaContrato & { onde: string; protocolado_em: string | null }>;
   protocolos: Array<LinhaContrato & { numero: string; acao_nova: boolean }>;
   pode_exportar: boolean;
