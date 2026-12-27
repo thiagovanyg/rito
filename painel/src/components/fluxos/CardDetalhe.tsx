@@ -72,11 +72,20 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
   const [verOutros, setVerOutros] = useState(false);
   const outrosRef = useRef<HTMLDetailsElement>(null);
 
+  // onde o cartão estava e para onde a pessoa o mandou: qualquer outro lugar foi uma automação que escolheu
+  const lugar = useRef<{ fluxo: number; fase: number } | null>(null);
+  const pedida = useRef<number | undefined>(undefined);
+
   /** manterRascunho: depois de comentar ou anexar, o que está sendo digitado não se perde */
   const carregar = useCallback(async (manterRascunho = false) => {
     try {
       const d = await fluxosApi.card(cardId);
       const f = await fluxosApi.detalhe(d.card.fluxo_id);
+      const antes = lugar.current;
+      if (antes && (antes.fluxo !== d.card.fluxo_id || (antes.fase !== d.card.fase_id && d.card.fase_id !== pedida.current))) {
+        setFoiPara(`O cartão seguiu sozinho para ${d.card.fluxo_nome}: ${d.card.fase_nome}.`);
+      }
+      lugar.current = { fluxo: d.card.fluxo_id, fase: d.card.fase_id };
       setDados(d);
       setDetalhe(f);
       if (manterRascunho) return;
@@ -107,6 +116,7 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
   // a mudança de fase nos 5 segundos do "Desfazer": o cartão aberto já mostra a fase nova
   const { fila } = useSyncExternalStore(adiados.assinar, adiados.estado);
   const pendente = fila.flatMap((a) => a.mudancas).find((m) => m.card.id === cardId && m.para !== undefined)?.para;
+  if (pendente !== undefined) pedida.current = pendente;
   const agora = useRef({ sujo, fluxo: 0, fase: 0, pendente });
   agora.current = { sujo, fluxo: c0?.fluxo_id ?? 0, fase: c0?.fase_id ?? 0, pendente };
 
@@ -118,7 +128,6 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
       const d = await fluxosApi.card(cardId).catch(() => null);
       const a = agora.current;
       if (!d || !a.fluxo || a.pendente !== undefined || (d.card.fluxo_id === a.fluxo && d.card.fase_id === a.fase)) return;
-      setFoiPara(`O cartão seguiu sozinho para ${d.card.fluxo_nome}: ${d.card.fase_nome}.`);
       await carregar(a.sujo);
       onMudou();
     }, ms));
@@ -138,7 +147,7 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
   const fasePendente = detalhe.fases.find((f) => f.id === pendente);
   const card = fasePendente ? { ...dados.card, fase_id: fasePendente.id, fase_nome: fasePendente.nome } : dados.card;
   const fechar = () => { setJanela(null); carregar(); };
-  const depois = () => { setJanela(null); carregar(); onMudou(); };
+  const depois = () => { setJanela(null); setFoiPara(''); lugar.current = null; carregar(); onMudou(); }; // a pessoa mesma enviou
   if (janela === 'mover') return <MoverCard detalhe={detalhe} card={card} faseInicial={destino} pessoas={pessoas} onFechar={fechar} onMovido={() => setJanela(null)} />;
   if (janela === 'enviar') return <EnviarCard detalhe={detalhe} card={card} fluxos={fluxos} pessoas={pessoas} onFechar={fechar} onEnviado={depois} />;
 
