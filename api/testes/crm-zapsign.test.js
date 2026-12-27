@@ -542,3 +542,31 @@ test('Ativação: empresa entra com o CNPJ e o nome do campo; pessoa física seg
   const oficina = await ativar('Oficina', { tipo_de_cliente: 'Pessoa Jurídica', cnpj_do_lead: '45723174000110' }, { cliente_id: ficha.id });
   assert.deepEqual([oficina.id, oficina.nome, oficina.tipo_pessoa, oficina.cpf_cnpj], [ficha.id, 'Oficina Fictícia', 'PJ', '45723174000110']);
 });
+
+test('Ativação: o campo "Cliente" do formulário é preenchido junto e não prende o cartão', async () => {
+  const quadro = (await ok(A, 'POST', '/api/fluxos', { nome: 'Ativação com campo Cliente' })).fluxo.id;
+  const fase = async (nome) => (await ok(A, 'POST', `/api/fluxos/${quadro}/fases`, { nome })).fase.id;
+  const [inicio, docs, pronto] = [await fase('Fechado'), await fase('Documentos'), await fase('Pronto')];
+  const campo = async (rotulo, tipo) => (await ok(A, 'POST', '/api/fluxo-campos', { rotulo, tipo })).campo;
+  const [cliente, caso] = [await campo('Cliente vinculado', 'vinculo_cliente'), await campo('Caso vinculado', 'vinculo_caso')];
+  await ok(A, 'PUT', `/api/fluxos/${quadro}/formularios`, { fase_id: docs, itens: [{ campo_id: cliente.id, obrigatorio: true }, { campo_id: caso.id, obrigatorio: true }] });
+  await ok(A, 'POST', '/api/automacoes', { fluxo_id: quadro, nome: 'Cadastrar', ativa: true, gatilho: { tipo: 'entrou_fase', fase_id: docs }, acoes: [{ tipo: 'ativar_cliente' }] });
+  const ativar = async (valores) => {
+    const { card } = await ok(A, 'POST', `/api/fluxos/${quadro}/cards`, { titulo: 'Joana Fictícia', fase_id: inicio, valores });
+    await ok(A, 'POST', `/api/cards/${card.id}/mover`, { fase_id: docs }, 200);
+    await rodar();
+    return (await sql('SELECT id, cliente_id, caso_id, valores FROM cards WHERE id = $1', [card.id]))[0];
+  };
+
+  const novo = await ativar({ tipo_de_cliente: 'Pessoa Física', cpf: '39053344705' });
+  assert.ok(novo.cliente_id && novo.caso_id);
+  assert.deepEqual([novo.valores[cliente.chave], novo.valores[caso.chave]], [novo.cliente_id, novo.caso_id]);
+  await ok(A, 'POST', `/api/cards/${novo.id}/mover`, { fase_id: pronto }, 200); // sai da fase sem escolher o cliente de novo
+  const historico = await sql("SELECT para, dados FROM card_eventos WHERE card_id = $1 AND dados->>'chave' = $2", [novo.id, cliente.chave]);
+  assert.deepEqual([historico.length, historico[0].para, historico[0].dados.rotulo], [1, 'Joana Fictícia', 'Cliente vinculado']);
+
+  // cliente escolhido por uma pessoa continua valendo, mesmo com outro CPF no cartão
+  const [outro] = await sql("INSERT INTO clientes (conta_id, nome, tipo_pessoa) SELECT conta_id, 'Outra Fictícia', 'PF' FROM clientes WHERE id = $1 RETURNING id", [novo.cliente_id]);
+  const escolhido = await ativar({ tipo_de_cliente: 'Pessoa Física', [cliente.chave]: outro.id });
+  assert.deepEqual([escolhido.cliente_id, escolhido.valores[cliente.chave]], [outro.id, outro.id]);
+});

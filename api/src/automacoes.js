@@ -302,6 +302,20 @@ async function colunaDoCard(amb, coluna, valor, automacaoId, mudancas) {
   return true;
 }
 
+/**
+ * Liga o cliente ou o caso ao cartão e preenche junto os campos desse tipo que estão vazios: um campo "Cliente"
+ * obrigatório no formulário não pode prender o cartão que já tem o cliente. O que alguém já escolheu fica como está.
+ */
+async function ligarAoCartao(card, tipo, rotulo, id, [de, para], amb, au, mudancas) {
+  const coluna = VINCULOS[tipo];
+  const campos = amb.cat.campos.filter((c) => c.ativo && c.tipo === tipo && !card.valores[c.chave]);
+  if (card[coluna] === id && !campos.length) return;
+  card.valores = { ...card.valores, ...Object.fromEntries(campos.map((c) => [c.chave, id])) };
+  await gravar(card.id, { [coluna]: id, valores: card.valores });
+  const linhas = campos.length ? campos.map((c) => ({ chave: c.chave, rotulo: c.rotulo })) : [{ campo: coluna, rotulo }];
+  for (const dados of linhas) await registrar(mudancas, card, 'campo', au.id, { de, para, dados });
+}
+
 const diaUtilDaqui = async (dias) => (dias === 0 ? hoje() : calcularVencimento(hoje(), dias, { feriados: (await lerAjustes()).feriados }));
 
 const PASSOS = {
@@ -417,14 +431,8 @@ const PASSOS = {
     const card = await lerCard(amb.card.id, { travar: true });
     const r = await cadastrarClienteDoCartao(card, await lerConfigAtivacao());
     const mudancas = [];
-    if (card.cliente_id !== r.cliente.id) {
-      await gravar(card.id, { cliente_id: r.cliente.id });
-      await registrar(mudancas, card, 'campo', au.id, { de: card.cliente_nome || null, para: r.cliente.nome, dados: { campo: 'cliente_id', rotulo: 'Cliente' } });
-    }
-    if (card.caso_id !== r.caso.id) {
-      await gravar(card.id, { caso_id: r.caso.id });
-      await registrar(mudancas, card, 'campo', au.id, { de: null, para: r.caso.titulo, dados: { campo: 'caso_id', rotulo: 'Caso' } });
-    }
+    await ligarAoCartao(card, 'vinculo_cliente', 'Cliente', r.cliente.id, [card.cliente_nome || null, r.cliente.nome], amb, au, mudancas);
+    await ligarAoCartao(card, 'vinculo_caso', 'Caso', r.caso.id, [null, r.caso.titulo], amb, au, mudancas);
     return { texto: `${r.criadoCliente ? 'Cadastrou' : 'Reaproveitou'} o cliente "${r.cliente.nome}"${r.criadoCaso ? ' e abriu o caso' : ' (o caso já existia)'}.`, mudancas };
   },
 
