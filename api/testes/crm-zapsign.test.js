@@ -498,3 +498,47 @@ test('Ativação: contrato assinado leva o cartão, cadastra cliente e caso sem 
   assert.equal((await B('GET', `/api/cards/${id1}/documentos-pedidos`)).status, 404, 'outro escritório não enxerga');
   assert.ok((await sql("SELECT 1 FROM auditoria WHERE acao = 'ativacao.documento'")).length);
 });
+
+test('Ativação: empresa entra com o CNPJ e o nome do campo; pessoa física segue com o CPF', async () => {
+  const quadro = (await ok(A, 'POST', '/api/fluxos', { nome: 'Ativação PF e PJ' })).fluxo.id;
+  const inicio = (await ok(A, 'POST', `/api/fluxos/${quadro}/fases`, { nome: 'Fechado' })).fase.id;
+  const destino = (await ok(A, 'POST', `/api/fluxos/${quadro}/fases`, { nome: 'Ativar' })).fase.id;
+  await ok(A, 'POST', '/api/fluxo-campos', { rotulo: 'Tipo de cliente', tipo: 'opcoes', opcoes: { lista: ['Pessoa Física', 'Pessoa Jurídica'] } });
+  await ok(A, 'POST', '/api/fluxo-campos', { rotulo: 'Cnpj do lead', tipo: 'cnpj' });
+  await ok(A, 'POST', '/api/fluxo-campos', { rotulo: 'Nome do lead', tipo: 'texto_curto' });
+  assert.equal((await A('PUT', '/api/ativacao/config', { campo_cnpj: 'nao_existe' })).status, 400);
+  const cfg = (await ok(A, 'PUT', '/api/ativacao/config', { campo_nome: 'nome_do_lead', campo_tipo_cliente: 'tipo_de_cliente', campo_cnpj: 'cnpj_do_lead' }, 200)).config;
+  assert.equal(cfg.campo_tipo_acao, 'tipo_de_acao', 'o que não foi enviado fica como estava');
+  assert.deepEqual((await ok(A, 'GET', '/api/ativacao/config')).config, cfg);
+  await ok(A, 'POST', '/api/automacoes', { fluxo_id: quadro, nome: 'Cadastrar', ativa: true, gatilho: { tipo: 'entrou_fase', fase_id: destino }, acoes: [{ tipo: 'ativar_cliente' }] });
+  const ativar = async (titulo, valores, extra = {}) => {
+    const { card } = await ok(A, 'POST', `/api/fluxos/${quadro}/cards`, { titulo, fase_id: inicio, valores, ...extra });
+    await ok(A, 'POST', `/api/cards/${card.id}/mover`, { fase_id: destino }, 200);
+    await rodar();
+    const c = await cartao(card.id);
+    return c.cliente_id ? (await sql('SELECT id, nome, tipo_pessoa, cpf_cnpj FROM clientes WHERE id = $1', [c.cliente_id]))[0] : null;
+  };
+  const [cpf, cnpj] = ['11144477735', '11222333000181']; // fictícios, dígitos válidos
+
+  // empresa: vale o CNPJ, mesmo com um CPF que sobrou de uma troca de escolha
+  const pj = await ativar('Padaria - cobrança', { tipo_de_cliente: 'Pessoa Jurídica', cnpj_do_lead: cnpj, cpf, nome_do_lead: 'Padaria Fictícia Ltda' });
+  assert.deepEqual([pj.nome, pj.tipo_pessoa, pj.cpf_cnpj], ['Padaria Fictícia Ltda', 'PJ', cnpj]);
+  assert.equal((await ativar('Padaria - outro caso', { tipo_de_cliente: 'Pessoa Jurídica', cnpj_do_lead: cnpj })).id, pj.id, 'o mesmo CNPJ não duplica');
+
+  // pessoa física: vale o CPF, mesmo com um CNPJ que sobrou; sem o campo do nome, usa o título
+  const pf = await ativar('Maria Fictícia', { tipo_de_cliente: 'Pessoa Física', cnpj_do_lead: cnpj, cpf });
+  assert.deepEqual([pf.nome, pf.tipo_pessoa, pf.cpf_cnpj], ['Maria Fictícia', 'PF', cpf]);
+
+  // sem CNPJ não cadastra pela metade, e o motivo fica no registro da automação
+  assert.equal(await ativar('Empresa sem CNPJ', { tipo_de_cliente: 'Pessoa Jurídica', cpf }), null);
+  assert.equal((await sql("SELECT count(*)::int AS n FROM clientes WHERE nome = 'Empresa sem CNPJ'"))[0].n, 0);
+
+  // sem a escolha, o documento preenchido decide
+  const semEscolha = await ativar('Loja Fictícia', { cnpj_do_lead: '11444777000161' });
+  assert.deepEqual([semEscolha.tipo_pessoa, semEscolha.cpf_cnpj], ['PJ', '11444777000161']);
+
+  // ficha já ligada ao cartão e sem documento: completa o CNPJ e o tipo
+  const [ficha] = await sql("INSERT INTO clientes (conta_id, nome, tipo_pessoa) SELECT conta_id, 'Oficina Fictícia', 'PF' FROM clientes WHERE id = $1 RETURNING id", [pj.id]);
+  const oficina = await ativar('Oficina', { tipo_de_cliente: 'Pessoa Jurídica', cnpj_do_lead: '45723174000110' }, { cliente_id: ficha.id });
+  assert.deepEqual([oficina.id, oficina.nome, oficina.tipo_pessoa, oficina.cpf_cnpj], [ficha.id, 'Oficina Fictícia', 'PJ', '45723174000110']);
+});

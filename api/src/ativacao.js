@@ -5,11 +5,11 @@
 // ("Cadastrar cliente e caso", "Pedir os documentos"), então o escritório decide em que fase cada uma acontece.
 import { linha, linhas, query } from './db.js';
 import { falha } from './http.js';
-import { cpfValido } from './sigilo.js';
+import { cnpjValido, cpfValido } from './sigilo.js';
 
 export async function lerConfigAtivacao() {
   const c = await linha('SELECT * FROM ativacao_config');
-  return c || { campo_cpf: 'cpf', campo_email: null, campo_telefone: 'whatsapp', campo_tipo_acao: null, campo_documentos: null, listas: {} };
+  return c || { campo_nome: null, campo_tipo_cliente: null, campo_cpf: 'cpf', campo_cnpj: null, campo_email: null, campo_telefone: 'whatsapp', campo_tipo_acao: null, campo_documentos: null, listas: {} };
 }
 
 const soDigitos = (v) => String(v ?? '').replace(/\D/g, '');
@@ -38,16 +38,37 @@ export const documentosDoTipo = (cfg, tipo) => {
   return [...new Set([...(listas['*'] || []), ...(chave && chave !== '*' ? listas[chave] : [])])];
 };
 
+const EMPRESA = /^\s*(pj\b|empresa|pessoa\s+jur[ií]dica)/i;
+
+/**
+ * Pessoa física ou empresa, e o documento certo de cada uma. Vale a escolha feita no cartão; sem ela, o documento
+ * preenchido decide. O campo que não é do tipo escolhido é ignorado (pode ter sobrado de uma troca de escolha).
+ */
+export function pessoaDoCartao(valores, cfg) {
+  const tipo = cfg.campo_tipo_cliente ? textoDe(valores[cfg.campo_tipo_cliente]) : '';
+  const cpf = soDigitos(valores[cfg.campo_cpf]); // este campo também aceita CNPJ, para quem usa um campo só
+  const cnpj = cfg.campo_cnpj ? soDigitos(valores[cfg.campo_cnpj]) : '';
+  const pj = tipo ? EMPRESA.test(tipo) : cpf.length === 14 || (!cpf && !!cnpj);
+  if (pj) {
+    const doc = cnpj || (cpf.length === 14 ? cpf : '');
+    if (!doc) falha(409, 'O cartão está como Pessoa Jurídica, mas sem CNPJ. Preencha o CNPJ e tente de novo.');
+    if (!cnpjValido(doc)) falha(409, 'O CNPJ do cartão não é válido. Corrija o campo e tente de novo.');
+    return { tipo_pessoa: 'PJ', doc };
+  }
+  if (tipo && cpf.length === 14) falha(409, 'O cartão está como Pessoa Física, mas com um CNPJ no campo do CPF. Corrija e tente de novo.');
+  if (cpf && cpf.length !== 11) falha(409, 'O CPF/CNPJ do cartão não tem 11 nem 14 números. Corrija o campo e tente de novo.');
+  if (cpf && !cpfValido(cpf)) falha(409, 'O CPF do cartão não é válido. Corrija o campo e tente de novo.');
+  return { tipo_pessoa: 'PF', doc: cpf };
+}
+
 /**
  * Cadastra ou atualiza o cliente do cartão e abre o caso. Reaproveita o cliente que já tem o mesmo CPF/CNPJ (ou o que o
  * cartão já tem ligado). Não apaga nada: só preenche o que está vazio na ficha. Devolve o que aconteceu.
  */
 export async function cadastrarClienteDoCartao(card, cfg) {
   const v = card.valores || {};
-  const doc = soDigitos(v[cfg.campo_cpf]);
-  if (doc && doc.length !== 11 && doc.length !== 14) falha(409, 'O CPF/CNPJ do cartão não tem 11 nem 14 números. Corrija o campo e tente de novo.');
-  if (doc.length === 11 && !cpfValido(doc)) falha(409, 'O CPF do cartão não é válido. Corrija o campo e tente de novo.');
-  const nome = String(card.titulo || '').trim().slice(0, 200);
+  const { tipo_pessoa: tipoPessoa, doc } = pessoaDoCartao(v, cfg);
+  const nome = ((cfg.campo_nome ? textoDe(v[cfg.campo_nome]) : '') || String(card.titulo || '').trim()).slice(0, 200);
   const telefone = soDigitos(v[cfg.campo_telefone]) || null;
   const email = cfg.campo_email ? textoDe(v[cfg.campo_email]).toLowerCase().slice(0, 200) || null : null;
 
@@ -55,13 +76,15 @@ export async function cadastrarClienteDoCartao(card, cfg) {
   if (!cliente && doc) cliente = await linha('SELECT * FROM clientes WHERE cpf_cnpj = $1', [doc]);
   let criadoCliente = false;
   if (cliente) {
-    await query(`UPDATE clientes SET cpf_cnpj = COALESCE(cpf_cnpj, $2), telefone = COALESCE(telefone, $3), email = COALESCE(email, $4), atualizado_em = now() WHERE id = $1`,
-      [cliente.id, doc || null, telefone, email]);
+    // o tipo só muda junto com o documento que faltava na ficha
+    await query(`UPDATE clientes SET tipo_pessoa = CASE WHEN cpf_cnpj IS NULL AND $2::text IS NOT NULL THEN $5 ELSE tipo_pessoa END,
+      cpf_cnpj = COALESCE(cpf_cnpj, $2), telefone = COALESCE(telefone, $3), email = COALESCE(email, $4), atualizado_em = now() WHERE id = $1`,
+      [cliente.id, doc || null, telefone, email, tipoPessoa]);
   } else {
     if (!nome) falha(409, 'O cartão não tem nome para cadastrar o cliente.');
     // se outro cartão cadastrou o mesmo CPF no mesmo instante, usa o que ele cadastrou (sem duplicar e sem falhar)
     cliente = await linha(`INSERT INTO clientes (nome, tipo_pessoa, cpf_cnpj, telefone, email, responsavel_id) VALUES ($1, $2, $3, $4, $5, $6)
-      ON CONFLICT (conta_id, cpf_cnpj) DO NOTHING RETURNING *`, [nome, doc.length === 14 ? 'PJ' : 'PF', doc || null, telefone, email, card.responsavel_id || null]);
+      ON CONFLICT (conta_id, cpf_cnpj) DO NOTHING RETURNING *`, [nome, tipoPessoa, doc || null, telefone, email, card.responsavel_id || null]);
     criadoCliente = !!cliente;
     if (!cliente) cliente = await linha('SELECT * FROM clientes WHERE cpf_cnpj = $1', [doc]);
   }

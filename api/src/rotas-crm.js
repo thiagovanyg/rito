@@ -78,7 +78,7 @@ export async function rotasCrm(req, caminho, corpo, u) {
   // ---------- Ativação: configuração e documentos pedidos ----------
   if (caminho === '/api/ativacao/config' && m === 'GET') {
     const c = await lerConfigAtivacao();
-    return [200, { config: { campo_cpf: c.campo_cpf, campo_email: c.campo_email, campo_telefone: c.campo_telefone, campo_tipo_acao: c.campo_tipo_acao, campo_documentos: c.campo_documentos, listas: c.listas || {} } }];
+    return [200, { config: { campo_nome: c.campo_nome, campo_tipo_cliente: c.campo_tipo_cliente, campo_cpf: c.campo_cpf, campo_cnpj: c.campo_cnpj, campo_email: c.campo_email, campo_telefone: c.campo_telefone, campo_tipo_acao: c.campo_tipo_acao, campo_documentos: c.campo_documentos, listas: c.listas || {} } }];
   }
   if (caminho === '/api/ativacao/config' && m === 'PUT') {
     exigirDono(u);
@@ -91,16 +91,21 @@ export async function rotasCrm(req, caminho, corpo, u) {
       return chave;
     };
     const dados = {
+      campo_nome: campo(corpo.campo_nome, atual.campo_nome, 'o campo do nome'),
+      campo_tipo_cliente: campo(corpo.campo_tipo_cliente, atual.campo_tipo_cliente, 'o campo do tipo de cliente'),
       campo_cpf: campo(corpo.campo_cpf, atual.campo_cpf, 'o campo do CPF', 'cpf'),
+      campo_cnpj: campo(corpo.campo_cnpj, atual.campo_cnpj, 'o campo do CNPJ'),
       campo_email: campo(corpo.campo_email, atual.campo_email, 'o campo do e-mail'),
       campo_telefone: campo(corpo.campo_telefone, atual.campo_telefone, 'o campo do telefone', 'whatsapp'),
       campo_tipo_acao: campo(corpo.campo_tipo_acao, atual.campo_tipo_acao, 'o campo do tipo de ação'),
       campo_documentos: campo(corpo.campo_documentos, atual.campo_documentos, 'o campo da lista de documentos'),
       listas: corpo.listas === undefined ? atual.listas || {} : limparListas(corpo.listas),
     };
-    await query(`INSERT INTO ativacao_config (campo_cpf, campo_email, campo_telefone, campo_tipo_acao, campo_documentos, listas, atualizado_em) VALUES ($1, $2, $3, $4, $5, $6, now())
-      ON CONFLICT (conta_id) DO UPDATE SET campo_cpf = $1, campo_email = $2, campo_telefone = $3, campo_tipo_acao = $4, campo_documentos = $5, listas = $6, atualizado_em = now()`,
-    [dados.campo_cpf, dados.campo_email, dados.campo_telefone, dados.campo_tipo_acao, dados.campo_documentos, JSON.stringify(dados.listas)]);
+    await query(`INSERT INTO ativacao_config (campo_cpf, campo_email, campo_telefone, campo_tipo_acao, campo_documentos, listas, campo_nome, campo_tipo_cliente, campo_cnpj, atualizado_em)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now())
+      ON CONFLICT (conta_id) DO UPDATE SET campo_cpf = $1, campo_email = $2, campo_telefone = $3, campo_tipo_acao = $4, campo_documentos = $5, listas = $6,
+        campo_nome = $7, campo_tipo_cliente = $8, campo_cnpj = $9, atualizado_em = now()`,
+    [dados.campo_cpf, dados.campo_email, dados.campo_telefone, dados.campo_tipo_acao, dados.campo_documentos, JSON.stringify(dados.listas), dados.campo_nome, dados.campo_tipo_cliente, dados.campo_cnpj]);
     await registrarAuditoria({ usuario: u, acao: 'ativacao.config', entidade: 'ativacao', depois: { tipos: Object.keys(dados.listas).length }, req });
     return [200, { config: dados }];
   }

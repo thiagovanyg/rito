@@ -115,7 +115,10 @@ export function AbaCrmContratos() {
         <h3 className="font-medium">Ativação do cliente</h3>
         <p className="k-campo-dica">Quando o contrato é assinado, as automações do quadro do CRM levam o cartão para a Ativação, cadastram o cliente e o caso (sem repetir o CPF) e pedem os documentos certos. Aqui você diz de onde ler os dados no cartão e quais documentos pedir para cada tipo de ação.</p>
         <div className="grid grid-cols-2 gap-3">
-          <Campo rotulo="Campo do CPF/CNPJ">{seletorCampo(ativ.campo_cpf, (v) => setAtiv({ ...ativ, campo_cpf: v || 'cpf' }))}</Campo>
+          <Campo rotulo="Campo do nome (vazio: título do cartão)">{seletorCampo(ativ.campo_nome || '', (v) => setAtiv({ ...ativ, campo_nome: v || null }), ['texto_curto'])}</Campo>
+          <Campo rotulo="Campo que diz se é pessoa física ou jurídica (opcional)">{seletorCampo(ativ.campo_tipo_cliente || '', (v) => setAtiv({ ...ativ, campo_tipo_cliente: v || null }), ['opcoes', 'selecao'])}</Campo>
+          <Campo rotulo="Campo do CPF">{seletorCampo(ativ.campo_cpf, (v) => setAtiv({ ...ativ, campo_cpf: v || 'cpf' }))}</Campo>
+          <Campo rotulo="Campo do CNPJ (se for separado)">{seletorCampo(ativ.campo_cnpj || '', (v) => setAtiv({ ...ativ, campo_cnpj: v || null }), ['cnpj', 'cpf_cnpj', 'texto_curto'])}</Campo>
           <Campo rotulo="Campo do telefone">{seletorCampo(ativ.campo_telefone, (v) => setAtiv({ ...ativ, campo_telefone: v || 'whatsapp' }))}</Campo>
           <Campo rotulo="Campo do e-mail (opcional)">{seletorCampo(ativ.campo_email || '', (v) => setAtiv({ ...ativ, campo_email: v || null }))}</Campo>
           <Campo rotulo="Campo do tipo de ação (ex.: Trabalhista)">{seletorCampo(ativ.campo_tipo_acao || '', (v) => setAtiv({ ...ativ, campo_tipo_acao: v || null }))}</Campo>
