@@ -10,7 +10,7 @@ import { exigirAdvogado, exigirDono, exigirJuridico } from './auth.js';
 import { DIAS_FEITOS, listarAfazeres } from './rotas-afazeres.js';
 import { podeVerFluxo, calcularSemValores } from './fluxos.js';
 import { permissoesDe } from './rotas-cobranca.js';
-import { chaveDaOrigem, contratosFechados, importarHistorico, montarContratos, planilha, podeExportar } from './contratos-protocolos.js';
+import { chaveDaOrigem, contratosFechados, importarHistorico, ligarHistorico, montarContratos, planilha, podeExportar } from './contratos-protocolos.js';
 import { registrarAuditoria } from './auditoria.js';
 
 // os blocos que a pessoa pode ligar, desligar e reordenar no "Meu painel" (a tela decide o que cada um mostra)
@@ -208,6 +208,15 @@ export async function rotasPaineis(req, caminho, corpo, u, params) {
       return [200, { apagados: rowCount }];
     }
     return null;
+  }
+  // o caso do histórico que ganhou cartão: o protocolo registrado no cartão passa a valer para a linha
+  if (caminho === '/api/paineis/contratos/historico/ligar') {
+    exigirDono(u);
+    if (u.via_token) falha(403, 'Faça isso com login, não com token.');
+    if (req.method !== 'POST') return null;
+    const r = await ligarHistorico(corpo || {});
+    if (!r.simulado) await registrarAuditoria({ usuario: u, acao: 'painel.ligar_historico', entidade: 'painel', req, depois: { origem: corpo.origem, linhas: r.mudaram } });
+    return [200, r];
   }
   if (req.method !== 'GET') return null;
   // os prazos fatais que a própria pessoa cumpriu: a mesma lista (e o mesmo período) da tela Prazos, para os números baterem

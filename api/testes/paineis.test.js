@@ -333,3 +333,69 @@ test('histórico de antes do Rito: prévia não grava, não duplica, conta no pa
   assert.deepEqual(await ok(A, 'DELETE', `${rota}?origem=planilha`, {}), { apagados: 4 });
   assert.equal((await ok(A, 'GET', '/api/paineis/contratos?ano=2020')).contratos.length, 0);
 });
+
+test('histórico ligado ao cartão: conta uma vez, o protocolo do cartão vale e dá para desfazer', async () => {
+  const rota = '/api/paineis/contratos/historico';
+  const ligar = (ligacoes, simular = false, status = 200) => ok(A, 'POST', `${rota}/ligar`, { origem: 'infinitum', simular, ligacoes }, status);
+  const painel = async (ano) => ok(A, 'GET', `/api/paineis/contratos?ano=${ano}`);
+  const novo = async (fluxo, titulo, valores = {}) => (await ok(A, 'POST', `/api/fluxos/${fluxo}/cards`, { titulo, valores })).card.id;
+  const registrar = (id, numero, data, acao_nova = true) => dono(`INSERT INTO card_protocolos (conta_id, card_id, origem, numero, data_protocolo, acao_nova)
+    SELECT conta_id, id, 'fora', $2, $3, $4 FROM cards WHERE id = $1`, [id, numero, data, acao_nova]);
+  const dono = async (sql, p) => { await pglite.exec('RESET ROLE'); try { return (await pglite.query(sql, p)).rows; } finally { await pglite.exec('SET ROLE rito_app'); } };
+
+  await ok(A, 'POST', rota, { origem: 'infinitum', simular: false, itens: [
+    { origem_id: 'C1', cliente: 'Íris Fictícia', tipo: 'Da planilha', canal: 'Tráfego', contrato_em: '2021-03-01' },
+    { origem_id: 'C2', cliente: 'Otto Fictício', contrato_em: '2021-03-02', protocolo_em: '2021-04-10', processo: '0000832-35.2018.4.01.3202' },
+    { origem_id: 'C3', cliente: 'Davi Fictício', contrato_em: '2021-03-03' },
+  ] });
+  // C1 passou pelo comercial (contaria de novo); C2 já protocolado; C3 num quadro sem fase de ganho
+  const c1 = await novo(ctx.crm, 'IRIS  ficticia', { tipo_acao: 'Do cartão' });
+  await ok(A, 'POST', `/api/cards/${c1}/mover`, { fase_id: ctx.ganho }, 200);
+  const c2 = await novo(ctx.outro, 'Otto Fictício');
+  const c3 = await novo(ctx.outro, 'Outra Pessoa');
+  const esteAno = new Date().getFullYear();
+  const antes = (await painel(esteAno)).resumo.periodo;
+  const ligacoes = [{ origem_id: 'C1', card_id: c1 }, { origem_id: 'C2', card_id: c2 }, { origem_id: 'C3', card_id: c3 }];
+
+  // quem pode, prévia e erros: nada é gravado
+  assert.equal((await ADV('POST', `${rota}/ligar`, { origem: 'infinitum', ligacoes })).status, 403);
+  assert.equal((await B('POST', `${rota}/ligar`, { origem: 'infinitum', ligacoes })).status, 404, 'o outro escritório não alcança');
+  assert.deepEqual(await ligar(ligacoes, true), { simulado: true, mudaram: 3, ja_estavam: 0, conferir: [{ origem_id: 'C3', historico: 'Davi Fictício', cartao: 'Outra Pessoa' }] });
+  await ligar([ligacoes[0], { origem_id: 'C9', card_id: c2 }], false, 404);
+  await ligar([ligacoes[0], { origem_id: 'C2', card_id: 999999 }], false, 404);
+  await ligar([ligacoes[0], { origem_id: 'C2', card_id: c1 }], false, 400);
+  await ligar([{ origem_id: 'C1', card_id: 'x' }], false, 400);
+  assert.equal((await dono('SELECT 1 FROM contratos_historico WHERE card_id IS NOT NULL')).length, 0);
+
+  assert.equal((await ligar(ligacoes)).mudaram, 3);
+  assert.equal((await ligar(ligacoes)).ja_estavam, 3);
+  await ligar([{ origem_id: 'C1', card_id: c2 }], false, 409);
+
+  // sem protocolo ainda: espera, na data da planilha, com os dados do cartão completados pela planilha
+  let r = await painel(2021);
+  assert.deepEqual(r.resumo.periodo, { contratos: 3, novas: 1, outras: 0 });
+  assert.equal((await painel(esteAno)).resumo.periodo.contratos, antes.contratos - 1, 'o contrato deixou de contar também pelo cartão');
+  const iris = r.contratos.find((c) => c.card_id === c1);
+  assert.deepEqual([iris.data, iris.tipo, iris.canal], ['2021-03-01', 'Do cartão', 'Tráfego']);
+  assert.deepEqual(r.esperando.filter((c) => c.data.startsWith('2021')).map((c) => c.card_id), [c1, c3]);
+
+  // o cartão registra o protocolo: sai da espera e mede o tempo; o de C2 é o mesmo que já veio da planilha
+  await registrar(c1, 'P-10', '2021-03-11');
+  await registrar(c2, 'P-20', '2021-05-20');
+  await registrar(c2, 'P-21', '2021-06-01', false);
+  r = await painel(2021);
+  assert.deepEqual(r.resumo.periodo, { contratos: 3, novas: 2, outras: 1 });
+  assert.deepEqual(r.contratos.map((c) => c.protocolado_em), ['2021-03-11', '2021-04-10', null]);
+  assert.equal(r.resumo.dias_ate_protocolo, Math.round((10 + 39) / 2));
+  assert.deepEqual(r.esperando.filter((c) => c.data.startsWith('2021')).map((c) => c.card_id), [c3]);
+
+  // cartão arquivado não espera mais; trocar cartões entre linhas, desfazer e apagar o cartão
+  await ok(A, 'POST', `/api/cards/${c3}/arquivar`, {}, 200);
+  assert.ok(!(await painel(2021)).esperando.some((c) => c.card_id === c3));
+  assert.equal((await ligar([{ origem_id: 'C1', card_id: c2 }, { origem_id: 'C2', card_id: c1 }])).mudaram, 2);
+  assert.equal((await ligar([{ origem_id: 'C1', card_id: null }, { origem_id: 'C2', card_id: null }])).mudaram, 2);
+  await dono('DELETE FROM cards WHERE id = $1', [c3]);
+  assert.deepEqual((await dono("SELECT DISTINCT card_id FROM contratos_historico WHERE origem = 'infinitum'")), [{ card_id: null }]);
+  assert.ok((await dono("SELECT 1 FROM auditoria WHERE acao = 'painel.ligar_historico'")).length);
+  await ok(A, 'DELETE', `${rota}?origem=infinitum`, {});
+});

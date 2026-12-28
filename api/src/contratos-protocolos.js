@@ -2,7 +2,8 @@
 //   • contrato fechado = o cartão entrou numa fase de ganho de um quadro comercial e não voltou atrás. Vale mesmo depois
 //     de ele seguir para outro quadro (a automação leva na hora) ou ser arquivado no fim do caminho;
 //   • protocolo = card_protocolos (feito pelo Rito ou registrado "por fora") e petição protocolada direto do processo.
-//   • antes do Rito = contratos_historico, a planilha do escritório importada uma vez.
+//   • antes do Rito = contratos_historico, a planilha do escritório importada uma vez. Se o caso ganhou cartão, a linha aponta
+//     para ele (card_id): conta uma vez só, na data da planilha, e o protocolo registrado no cartão vale para ela.
 // Quem não pode ver um processo não vê nem conta o cartão dele (RLS).
 import { linha, linhas, query, transacao, fusoAtual } from './db.js';
 import { booleano, data, falha, texto } from './http.js';
@@ -56,6 +57,20 @@ const protocolosFeitos = () => linhas(`SELECT cp.card_id, c.fluxo_id, c.titulo, 
     WHERE x.situacao = 'protocolada' AND NOT EXISTS (SELECT 1 FROM card_protocolos cp WHERE cp.peticao_id = x.id)
   ORDER BY data`, [fusoAtual()]);
 
+/** Linhas do histórico, com o cartão ligado (se houver, e se a pessoa puder vê-lo). */
+const doHistorico = () => linhas(`SELECT h.cliente, h.parte_contraria, h.tipo, h.area, h.canal, h.responsavel, h.contrato_em::text, h.desistiu, h.protocolo_em::text,
+      h.acao_nova, h.processo, h.tribunal, c.id AS card_id, c.fluxo_id, c.titulo AS card_titulo, c.valores AS card_valores, c.arquivado AS card_arquivado,
+      f.nome AS fluxo_nome, fa.nome AS fase_nome, coalesce(f.config->'fases_perda', '[]'::jsonb) @> to_jsonb(c.fase_id) AS card_desistiu,
+      cl.nome AS card_cliente, us.nome AS card_responsavel, pr.tribunal AS card_tribunal, pr.numero_cnj, pr.tipo_acao, pr.area AS processo_area
+    FROM contratos_historico h LEFT JOIN cards c ON c.id = h.card_id LEFT JOIN fluxos f ON f.id = c.fluxo_id LEFT JOIN fluxo_fases fa ON fa.id = c.fase_id
+    LEFT JOIN clientes cl ON cl.id = c.cliente_id LEFT JOIN usuarios us ON us.id = c.responsavel_id LEFT JOIN processos pr ON pr.id = c.processo_id
+    ORDER BY h.id`);
+
+const soDigitos = (v) => String(v || '').replace(/\D/g, '');
+/** O protocolo da planilha e o do cartão são o mesmo? Ação nova: mesmo processo (ou um dos dois sem número). Petição: mesmo dia. */
+const mesmoProtocolo = (h, p) => p.acao_nova === h.acao_nova
+  && (h.acao_nova ? !h.processo || !p.processo || soDigitos(h.processo) === soDigitos(p.processo) : p.data === h.protocolo_em);
+
 const textoDe = (v) => (typeof v === 'string' ? v.trim() : Array.isArray(v) ? v.join(', ') : '');
 
 /** Quantos contratos, ações novas e outras petições em cada valor da dimensão; o vazio aparece, para ser completado. */
@@ -82,16 +97,31 @@ export async function montarContratos(quadros, { ano = null, mes = null } = {}) 
     area: textoDe(x.valores.area_direito) || x.area || null, canal: textoDe(x.valores[origem]) || null, responsavel: x.responsavel || null,
     tribunal: (x.tribunal || textoDe(x.valores.tribunal)).toUpperCase() || null, processo: x.numero_cnj || textoDe(x.valores.numero_processo) || null,
   });
-  const brutos = await contratosFechados(quadros);
+  const historico = await doHistorico();
+  // o contrato já conta pela linha do histórico, na data da assinatura
+  const jaContados = new Set(historico.filter((h) => h.card_id && h.contrato_em).map((h) => h.card_id));
+  const brutos = (await contratosFechados(quadros)).filter((x) => !jaContados.has(x.card_id));
   const contratos = brutos.map((x) => ({ ...arrumar(x), onde: `${x.fluxo_nome}: ${x.fase_nome}`, parado: x.arquivado || x.desistiu }));
   const protocolos = (await protocolosFeitos()).map((x) => ({ ...arrumar(x), numero: x.numero, acao_nova: x.acao_nova }));
 
-  for (const h of await linhas(`SELECT cliente, parte_contraria, tipo, area, canal, responsavel, contrato_em::text, desistiu, protocolo_em::text, acao_nova,
-      processo, tribunal FROM contratos_historico ORDER BY id`)) {
-    const { contrato_em, protocolo_em, desistiu, acao_nova, ...resto } = h;
-    const base = { card_id: null, fluxo_id: null, titulo: h.cliente, ...resto };
-    if (contrato_em) contratos.push({ ...base, data: contrato_em, protocolado_em: protocolo_em, parado: desistiu, onde: desistiu ? 'Desistiu' : 'Anterior ao Rito' });
-    if (protocolo_em) protocolos.push({ ...base, data: protocolo_em, numero: h.processo, acao_nova });
+  for (const h of historico) {
+    const { contrato_em, protocolo_em, desistiu, acao_nova } = h;
+    const antigo = { titulo: h.cliente, cliente: h.cliente, parte_contraria: h.parte_contraria, tipo: h.tipo, area: h.area, canal: h.canal, responsavel: h.responsavel, tribunal: h.tribunal, processo: h.processo };
+    const base = { card_id: null, fluxo_id: null, ...antigo };
+    if (h.card_id) { // o cartão é o que a equipe mantém em dia; a planilha completa o que faltar nele
+      const doCartao = arrumar({ card_id: h.card_id, fluxo_id: h.fluxo_id, titulo: h.card_titulo, valores: h.card_valores, cliente: h.card_cliente, responsavel: h.card_responsavel,
+        tribunal: h.card_tribunal, numero_cnj: h.numero_cnj, tipo_acao: h.tipo_acao, area: h.processo_area });
+      for (const k of Object.keys(base)) base[k] = doCartao[k] || base[k];
+    }
+    if (contrato_em) {
+      const saiu = desistiu || h.card_desistiu;
+      const onde = desistiu ? 'Desistiu' : h.card_id ? `${h.fluxo_nome}: ${h.fase_nome}` : 'Anterior ao Rito';
+      contratos.push({ ...base, data: contrato_em, protocolado_em: protocolo_em, parado: Boolean(saiu || h.card_arquivado), onde });
+    }
+    if (!protocolo_em) continue;
+    const igual = h.card_id && protocolos.find((p) => p.card_id === h.card_id && mesmoProtocolo(h, p));
+    if (igual) igual.data = igual.data < protocolo_em ? igual.data : protocolo_em; // o mesmo protocolo nos dois lugares
+    else protocolos.push({ ...base, data: protocolo_em, numero: h.processo, acao_nova });
   }
   for (const lista of [contratos, protocolos]) lista.sort((a, b) => a.data.localeCompare(b.data));
 
@@ -154,6 +184,48 @@ export async function importarHistorico(corpo) {
     });
   } catch (e) { if (e !== DESFAZER) throw e; }
   return { simulado: simular, novos, ja_existiam: itens.length - novos };
+}
+
+const semAcento = (v) => String(v || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
+/**
+ * Liga linhas do histórico aos cartões dos mesmos casos (card_id vazio desfaz). Tudo ou nada; só grava com simular = false.
+ * `conferir`: ligações em que o nome da linha não é o do cliente do cartão.
+ */
+export async function ligarHistorico(corpo) {
+  const origem = texto(corpo.origem, { campo: 'a origem', max: 60, obrigatorio: true });
+  if (!Array.isArray(corpo.ligacoes) || !corpo.ligacoes.length || corpo.ligacoes.length > 2000) falha(400, 'Envie de 1 a 2.000 ligações.');
+  const pedidas = corpo.ligacoes.map((x, i) => {
+    const card = x?.card_id ?? null;
+    if (card !== null && !(Number.isInteger(card) && card > 0 && card < 2 ** 31)) falha(400, `A ligação ${i + 1} não tem um cartão válido.`);
+    return { linha: texto(x?.origem_id, { campo: `origem_id (ligação ${i + 1})`, max: 60, obrigatorio: true }), card };
+  });
+  if (new Set(pedidas.map((p) => p.linha)).size !== pedidas.length) falha(400, 'A mesma linha do histórico aparece duas vezes.');
+  const cartoes = pedidas.map((p) => p.card).filter(Boolean);
+  if (new Set(cartoes).size !== cartoes.length) falha(400, 'O mesmo cartão aparece duas vezes: cada cartão fica com uma linha do histórico.');
+  const simular = booleano(corpo.simular, true);
+  return transacao(async () => {
+    const existentes = new Map((await linhas('SELECT id, origem_id, cliente, card_id FROM contratos_historico WHERE origem = $1 FOR UPDATE', [origem])).map((h) => [h.origem_id, h]));
+    const conferir = [];
+    const mudar = [];
+    for (const { linha: origemId, card } of pedidas) {
+      const h = existentes.get(origemId) || falha(404, `A linha ${origemId} não está no histórico "${origem}".`);
+      if (card) {
+        const c = await linha('SELECT c.titulo, c.valores, cl.nome FROM cards c LEFT JOIN clientes cl ON cl.id = c.cliente_id WHERE c.id = $1', [card])
+          || falha(404, `O cartão da linha ${origemId} não existe.`);
+        const nome = c.nome || textoDe(c.valores?.nome_completo) || c.titulo;
+        if (semAcento(nome) !== semAcento(h.cliente)) conferir.push({ origem_id: origemId, historico: h.cliente, cartao: nome });
+      }
+      if (h.card_id !== card) mudar.push({ id: h.id, origemId, card });
+    }
+    const mexidas = mudar.map((m) => m.id);
+    const ocupado = await linha('SELECT origem_id FROM contratos_historico WHERE card_id = ANY($1::int[]) AND NOT id = ANY($2::int[]) LIMIT 1', [mudar.map((m) => m.card).filter(Boolean), mexidas]);
+    if (ocupado) falha(409, `Um desses cartões já está ligado à linha ${ocupado.origem_id}.`);
+    if (!simular && mudar.length) {
+      await query('UPDATE contratos_historico SET card_id = NULL WHERE id = ANY($1::int[])', [mexidas]); // permite trocar cartões entre linhas
+      for (const m of mudar) if (m.card) await query('UPDATE contratos_historico SET card_id = $2 WHERE id = $1', [m.id, m.card]);
+    }
+    return { simulado: simular, mudaram: mudar.length, ja_estavam: pedidas.length - mudar.length, conferir };
+  });
 }
 
 // ---------- arquivo para abrir no Excel ----------
