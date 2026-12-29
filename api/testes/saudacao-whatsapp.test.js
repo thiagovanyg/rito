@@ -111,3 +111,48 @@ test('saudação do contato novo: padrão, texto próprio, desligada, permissão
   const lista = aud.registros || aud.auditoria || aud.itens || [];
   assert.ok(lista.some((a) => a.acao === 'whatsapp.config' && a.usuario_nome === 'Dora Dona'), JSON.stringify(aud).slice(0, 300));
 });
+
+// ---- regra de quando a saudação sai: primeiro contato; de novo só após 30 dias parada; nunca se a equipe escreveu antes ----
+async function comoDonoSql(sql, params) {
+  await pglite.exec('RESET ROLE');
+  try { return (await pglite.query(sql, params)).rows; } finally { await pglite.exec('SET ROLE rito_app'); }
+}
+const envelhecer = (jid, dias) => comoDonoSql(`UPDATE wa_mensagens SET criado_em = criado_em - ($2 || ' days')::interval
+  WHERE conversa_id = (SELECT id FROM wa_conversas WHERE jid = $1)`, [jid, String(dias)]);
+const jidDe = (n) => `55${n}@s.whatsapp.net`;
+
+test('saudação: não repete em 24 h nem com a equipe conversando; volta depois de 30 dias parada; não sai se a equipe escreveu primeiro; duas juntas = uma', async () => {
+  const A = await escritorio('Escritório Regra Saudação', 'dora@saudacao-regra.test');
+  const aguardando = async (nome) => (await req('GET', '/api/whatsapp/inbox', { cookie: A.dona })).dados.conversas.find((c) => c.nome === nome);
+
+  // primeiro contato: sai. A equipe responde (sai da fila). Dois dias depois o contato volta: sem saudação, mas volta à fila da equipe
+  let r = await A.zap('21933340001', 'Oi, preciso de ajuda', 'Gabi Exemplo');
+  assert.match(r.dados.resposta.texto, /Recebemos sua mensagem/);
+  const conv = await aguardando('Gabi Exemplo');
+  assert.equal((await req('POST', `/api/whatsapp/conversas/${conv.id}/responder`, { cookie: A.dona, corpo: { texto: 'Bom dia, Gabi!' } })).status, 201);
+  assert.equal((await aguardando('Gabi Exemplo')).aguardando_equipe_desde, null);
+  await envelhecer(jidDe('21933340001'), 2);
+  r = await A.zap('21933340001', 'Mandei o documento', 'Gabi Exemplo');
+  assert.equal(r.dados.acao, 'lead');
+  assert.equal(r.dados.resposta, undefined, 'a equipe já conversa: nada de nova saudação');
+  assert.ok((await aguardando('Gabi Exemplo')).aguardando_equipe_desde, 'volta a esperar a equipe');
+
+  // conversa parada há mais de 30 dias: a saudação sai de novo
+  await envelhecer(jidDe('21933340001'), 40);
+  r = await A.zap('21933340001', 'Voltei, tudo bem?', 'Gabi Exemplo');
+  assert.match(r.dados.resposta.texto, /Recebemos sua mensagem/);
+
+  // a equipe escreveu primeiro (conversa criada por ela): quando o contato responde, não sai saudação, mesmo depois de 40 dias
+  const [{ id: contaId }] = await comoDonoSql("SELECT id FROM contas WHERE nome = 'Escritório Regra Saudação'");
+  const [{ id: convId }] = await comoDonoSql("INSERT INTO wa_conversas (conta_id, jid, numero, nome) VALUES ($1, $2, '5521933340002', 'Hugo Exemplo') RETURNING id", [contaId, jidDe('21933340002')]);
+  await comoDonoSql("INSERT INTO wa_mensagens (conta_id, conversa_id, direcao, autor, texto) VALUES ($1, $2, 'saida', 'equipe', 'Olá, Hugo, aqui é do escritório.')", [contaId, convId]);
+  await envelhecer(jidDe('21933340002'), 40);
+  r = await A.zap('21933340002', 'Oi, pode falar', 'Hugo Exemplo');
+  assert.equal(r.dados.acao, 'lead');
+  assert.equal(r.dados.resposta, undefined);
+  assert.ok((await aguardando('Hugo Exemplo')).aguardando_equipe_desde);
+
+  // duas primeiras mensagens ao mesmo tempo: uma saudação só
+  const [x, y] = await Promise.all([A.zap('21933340003', 'Oi', 'Iara Exemplo'), A.zap('21933340003', 'Oi, tem alguém?', 'Iara Exemplo')]);
+  assert.equal([x, y].filter((q) => q.dados.resposta).length, 1, JSON.stringify([x.dados, y.dados]));
+});
