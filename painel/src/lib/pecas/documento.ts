@@ -21,6 +21,13 @@ export type ConfigPecas = {
   cabecalho: string; rodape: string; cidade: string;
 };
 
+/** Timbrado do escritório (papel timbrado): imagem da página inteira atrás do texto, ou faixas de topo e rodapé. */
+export type Timbrado = {
+  modo: "pagina" | "faixas";
+  imagem_pagina: string | null; imagem_topo: string | null; imagem_rodape: string | null;
+  aparece: "todas" | "primeira";
+};
+
 const CAMPO = /(\{\{\s*[a-z_]+(?:\.[a-z_]+)?\s*\}\})/g;
 const EH_CAMPO = /^\{\{\s*[a-z_]+(?:\.[a-z_]+)?\s*\}\}$/;
 
@@ -180,10 +187,40 @@ export function lerDoc(folha: HTMLElement): Documento {
   return { versao: 1, blocos };
 }
 
+/** Família CSS de cada fonte da lista; a Source Serif Pro vem dos arquivos do próprio painel (pages/pecas.css). */
+export function familiaDaFonte(fonte: string): string {
+  if (fonte === "Arial") return "Arial, sans-serif";
+  if (fonte === "Source Serif Pro") return '"Source Serif Pro", "Times New Roman", Times, serif';
+  return '"Times New Roman", Times, serif';
+}
+
+/** Fundo do timbrado: como o papel é desenhado a partir do canto da página, desloca-se pela margem (a área do texto começa dentro dela). */
+function fundosDoTimbrado(c: ConfigPecas, t: Timbrado): string {
+  const { sup, esq, inf } = c.margens;
+  const url = (u: string) => `url("${u}")`;
+  if (t.modo === "pagina" && t.imagem_pagina) return `${url(t.imagem_pagina)} -${esq}cm -${sup}cm / 21cm 29.7cm no-repeat`;
+  const partes: string[] = [];
+  if (t.imagem_topo) partes.push(`${url(t.imagem_topo)} -${esq}cm -${sup}cm / 21cm auto no-repeat`);
+  if (t.imagem_rodape) partes.push(`${url(t.imagem_rodape)} left -${esq}cm bottom -${inf}cm / 21cm auto no-repeat`);
+  return partes.join(", ");
+}
+
+/** CSS do timbrado na folha da tela: a imagem se repete a cada 29,7 cm (a tela é uma folha contínua; o PDF é a referência). */
+export function timbradoNaTela(t: Timbrado | null): string {
+  if (!t) return "";
+  if (t.modo === "pagina" && t.imagem_pagina)
+    return `@media screen { .rito-pecas .folha { background-image: url("${t.imagem_pagina}"); background-size: 21cm 29.7cm; background-repeat: ${t.aparece === "primeira" ? "no-repeat" : "repeat-y"}; background-position: 0 0; } }`;
+  const fundos: string[] = [], tam: string[] = [], pos: string[] = [];
+  if (t.imagem_topo) { fundos.push(`url("${t.imagem_topo}")`); tam.push("21cm auto"); pos.push("left top"); }
+  if (t.imagem_rodape) { fundos.push(`url("${t.imagem_rodape}")`); tam.push("21cm auto"); pos.push("left bottom"); }
+  if (!fundos.length) return "";
+  return `@media screen { .rito-pecas .folha { background-image: ${fundos.join(", ")}; background-size: ${tam.join(", ")}; background-repeat: no-repeat; background-position: ${pos.join(", ")}; } }`;
+}
+
 /** Variáveis CSS da folha a partir da formatação do escritório. */
 export function estiloDaFolha(c: ConfigPecas): Record<string, string> {
   return {
-    "--f-fonte": c.fonte === "Arial" ? "Arial, sans-serif" : '"Times New Roman", Times, serif',
+    "--f-fonte": familiaDaFonte(c.fonte),
     "--f-tam": `${c.tamanho}pt`, "--f-linha": String(c.entrelinha), "--f-recuo": `${c.recuo_cm}cm`,
     "--m-sup": `${c.margens.sup}cm`, "--m-esq": `${c.margens.esq}cm`, "--m-inf": `${c.margens.inf}cm`, "--m-dir": `${c.margens.dir}cm`,
     "--c-recuo": `${c.citacao.recuo_cm}cm`, "--c-tam": `${c.citacao.tamanho}pt`,
@@ -191,10 +228,14 @@ export function estiloDaFolha(c: ConfigPecas): Record<string, string> {
 }
 
 /** @page da impressão (PDF): margens do escritório e número da página no canto superior direito. */
-export function paginaImpressa(c: ConfigPecas): string {
+export function paginaImpressa(c: ConfigPecas, t: Timbrado | null = null): string {
   const txt = (v: string) => JSON.stringify(v);
-  return `@page { size: A4; margin: ${c.margens.sup}cm ${c.margens.dir}cm ${c.margens.inf}cm ${c.margens.esq}cm;
-    ${c.numerar_paginas ? "@top-right { content: counter(page); font: 10pt sans-serif; }" : ""}
+  const fundo = t ? fundosDoTimbrado(c, t) : "";
+  // timbrado como fundo da própria página impressa: repete em todas as folhas (ou só na primeira) e respeita as margens do texto
+  const todas = fundo && t?.aparece !== "primeira" ? `background: ${fundo};` : "";
+  const primeira = fundo && t?.aparece === "primeira" ? `@page :first { background: ${fundo}; }` : "";
+  return `${primeira} @page { size: A4; margin: ${c.margens.sup}cm ${c.margens.dir}cm ${c.margens.inf}cm ${c.margens.esq}cm; ${todas}
+    ${c.numerar_paginas ? "@top-right { content: counter(page); font: 10pt sans-serif; color: #000; }" : ""}
     ${c.cabecalho ? `@top-center { content: ${txt(c.cabecalho)}; font: 9pt sans-serif; color: #555; }` : ""}
     ${c.rodape ? `@bottom-center { content: ${txt(c.rodape)}; font: 8pt sans-serif; color: #555; }` : ""} }`;
 }

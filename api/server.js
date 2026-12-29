@@ -265,7 +265,7 @@ export async function tratar(req, res) {
     // autenticar o usuário (abaixo); as rotas públicas continuam com o limite comum. Limites de cada coisa em
     // src/pecas-doc.js e src/pecas-importar.js.
     const ehUploadDoc = (caminho === '/api/documentos' && req.method === 'POST')
-      || (/^\/api\/pecas(\/\d+|\/modelos|\/modelos\/importar)?$/.test(caminho) && (req.method === 'POST' || req.method === 'PUT'))
+      || (/^\/api\/pecas(\/\d+|\/modelos|\/modelos\/importar|\/timbrado|\/timbrado\/importar)?$/.test(caminho) && (req.method === 'POST' || req.method === 'PUT'))
       || (MIDIA_WA.test(caminho) && req.method === 'POST')
       || (caminho === '/api/acervo' && req.method === 'POST')
       || (/^\/api\/despesas(\/\d+)?$/.test(caminho) && (req.method === 'POST' || req.method === 'PATCH')) // comprovante (até 5 MB)
