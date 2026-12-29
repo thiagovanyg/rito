@@ -41,7 +41,8 @@ export function TranscricaoConfig({ ehDono, onOk, onErro }: { ehDono: boolean; o
       </p>
       <p className="text-[13px] text-apoio mb-4">
         <b className="text-tinta">Atenção:</b> para transcrever, <b>o áudio sai do servidor do escritório e é enviado à OpenAI</b> (empresa dos EUA). O áudio não
-        pode ser anonimizado. A transcrição é automática e pode conter erros; confira sempre antes de agir. Cada minuto de áudio custa cerca de US$ 0,005 na sua conta da OpenAI.
+        pode ser anonimizado. Vale para todos os números conectados por QR Code, <b>inclusive o seu número pessoal</b> (que continua sem enviar nada sozinho e só guarda conversa de cliente ou lead).
+        Números da API oficial da Meta ainda não recebem áudio. A transcrição é automática e pode conter erros; confira sempre antes de agir. Cada minuto de áudio custa cerca de US$ 0,005 na sua conta da OpenAI.
       </p>
       <form onSubmit={(e) => void salvar(e)}>
         <fieldset disabled={!ehDono || salvando} className="space-y-4">
@@ -58,7 +59,10 @@ export function TranscricaoConfig({ ehDono, onOk, onErro }: { ehDono: boolean; o
           </div>
           <label className="flex items-start gap-2 text-sm text-tinta">
             <input type="checkbox" className="mt-1" checked={aceite} onChange={(e) => setAceite(e.target.checked)} />
-            <span>Autorizo enviar os áudios dos clientes à OpenAI para transcrição</span>
+            <span>
+              Autorizo enviar os áudios dos clientes à OpenAI para transcrição
+              <span className="block text-[12px] text-apoio">Esta autorização é a mesma dos agentes de IA que usam o ChatGPT (OpenAI): marcar libera os dois, desmarcar bloqueia os dois.</span>
+            </span>
           </label>
           <div>
             <label className="block text-[13px] font-medium text-apoio mb-1">Modelo de transcrição</label>

@@ -92,10 +92,10 @@ async function ok(s, metodo, caminho, corpo, status) {
 }
 const sql = (t, v) => db.comConta(ctx.conta, () => db.linhas(t, v));
 // chega um áudio/vídeo do contato (como o Baileys entrega) e espera a transcrição em segundo plano terminar
-async function chegar(buf, { tipo = 'audio', voz = true, texto = '(mensagem sem texto: áudio, foto, vídeo ou arquivo)', fone = `9299${String(1000000 + ++seq).slice(1)}`, conta = ctx.conta } = {}) {
+async function chegar(buf, { tipo = 'audio', voz = true, texto = '(mensagem sem texto: áudio, foto, vídeo ou arquivo)', fone = `9299${String(1000000 + ++seq).slice(1)}`, conta = ctx.conta, numeroId = null } = {}) {
   const { receber } = await import('../src/atendimento.js');
   const r = await receber(conta, { jid: `55${fone}@s.whatsapp.net`, numero: `55${fone}`, nome: 'Contato', texto, waId: `W${++seq}-${Date.now()}`,
-    anexo: { buf, nome: tipo === 'video' ? 'video.mp4' : 'audio.ogg', legenda: null, tipo, voz } });
+    anexo: { buf, nome: tipo === 'video' ? 'video.mp4' : 'audio.ogg', legenda: null, tipo, voz } }, { numeroId });
   await (await import('../src/wa-transcricao.js')).aguardarTranscricoes();
   return r;
 }
@@ -264,4 +264,69 @@ test('isolamento: outro escritório não vê o áudio nem a configuração, e n�
   const mdB = (await db.comConta(ctx.contaB, () => db.linhas('SELECT * FROM wa_midias ORDER BY id DESC LIMIT 1')))[0];
   assert.equal(mdB.transcricao_situacao, 'indisponivel'); assert.equal(pedidos.length, antes);
   assert.equal((await db.comConta(ctx.contaB, () => db.linhas('SELECT count(*)::int AS n FROM wa_midias')))[0].n, 1);
+});
+
+// ---------- ajustes da revisão ----------
+test('reinício no meio: ao subir, os áudios "pendente" são retomados; quem esgotou as 3 tentativas vira "falhou"', async () => {
+  const { retomarTranscricoes, aguardarTranscricoes } = await import('../src/wa-transcricao.js');
+  await ok(A, 'PUT', '/api/whatsapp/transcricao', { ligada: true });
+  await chegar(OGG); await chegar(OGG);
+  const [a, b] = (await sql(`SELECT id FROM wa_midias WHERE tipo = 'audio' ORDER BY id DESC LIMIT 2`)).map((x) => x.id);
+  await sql(`UPDATE wa_midias SET transcricao_situacao = 'pendente', transcricao_texto = NULL, transcricao_tentativas = 1 WHERE id = $1`, [a]);
+  await sql(`UPDATE wa_midias SET transcricao_situacao = 'pendente', transcricao_texto = NULL, transcricao_tentativas = 3 WHERE id = $1`, [b]);
+  const antes = pedidos.length;
+  await retomarTranscricoes(); await aguardarTranscricoes();
+  const [ra] = await sql('SELECT transcricao_situacao AS s, transcricao_texto AS t FROM wa_midias WHERE id = $1', [a]);
+  const [rb] = await sql('SELECT transcricao_situacao AS s FROM wa_midias WHERE id = $1', [b]);
+  assert.equal(ra.s, 'pronta'); assert.ok(ra.t);
+  assert.equal(rb.s, 'falhou');
+  assert.equal(pedidos.length - antes, 1, 'só o que ainda tinha tentativa foi enviado');
+});
+
+test('erro inesperado no trabalho de fundo: o áudio não fica "transcrevendo" para sempre', async () => {
+  const { agendarTranscricao, aguardarTranscricoes } = await import('../src/wa-transcricao.js');
+  await chegar(OGG);
+  const { id } = await ultimaMidia();
+  await sql(`UPDATE wa_midias SET transcricao_situacao = 'pendente', transcricao_tentativas = 0 WHERE id = $1`, [id]);
+  await pglite.exec('RESET ROLE; ALTER TABLE wa_midias RENAME COLUMN transcricao_tentativas TO tentativas_temp'); // força um erro de banco fora do tratamento normal
+  try { agendarTranscricao(ctx.conta, id); await aguardarTranscricoes(); } finally { await pglite.exec('RESET ROLE; ALTER TABLE wa_midias RENAME COLUMN tentativas_temp TO transcricao_tentativas'); }
+  const [r] = await sql('SELECT transcricao_situacao AS s, transcricao_aviso AS a FROM wa_midias WHERE id = $1', [id]);
+  assert.equal(r.s, 'falhou'); assert.match(r.a, /erro no servidor/);
+  // e "Tentar transcrever" volta a funcionar
+  await ok(ADV, 'POST', `/api/whatsapp/midias/${id}/transcrever`, undefined, 202);
+  await aguardarTranscricoes();
+  assert.equal((await sql('SELECT transcricao_situacao AS s FROM wa_midias WHERE id = $1', [id]))[0].s, 'pronta');
+});
+
+test('número pessoal: áudio de cliente é guardado e transcrito sem nenhuma saída; de desconhecido não grava nem envia nada', async () => {
+  const { numero: n } = await ok(A, 'POST', '/api/whatsapp/numeros', { provedor: 'simulador', nome: 'Pessoal', funcao: 'pessoal' });
+  await sql('UPDATE wa_numeros SET conectado = true WHERE id = $1', [n.id]);
+  await ok(A, 'POST', '/api/clientes', { nome: 'Cliente Fictício', tipo_pessoa: 'PF', telefone: '92988880001' });
+  const antes = pedidos.length;
+  await chegar(OGG, { fone: '92988880001', numeroId: n.id });
+  const md = await ultimaMidia();
+  assert.equal(md.transcricao_situacao, 'pronta'); assert.equal(pedidos.length - antes, 1);
+  const conv = (await sql('SELECT id FROM wa_conversas WHERE numero_id = $1', [n.id]))[0].id;
+  assert.equal((await sql(`SELECT count(*)::int AS n FROM wa_mensagens WHERE conversa_id = $1 AND direcao = 'saida'`, [conv]))[0].n, 0, 'nada sai pelo número pessoal');
+  // desconhecido: nada gravado, nada enviado à OpenAI
+  const midias = (await sql('SELECT count(*)::int AS n FROM wa_midias'))[0].n; const convs = (await sql('SELECT count(*)::int AS n FROM wa_conversas'))[0].n;
+  const antes2 = pedidos.length;
+  await chegar(OGG, { fone: '92988889999', numeroId: n.id });
+  assert.equal((await sql('SELECT count(*)::int AS n FROM wa_midias'))[0].n, midias);
+  assert.equal((await sql('SELECT count(*)::int AS n FROM wa_conversas'))[0].n, convs);
+  assert.equal(pedidos.length, antes2);
+});
+
+test('cargo sem alcance da conversa: não ouve o áudio nem manda de novo à OpenAI (404)', async () => {
+  const cargo = (await ok(A, 'POST', '/api/cargos', { nome: 'Sem alcance', papel_base: 'advogado', permissoes: { modulos: { whatsapp: ['ver', 'criar', 'editar'] }, alcance: 'meus' } })).cargo;
+  const uid = (await sql(`SELECT id FROM usuarios WHERE email = 'adv@alfa.test'`))[0].id;
+  await ok(A, 'POST', '/api/cargos/atribuir', { usuario_id: uid, cargo_id: cargo.id }, 200);
+  const falhou = (await sql(`SELECT id FROM wa_midias WHERE transcricao_situacao IN ('falhou', 'indisponivel') ORDER BY id DESC LIMIT 1`))[0]
+    || (await sql(`SELECT id FROM wa_midias WHERE tipo = 'audio' ORDER BY id DESC LIMIT 1`))[0];
+  await sql(`UPDATE wa_midias SET transcricao_situacao = 'falhou' WHERE id = $1`, [falhou.id]);
+  const antes = pedidos.length;
+  await ok(ADV, 'GET', `/api/whatsapp/midias/${falhou.id}`, undefined, 404);
+  await ok(ADV, 'POST', `/api/whatsapp/midias/${falhou.id}/transcrever`, undefined, 404);
+  assert.equal(pedidos.length, antes);
+  assert.equal((await sql('SELECT transcricao_situacao AS s FROM wa_midias WHERE id = $1', [falhou.id]))[0].s, 'falhou');
 });
