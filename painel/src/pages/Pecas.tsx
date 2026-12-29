@@ -693,7 +693,7 @@ function Editor(props: {
 
   return (
     <div className="rito-pecas fixed inset-0 z-40 flex flex-col bg-[var(--rito-fundo)]">
-      <style>{paginaImpressa(config, timbrado)}{timbradoNaTela(timbrado)}</style>
+      <style>{paginaImpressa(config, timbrado)}{timbradoNaTela(timbrado, config.margens.sup)}</style>
 
       {/* topo: voltar, título, estado e ações da peça */}
       <header className="flex flex-wrap items-center gap-2 border-b border-linha bg-solido px-4 py-2">
@@ -1251,27 +1251,41 @@ function ResultadoDeLei({ r, onCitar }: { r: ResultadoLei; onCitar: (texto: stri
 }
 
 // ---------------------------------------------------------------- formatação do escritório
+// fora do Formato de propósito: definido dentro, ele vira um componente novo a cada letra e as caixas perdem o foco
+function Campo({ rotulo, children }: { rotulo: string; children: ReactNode }) { return <label className="grid gap-1 text-[13px] font-medium text-apoio">{rotulo}{children}</label>; }
+
+// número com vírgula: guarda o que a pessoa digita e só aplica quando é um número válido (o campo type=number apagava e zerava)
+function Num({ valor, min, max, onNum, className }: { valor: number; min: number; max: number; onNum: (n: number) => void; className: string }) {
+  const fmt = (n: number) => String(n).replace('.', ',');
+  const [txt, setTxt] = useState(fmt(valor));
+  useEffect(() => { if (Number(txt.replace(',', '.')) !== valor) setTxt(fmt(valor)); }, [valor]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <input className={className} type="text" inputMode="decimal" value={txt}
+      onChange={(e) => { const t = e.target.value; setTxt(t); const n = Number(t.replace(',', '.')); if (t.trim() !== '' && Number.isFinite(n)) onNum(n); }}
+      onBlur={() => { const n = Number(txt.replace(',', '.')); const ok = txt.trim() !== '' && Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : valor; setTxt(fmt(ok)); if (ok !== valor) onNum(ok); }} />
+  );
+}
+
 function Formato({ config, padrao, podeFormatar, onSalvar }: { config: ConfigPecas; padrao: ConfigPecas; podeFormatar: boolean; onSalvar: (c: Partial<ConfigPecas>) => Promise<void> }) {
   const [c, setC] = useState(config);
   const num = (v: string) => Number(v.replace(',', '.'));
   if (!podeFormatar) return <p className="text-[13px] text-apoio">A formatação vale para todas as peças do escritório e só o responsável muda. Padrão: ABNT NBR 14724 e 10520.</p>;
-  const Campo = ({ rotulo, children }: { rotulo: string; children: ReactNode }) => <label className="grid gap-1 text-[13px] font-medium text-apoio">{rotulo}{children}</label>;
   const entrada = 'k-input k-input-mini';
   return (
     <form className="space-y-2.5" onSubmit={(e) => { e.preventDefault(); void onSalvar(c); }}>
       <p className="text-[13px] text-apoio">Vale para todas as peças do escritório. Padrão: ABNT NBR 14724 e 10520.</p>
       <div className="grid grid-cols-2 gap-2">
         <Campo rotulo="Fonte"><select className={entrada} value={c.fonte} onChange={(e) => setC({ ...c, fonte: e.target.value })}><option>Times New Roman</option><option>Arial</option><option>Source Serif Pro</option></select></Campo>
-        <Campo rotulo="Tamanho (pt)"><input className={entrada} type="number" min={10} max={14} step={0.5} value={c.tamanho} onChange={(e) => setC({ ...c, tamanho: num(e.target.value) })} /></Campo>
+        <Campo rotulo="Tamanho (pt)"><Num className={entrada} min={10} max={14} valor={c.tamanho} onNum={(n) => setC({ ...c, tamanho: n })} /></Campo>
         <Campo rotulo="Entrelinha"><select className={entrada} value={String(c.entrelinha)} onChange={(e) => setC({ ...c, entrelinha: num(e.target.value) })}>{['1', '1.15', '1.5', '2'].map((v) => <option key={v} value={v}>{v.replace('.', ',')}</option>)}</select></Campo>
-        <Campo rotulo="Recuo (cm)"><input className={entrada} type="number" min={0} max={3} step={0.25} value={c.recuo_cm} onChange={(e) => setC({ ...c, recuo_cm: num(e.target.value) })} /></Campo>
+        <Campo rotulo="Recuo (cm)"><Num className={entrada} min={0} max={3} valor={c.recuo_cm} onNum={(n) => setC({ ...c, recuo_cm: n })} /></Campo>
         {(['sup', 'inf', 'esq', 'dir'] as const).map((k) => (
           <Campo key={k} rotulo={`Margem ${{ sup: 'superior', inf: 'inferior', esq: 'esquerda', dir: 'direita' }[k]} (cm)`}>
-            <input className={entrada} type="number" min={1} max={5} step={0.25} value={c.margens[k]} onChange={(e) => setC({ ...c, margens: { ...c.margens, [k]: num(e.target.value) } })} />
+            <Num className={entrada} min={1} max={5} valor={c.margens[k]} onNum={(n) => setC({ ...c, margens: { ...c.margens, [k]: n } })} />
           </Campo>
         ))}
-        <Campo rotulo="Citação: recuo (cm)"><input className={entrada} type="number" min={1} max={6} step={0.5} value={c.citacao.recuo_cm} onChange={(e) => setC({ ...c, citacao: { ...c.citacao, recuo_cm: num(e.target.value) } })} /></Campo>
-        <Campo rotulo="Citação: fonte (pt)"><input className={entrada} type="number" min={8} max={12} step={0.5} value={c.citacao.tamanho} onChange={(e) => setC({ ...c, citacao: { ...c.citacao, tamanho: num(e.target.value) } })} /></Campo>
+        <Campo rotulo="Citação: recuo (cm)"><Num className={entrada} min={1} max={6} valor={c.citacao.recuo_cm} onNum={(n) => setC({ ...c, citacao: { ...c.citacao, recuo_cm: n } })} /></Campo>
+        <Campo rotulo="Citação: fonte (pt)"><Num className={entrada} min={8} max={12} valor={c.citacao.tamanho} onNum={(n) => setC({ ...c, citacao: { ...c.citacao, tamanho: n } })} /></Campo>
       </div>
       <Campo rotulo="Numeração dos títulos"><select className={entrada} value={c.numeracao_titulos} onChange={(e) => setC({ ...c, numeracao_titulos: e.target.value as ConfigPecas['numeracao_titulos'] })}>
         <option value="romanos">I, II · 1, 2</option><option value="arabicos">1, 1.1, 1.1.1 (NBR 6024)</option><option value="nenhuma">Sem numeração</option></select></Campo>

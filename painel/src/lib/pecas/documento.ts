@@ -205,16 +205,15 @@ function fundosDoTimbrado(c: ConfigPecas, t: Timbrado): string {
   return partes.join(", ");
 }
 
-/** CSS do timbrado na folha da tela: a imagem se repete a cada 29,7 cm (a tela é uma folha contínua; o PDF é a referência). */
-export function timbradoNaTela(t: Timbrado | null): string {
+/** CSS do timbrado na folha da tela. A tela é uma folha contínua (sem quebra de página), então só o CABEÇALHO do timbrado
+ *  aparece, uma vez, no topo: repetir a imagem inteira faria o rodapé cair no meio do texto. O PDF e o Word mostram cada página completa. */
+export function timbradoNaTela(t: Timbrado | null, margemSupCm = 3): string {
   if (!t) return "";
-  if (t.modo === "pagina" && t.imagem_pagina)
-    return `@media screen { .rito-pecas .folha { background-image: url("${t.imagem_pagina}"); background-size: 21cm 29.7cm; background-repeat: ${t.aparece === "primeira" ? "no-repeat" : "repeat-y"}; background-position: 0 0; } }`;
-  const fundos: string[] = [], tam: string[] = [], pos: string[] = [];
-  if (t.imagem_topo) { fundos.push(`url("${t.imagem_topo}")`); tam.push("21cm auto"); pos.push("left top"); }
-  if (t.imagem_rodape) { fundos.push(`url("${t.imagem_rodape}")`); tam.push("21cm auto"); pos.push("left bottom"); }
-  if (!fundos.length) return "";
-  return `@media screen { .rito-pecas .folha { background-image: ${fundos.join(", ")}; background-size: ${tam.join(", ")}; background-repeat: no-repeat; background-position: ${pos.join(", ")}; } }`;
+  const topo = (url: string, tam: string, alt: string) =>
+    `@media screen { .rito-pecas .folha { position: relative; isolation: isolate; } .rito-pecas .folha::before { content: ""; position: absolute; z-index: -1; left: 0; top: 0; width: 21cm; max-width: 100%; height: ${alt}; pointer-events: none; background: url("${url}") 0 0 / ${tam} no-repeat; } }`;
+  if (t.modo === "pagina" && t.imagem_pagina) return topo(t.imagem_pagina, "21cm 29.7cm", `${margemSupCm}cm`);
+  if (t.imagem_topo) return topo(t.imagem_topo, "21cm auto", `${margemSupCm}cm`);
+  return "";
 }
 
 /** Variáveis CSS da folha a partir da formatação do escritório. */

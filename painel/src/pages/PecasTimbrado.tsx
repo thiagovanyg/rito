@@ -137,7 +137,7 @@ export function TimbradoDoEscritorio({ timbrado, pode, onMudou, avisar }: {
         </div>
       )}
       <p className="text-[12px] text-apoio">O botão PDF baixa o arquivo pronto, com o timbrado em todas as páginas. Se o servidor não puder gerá-lo, o painel abre a impressão do navegador: aí marque <strong>Gráficos de segundo plano</strong> para o timbrado sair. O arquivo Word (.docx) leva o timbrado sempre.</p>
-      <p className="text-[12px] text-apoio">Na tela, a folha é contínua e o timbrado se repete a cada página; o PDF e o Word mostram exatamente cada página.</p>
+      <p className="text-[12px] text-apoio">Na tela aparece só o cabeçalho do timbrado, no topo da folha (a tela é contínua, sem quebra de página). O PDF e o Word mostram cada página completa, com cabeçalho e rodapé.</p>
     </section>
   );
 }
