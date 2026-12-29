@@ -57,6 +57,10 @@
 .rito-pecas .folha figure.imagem figcaption:empty::before { content: attr(data-placeholder); color: #b5b0a5; }
 
 @media print {
+  /* o fundo da página (timbrado) sai mesmo com "Gráficos de segundo plano" desligado no diálogo de impressão */
+  html, html.tema-escuro { color-scheme: light !important; }
+  html, html body[class] { background: #fff !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .rito-pecas .folha { background: transparent !important; }
   .rito-pecas { position: static !important; }
   .rito-pecas .mesa { overflow: visible !important; padding: 0 !important; }
   body * { visibility: hidden; }

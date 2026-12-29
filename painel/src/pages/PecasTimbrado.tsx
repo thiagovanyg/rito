@@ -136,6 +136,7 @@ export function TimbradoDoEscritorio({ timbrado, pode, onMudou, avisar }: {
           </div>
         </div>
       )}
+      <p className="text-[12px] text-apoio">Para gerar o PDF: clique em PDF e, na janela de impressão do navegador, marque <strong>Gráficos de segundo plano</strong> (o Chrome lembra a escolha). Sem isso, o navegador omite o timbrado. O arquivo Word (.docx) leva o timbrado sempre.</p>
       <p className="text-[12px] text-apoio">Na tela, a folha é contínua e o timbrado se repete a cada página; o PDF e o Word mostram exatamente cada página.</p>
     </section>
   );

@@ -689,7 +689,7 @@ function Editor(props: {
         </select>
         {props.aprova && situacao !== 'pronta' && situacao !== 'protocolada' && <button type="button" onClick={() => void aprovar()} className={botaoSecundario}><ShieldCheck className="w-3.5 h-3.5" /> Aprovar versão final</button>}
         <a href={pecasApi.urlDocx(id)} download onClick={() => void salvar()} className={botaoSecundario}><Download className="w-3.5 h-3.5" /> .docx</a>
-        <button type="button" onClick={() => window.print()} className={botaoSecundario}><Printer className="w-3.5 h-3.5" /> PDF</button>
+        <button type="button" onClick={() => { if (timbrado) { avisar('Para o timbrado sair no PDF, marque "Gráficos de segundo plano" na janela de impressão.'); window.setTimeout(() => window.print(), 150); } else window.print(); }} className={botaoSecundario}><Printer className="w-3.5 h-3.5" /> PDF</button>
         <button type="button" onClick={() => setLateral((v) => !v)} className={botaoSecundario} title={lateral ? 'Esconder o painel lateral' : 'Mostrar o painel lateral'}>
           {lateral ? <PanelRightClose className="w-3.5 h-3.5" /> : <PanelRightOpen className="w-3.5 h-3.5" />}
         </button>

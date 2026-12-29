@@ -235,7 +235,7 @@ export function paginaImpressa(c: ConfigPecas, t: Timbrado | null = null): strin
   const todas = fundo && t?.aparece !== "primeira" ? `background: ${fundo};` : "";
   const primeira = fundo && t?.aparece === "primeira" ? `@page :first { background: ${fundo}; }` : "";
   return `${primeira} @page { size: A4; margin: ${c.margens.sup}cm ${c.margens.dir}cm ${c.margens.inf}cm ${c.margens.esq}cm; ${todas}
-    ${c.numerar_paginas ? "@top-right { content: counter(page); font: 10pt sans-serif; }" : ""}
+    ${c.numerar_paginas ? "@top-right { content: counter(page); font: 10pt sans-serif; color: #000; }" : ""}
     ${c.cabecalho ? `@top-center { content: ${txt(c.cabecalho)}; font: 9pt sans-serif; color: #555; }` : ""}
     ${c.rodape ? `@bottom-center { content: ${txt(c.rodape)}; font: 8pt sans-serif; color: #555; }` : ""} }`;
 }
