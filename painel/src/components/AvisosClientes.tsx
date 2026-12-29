@@ -18,10 +18,9 @@ const MODOS: Array<{ id: ModoAviso; rotulo: string; ajuda: string }> = [
   { id: 'desligado', rotulo: 'Desligado', ajuda: 'Nenhum aviso automático.' },
 ];
 
-/** como o texto sairá: {escritorio} e {nome} (também com chaves duplas); sem nome, a parte do nome some */
+/** como o texto sairá, com um contato de exemplo ("Maria"): {escritorio} e {nome}, também com chaves duplas */
 function previa(modelo: string, escritorio: string): string {
-  const m = modelo.replace(/\{\{(\w+)\}\}/g, '{$1}').replace(/[ ,]*\{nome\}/g, ', Maria');
-  return m.replace(/\{escritorio\}/g, escritorio);
+  return modelo.replace(/\{\{(\w+)\}\}/g, '{$1}').replace(/\{nome\}/g, 'Maria').replace(/\{escritorio\}/g, escritorio);
 }
 
 /** Saudação que sai sozinha (sem IA) para quem escreve pela primeira vez: ligar/desligar e trocar o texto (só o dono). */
@@ -31,6 +30,7 @@ function SaudacaoWhatsapp({ podeMudar }: { podeMudar: boolean }) {
   const [texto, setTexto] = useState('');
   const [padrao, setPadrao] = useState('');
   const [escritorio, setEscritorio] = useState('seu escritório');
+  const [carregado, setCarregado] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [ok, setOk] = useState(false);
@@ -44,6 +44,7 @@ function SaudacaoWhatsapp({ podeMudar }: { podeMudar: boolean }) {
         setTexto(c.config.modelos.saudacao_lead);
         setPadrao(c.padrao.modelos.saudacao_lead);
         if (s?.conta.nome) setEscritorio(s.conta.nome);
+        setCarregado(true);
       } catch (e) {
         setErro(e instanceof ErroApi ? e.message : 'Erro ao carregar a saudação.');
       }
@@ -58,8 +59,8 @@ function SaudacaoWhatsapp({ podeMudar }: { podeMudar: boolean }) {
       const r = await cerebroApi.salvarSaudacao(dados);
       setAtivo(r.config.saudacao_lead.ativo);
       setSalvo(r.config.modelos.saudacao_lead);
-      setTexto(r.config.modelos.saudacao_lead);
-      setOk(true);
+      // só o botão Ligada/Desligada: o que a pessoa está digitando fica como está
+      if (dados.ativo === undefined) { setTexto(r.config.modelos.saudacao_lead); setOk(true); }
     } catch (e) {
       setErro(e instanceof ErroApi ? e.message : 'Não foi possível salvar.');
     } finally {
@@ -75,7 +76,7 @@ function SaudacaoWhatsapp({ podeMudar }: { podeMudar: boolean }) {
           type="button"
           role="switch"
           aria-checked={ativo}
-          disabled={!podeMudar || ocupado}
+          disabled={!podeMudar || ocupado || !carregado}
           onClick={() => void salvar({ ativo: !ativo })}
           className={`rounded-[var(--rito-canto)] px-3 py-1.5 text-[13px] font-medium transition cursor-pointer disabled:cursor-default ${ativo ? 'bg-botao text-botao-letra' : 'border border-contorno bg-solido text-tinta'}`}
         >
@@ -83,7 +84,8 @@ function SaudacaoWhatsapp({ podeMudar }: { podeMudar: boolean }) {
         </button>
       </div>
       <p className="text-[13px] text-apoio">
-        Mensagem que sai sozinha, sem inteligência artificial, quando alguém que ainda não é cliente escreve pela primeira vez (no máximo uma vez por dia por pessoa).
+        Mensagem que sai sozinha, sem inteligência artificial, quando alguém que ainda não é cliente escreve pela primeira vez. Só sai de novo se a conversa ficar 30 dias parada,
+        e não sai se a equipe já tiver escrito antes para a pessoa. Fora do expediente, a frase com o horário de atendimento sai junto.
         Desligada, nada sai sozinho: a conversa só fica esperando a equipe. Para personalizar, use <b>{'{escritorio}'}</b> (nome do escritório) e <b>{'{nome}'}</b> (primeiro nome do contato).
       </p>
       {erro && <AvisoErro texto={erro} />}
@@ -92,7 +94,7 @@ function SaudacaoWhatsapp({ podeMudar }: { podeMudar: boolean }) {
           rows={4}
           maxLength={500}
           value={texto}
-          disabled={!podeMudar || ocupado}
+          disabled={!podeMudar || ocupado || !carregado}
           onChange={(e) => { setTexto(e.target.value); setOk(false); }}
           className="w-full resize-y rounded-[var(--rito-canto)] border border-contorno bg-recuo px-3 py-2 text-[13px] text-tinta focus:border-tinta focus:outline-none disabled:opacity-70"
         />
@@ -105,7 +107,7 @@ function SaudacaoWhatsapp({ podeMudar }: { podeMudar: boolean }) {
       {podeMudar ? (
         <div className="flex flex-wrap justify-end gap-2">
           {ok && <span className="self-center text-[13px] text-verde">Salvo.</span>}
-          <button type="button" className="k-botao k-botao-mini" disabled={ocupado || texto === padrao} onClick={() => void salvar({ texto: null })}>
+          <button type="button" className="k-botao k-botao-mini" disabled={ocupado || !carregado || (texto === padrao && texto === salvo)} onClick={() => void salvar({ texto: null })}>
             Restaurar o texto padrão
           </button>
           <button type="button" className="k-botao k-botao-escuro k-botao-mini" disabled={ocupado || !texto.trim() || texto === salvo} onClick={() => void salvar({ texto })}>
