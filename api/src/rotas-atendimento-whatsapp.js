@@ -12,6 +12,7 @@ import * as wa from './whatsapp.js';
 import { receber, garantirSetoresPadrao, chaveTelefone, respostaMidiaDaEquipe, apresentarMensagem, ultimaMensagemVisivel, avisoDeFalha, falhaDaUltima } from './atendimento.js';
 import { prepararMidia, caminhoArquivo } from './wa-midia.js';
 import { registrarAuditoria } from './auditoria.js';
+import { situacaoDaTranscricao, salvarConfigTranscricao, repetirTranscricao } from './wa-transcricao.js';
 
 const RESPOSTAS_PADRAO = [
   { titulo: 'Confirmar recebimento', categoria: 'Atendimento', atalho: 'recebi',
@@ -52,7 +53,7 @@ async function comNomeLivre(gravar) {
 }
 
 export async function rotasAtendimentoWhatsapp(req, caminho, corpo, u) {
-  if (!['/api/whatsapp/setores', '/api/whatsapp/inbox', '/api/whatsapp/respostas', '/api/whatsapp/equipe', '/api/whatsapp/midias'].some((x) => caminho.startsWith(x))
+  if (!['/api/whatsapp/setores', '/api/whatsapp/inbox', '/api/whatsapp/respostas', '/api/whatsapp/equipe', '/api/whatsapp/midias', '/api/whatsapp/transcricao'].some((x) => caminho.startsWith(x))
     && !/^\/api\/whatsapp\/conversas\/\d+\/midia$/.test(caminho)) return null;
   const m = req.method;
   let r;
@@ -212,7 +213,8 @@ export async function rotasAtendimentoWhatsapp(req, caminho, corpo, u) {
     }
     const msgs = await linhas(
       `SELECT w.*, us.nome AS usuario_nome,
-         CASE WHEN md.id IS NOT NULL THEN json_build_object('id', md.id, 'tipo', md.tipo, 'mime', md.mime, 'nome', md.nome, 'tamanho', md.tamanho, 'voz', md.voz) END AS midia
+         CASE WHEN md.id IS NOT NULL THEN json_build_object('id', md.id, 'tipo', md.tipo, 'mime', md.mime, 'nome', md.nome, 'tamanho', md.tamanho, 'voz', md.voz,
+           'transcricao', CASE WHEN md.transcricao_situacao IS NOT NULL THEN json_build_object('situacao', md.transcricao_situacao, 'texto', md.transcricao_texto, 'aviso', md.transcricao_aviso) END) END AS midia
        FROM (SELECT * FROM wa_mensagens WHERE conversa_id = $1 ORDER BY id DESC LIMIT 200) w
        LEFT JOIN usuarios us ON us.id = w.usuario_id
        LEFT JOIN wa_midias md ON md.id = w.midia_id
@@ -406,6 +408,13 @@ export async function rotasAtendimentoWhatsapp(req, caminho, corpo, u) {
       depois: { midia_id: msg.midia.id, tipo: msg.midia.tipo, tamanho: msg.midia.tamanho, erro: !!msg.erro }, req });
     if (msg.erro) falha(409, avisoDeFalha(msg.erro), { mensagem: msg });
     return [201, { mensagem: msg }];
+  }
+  // transcrição dos áudios recebidos (OpenAI): ver a situação (equipe) · ligar/desligar e escolher o modelo (só o dono) · repetir uma transcrição
+  if (caminho === '/api/whatsapp/transcricao' && m === 'GET') return [200, { transcricao: await situacaoDaTranscricao() }];
+  if (caminho === '/api/whatsapp/transcricao' && m === 'PUT') return [200, { transcricao: await salvarConfigTranscricao(u, corpo, req) }];
+  if ((r = caminho.match(/^\/api\/whatsapp\/midias\/(\d+)\/transcrever$/)) && m === 'POST') {
+    if (!ehJuridico(u)) falha(403, 'Só a equipe jurídica pede a transcrição de novo.');
+    return [202, await repetirTranscricao(u.conta_id, Number(r[1]))];
   }
   // GET /api/whatsapp/midias/:id → o arquivo (imagem, áudio e vídeo abrem no navegador; documento baixa)
   if ((r = caminho.match(/^\/api\/whatsapp\/midias\/(\d+)$/)) && m === 'GET') {
