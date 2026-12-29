@@ -300,29 +300,77 @@ export async function acharWebhookZapsign(token) {
   return rota;
 }
 
+const EVENTOS_CONHECIDOS = ['doc_signed', 'doc_refused', 'doc_expired'];
+const MAX_DESCONHECIDOS_POR_HORA = 5;
+
+/**
+ * Anota no Registro de Integrações o que o Rito decidiu com um aviso do ZapSign. Só entram o tipo do evento e um código
+ * da decisão (nunca o código do documento, o endereço do aviso, chaves nem conteúdo). Avisos de documentos que não são
+ * nossos entram no máximo 5 por hora, para ninguém conseguir lotar o registro.
+ */
+async function anotarAviso(evento, decisao, mensagem, { nivel = 'info', dica = null, cardId = null } = {}) {
+  if (decisao === 'desconhecido') {
+    const n = (await linha(`SELECT count(*)::int AS n FROM integracao_logs WHERE integracao = 'zapsign' AND etapa = 'Aviso do ZapSign'
+      AND detalhe->>'decisao' = 'desconhecido' AND criado_em > now() - interval '1 hour'`))?.n ?? 0;
+    if (n >= MAX_DESCONHECIDOS_POR_HORA) return;
+  }
+  const tipo = EVENTOS_CONHECIDOS.includes(evento) ? evento : 'outro';
+  const detalhe = { evento: tipo, decisao };
+  if (cardId) detalhe.card_id = cardId;
+  await registrarLog({ integracao: 'zapsign', nivel, etapa: 'Aviso do ZapSign', mensagem, dica, detalhe });
+}
+
+const SITUACAO_EM_PALAVRAS = { assinado: 'assinado', recusado: 'recusado', expirado: 'vencido' };
+
 /** POST /api/zapsign/webhook/<token> (sem login). Só o código do documento é lido do corpo; "assinado" é confirmado no ZapSign. */
 export async function receberWebhookZapsign(rota, corpo) {
   return comConta(rota.conta_id, async () => {
     const docToken = String(corpo?.token || '').slice(0, 120);
+    const evento = String(corpo?.event_type || '').slice(0, 40);
     const contrato = docToken ? await linha('SELECT * FROM contratos_zapsign WHERE doc_token = $1', [docToken]) : null;
-    if (!contrato) return [200, { ok: true }]; // documento que não é nosso: nada a fazer (e nada a revelar)
-    const evento = String(corpo.event_type || '').slice(0, 40);
+    if (!contrato) {
+      // documento que não é nosso: nada a fazer (e nada a revelar)
+      await anotarAviso(evento, 'desconhecido', 'Chegou um aviso do ZapSign sobre um documento que não é deste escritório. Nada foi alterado.');
+      return [200, { ok: true }];
+    }
+    const cardId = contrato.card_id ?? null;
+    const atualizou = (s) => anotarAviso(evento, s, `Aviso do ZapSign (${evento}): o contrato do cartão foi marcado como ${SITUACAO_EM_PALAVRAS[s]}.`, { cardId });
     if (contrato.simulado) {
       // contrato simulado: só vale se o modo ainda é simulado (ninguém consegue "assinar" um contrato real por aqui)
-      if ((await lerConfigZapsign()).modo !== 'simulado') return [200, { ok: true }];
+      if ((await lerConfigZapsign()).modo !== 'simulado') {
+        await anotarAviso(evento, 'ignorado_modo', 'Aviso ignorado: o contrato é de teste (simulado), mas o ZapSign já não está em modo simulado.', { nivel: 'aviso', cardId });
+        return [200, { ok: true }];
+      }
       const s = evento === 'doc_signed' ? 'assinado' : evento === 'doc_refused' ? 'recusado' : evento === 'doc_expired' ? 'expirado' : null;
-      if (s) await aplicarSituacao(rota.conta_id, contrato, s);
+      if (s) { await aplicarSituacao(rota.conta_id, contrato, s); await atualizou(s); }
+      else await anotarAviso(evento, 'ignorado_evento', 'Aviso ignorado: este tipo de evento do ZapSign não interessa ao Rito.', { cardId });
       return [200, { ok: true }];
     }
     if (evento === 'doc_refused' || evento === 'doc_expired') {
-      await aplicarSituacao(rota.conta_id, contrato, evento === 'doc_refused' ? 'recusado' : 'expirado');
+      const s = evento === 'doc_refused' ? 'recusado' : 'expirado';
+      await aplicarSituacao(rota.conta_id, contrato, s);
+      await atualizou(s);
       return [200, { ok: true }];
     }
-    if (evento !== 'doc_signed') return [200, { ok: true }];
+    if (evento !== 'doc_signed') {
+      await anotarAviso(evento, 'ignorado_evento', 'Aviso ignorado: este tipo de evento do ZapSign não interessa ao Rito.', { cardId });
+      return [200, { ok: true }];
+    }
     // confirma no ZapSign: o documento só vale como assinado se ELE disser que todos assinaram
-    const doc = await chamar(rota.conta_id, await lerConfigZapsign(), 'GET', `/docs/${encodeURIComponent(docToken)}/`);
-    if (doc?.status !== 'signed') return [200, { ok: true, aguardando: true }];
+    let doc;
+    try {
+      doc = await chamar(rota.conta_id, await lerConfigZapsign(), 'GET', `/docs/${encodeURIComponent(docToken)}/`);
+    } catch (e) {
+      await anotarAviso(evento, 'erro', 'O ZapSign avisou que o contrato foi assinado, mas o Rito não conseguiu confirmar com o ZapSign. O cartão não foi alterado.',
+        { nivel: 'erro', dica: 'Confira a chave do ZapSign em Integrações. Se o contrato foi mesmo assinado, o ZapSign pode reenviar o aviso.', cardId });
+      throw e;
+    }
+    if (doc?.status !== 'signed') {
+      await anotarAviso(evento, 'aguardando', 'O ZapSign avisou de uma assinatura, mas ainda não confirma que todos assinaram. O cartão continua aguardando.', { cardId });
+      return [200, { ok: true, aguardando: true }];
+    }
     await aplicarSituacao(rota.conta_id, contrato, 'assinado', { pdfUrl: doc.signed_file || null });
+    await atualizou('assinado');
     return [200, { ok: true }];
   });
 }
