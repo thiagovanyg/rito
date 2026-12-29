@@ -122,16 +122,20 @@ export function numeroDoJid(jid) {
 }
 const ehConversaIndividual = (jid) => !!jid && !jid.endsWith('@g.us') && jid !== 'status@broadcast' && !jid.endsWith('@newsletter') && !jid.endsWith('@broadcast');
 
-// Foto ou documento recebido pelo QR (Baileys): baixa para o Rito oferecer ao Google Drive. Se não der (arquivo grande, erro), a mensagem
-// segue sem o anexo: o atendimento nunca fica esperando por isso.
+// Foto, documento, áudio (inclusive mensagem de voz) ou vídeo recebido pelo QR (Baileys): baixa para o Rito guardar (Google Drive para foto e
+// documento; player e transcrição para áudio). Se não der (arquivo grande, erro), a mensagem segue sem o anexo: o atendimento nunca fica esperando.
 async function baixarAnexo(m) {
-  const doc = m.message?.documentMessage; const img = m.message?.imageMessage;
-  const alvo = doc || img;
+  let msg = m.message || {};
+  msg = msg.ephemeralMessage?.message || msg.viewOnceMessage?.message || msg.viewOnceMessageV2?.message || msg;
+  const doc = msg.documentMessage; const img = msg.imageMessage; const aud = msg.audioMessage; const vid = msg.videoMessage;
+  const alvo = doc || img || aud || vid;
   if (!alvo || Number(alvo.fileLength || 0) > 16 * 1024 * 1024) return null;
   try {
     const b = await import('baileys');
     const buf = await b.downloadMediaMessage(m, 'buffer', {});
-    return buf?.length ? { buf, nome: doc?.fileName || (img ? 'foto.jpg' : 'arquivo'), legenda: doc?.caption || img?.caption || null } : null;
+    if (!buf?.length || buf.length > 16 * 1024 * 1024) return null;
+    return { buf, nome: doc?.fileName || (img ? 'foto.jpg' : aud ? 'audio.ogg' : vid ? 'video.mp4' : 'arquivo'), legenda: doc?.caption || img?.caption || vid?.caption || null,
+      tipo: aud ? 'audio' : vid ? 'video' : null, voz: !!aud?.ptt };
   } catch (e) { console.error('WhatsApp (baixar anexo):', e.message); return null; }
 }
 

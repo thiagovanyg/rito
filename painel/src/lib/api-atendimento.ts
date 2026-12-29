@@ -77,6 +77,8 @@ export interface WaMidia {
   nome: string;
   tamanho: number;
   voz: boolean;
+  /** só em áudio recebido: a transcrição automática (OpenAI) */
+  transcricao?: { situacao: 'pendente' | 'pronta' | 'falhou' | 'indisponivel'; texto: string | null; aviso: string | null } | null;
 }
 
 export interface WaNotaInterna {
@@ -215,4 +217,15 @@ export const atendimentoWhatsappApi = {
     api<{ setor: WaSetor }>('/api/whatsapp/setores', { method: 'POST', body: dados }),
   editarSetor: (id: number, dados: { nome?: string; cor?: string; descricao?: string; ativo?: boolean }) =>
     api<{ setor: WaSetor }>(`/api/whatsapp/setores/${id}`, { method: 'PATCH', body: dados }),
+};
+
+/** Transcrição automática dos áudios recebidos (OpenAI). Só o dono liga/desliga e cadastra a chave. */
+export interface SituacaoTranscricao {
+  ligada: boolean; modelo: string; modelo_padrao: string; modelos_sugeridos: string[];
+  chave: boolean; aceite: boolean; pronta: boolean; motivo: string | null;
+}
+export const transcricaoApi = {
+  ler: () => api<{ transcricao: SituacaoTranscricao }>('/api/whatsapp/transcricao'),
+  salvar: (d: { ligada?: boolean; modelo?: string }) => api<{ transcricao: SituacaoTranscricao }>('/api/whatsapp/transcricao', { method: 'PUT', body: d }),
+  repetir: (midiaId: number) => api<{ ok: boolean }>(`/api/whatsapp/midias/${midiaId}/transcrever`, { method: 'POST', body: {} }),
 };

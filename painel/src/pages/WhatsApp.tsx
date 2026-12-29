@@ -18,6 +18,7 @@ import {
 import { ErroApi, type SessaoRito } from '../lib/api';
 import { PaginaAtendimentoWhatsapp } from './AtendimentoWhatsapp';
 import { PaginaConexoesCanais } from './ConexoesCanais';
+import { TranscricaoConfig } from '../components/TranscricaoConfig';
 import {
   whatsappApi,
   type ChaveModelo,
@@ -778,6 +779,7 @@ function AbaIa(props: {
           )
         )}
       </section>
+      <div className="xl:col-span-2"><TranscricaoConfig ehDono={ehDono} onOk={onOk} onErro={onErro} /></div>
     </div>
   );
 }

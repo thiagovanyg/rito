@@ -214,7 +214,10 @@ export async function receber(contaId, { jid, numero = null, nome = null, texto,
     if (!reg) return { duplicada: true };
     const { conv, cliente } = reg;
     // documento ou foto que o contato mandou: guarda o arquivo e põe na fila do Google Drive (E13). Falha aqui nunca derruba o atendimento
-    if (anexo?.buf) await guardarAnexoRecebido(contaId, conv, reg.mensagemId, anexo, funcao === 'pessoal', texto).catch((e) => console.error('Drive (anexo recebido):', e.message));
+    if (anexo?.buf && ['audio', 'video'].includes(anexo.tipo)) {
+      // áudio e vídeo do contato: player na conversa e (áudio) transcrição em segundo plano (src/wa-transcricao.js)
+      await import('./wa-transcricao.js').then((t) => t.guardarMidiaDoContato(contaId, conv, reg.mensagemId, anexo, { fetchFn })).catch((e) => console.error('WhatsApp (áudio/vídeo recebido):', e.message));
+    } else if (anexo?.buf) await guardarAnexoRecebido(contaId, conv, reg.mensagemId, anexo, funcao === 'pessoal', texto).catch((e) => console.error('Drive (anexo recebido):', e.message));
     // automações dos quadros (src/automacoes.js): só enfileira; uma falha aqui não derruba o atendimento
     await import('./automacoes.js').then((a) => a.aoReceberMensagem({ conversa: conv, mensagemId: reg.mensagemId }))
       .catch((e) => console.error('Automações (mensagem recebida):', e.message));
