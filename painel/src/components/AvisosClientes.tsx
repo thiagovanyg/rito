@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Check, Loader2, Trash2 } from 'lucide-react';
-import { ErroApi } from '../lib/api';
+import { authApi, ErroApi } from '../lib/api';
 import { cerebroApi, type AvisoCliente, type ModoAviso } from '../lib/api-cerebro';
-import { Modal } from '../ui/kit';
+import { AvisoErro, Campo, Modal } from '../ui/kit';
 
 const SITUACAO: Record<AvisoCliente['situacao'], { rotulo: string; tom: string }> = {
   revisao: { rotulo: 'Esperando revisão', tom: 'bg-amarelo/10 text-amarelo' },
@@ -17,6 +17,107 @@ const MODOS: Array<{ id: ModoAviso; rotulo: string; ajuda: string }> = [
   { id: 'revisar', rotulo: 'Revisar antes', ajuda: 'O aviso espera um advogado aprovar (pode editar o texto).' },
   { id: 'desligado', rotulo: 'Desligado', ajuda: 'Nenhum aviso automático.' },
 ];
+
+/** como o texto sairá: {escritorio} e {nome} (também com chaves duplas); sem nome, a parte do nome some */
+function previa(modelo: string, escritorio: string): string {
+  const m = modelo.replace(/\{\{(\w+)\}\}/g, '{$1}').replace(/[ ,]*\{nome\}/g, ', Maria');
+  return m.replace(/\{escritorio\}/g, escritorio);
+}
+
+/** Saudação que sai sozinha (sem IA) para quem escreve pela primeira vez: ligar/desligar e trocar o texto (só o dono). */
+function SaudacaoWhatsapp({ podeMudar }: { podeMudar: boolean }) {
+  const [ativo, setAtivo] = useState(true);
+  const [salvo, setSalvo] = useState('');
+  const [texto, setTexto] = useState('');
+  const [padrao, setPadrao] = useState('');
+  const [escritorio, setEscritorio] = useState('seu escritório');
+  const [ocupado, setOcupado] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const [ok, setOk] = useState(false);
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        const [c, s] = await Promise.all([cerebroApi.saudacao(), authApi.eu().catch(() => null)]);
+        setAtivo(c.config.saudacao_lead?.ativo !== false);
+        setSalvo(c.config.modelos.saudacao_lead);
+        setTexto(c.config.modelos.saudacao_lead);
+        setPadrao(c.padrao.modelos.saudacao_lead);
+        if (s?.conta.nome) setEscritorio(s.conta.nome);
+      } catch (e) {
+        setErro(e instanceof ErroApi ? e.message : 'Erro ao carregar a saudação.');
+      }
+    })();
+  }, []);
+
+  async function salvar(dados: { ativo?: boolean; texto?: string | null }) {
+    setOcupado(true);
+    setErro(null);
+    setOk(false);
+    try {
+      const r = await cerebroApi.salvarSaudacao(dados);
+      setAtivo(r.config.saudacao_lead.ativo);
+      setSalvo(r.config.modelos.saudacao_lead);
+      setTexto(r.config.modelos.saudacao_lead);
+      setOk(true);
+    } catch (e) {
+      setErro(e instanceof ErroApi ? e.message : 'Não foi possível salvar.');
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  return (
+    <div className="space-y-3 rounded-[var(--rito-canto)] border border-linha p-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <b className="text-[14px] text-tinta">Saudação ao contato novo</b>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={ativo}
+          disabled={!podeMudar || ocupado}
+          onClick={() => void salvar({ ativo: !ativo })}
+          className={`rounded-[var(--rito-canto)] px-3 py-1.5 text-[13px] font-medium transition cursor-pointer disabled:cursor-default ${ativo ? 'bg-botao text-botao-letra' : 'border border-contorno bg-solido text-tinta'}`}
+        >
+          {ativo ? 'Ligada' : 'Desligada'}
+        </button>
+      </div>
+      <p className="text-[13px] text-apoio">
+        Mensagem que sai sozinha, sem inteligência artificial, quando alguém que ainda não é cliente escreve pela primeira vez (no máximo uma vez por dia por pessoa).
+        Desligada, nada sai sozinho: a conversa só fica esperando a equipe. Para personalizar, use <b>{'{escritorio}'}</b> (nome do escritório) e <b>{'{nome}'}</b> (primeiro nome do contato).
+      </p>
+      {erro && <AvisoErro texto={erro} />}
+      <Campo rotulo="Texto da saudação">
+        <textarea
+          rows={4}
+          maxLength={500}
+          value={texto}
+          disabled={!podeMudar || ocupado}
+          onChange={(e) => { setTexto(e.target.value); setOk(false); }}
+          className="w-full resize-y rounded-[var(--rito-canto)] border border-contorno bg-recuo px-3 py-2 text-[13px] text-tinta focus:border-tinta focus:outline-none disabled:opacity-70"
+        />
+      </Campo>
+      <p className="text-right text-[12px] text-apoio">{texto.length}/500</p>
+      <div className="rounded-[var(--rito-canto)] bg-recuo px-3 py-2 text-[13px] text-tinta">
+        <span className="text-apoio">Como o contato vai ver: </span>
+        <span className="whitespace-pre-line">{previa(texto, escritorio)}</span>
+      </div>
+      {podeMudar ? (
+        <div className="flex flex-wrap justify-end gap-2">
+          {ok && <span className="self-center text-[13px] text-verde">Salvo.</span>}
+          <button type="button" className="k-botao k-botao-mini" disabled={ocupado || texto === padrao} onClick={() => void salvar({ texto: null })}>
+            Restaurar o texto padrão
+          </button>
+          <button type="button" className="k-botao k-botao-escuro k-botao-mini" disabled={ocupado || !texto.trim() || texto === salvo} onClick={() => void salvar({ texto })}>
+            {ocupado ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />} Salvar texto
+          </button>
+        </div>
+      ) : (
+        <p className="text-[13px] text-apoio">Só o responsável pelo escritório muda a saudação.</p>
+      )}
+    </div>
+  );
+}
 
 // Avisos de novidade do processo ao cliente vinculado (src/cerebro.js): modo, revisão e histórico.
 export function AvisosClientes({ podeMudarModo, onFechar }: { podeMudarModo: boolean; onFechar: () => void }) {
@@ -69,6 +170,7 @@ export function AvisosClientes({ podeMudarModo, onFechar }: { podeMudarModo: boo
     <Modal titulo="Avisos aos clientes" sub="Quando chega citação, audiência, decisão, sentença, acórdão, trânsito ou baixa, o cliente vinculado recebe o que aconteceu em palavras simples (sem prazo, valor nem opinião). Só para quem autorizou mensagens e tem a consulta do processo liberada." onFechar={onFechar} largura={680}>
       <div className="space-y-4">
         <div className="flex-1 space-y-3 overflow-y-auto p-6">
+          <SaudacaoWhatsapp podeMudar={podeMudarModo} />
           {erro && <div className="rounded-[var(--rito-canto)] border border-vermelho/30 bg-vermelho/10 px-3 py-2 text-[13px] text-vermelho">{erro}</div>}
           <div className="flex flex-wrap gap-2">
             {MODOS.map((m) => (

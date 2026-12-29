@@ -19,7 +19,7 @@ import { comConta, linha, linhas, query, transacao } from './db.js';
 import { enviarTexto, enviarMidia, jidDoTelefone, soDigitos, status as statusWhatsapp } from './whatsapp.js';
 import { gravarArquivo } from './wa-midia.js';
 import { falha } from './http.js';
-import { lerConfig, tratarRespostaLembrete, processosConsultaveis, agendaDoCliente, foraDoExpediente, expedienteTexto, preencher, definirEnvio } from './secretaria.js';
+import { lerConfig, tratarRespostaLembrete, processosConsultaveis, agendaDoCliente, foraDoExpediente, expedienteTexto, preencher, textoSaudacao, definirEnvio } from './secretaria.js';
 import { resumoParaCliente, RODAPE } from './resumo.js';
 import { ehJuridico, veTodosProcessos } from './auth.js';
 import { atenderNovoContato, iaDoAssistente } from './triagem.js';
@@ -232,8 +232,11 @@ export async function receber(contaId, { jid, numero = null, nome = null, texto,
       if (!reg.lead.avisar) return { acao: 'lead', lead_id: reg.lead.lead_id };
       // o "recebemos sua mensagem" não é atendimento: a conversa continua em "Sua vez" e na Fila até uma pessoa responder
       await paraEquipe(conv.id);
+      // o escritório pode desligar a saudação (Avisos aos clientes › Saudação do WhatsApp): a conversa fica na fila e nada sai sozinho
+      if (cfg.saudacao_lead?.ativo === false) return { acao: 'lead', lead_id: reg.lead.lead_id, saudacao: 'desligada' };
       const fora = foraDoExpediente(cfg) ? ` ${preencher(cfg.modelos.fora_expediente, { expediente: expedienteTexto(cfg) })}` : '';
-      return { acao: 'lead', lead_id: reg.lead.lead_id, resposta: await responder(contaId, conv, AVISO_LEAD(await nomeEscritorio()) + fora, { autor: 'sistema' }) };
+      const saudacao = textoSaudacao(cfg.modelos.saudacao_lead, { escritorio: await nomeEscritorio(), nome: primeiroNome(conv.nome) });
+      return { acao: 'lead', lead_id: reg.lead.lead_id, resposta: await responder(contaId, conv, saudacao + fora, { autor: 'sistema' }) };
     }
 
     const feitas = await automaticasNaHora(conv.id);
@@ -340,8 +343,6 @@ async function assistenteDeAtendimento(contaId, conv, texto, { fetchFn } = {}) {
     paraEquipe,
   });
 }
-
-const AVISO_LEAD = (escritorio) => `Olá! Recebemos sua mensagem no ${escritorio}. Uma pessoa da equipe vai responder por aqui assim que possível.`;
 
 // lead do número desconhecido (dentro da transação do receber, com a conversa travada). avisar: a mensagem fixa sai
 // agora (no máximo 1 vez por dia; a marca é gravada aqui, então duas mensagens juntas não mandam dois avisos)
