@@ -425,6 +425,69 @@ test('ZapSign de verdade (servidor falso): chave cifrada, modelo, variáveis e a
   assert.equal((await A('POST', `/api/cards/${card.id}/contrato/simular`, { acao: 'assinar' })).status, 409);
 });
 
+test('ZapSign: cada aviso recebido deixa uma linha no Registro de Integrações, sem segredo e sem lotar', async () => {
+  const hook = (corpo) => fetch(`${base}${ctx.webhook}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) });
+  const avisos = () => sql(`SELECT nivel, mensagem, detalhe FROM integracao_logs WHERE integracao = 'zapsign' AND etapa = 'Aviso do ZapSign' ORDER BY id`);
+  const antes = (await avisos()).length;
+  const ultimo = async () => { const l = await avisos(); assert.equal(l.length, antes + (ultimo.n = (ultimo.n || 0) + 1), 'uma linha por aviso'); return l.at(-1); };
+
+  // 1) o ZapSign avisa, mas ainda não confirma: continua aguardando
+  // (o contrato doc-real-1 vem do teste anterior; o ZapSign falso só conhece esse documento)
+  await sql(`UPDATE contratos_zapsign SET situacao = 'enviado' WHERE doc_token = 'doc-real-1'`);
+  estadoDoc = 'pending';
+  await hook({ event_type: 'doc_signed', token: 'doc-real-1' });
+  let l = await ultimo();
+  assert.equal(l.detalhe.decisao, 'aguardando');
+  assert.equal(l.detalhe.evento, 'doc_signed');
+  assert.equal(l.nivel, 'info');
+
+  // 2) evento que não interessa
+  await hook({ event_type: 'doc_viewed', token: 'doc-real-1' });
+  l = await ultimo();
+  assert.equal(l.detalhe.decisao, 'ignorado_evento');
+  assert.equal(l.detalhe.evento, 'outro');
+
+  // 3) erro ao confirmar no ZapSign: documento que o servidor falso não conhece
+  const [{ card_id }] = await sql('SELECT card_id FROM contratos_zapsign ORDER BY id DESC LIMIT 1');
+  await sql(`INSERT INTO contratos_zapsign (card_id, doc_token, situacao, simulado) VALUES ($1, 'doc-sem-resposta-xyz', 'enviado', false)`, [card_id]);
+  const r = await hook({ event_type: 'doc_signed', token: 'doc-sem-resposta-xyz' });
+  assert.notEqual(r.status, 200);
+  const erros = (await avisos()).filter((x) => x.detalhe.decisao === 'erro');
+  assert.equal(erros.length, 1);
+  assert.equal(erros[0].nivel, 'erro');
+  ultimo.n++;
+
+  // 4) assinado: o ZapSign confirma, cartão atualizado
+  estadoDoc = 'signed';
+  await hook({ event_type: 'doc_signed', token: 'doc-real-1' });
+  l = await ultimo();
+  assert.equal(l.detalhe.decisao, 'assinado');
+  assert.match(l.mensagem, /assinado/);
+
+  // 5) recusado e vencido
+  await sql(`UPDATE contratos_zapsign SET situacao = 'enviado' WHERE doc_token = 'doc-real-1'`);
+  await hook({ event_type: 'doc_refused', token: 'doc-real-1' });
+  assert.equal((await ultimo()).detalhe.decisao, 'recusado');
+  await sql(`UPDATE contratos_zapsign SET situacao = 'enviado' WHERE doc_token = 'doc-real-1'`);
+  await hook({ event_type: 'doc_expired', token: 'doc-real-1' });
+  l = await ultimo();
+  assert.equal(l.detalhe.decisao, 'expirado');
+  assert.match(l.mensagem, /vencido/);
+
+  // 6) documento que não é nosso: sem revelar nada, e no máximo 5 por hora
+  for (let i = 0; i < 8; i++) await hook({ event_type: 'doc_signed', token: `documento-alheio-${i}` });
+  const alheios = (await avisos()).filter((x) => x.detalhe.decisao === 'desconhecido');
+  assert.equal(alheios.length, 5, 'teto de 5 por hora');
+
+  // nada de segredo no registro
+  const tudo = JSON.stringify(await avisos());
+  for (const proibido of ['doc-real-1', 'documento-alheio', 'doc-sem-resposta', 'chave-zapsign', 'zap_']) assert.ok(!tudo.includes(proibido), `não pode aparecer ${proibido}`);
+  // o escritório B não enxerga nada disto
+  const idB = (await db.banco().query("SELECT id FROM contas WHERE nome <> 'Alfa' ORDER BY id LIMIT 1")).rows[0].id;
+  const doB = await db.comConta(idB, () => db.linhas(`SELECT id FROM integracao_logs WHERE etapa = 'Aviso do ZapSign'`));
+  assert.equal(doB.length, 0);
+});
+
 test('ZapSign: ação de automação, escritório B sem configuração e auditoria', async () => {
   await ok(A, 'PUT', '/api/zapsign', { modo: 'simulado' }, 200);
   const auto = (await ok(A, 'POST', '/api/automacoes', { fluxo_id: ctx.fluxo, nome: 'Gerar contrato', ativa: true, gatilho: { tipo: 'entrou_fase', fase_id: ctx.assinatura },
