@@ -19,7 +19,7 @@ import { comConta, linha, linhas, query, transacao } from './db.js';
 import { enviarTexto, enviarMidia, jidDoTelefone, soDigitos, status as statusWhatsapp } from './whatsapp.js';
 import { gravarArquivo } from './wa-midia.js';
 import { falha } from './http.js';
-import { lerConfig, tratarRespostaLembrete, processosConsultaveis, agendaDoCliente, foraDoExpediente, expedienteTexto, preencher, definirEnvio } from './secretaria.js';
+import { lerConfig, tratarRespostaLembrete, processosConsultaveis, agendaDoCliente, foraDoExpediente, expedienteTexto, preencher, textoSaudacao, definirEnvio } from './secretaria.js';
 import { resumoParaCliente, RODAPE } from './resumo.js';
 import { ehJuridico, veTodosProcessos } from './auth.js';
 import { atenderNovoContato, iaDoAssistente } from './triagem.js';
@@ -208,13 +208,16 @@ export async function receber(contaId, { jid, numero = null, nome = null, texto,
       conv = await linha(`UPDATE wa_conversas SET nao_lidas = nao_lidas + 1, status = 'aberta', resolvida_em = NULL, setor_id = $2
         WHERE id = $1 RETURNING *`, [conv.id, setorId]);
       const cliente = conv.cliente_id ? await linha('SELECT id, nome, whatsapp_autorizado FROM clientes WHERE id = $1 AND ativo', [conv.cliente_id]) : null;
-      const lead = cliente || (funcao === 'pessoal' && !conv.lead_id) ? null : await registrarLead(conv, texto);
+      const lead = cliente || (funcao === 'pessoal' && !conv.lead_id) ? null : await registrarLead(conv, texto, recebida.id);
       return { conv, cliente, lead, mensagemId: recebida.id };
     });
     if (!reg) return { duplicada: true };
     const { conv, cliente } = reg;
     // documento ou foto que o contato mandou: guarda o arquivo e põe na fila do Google Drive (E13). Falha aqui nunca derruba o atendimento
-    if (anexo?.buf) await guardarAnexoRecebido(contaId, conv, reg.mensagemId, anexo, funcao === 'pessoal', texto).catch((e) => console.error('Drive (anexo recebido):', e.message));
+    if (anexo?.buf && ['audio', 'video'].includes(anexo.tipo)) {
+      // áudio e vídeo do contato: player na conversa e (áudio) transcrição em segundo plano (src/wa-transcricao.js)
+      await import('./wa-transcricao.js').then((t) => t.guardarMidiaDoContato(contaId, conv, reg.mensagemId, anexo, { fetchFn })).catch((e) => console.error('WhatsApp (áudio/vídeo recebido):', e.message));
+    } else if (anexo?.buf) await guardarAnexoRecebido(contaId, conv, reg.mensagemId, anexo, funcao === 'pessoal', texto).catch((e) => console.error('Drive (anexo recebido):', e.message));
     // automações dos quadros (src/automacoes.js): só enfileira; uma falha aqui não derruba o atendimento
     await import('./automacoes.js').then((a) => a.aoReceberMensagem({ conversa: conv, mensagemId: reg.mensagemId }))
       .catch((e) => console.error('Automações (mensagem recebida):', e.message));
@@ -229,11 +232,15 @@ export async function receber(contaId, { jid, numero = null, nome = null, texto,
     if (!cliente) {
       const triagem = await assistenteDeAtendimento(contaId, conv, texto, { fetchFn });
       if (triagem) return { lead_id: reg.lead.lead_id, ...triagem };
-      if (!reg.lead.avisar) return { acao: 'lead', lead_id: reg.lead.lead_id };
-      // o "recebemos sua mensagem" não é atendimento: a conversa continua em "Sua vez" e na Fila até uma pessoa responder
+      // toda mensagem de lead que o assistente não atendeu volta a esperar a equipe (em "Sua vez" e na Fila), saia ou não a saudação;
+      // o "recebemos sua mensagem" não é atendimento
       await paraEquipe(conv.id);
+      if (!reg.lead.avisar) return { acao: 'lead', lead_id: reg.lead.lead_id };
+      // o escritório pode desligar a saudação (Avisos aos clientes › Saudação do WhatsApp): a conversa fica na fila e nada sai sozinho
+      if (cfg.saudacao_lead?.ativo === false) return { acao: 'lead', lead_id: reg.lead.lead_id, saudacao: 'desligada' };
       const fora = foraDoExpediente(cfg) ? ` ${preencher(cfg.modelos.fora_expediente, { expediente: expedienteTexto(cfg) })}` : '';
-      return { acao: 'lead', lead_id: reg.lead.lead_id, resposta: await responder(contaId, conv, AVISO_LEAD(await nomeEscritorio()) + fora, { autor: 'sistema' }) };
+      const saudacao = textoSaudacao(cfg.modelos.saudacao_lead, { escritorio: await nomeEscritorio(), nome: primeiroNome(conv.nome) });
+      return { acao: 'lead', lead_id: reg.lead.lead_id, resposta: await responder(contaId, conv, saudacao + fora, { autor: 'sistema' }) };
     }
 
     const feitas = await automaticasNaHora(conv.id);
@@ -341,11 +348,9 @@ async function assistenteDeAtendimento(contaId, conv, texto, { fetchFn } = {}) {
   });
 }
 
-const AVISO_LEAD = (escritorio) => `Olá! Recebemos sua mensagem no ${escritorio}. Uma pessoa da equipe vai responder por aqui assim que possível.`;
-
 // lead do número desconhecido (dentro da transação do receber, com a conversa travada). avisar: a mensagem fixa sai
-// agora (no máximo 1 vez por dia; a marca é gravada aqui, então duas mensagens juntas não mandam dois avisos)
-async function registrarLead(conv, texto) {
+// agora (primeiro contato, ou depois de 30 dias parada; decidido aqui dentro, então duas mensagens juntas não mandam dois avisos)
+async function registrarLead(conv, texto, mensagemId) {
   if (conv.lead_id) {
     await query(`UPDATE leads SET ultima_entrada_em = now(), mensagem = $2,
       situacao = CASE WHEN situacao = 'arquivado' THEN 'novo' ELSE situacao END WHERE id = $1`, [conv.lead_id, texto.slice(0, 5000)]);
@@ -355,8 +360,15 @@ async function registrarLead(conv, texto) {
     await query('UPDATE wa_conversas SET lead_id = $2 WHERE id = $1', [conv.id, lead.id]);
     conv.lead_id = lead.id;
   }
-  const avisar = !!(await linha(`UPDATE wa_conversas SET aviso_lead_em = now()
-    WHERE id = $1 AND (aviso_lead_em IS NULL OR aviso_lead_em < now() - interval '24 hours') RETURNING id`, [conv.id]));
+  // saudação: só no primeiro contato; volta apenas se a conversa ficou 30 dias sem nenhuma mensagem (entrada ou saída).
+  // Se a equipe (ou um aviso do sistema) escreveu antes do contato, não sai. Compara com a mensagem ANTERIOR a esta
+  // (a atual já está gravada). A conversa está travada pela transação do receber: duas mensagens juntas não geram duas saudações.
+  const anterior = await linha(`SELECT direcao, criado_em, now() - interval '30 days' > criado_em AS parada FROM wa_mensagens
+    WHERE conversa_id = $1 AND id <> $2 ORDER BY id DESC LIMIT 1`, [conv.id, mensagemId]);
+  let avisar = false;
+  if (!anterior) avisar = true;
+  else if (anterior.parada) avisar = !!(await linha("SELECT 1 FROM wa_mensagens WHERE conversa_id = $1 AND id <> $2 AND direcao = 'entrada' LIMIT 1", [conv.id, mensagemId]));
+  if (avisar) await query('UPDATE wa_conversas SET aviso_lead_em = now() WHERE id = $1', [conv.id]);
   return { lead_id: conv.lead_id, avisar };
 }
 

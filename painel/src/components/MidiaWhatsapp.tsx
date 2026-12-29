@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Download, FileText } from 'lucide-react';
-import type { WaMidia } from '../lib/api-atendimento';
+import { AlertTriangle, Download, FileText, Loader2, RotateCw } from 'lucide-react';
+import { transcricaoApi, type WaMidia } from '../lib/api-atendimento';
 
 // Mídia nas conversas do WhatsApp: como aparece na conversa, gravação de áudio no navegador e leitura do arquivo.
 
@@ -8,7 +8,7 @@ export const urlDaMidia = (id: number) => `/api/whatsapp/midias/${id}`;
 const tamanhoTexto = (b: number) => (b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1024 / 1024).toFixed(1)} MB`);
 
 // o texto "[áudio]", "[imagem]"... é só o rótulo da mídia: não repete na bolha
-export const ehRotuloDeMidia = (t: string) => /^\[(áudio|imagem|vídeo|documento)\]/.test(t);
+export const ehRotuloDeMidia = (t: string) => /^\[(áudio|imagem|vídeo|documento)\]/.test(t) || /^\(mensagem sem texto/.test(t);
 
 // o envio falhou (o servidor guarda o motivo): a mensagem não pode parecer entregue. `incerto`: o WhatsApp não confirmou,
 // então ela pode ter chegado; pede para conferir antes de repetir (senão o cliente recebe duas vezes)
@@ -29,6 +29,37 @@ export function FalhaDeEnvio({ motivo, incerto }: { motivo: string; incerto?: bo
   );
 }
 
+// transcrição automática do áudio que o cliente mandou: sempre rotulada, porque pode errar
+function TranscricaoDoAudio({ midiaId, t }: { midiaId: number; t: NonNullable<WaMidia['transcricao']> }) {
+  const [situacao, setSituacao] = useState(t.situacao);
+  const [erro, setErro] = useState<string | null>(null);
+  useEffect(() => setSituacao(t.situacao), [t.situacao]);
+  async function repetir() {
+    setErro(null);
+    try { await transcricaoApi.repetir(midiaId); setSituacao('pendente'); } catch (e) { setErro(e instanceof Error ? e.message : 'Não foi possível pedir a transcrição.'); }
+  }
+  if (situacao === 'pendente') {
+    return <p className="mt-1 flex items-center gap-1.5 text-[13px] opacity-70"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Transcrevendo o áudio… (atualize a conversa em instantes)</p>;
+  }
+  if (situacao === 'pronta') {
+    return (
+      <div className="mt-1 max-w-[16rem] sm:max-w-sm text-left">
+        <p className="text-[11px] uppercase tracking-wide opacity-60">Transcrição automática, pode conter erros</p>
+        <p className="whitespace-pre-wrap break-words text-[14px]">{t.texto ? t.texto : '(nenhuma fala reconhecida)'}</p>
+      </div>
+    );
+  }
+  return (
+    <div className="mt-1 max-w-[16rem] sm:max-w-sm text-left text-[13px] opacity-80">
+      <p>{t.aviso || 'Não foi possível transcrever este áudio.'}</p>
+      <button type="button" onClick={() => void repetir()} className="mt-0.5 inline-flex items-center gap-1 underline">
+        <RotateCw className="h-3 w-3" /> Tentar transcrever
+      </button>
+      {erro && <p className="mt-0.5">{erro}</p>}
+    </div>
+  );
+}
+
 export function MidiaNaMensagem({ midia, clara }: { midia: WaMidia; clara: boolean }) {
   const url = urlDaMidia(midia.id);
   if (midia.tipo === 'imagem') {
@@ -38,7 +69,14 @@ export function MidiaNaMensagem({ midia, clara }: { midia: WaMidia; clara: boole
       </a>
     );
   }
-  if (midia.tipo === 'audio') return <audio controls preload="metadata" src={url} className="mb-1 h-10 w-64 max-w-full" />;
+  if (midia.tipo === 'audio') {
+    return (
+      <div className="mb-1">
+        <audio controls preload="metadata" src={url} className="h-10 w-64 max-w-full" />
+        {midia.transcricao && <TranscricaoDoAudio midiaId={midia.id} t={midia.transcricao} />}
+      </div>
+    );
+  }
   if (midia.tipo === 'video') return <video controls preload="metadata" src={url} className="mb-1 max-h-64 max-w-full rounded-[var(--rito-canto)]" />;
   return (
     <a

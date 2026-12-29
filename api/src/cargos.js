@@ -223,7 +223,7 @@ export async function conversaNoAlcance(u, conv) {
 }
 
 const ROTA_CONVERSA = /^\/api\/whatsapp\/(?:inbox|conversas)\/(\d+)(\/|$)/;
-const ROTA_MIDIA = /^\/api\/whatsapp\/midias\/(\d+)$/;
+const ROTA_MIDIA = /^\/api\/whatsapp\/midias\/(\d+)(?:\/transcrever)?$/;
 
 /**
  * Confere a requisição de quem tem cargo. Chamada dentro do escritório (comConta), antes das rotas e do cache.
