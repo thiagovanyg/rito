@@ -333,3 +333,83 @@ test('um erro em um item não derruba os outros, e a auditoria não guarda conte
   assert.equal(audit.some((a) => a.d.includes('%PDF')), false);
   assert.ok(audit.some((a) => a.d.includes('"lote": true') || a.d.includes('"lote":true')), 'registra que foi em lote');
 });
+
+// ---------- Revisão: pasta renomeada/movida no Drive e cliente trocado depois de uma falha ----------
+const pastasComNome = async (nome) => [...(await simulado()).pastas.entries()].filter(([, p]) => p.nome === nome);
+
+test('pasta do cliente renomeada ou movida no Drive: o caso dele entra nela, sem segunda pasta', async () => {
+  const c = await novoCliente('Cliente Renomeado');
+  const pc = (await ok(A, 'POST', '/api/drive/pastas', { cliente_id: c.id }, 200)).pasta;
+  const sim = await simulado();
+  sim.pastas.get(pc.pasta_id).nome = 'Nome que a pessoa deu';
+  sim.pastas.get(pc.pasta_id).pai = 'outra-pasta-qualquer'; // e ainda movida
+  const total = sim.pastas.size;
+  const k = (await ok(A, 'POST', '/api/casos', { cliente_id: c.id, titulo: 'Caso do Renomeado' })).caso;
+  const pk = (await ok(A, 'POST', '/api/drive/pastas', { caso_id: k.id }, 200)).pasta;
+  assert.equal(sim.pastas.get(pk.pasta_id).pai, pc.pasta_id, 'o caso foi para dentro da pasta renomeada');
+  assert.equal((await pastasComNome('Cliente Renomeado')).length, 0, 'nenhuma segunda pasta do cliente');
+  assert.equal(sim.pastas.size - total, 1 + 3, 'só nasceram a do caso e as 3 subpastas dela');
+});
+
+test('pasta do cliente que nasceu junto com a do caso e foi renomeada: "Criar pasta" no cliente usa a mesma', async () => {
+  const c = await novoCliente('Cliente Nascido Pelo Caso');
+  const k = (await ok(A, 'POST', '/api/casos', { cliente_id: c.id, titulo: 'Caso que nasceu primeiro' })).caso;
+  await ok(A, 'POST', '/api/drive/pastas', { caso_id: k.id }, 200);
+  const sim = await simulado();
+  const registro = (await sql(`SELECT pasta_id, subpastas FROM drive_pastas WHERE entidade = 'cliente' AND entidade_id = $1`, [c.id]))[0];
+  assert.ok(registro, 'a pasta do cliente ficou registrada');
+  assert.deepEqual(registro.subpastas, {});
+  sim.pastas.get(registro.pasta_id).nome = 'Renomeada depois';
+  const total = sim.pastas.size;
+  const pc = (await ok(A, 'POST', '/api/drive/pastas', { cliente_id: c.id }, 200)).pasta;
+  assert.equal(pc.pasta_id, registro.pasta_id, 'usa a mesma pasta');
+  assert.equal((await pastasComNome('Cliente Nascido Pelo Caso')).length, 0);
+  assert.equal(sim.pastas.size - total, 3, 'só as subpastas que faltavam');
+  for (const id of Object.values(pc.subpastas)) assert.equal(sim.pastas.get(id).pai, registro.pasta_id);
+});
+
+test('subpasta nova na configuração, com a pasta do cliente renomeada: entra na mesma pasta', async () => {
+  const c = await novoCliente('Cliente Subpasta Nova');
+  const p1 = (await ok(A, 'POST', '/api/drive/pastas', { cliente_id: c.id }, 200)).pasta;
+  const sim = await simulado();
+  sim.pastas.get(p1.pasta_id).nome = 'Renomeada para a subpasta';
+  const documentos = p1.subpastas.Documentos;
+  sim.pastas.get(documentos).nome = 'Docs (renomeada)';
+  await ok(A, 'PUT', '/api/google/opcoes', { subpastas: ['Documentos', 'Protocolo', 'Peças', 'Extras'] }, 200);
+  const p2 = (await ok(A, 'POST', '/api/drive/pastas', { cliente_id: c.id }, 200)).pasta;
+  assert.equal(p2.pasta_id, p1.pasta_id, 'mesma pasta do cliente');
+  assert.equal(sim.pastas.get(p2.subpastas.Extras).pai, p1.pasta_id);
+  assert.equal(p2.subpastas.Documentos, documentos, 'a subpasta renomeada continua a mesma');
+  assert.equal((await pastasComNome('Cliente Subpasta Nova')).length, 0);
+  await ok(A, 'PUT', '/api/google/opcoes', { subpastas: ['Documentos', 'Protocolo', 'Peças'] }, 200);
+});
+
+test('pasta do cliente na lixeira e depois um caso dele: nasce pasta nova e o registro do cliente é atualizado', async () => {
+  const c = await novoCliente('Cliente Lixeira Com Caso');
+  const velha = (await ok(A, 'POST', '/api/drive/pastas', { cliente_id: c.id }, 200)).pasta;
+  const sim = await simulado();
+  sim.pastas.get(velha.pasta_id).lixeira = true;
+  const k = (await ok(A, 'POST', '/api/casos', { cliente_id: c.id, titulo: 'Caso depois da lixeira' })).caso;
+  const pk = (await ok(A, 'POST', '/api/drive/pastas', { caso_id: k.id }, 200)).pasta;
+  const reg = (await sql(`SELECT pasta_id, subpastas FROM drive_pastas WHERE entidade = 'cliente' AND entidade_id = $1`, [c.id]))[0];
+  assert.notEqual(reg.pasta_id, velha.pasta_id, 'o registro deixou de apontar para a pasta apagada');
+  assert.equal(sim.pastas.get(pk.pasta_id).pai, reg.pasta_id);
+  assert.deepEqual(reg.subpastas, {}, 'as subpastas antigas foram limpas');
+  // e "Criar pasta" no cliente agora usa a nova
+  assert.equal((await ok(A, 'POST', '/api/drive/pastas', { cliente_id: c.id }, 200)).pasta.pasta_id, reg.pasta_id);
+});
+
+test('cliente do cartão corrigido depois de uma falha: o reenvio vai para a pasta do cliente certo', async () => {
+  const antigo = await novoCliente('Cliente Antigo Errado');
+  const novo = await novoCliente('Cliente Novo Certo');
+  const card = (await ok(A, 'POST', `/api/fluxos/${ctx.fluxo}/cards`, { titulo: 'Cartão com cliente trocado' })).card;
+  await db.comConta(ctx.conta, () => db.query('UPDATE cards SET cliente_id = $2 WHERE id = $1', [card.id, antigo.id]));
+  const doc = await novoDoc(A, { card_id: card.id }, 'RG troca.pdf');
+  // a primeira tentativa falhou e ficou na fila com o cliente antigo
+  await db.comConta(ctx.conta, () => db.query(`INSERT INTO drive_fila (fonte, fonte_id, card_id, cliente_id, nome_original, situacao, erro) VALUES ('arquivo', $1, $2, $3, 'RG troca.pdf', 'erro', 'falhou')`, [doc.id, card.id, antigo.id]));
+  await db.comConta(ctx.conta, () => db.query('UPDATE cards SET cliente_id = $2 WHERE id = $1', [card.id, novo.id]));
+  assert.equal((await enviar(A, [{ documento_id: doc.id }])).corpo.resultado[0].ok, true);
+  const id = [...(await simulado()).arquivos.entries()].find(([, a]) => /RG troca/.test(a.nome))[0];
+  assert.equal((await pastaDeArquivo(id)).pasta, 'Cliente Novo Certo');
+  assert.equal((await sql(`SELECT cliente_id FROM drive_fila WHERE fonte_id = $1`, [doc.id]))[0].cliente_id, novo.id, 'a fila guarda o cliente atual');
+});

@@ -221,15 +221,18 @@ export function PaginaDocumentos({ veDrive = false, noDrive = false }: { veDrive
 
   const colArq: Coluna<(typeof agrupados)[number]>[] = [
     { id: 'doc', titulo: 'Documento', ordem: (l) => l.orig.titulo.toLowerCase(), celula: ({ orig, adendos }) => (
+      <div className="flex items-center gap-2 min-w-0 flex-wrap">
       <button type="button" className="k-doc" onClick={() => setVendo(orig)}>
         <span className="k-doc-icone" data-tipo={orig.mime === 'application/pdf' ? 'pdf' : orig.mime.startsWith('image/') ? 'img' : 'outro'}>
           {orig.mime === 'application/pdf' ? 'PDF' : orig.mime.startsWith('image/') ? 'IMG' : (orig.nome_arquivo.split('.').pop() || 'ARQ').slice(0, 4).toUpperCase()}
         </span>
         <span className="min-w-0">
           <b className="truncate block">{orig.titulo}</b>
-          <small className="truncate block">{orig.no_drive && <><SeloDrive link={orig.drive_link} />{' '}</>}{orig.assinado ? 'Assinado · ' : ''}{orig.nome_arquivo} · {formatarTamanho(orig.tamanho_bytes)}{adendos.length ? ` · ${adendos.length} adendo${adendos.length > 1 ? 's' : ''}` : ''}</small>
+          <small className="truncate block">{orig.assinado ? 'Assinado · ' : ''}{orig.nome_arquivo} · {formatarTamanho(orig.tamanho_bytes)}{adendos.length ? ` · ${adendos.length} adendo${adendos.length > 1 ? 's' : ''}` : ''}</small>
         </span>
       </button>
+      {orig.no_drive && <SeloDrive link={orig.drive_link} />}
+      </div>
     ) },
     { id: 'cli', titulo: 'Cliente e processo', ordem: (l) => (l.orig.cliente_nome || '').toLowerCase(), celula: ({ orig }) => (
       <span className="k-celula-nome">

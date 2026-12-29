@@ -493,23 +493,37 @@ export async function garantirPasta(dados, { refazer = false, conferir = null, u
     let pai = await pastaPrincipal(g, cfg);
     let ultima = null;
     for (const n of alvo.niveis) {
-      let nome = n.nome;
-      let f = await g.buscarPasta(nome, pai);
-      // a pasta achada pelo nome já é de outra pessoa ou outro caso: separa pelo código, para nunca misturar documentos
-      if (f && n.entidade && await linha('SELECT 1 FROM drive_pastas WHERE pasta_id = $1 AND NOT (entidade = $2 AND entidade_id = $3)', [f.id, n.entidade, n.id])) {
-        nome = `${n.nome} (${n.rotulo} ${n.id})`;
+      let f = null;
+      // pasta já registrada para este cliente/caso/processo: vale o código dela (a pessoa pode ter renomeado ou movido no Drive)
+      const reg = n.entidade ? await linha('SELECT pasta_id, link FROM drive_pastas WHERE entidade = $1 AND entidade_id = $2', [n.entidade, n.id]) : null;
+      if (reg && await pastaViva(g, reg.pasta_id)) f = { id: reg.pasta_id, link: reg.link };
+      if (!f) {
+        // sem registro (ou a registrada foi apagada): procura pelo nome
+        let nome = n.nome;
         f = await g.buscarPasta(nome, pai);
+        // a pasta achada pelo nome já é de outra pessoa ou outro caso: separa pelo código, para nunca misturar documentos
+        if (f && n.entidade && await linha('SELECT 1 FROM drive_pastas WHERE pasta_id = $1 AND NOT (entidade = $2 AND entidade_id = $3)', [f.id, n.entidade, n.id])) {
+          nome = `${n.nome} (${n.rotulo} ${n.id})`;
+          f = await g.buscarPasta(nome, pai);
+        }
+        f = f || await g.criarPasta(nome, pai);
       }
-      ultima = f || await g.criarPasta(nome, pai);
-      pai = ultima.id;
-      // a pasta do cliente nasce junto com a do caso/processo: guarda também, para o cliente não herdar a de um homônimo
+      ultima = f;
+      pai = f.id;
+      // a pasta do cliente nasce junto com a do caso/processo: guarda também (e troca o código se o registro era de uma pasta apagada)
       if (n.entidade && n.entidade !== alvo.entidade) {
-        await query(`INSERT INTO drive_pastas (entidade, entidade_id, pasta_id, link, subpastas) VALUES ($1, $2, $3, $4, '{}'::jsonb) ON CONFLICT (conta_id, entidade, entidade_id) DO NOTHING`,
-          [n.entidade, n.id, pai, ultima.link || linkDaPasta(cfg, pai)]);
+        await query(`INSERT INTO drive_pastas (entidade, entidade_id, pasta_id, link, subpastas) VALUES ($1, $2, $3, $4, '{}'::jsonb)
+          ON CONFLICT (conta_id, entidade, entidade_id) DO UPDATE SET pasta_id = EXCLUDED.pasta_id, link = EXCLUDED.link,
+            subpastas = CASE WHEN drive_pastas.pasta_id = EXCLUDED.pasta_id THEN drive_pastas.subpastas ELSE '{}'::jsonb END`,
+        [n.entidade, n.id, pai, f.link || linkDaPasta(cfg, pai)]);
       }
     }
     const subpastas = {};
-    for (const s of cfg.subpastas) subpastas[s] = (await acharOuCriar(g, s, pai)).id;
+    for (const sub of cfg.subpastas) {
+      // subpasta registrada e viva dentro da mesma pasta: continua valendo, mesmo renomeada
+      const velha = existente && existente.pasta_id === pai ? existente.subpastas?.[sub] : null;
+      subpastas[sub] = velha && await pastaViva(g, velha) ? velha : (await acharOuCriar(g, sub, pai)).id;
+    }
     const link = ultima.link || linkDaPasta(cfg, pai);
     await query(`INSERT INTO drive_pastas (entidade, entidade_id, pasta_id, link, subpastas) VALUES ($1, $2, $3, $4, $5::jsonb)
       ON CONFLICT (conta_id, entidade, entidade_id) DO UPDATE SET pasta_id = $3, link = $4, subpastas = $5::jsonb`, [alvo.entidade, alvo.id, pai, link, JSON.stringify(subpastas)]);
@@ -641,8 +655,15 @@ async function enviarDaFilaTravado(id, { usuario = null, automatico = false, aju
   try {
     const buf = await bytesDoItem(item);
     // anexo sem cartão (documento do cliente ou do processo): a pasta é a do cliente ou a do processo, não a de outro lugar
-    const doc = item.fonte === 'arquivo' ? await linha('SELECT cliente_id, processo_id FROM documentos_arquivos WHERE id = $1', [item.fonte_id]) : null;
-    const r = await enviarArquivo({ cardId: item.card_id, clienteId: item.cliente_id ?? doc?.cliente_id ?? null, processoId: doc?.processo_id ?? null }, { nome: nomeFinal, mime: item.mime, buf, subpasta, usuario });
+    // Para anexo do Rito vale sempre o que o documento e o cartão dizem AGORA (o cliente pode ter sido corrigido depois de uma falha).
+    let destino = { cardId: item.card_id, clienteId: item.cliente_id };
+    if (item.fonte === 'arquivo') {
+      const doc = await linha('SELECT card_id, cliente_id, processo_id FROM documentos_arquivos WHERE id = $1', [item.fonte_id]);
+      const card = doc?.card_id ? await linha('SELECT cliente_id FROM cards WHERE id = $1', [doc.card_id]) : null;
+      destino = { cardId: doc?.card_id ?? null, clienteId: card?.cliente_id ?? doc?.cliente_id ?? null, processoId: doc?.processo_id ?? null };
+      await query('UPDATE drive_fila SET card_id = $2, cliente_id = $3 WHERE id = $1', [id, destino.cardId, destino.clienteId]);
+    }
+    const r = await enviarArquivo(destino, { nome: nomeFinal, mime: item.mime, buf, subpasta, usuario });
     await query(`UPDATE drive_fila SET situacao = 'enviado', tipo = $2, nome_final = $3, subpasta = $4, automatico = $5, erro = NULL, drive_arquivo_id = $6, drive_link = $7,
       decidido_por = $8, decidido_em = now() WHERE id = $1`, [id, tipo, nomeFinal, subpasta, automatico, r.id, r.link, usuario?.id ?? null]);
     await registrarAuditoria({ usuario: usuario || { id: null, nome: 'Automação' }, acao: automatico ? 'drive.enviar.automatico' : 'drive.enviar', entidade: 'drive_fila', entidadeId: id,
