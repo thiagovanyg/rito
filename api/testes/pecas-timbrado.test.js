@@ -269,7 +269,7 @@ test('PDF pelo servidor: sem navegador configurado a rota diz 501; quem não vê
 
 // com um Chromium de verdade (variável do teste); sem ele, este passo é pulado
 test('PDF pelo servidor: PDF de verdade com timbrado em todas as páginas', { skip: !process.env.RITO_TESTE_NAVEGADOR && 'sem RITO_TESTE_NAVEGADOR' }, async () => {
-  Object.assign(process.env, { PDF_NAVEGADOR: process.env.RITO_TESTE_NAVEGADOR, ...(process.env.RITO_TESTE_LIBS ? { PDF_NAVEGADOR_LIBS: process.env.RITO_TESTE_LIBS } : {}), ...(process.env.RITO_TESTE_FONTCONFIG ? { PDF_FONTCONFIG: process.env.RITO_TESTE_FONTCONFIG } : {}) });
+  Object.assign(process.env, { PDF_NAVEGADOR: process.env.RITO_TESTE_NAVEGADOR, PDF_SEM_PROTECAO: '1', ...(process.env.RITO_TESTE_LIBS ? { PDF_NAVEGADOR_LIBS: process.env.RITO_TESTE_LIBS } : {}), ...(process.env.RITO_TESTE_FONTCONFIG ? { PDF_FONTCONFIG: process.env.RITO_TESTE_FONTCONFIG } : {}) });
   try {
     assert.equal((await A('PUT', '/api/pecas/timbrado', { modo: 'pagina', imagem_pagina: url(PNG_A4), aparece: 'todas' })).status, 200);
     assert.equal((await A('GET', '/api/pecas/timbrado')).corpo.pdf_servidor, true);
@@ -284,5 +284,16 @@ test('PDF pelo servidor: PDF de verdade com timbrado em todas as páginas', { sk
     assert.equal(r.buf.subarray(0, 5).toString(), '%PDF-');
     const paginas = (r.buf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length;
     assert.ok(paginas >= 3, `esperava várias páginas, veio ${paginas}`);
-  } finally { delete process.env.PDF_NAVEGADOR; }
+  } finally { delete process.env.PDF_NAVEGADOR; delete process.env.PDF_SEM_PROTECAO; }
+});
+
+test('PDF pelo servidor: o navegador roda com a proteção ligada (sem --no-sandbox) e só desliga de propósito', async () => {
+  const { argsDoNavegador } = await import('../src/pecas-pdf.js');
+  const guardado = process.env.PDF_SEM_PROTECAO;
+  delete process.env.PDF_SEM_PROTECAO;
+  try {
+    assert.ok(!argsDoNavegador('/tmp/x', '/tmp/x/a.html', '/tmp/x/a.pdf').includes('--no-sandbox'));
+    process.env.PDF_SEM_PROTECAO = '1';
+    assert.ok(argsDoNavegador('/tmp/x', '/tmp/x/a.html', '/tmp/x/a.pdf').includes('--no-sandbox'));
+  } finally { if (guardado === undefined) delete process.env.PDF_SEM_PROTECAO; else process.env.PDF_SEM_PROTECAO = guardado; }
 });

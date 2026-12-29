@@ -7,7 +7,7 @@
 //
 // Configuração (api/.env): PDF_NAVEGADOR=/caminho/do/chrome-headless-shell (ou chromium). Sem isso, a rota responde 501 e o
 // painel imprime pelo navegador da pessoa, como antes. PDF_NAVEGADOR_LIBS (LD_LIBRARY_PATH) e PDF_FONTCONFIG só para
-// máquinas sem as bibliotecas e fontes do sistema (testes).
+// máquinas sem as bibliotecas e fontes do sistema (testes). PDF_SEM_PROTECAO=1 liga o --no-sandbox, só para testes.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -116,6 +116,17 @@ figure.imagem img{display:block;width:100%;height:auto}figcaption{margin-top:4pt
 let fila = Promise.resolve();
 let naFila = 0;
 
+// A proteção (sandbox) do navegador fica LIGADA. Só se desliga com PDF_SEM_PROTECAO=1, para uma máquina de teste sem ela
+// (no Ubuntu 24.04 o navegador precisa de um perfil do AppArmor que o libere: o Google Chrome do apt já o tem).
+export function argsDoNavegador(pasta, entrada, saida) {
+  return [
+    '--headless', '--disable-gpu', '--disable-dev-shm-usage', '--no-pdf-header-footer', '--no-first-run', '--disable-crash-reporter',
+    ...(process.env.PDF_SEM_PROTECAO === '1' ? ['--no-sandbox'] : []),
+    '--host-resolver-rules=MAP * ~NOTFOUND', `--user-data-dir=${path.join(pasta, 'perfil')}`,
+    `--print-to-pdf=${saida}`, pathToFileURL(entrada).href,
+  ];
+}
+
 function imprimir(html) {
   return new Promise((ok, erro) => {
     let pasta;
@@ -126,11 +137,7 @@ function imprimir(html) {
     const env = { PATH: process.env.PATH, HOME: pasta, TMPDIR: pasta };
     if (process.env.PDF_NAVEGADOR_LIBS) env.LD_LIBRARY_PATH = process.env.PDF_NAVEGADOR_LIBS;
     if (process.env.PDF_FONTCONFIG) env.FONTCONFIG_FILE = process.env.PDF_FONTCONFIG;
-    const filho = spawn(process.env.PDF_NAVEGADOR, [
-      '--headless', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--no-pdf-header-footer',
-      '--host-resolver-rules=MAP * ~NOTFOUND', `--user-data-dir=${path.join(pasta, 'perfil')}`,
-      `--print-to-pdf=${saida}`, pathToFileURL(entrada).href,
-    ], { env, stdio: 'ignore' });
+    const filho = spawn(process.env.PDF_NAVEGADOR, argsDoNavegador(pasta, entrada, saida), { env, stdio: 'ignore' });
     const prazo = setTimeout(() => filho.kill('SIGKILL'), PRAZO_MS);
     filho.on('error', (e) => { clearTimeout(prazo); limpar(); erro(e); });
     filho.on('close', () => {
