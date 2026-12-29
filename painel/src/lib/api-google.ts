@@ -9,6 +9,7 @@ export interface ConfigGoogle {
   cliente: { definido: boolean; fim?: string };
   endereco_de_retorno: string | null;
   raiz_nome: string;
+  raiz_fixada?: boolean;
   subpastas: string[];
   agenda: { id: string; nome: string } | null;
   agenda_ativa: boolean;
