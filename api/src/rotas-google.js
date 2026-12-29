@@ -4,15 +4,18 @@
 //   /api/drive/pastas                 pasta de um cliente/caso/processo/cartão · criar/refazer
 //   /api/drive/fila                   documentos recebidos esperando o envio (confirmar em lote, descartar)
 //   /api/drive/cartoes/:id/enviar     manda os arquivos anexados do cartão para o Drive
+//   /api/drive/estado                 o Drive está ligado? simulado? o que a pessoa pode fazer (botões do painel)
+//   /api/drive/documentos/enviar      botão "Enviar ao Drive": de 1 a 20 documentos, resultado por item
 //   /api/integracao-status | /api/integracao-logs      tela Integrações (SÓ o dono)
 // Quem pode o quê é decidido aqui, não no menu: credenciais e conexão só o dono; fila do Drive: dono, advogado, assistente e secretaria
 // (estagiário não); token de API nunca administra o Google (server.js).
 import { linha, linhas } from './db.js';
 import { falha, inteiro, texto } from './http.js';
-import { exigirDono } from './auth.js';
+import { exigirDono, ehJuridico } from './auth.js';
+import { negarAcessoAoDocumento } from './rotas-documentos.js';
 import { podeVerFluxo } from './fluxos.js';
 import {
-  agendasDoGoogle, apresentar, concluirConexao, desconectar, descartarDaFila, enviarArquivosDoCartao, enviarDaFila, escolherAgenda, estadoDoGoogle, garantirPasta,
+  agendasDoGoogle, apresentar, concluirConexao, desconectar, descartarDaFila, enviarArquivosDoCartao, enviarDaFila, enviarDocumento, estaConectado, escolherAgenda, estadoDoGoogle, garantirPasta,
   iniciarConexao, lerConfigGoogle, listarFila, mudarModo, pastaDe, salvarCliente, salvarOpcoes, sincronizarAgenda, TIPOS_DOCUMENTO,
 } from './google.js';
 import { INTEGRACOES, listarLogs, resumoPorIntegracao } from './integracao-log.js';
@@ -90,6 +93,11 @@ export async function rotasGoogle(req, caminho, corpo, u, params) {
   }
 
   // ---------- Drive ----------
+  if (caminho === '/api/drive/estado' && m === 'GET') {
+    const cfg = await lerConfigGoogle();
+    // só o que o painel precisa para desenhar os botões: nada de credencial nem e-mail da conta
+    return [200, { ligado: estaConectado(cfg), simulado: cfg.modo === 'simulado', pode_enviar: PAPEIS_DA_FILA.includes(u.papel), pode_processo: ehJuridico(u), tipos: TIPOS_DOCUMENTO, subpastas: cfg.subpastas }];
+  }
   if (caminho === '/api/drive/pastas' && m === 'GET') {
     exigirFila(u);
     const entidade = texto(params.get('entidade'), { campo: 'o tipo', max: 20, obrigatorio: true });
@@ -100,7 +108,30 @@ export async function rotasGoogle(req, caminho, corpo, u, params) {
     const dados = { cardId: corpo.card_id ? inteiro(corpo.card_id, { campo: 'o cartão' }) : null, clienteId: corpo.cliente_id ? inteiro(corpo.cliente_id, { campo: 'o cliente' }) : null,
       casoId: corpo.caso_id ? inteiro(corpo.caso_id, { campo: 'o caso' }) : null, processoId: corpo.processo_id ? inteiro(corpo.processo_id, { campo: 'o processo' }) : null };
     if (dados.cardId && !(await itensVisiveis(u, [{ card_id: dados.cardId }])).length) falha(404, 'Cartão não encontrado.');
-    return [200, { pasta: await garantirPasta(dados, { refazer: corpo.refazer === true }) }];
+    if (dados.processoId && !ehJuridico(u)) falha(403, 'Seu acesso não inclui processos.');
+    return [200, { pasta: await garantirPasta(dados, { refazer: corpo.refazer === true, usuario: u, req }) }];
+  }
+  if (caminho === '/api/drive/documentos/enviar' && m === 'POST') {
+    exigirFila(u);
+    if (!Array.isArray(corpo.itens) || !corpo.itens.length || corpo.itens.length > 20) falha(400, 'Escolha de 1 a 20 documentos.');
+    const lote = corpo.itens.length > 1;
+    const resultado = [];
+    const vistos = new Set();
+    for (const it of corpo.itens) {
+      const id = inteiro(it?.documento_id, { campo: 'o documento', obrigatorio: true });
+      if (vistos.has(id)) continue;
+      vistos.add(id);
+      let alvo = null;
+      try {
+        const d = await linha('SELECT id, card_id, cliente_id, processo_id FROM documentos_arquivos WHERE id = $1', [id]);
+        alvo = d ? { card_id: d.card_id, cliente_id: d.cliente_id, processo_id: d.processo_id } : null;
+        const negado = d ? await negarAcessoAoDocumento(u, d) : { mensagem: 'Documento não encontrado.' };
+        if (negado) { resultado.push({ documento_id: id, ok: false, erro: negado.mensagem }); continue; }
+        const feito = await enviarDocumento(id, { usuario: u, lote, ajustes: { ...(it.tipo !== undefined ? { tipo: it.tipo } : {}), ...(it.nome_final !== undefined ? { nome_final: it.nome_final } : {}), ...(it.subpasta !== undefined ? { subpasta: it.subpasta } : {}) } });
+        resultado.push({ documento_id: id, ok: true, ja_estava: feito.ja_estava, drive_link: feito.drive_link });
+      } catch (e) { resultado.push({ documento_id: id, ok: false, erro: String(e.message || e).slice(0, 300), ...(e.extra?.codigo ? { codigo: e.extra.codigo, alvo } : {}) }); }
+    }
+    return [200, { resultado }];
   }
   if (caminho === '/api/drive/fila' && m === 'GET') {
     exigirFila(u);
@@ -133,7 +164,7 @@ export async function rotasGoogle(req, caminho, corpo, u, params) {
     exigirFila(u);
     const cardId = Number(r[1]);
     if (!(await itensVisiveis(u, [{ card_id: cardId }])).length || !(await linha('SELECT 1 FROM cards WHERE id = $1', [cardId]))) falha(404, 'Cartão não encontrado.');
-    return [200, { resultado: await enviarArquivosDoCartao(cardId, { usuario: u }) }];
+    return [200, { resultado: await enviarArquivosDoCartao(cardId, { usuario: u, permitir: async (doc) => !(await negarAcessoAoDocumento(u, doc)) }) }];
   }
 
   // ---------- Integrações (tela) ----------
