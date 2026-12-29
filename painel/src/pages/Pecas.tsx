@@ -1267,7 +1267,7 @@ function Formato({ config, padrao, podeFormatar, onSalvar }: { config: ConfigPec
         <Campo rotulo="Recuo (cm)"><input className={entrada} type="number" min={0} max={3} step={0.25} value={c.recuo_cm} onChange={(e) => setC({ ...c, recuo_cm: num(e.target.value) })} /></Campo>
         {(['sup', 'inf', 'esq', 'dir'] as const).map((k) => (
           <Campo key={k} rotulo={`Margem ${{ sup: 'superior', inf: 'inferior', esq: 'esquerda', dir: 'direita' }[k]} (cm)`}>
-            <input className={entrada} type="number" min={1} max={5} step={0.5} value={c.margens[k]} onChange={(e) => setC({ ...c, margens: { ...c.margens, [k]: num(e.target.value) } })} />
+            <input className={entrada} type="number" min={1} max={5} step={0.25} value={c.margens[k]} onChange={(e) => setC({ ...c, margens: { ...c.margens, [k]: num(e.target.value) } })} />
           </Campo>
         ))}
         <Campo rotulo="Citação: recuo (cm)"><input className={entrada} type="number" min={1} max={6} step={0.5} value={c.citacao.recuo_cm} onChange={(e) => setC({ ...c, citacao: { ...c.citacao, recuo_cm: num(e.target.value) } })} /></Campo>
