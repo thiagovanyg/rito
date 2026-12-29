@@ -1,4 +1,4 @@
-import type { ConfigPecas, Documento } from './pecas/documento';
+import type { ConfigPecas, Documento, Timbrado } from './pecas/documento';
 import { definirFusoEscritorio } from './format';
 import { urlArtigo, urlBusca, type ArtigoLei, type BuscaLeis, type Conferencia, type EscopoBusca, type Tribunal } from './pecas/legislacao';
 
@@ -995,7 +995,13 @@ export interface VersaoPeca {
   autor: string | null;
 }
 
+export type ImportacaoTimbrado = { modo: Timbrado['modo'] | null; imagem_pagina: string | null; imagem_topo: string | null; imagem_rodape: string | null; aparece: Timbrado['aparece']; fontes: string[]; avisos: string[] };
+
 export const pecasApi = {
+  timbrado: () => api<{ timbrado: Timbrado | null; pode_mudar: boolean }>('/api/pecas/timbrado'),
+  salvarTimbrado: (t: Timbrado) => api<{ timbrado: Timbrado }>('/api/pecas/timbrado', { method: 'PUT', body: t }),
+  removerTimbrado: () => api<{ timbrado: null }>('/api/pecas/timbrado', { method: 'DELETE', body: {} }),
+  importarTimbrado: (conteudo_base64: string) => api<ImportacaoTimbrado>('/api/pecas/timbrado/importar', { method: 'POST', body: { conteudo_base64 } }),
   listar: () => api<{ pecas: PecaResumo[] }>('/api/pecas'),
   obter: (id: number) => api<{ peca: Peca; pendentes: string[]; config: ConfigPecas }>(`/api/pecas/${id}`),
   criar: (dados: { modelo?: string | number; processo_id?: number; cliente_id?: number; titulo?: string }) =>

@@ -57,7 +57,8 @@ import {
   type VersaoPeca,
   api,
 } from '../lib/api';
-import { desenharDoc, estiloDaFolha, figuraDeImagem, lerDoc, paginaImpressa, type ConfigPecas } from '../lib/pecas/documento';
+import { desenharDoc, estiloDaFolha, figuraDeImagem, lerDoc, paginaImpressa, timbradoNaTela, type ConfigPecas, type Timbrado } from '../lib/pecas/documento';
+import { TimbradoDoEscritorio } from './PecasTimbrado';
 import {
   CAMPOS_COMUNS,
   camposNaFolha,
@@ -289,6 +290,9 @@ function Editor(props: {
   const [preenchidos, setPreenchidos] = useState<Array<{ chave: string; valor: string; vezes: number }>>([]);
   const [numeros, setNumeros] = useState({ palavras: 0, caracteres: 0 });
   const [config, setConfig] = useState(props.config);
+  const [timbrado, setTimbrado] = useState<Timbrado | null>(null);
+  const [podeTimbrado, setPodeTimbrado] = useState(false);
+  useEffect(() => { pecasApi.timbrado().then((r) => { setTimbrado(r.timbrado); setPodeTimbrado(r.pode_mudar); }).catch(() => {}); }, []);
   const [estilo, setEstilo] = useState('p');
   const [aba, setAba] = useAba<Aba>(['campos', 'leis', 'versoes', 'formato', 'modelo'], 'campos', 'parte');
   useEffect(() => {
@@ -668,7 +672,7 @@ function Editor(props: {
 
   return (
     <div className="rito-pecas fixed inset-0 z-40 flex flex-col bg-[var(--rito-fundo)]">
-      <style>{paginaImpressa(config)}</style>
+      <style>{paginaImpressa(config, timbrado)}{timbradoNaTela(timbrado)}</style>
 
       {/* topo: voltar, título, estado e ações da peça */}
       <header className="flex flex-wrap items-center gap-2 border-b border-linha bg-solido px-4 py-2">
@@ -843,6 +847,7 @@ function Editor(props: {
                     ))}
                   </div>
                 )}
+                {aba === 'formato' && <TimbradoDoEscritorio timbrado={timbrado} pode={podeTimbrado} onMudou={setTimbrado} avisar={avisar} />}
                 {aba === 'formato' && <Formato key={JSON.stringify(config)} config={config} padrao={props.padrao} podeFormatar={props.podeFormatar} onSalvar={salvarFormato} />}
                 {aba === 'modelo' && (
                   <div className="space-y-2">
@@ -1235,7 +1240,7 @@ function Formato({ config, padrao, podeFormatar, onSalvar }: { config: ConfigPec
     <form className="space-y-2.5" onSubmit={(e) => { e.preventDefault(); void onSalvar(c); }}>
       <p className="text-[13px] text-apoio">Vale para todas as peças do escritório. Padrão: ABNT NBR 14724 e 10520.</p>
       <div className="grid grid-cols-2 gap-2">
-        <Campo rotulo="Fonte"><select className={entrada} value={c.fonte} onChange={(e) => setC({ ...c, fonte: e.target.value })}><option>Times New Roman</option><option>Arial</option></select></Campo>
+        <Campo rotulo="Fonte"><select className={entrada} value={c.fonte} onChange={(e) => setC({ ...c, fonte: e.target.value })}><option>Times New Roman</option><option>Arial</option><option>Source Serif Pro</option></select></Campo>
         <Campo rotulo="Tamanho (pt)"><input className={entrada} type="number" min={10} max={14} step={0.5} value={c.tamanho} onChange={(e) => setC({ ...c, tamanho: num(e.target.value) })} /></Campo>
         <Campo rotulo="Entrelinha"><select className={entrada} value={String(c.entrelinha)} onChange={(e) => setC({ ...c, entrelinha: num(e.target.value) })}>{['1', '1.15', '1.5', '2'].map((v) => <option key={v} value={v}>{v.replace('.', ',')}</option>)}</select></Campo>
         <Campo rotulo="Recuo (cm)"><input className={entrada} type="number" min={0} max={3} step={0.25} value={c.recuo_cm} onChange={(e) => setC({ ...c, recuo_cm: num(e.target.value) })} /></Campo>
