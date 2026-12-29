@@ -209,3 +209,25 @@ test('timbrado: vale para toda peça (.docx pela rota), de quem escreve; remover
   const aud = await comoDono("SELECT acao FROM auditoria WHERE acao = 'peca.timbrado_remover'");
   assert.equal(aud.length, 1);
 });
+
+test('fonte: Source Serif Pro é aceita, vai embutida no .docx e o arquivo da fonte volta ao original', async () => {
+  const { ofuscarFonte } = await import('../src/pecas-doc.js');
+  assert.equal((await A('PUT', '/api/pecas/config', { fonte: 'Source Serif Pro' })).status, 200);
+  assert.equal((await A('PUT', '/api/pecas/config', { fonte: 'Comic Sans' })).status, 400);
+  const z = lerZip(gerarDocx(DOC, { fonte: 'Source Serif Pro' }));
+  assert.match(z['word/styles.xml'], /w:ascii="Source Serif Pro"/);
+  assert.match(z['word/fontTable.xml'], /w:embedRegular[\s\S]*w:embedBold [\s\S]*w:embedItalic[\s\S]*w:embedBoldItalic/);
+  assert.match(z['word/_rels/fontTable.xml.rels'], /fonts\/font4\.odttf/);
+  assert.match(z['[Content_Types].xml'], /obfuscatedFont/);
+  assert.match(z['word/_rels/document.xml.rels'], /rIdFontes/);
+  assert.ok(z['word/fonts/font1.odttf'] && z['word/fonts/font4.odttf']);
+  // a ofuscação é um XOR: aplicar de novo devolve a fonte (um TTF começa com 00 01 00 00)
+  const guid = '{5A1D1E10-6B0A-4C57-8E31-0A5E5E7A0001}';
+  const f1 = Buffer.from(z['word/fonts/font1.odttf'], 'latin1');
+  assert.notDeepEqual([...f1.subarray(0, 4)], [0, 1, 0, 0], 'está ofuscada');
+  assert.ok(ofuscarFonte(Buffer.from(Buffer.alloc(40, 9)), guid).subarray(0, 32).some((b) => b !== 9));
+  assert.deepEqual([...ofuscarFonte(ofuscarFonte(Buffer.alloc(40, 9), guid), guid)], [...Buffer.alloc(40, 9)]);
+  // outras fontes e a opção de não embutir: sem nada embutido
+  assert.ok(!lerZip(gerarDocx(DOC, { fonte: 'Arial' }))['word/fontTable.xml']);
+  assert.ok(!lerZip(gerarDocx(DOC, { fonte: 'Source Serif Pro' }, { embutirFonte: false }))['word/fontTable.xml']);
+});

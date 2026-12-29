@@ -12,6 +12,7 @@
 // O .docx é montado aqui mesmo (é um ZIP com XML), sem biblioteca: estilos com a formatação do escritório, número da
 // página no canto superior direito, cabeçalho/rodapé do timbrado.
 import zlib from 'node:zlib';
+import fs from 'node:fs';
 import { falha } from './http.js';
 import { fusoAtual } from './db.js';
 
@@ -371,7 +372,29 @@ const cabecalhoXml = (cfg, ancoras = '') => `<?xml version="1.0" encoding="UTF-8
 const rodapeXml = (cfg, ancoras = '') => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:ftr ${W}>` + FUNDO(ancoras)
   + (cfg.rodape ? `<w:p><w:pPr><w:pStyle w:val="Cabecalho"/><w:jc w:val="center"/></w:pPr>${runs([{ x: cfg.rodape }], '<w:sz w:val="18"/>')}</w:p>` : (ancoras ? '' : '<w:p/>')) + '</w:ftr>';
 
-export function gerarDocx(doc, cfgSalva, { titulo = 'Peça', autor = 'Rito', timbrado = null } = {}) {
+// ---------- fonte embutida no .docx (Source Serif Pro, licença SIL OFL 1.1: pode ser embutida sem alteração) ----------
+// O Word guarda a fonte "ofuscada": os 32 primeiros bytes passam por XOR com a chave (um GUID) em ordem inversa.
+const FONTE_EMBUTIDA = 'Source Serif Pro';
+const ESTILOS_FONTE = [['Regular', 'embedRegular', '{5A1D1E10-6B0A-4C57-8E31-0A5E5E7A0001}'], ['Bold', 'embedBold', '{5A1D1E10-6B0A-4C57-8E31-0A5E5E7A0002}'],
+  ['It', 'embedItalic', '{5A1D1E10-6B0A-4C57-8E31-0A5E5E7A0003}'], ['BoldIt', 'embedBoldItalic', '{5A1D1E10-6B0A-4C57-8E31-0A5E5E7A0004}']];
+let fonteEmCache = null;
+export function ofuscarFonte(dados, guid) {
+  const chave = Buffer.from(guid.replace(/[{}-]/g, ''), 'hex'); // 16 bytes
+  const out = Buffer.from(dados);
+  for (let i = 0; i < 32 && i < out.length; i++) out[i] ^= chave[15 - (i % 16)];
+  return out;
+}
+function arquivosDaFonte() {
+  if (fonteEmCache === null) {
+    try {
+      fonteEmCache = ESTILOS_FONTE.map(([est, tag, guid], k) => ({ tag, guid, n: k + 1,
+        dados: ofuscarFonte(fs.readFileSync(new URL(`../fontes/SourceSerifPro-${est}.ttf`, import.meta.url)), guid) }));
+    } catch { fonteEmCache = []; } // sem os arquivos da fonte: o .docx só cita o nome, como antes
+  }
+  return fonteEmCache;
+}
+
+export function gerarDocx(doc, cfgSalva, { titulo = 'Peça', autor = 'Rito', timbrado = null, embutirFonte = true } = {}) {
   const cfg = mesclarConfig(cfgSalva);
   const agora = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
   const imagens = imagensDoDoc(doc);
@@ -384,6 +407,7 @@ export function gerarDocx(doc, cfgSalva, { titulo = 'Peça', autor = 'Rito', tim
   const relImgs = (lista) => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
     + lista.map((i) => `<Relationship Id="${i.rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/timbrado${i.n}.${i.ext}"/>`).join('') + '</Relationships>';
   const partes = []; // [nome, xml] das relações das partes do timbrado
+  const fontes = cfg.fonte === FONTE_EMBUTIDA && embutirFonte ? arquivosDaFonte() : [];
   const cabPadrao = primeira ? '' : ancorar(doTopo, false), rodPadrao = primeira ? '' : ancorar(doRodape, true);
   const tipos0 = [...imagens, ...tim].map((i) => i.ext);
   const tipos = [...new Set(tipos0)].map((e) => `<Default Extension="${e}" ContentType="image/${e}"/>`).join('');
@@ -394,6 +418,7 @@ export function gerarDocx(doc, cfgSalva, { titulo = 'Peça', autor = 'Rito', tim
       + '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>'
       + '<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>'
       + '<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>'
+      + (fontes.length ? '<Default Extension="odttf" ContentType="application/vnd.openxmlformats-officedocument.obfuscatedFont"/><Override PartName="/word/fontTable.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.fontTable+xml"/><Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>' : '')
       + (primeira ? '<Override PartName="/word/header2.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/><Override PartName="/word/footer2.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>' : '')
       + '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>'],
     ['_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
@@ -406,6 +431,7 @@ export function gerarDocx(doc, cfgSalva, { titulo = 'Peça', autor = 'Rito', tim
       + '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
       + '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>'
       + '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>'
+      + (fontes.length ? '<Relationship Id="rIdFontes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/fontTable" Target="fontTable.xml"/><Relationship Id="rIdAjustes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>' : '')
       + (primeira ? '<Relationship Id="rIdPrimCab" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header2.xml"/><Relationship Id="rIdPrimRod" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer2.xml"/>' : '')
       + imagens.map((i) => `<Relationship Id="${i.rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/imagem${i.n}.${i.ext}"/>`).join('')
       + '</Relationships>'],
@@ -421,8 +447,15 @@ export function gerarDocx(doc, cfgSalva, { titulo = 'Peça', autor = 'Rito', tim
     if (doTopo.length) partes.push(['word/_rels/header2.xml.rels', relImgs(doTopo)]);
     if (doRodape.length) partes.push(['word/_rels/footer2.xml.rels', relImgs(doRodape)]);
   }
+  if (fontes.length) {
+    partes.push(['word/fontTable.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:fonts ${W}><w:font w:name="${FONTE_EMBUTIDA}"><w:charset w:val="00"/><w:family w:val="roman"/><w:pitch w:val="variable"/>`
+      + fontes.map((f) => `<w:${f.tag} r:id="rIdFonte${f.n}" w:fontKey="${f.guid}"/>`).join('') + '</w:font></w:fonts>']);
+    partes.push(['word/_rels/fontTable.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+      + fontes.map((f) => `<Relationship Id="rIdFonte${f.n}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/font" Target="fonts/font${f.n}.odttf"/>`).join('') + '</Relationships>']);
+    partes.push(['word/settings.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:settings ${W}><w:embedTrueTypeFonts/></w:settings>`]);
+  }
   return zip([...arquivos, ...partes].map(([nome, texto]) => [nome, Buffer.from(texto, 'utf8')])
-    .concat(imagens.map((i) => [`word/media/imagem${i.n}.${i.ext}`, i.buf]), tim.map((i) => [`word/media/timbrado${i.n}.${i.ext}`, i.buf])));
+    .concat(imagens.map((i) => [`word/media/imagem${i.n}.${i.ext}`, i.buf]), tim.map((i) => [`word/media/timbrado${i.n}.${i.ext}`, i.buf]), fontes.map((f) => [`word/fonts/font${f.n}.odttf`, f.dados])));
 }
 
 // ---------- ZIP mínimo (deflate, sem biblioteca) ----------
