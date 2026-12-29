@@ -8,7 +8,7 @@
 //  • o texto fica em wa_midias.transcricao_texto, NUNCA em wa_mensagens.texto: o assistente e a triagem leem só o texto da mensagem,
 //    então a transcrição não chega a nenhuma IA por aqui. Se um dia ela for usada por IA na nuvem, TEM de passar por src/sigilo.js (ocultar);
 //  • erro vai para o Registro de Integrações sem dado sensível (nada do áudio, da transcrição nem da chave).
-import { linha, query, comConta, foraDoContexto } from './db.js';
+import { linha, linhas, query, comConta, foraDoContexto, banco } from './db.js';
 import { falha } from './http.js';
 import { prepararMidia, gravarArquivo, lerArquivo, LIMITES } from './wa-midia.js';
 import { lerProvedor } from './ia-provedores.js';
@@ -142,7 +142,13 @@ async function tentar(contaId, midiaId, fetchFn) {
 async function rodar(contaId, midiaId, fetchFn) {
   for (let n = 1; n <= MAX_TENTATIVAS; n++) {
     let r;
-    try { r = await tentar(contaId, midiaId, fetchFn); } catch (e) { console.error('Transcrição:', e.message); return; }
+    try { r = await tentar(contaId, midiaId, fetchFn); } catch (e) {
+      // erro inesperado (banco, disco...): o áudio não pode ficar "transcrevendo" para sempre
+      console.error('Transcrição:', e.message);
+      await comConta(contaId, () => query(`UPDATE wa_midias SET transcricao_situacao = 'falhou', transcricao_aviso = 'Não foi possível transcrever este áudio (erro no servidor).' WHERE id = $1 AND transcricao_situacao = 'pendente'`, [midiaId])).catch(() => {});
+      await registrarLogDaConta(contaId, { integracao: 'ia', nivel: 'erro', etapa: 'transcricao_audio', mensagem: 'Erro inesperado ao transcrever um áudio.', detalhe: { ultima: true } });
+      return;
+    }
     if (r === 'fim') return;
     await dormir(esperaEntreTentativas(n));
   }
@@ -191,4 +197,17 @@ export async function repetirTranscricao(contaId, midiaId, fetchFn = fetch) {
   await query(`UPDATE wa_midias SET transcricao_situacao = 'pendente', transcricao_aviso = NULL, transcricao_tentativas = 0 WHERE id = $1`, [midiaId]);
   agendarTranscricao(contaId, midiaId, fetchFn);
   return { ok: true };
+}
+
+/** Ao subir a API: retoma os áudios que ficaram "pendente" (o serviço reiniciou no meio). Quem já gastou as 3 tentativas vira "falhou". */
+export async function retomarTranscricoes() {
+  const contas = (await banco().query('SELECT id FROM contas WHERE ativo')).rows;
+  for (const { id } of contas) {
+    await comConta(id, async () => {
+      await query(`UPDATE wa_midias SET transcricao_situacao = 'falhou', transcricao_aviso = 'O servidor reiniciou e este áudio já tinha esgotado as tentativas.'
+        WHERE transcricao_situacao = 'pendente' AND transcricao_tentativas >= $1`, [MAX_TENTATIVAS]);
+      const pendentes = await linhas(`SELECT id FROM wa_midias WHERE transcricao_situacao = 'pendente' ORDER BY id LIMIT 200`);
+      for (const p of pendentes) agendarTranscricao(id, p.id);
+    }).catch((e) => console.error(`Transcrição (conta ${id}):`, e.message));
+  }
 }

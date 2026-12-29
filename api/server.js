@@ -36,6 +36,7 @@ import { rotasPublicacoes } from './src/rotas-publicacoes.js';
 import { iniciarControladoria } from './src/controladoria.js';
 import { rotasWhatsapp } from './src/rotas-whatsapp.js';
 import { iniciarWhatsapp } from './src/whatsapp.js';
+import { retomarTranscricoes } from './src/wa-transcricao.js';
 import { receber } from './src/atendimento.js';
 import { rotasSecretaria, iniciarSecretaria } from './src/secretaria.js';
 import { rotasIntegracao, rotasIntegracoes } from './src/integracao.js';
@@ -518,4 +519,5 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   iniciarWebhooks();
   iniciarAutomacoes();
   encerrarColetasInterrompidas().catch((e) => console.error('Coletas:', e.message));
+  retomarTranscricoes().catch((e) => console.error('Transcrição:', e.message));
 }

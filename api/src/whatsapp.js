@@ -126,7 +126,7 @@ const ehConversaIndividual = (jid) => !!jid && !jid.endsWith('@g.us') && jid !==
 // documento; player e transcrição para áudio). Se não der (arquivo grande, erro), a mensagem segue sem o anexo: o atendimento nunca fica esperando.
 async function baixarAnexo(m) {
   let msg = m.message || {};
-  msg = msg.ephemeralMessage?.message || msg.viewOnceMessage?.message || msg.viewOnceMessageV2?.message || msg;
+  msg = msg.ephemeralMessage?.message || msg; // visualização única NÃO é guardada (o contato mandou para sumir)
   const doc = msg.documentMessage; const img = msg.imageMessage; const aud = msg.audioMessage; const vid = msg.videoMessage;
   const alvo = doc || img || aud || vid;
   if (!alvo || Number(alvo.fileLength || 0) > 16 * 1024 * 1024) return null;
