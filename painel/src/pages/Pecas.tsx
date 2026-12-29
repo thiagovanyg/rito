@@ -292,7 +292,8 @@ function Editor(props: {
   const [config, setConfig] = useState(props.config);
   const [timbrado, setTimbrado] = useState<Timbrado | null>(null);
   const [podeTimbrado, setPodeTimbrado] = useState(false);
-  useEffect(() => { pecasApi.timbrado().then((r) => { setTimbrado(r.timbrado); setPodeTimbrado(r.pode_mudar); }).catch(() => {}); }, []);
+  const [pdfServidor, setPdfServidor] = useState(false);
+  useEffect(() => { pecasApi.timbrado().then((r) => { setTimbrado(r.timbrado); setPodeTimbrado(r.pode_mudar); setPdfServidor(r.pdf_servidor); }).catch(() => {}); }, []);
   const [estilo, setEstilo] = useState('p');
   const [aba, setAba] = useAba<Aba>(['campos', 'leis', 'versoes', 'formato', 'modelo'], 'campos', 'parte');
   useEffect(() => {
@@ -667,6 +668,26 @@ function Editor(props: {
     try { await pecasApi.arquivar(id); onArquivada(); } catch (e) { setErro(mensagemDe(e, 'Não foi possível arquivar.')); }
   };
 
+  // PDF: pelo servidor (timbrado em todas as páginas, sem marcar nada) quando ele estiver ligado; senão, a impressão do navegador
+  const imprimirNoNavegador = () => {
+    if (timbrado) { avisar('Para o timbrado sair no PDF, marque "Gráficos de segundo plano" na janela de impressão.'); window.setTimeout(() => window.print(), 150); } else window.print();
+  };
+  const baixarPdf = async () => {
+    if (!pdfServidor) { imprimirNoNavegador(); return; }
+    try {
+      await salvar();
+      avisar('Gerando o PDF…');
+      const r = await fetch(pecasApi.urlPdf(id), { credentials: 'same-origin' });
+      if (!r.ok) throw new Error(String(r.status));
+      const url = URL.createObjectURL(await r.blob());
+      const a = document.createElement('a');
+      a.href = url; a.download = `${(titulo || 'peca').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').slice(0, 80) || 'peca'}.pdf`;
+      document.body.appendChild(a); a.click(); a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+      avisar('PDF pronto.');
+    } catch { avisar('O servidor não conseguiu gerar o PDF agora. Usando a impressão do navegador.'); window.setTimeout(imprimirNoNavegador, 1200); }
+  };
+
   const ABAS: Array<[Aba, string, number]> = [['campos', 'Campos', campos.length], ['leis', 'Leis', 0], ['versoes', 'Versões', 0], ['formato', 'Formato', 0], ['modelo', 'Modelo', 0]];
   const alinhamentoImagem = (imagemSel?.dataset.alinhar as 'esquerda' | 'direita' | undefined) ?? 'centro';
 
@@ -689,7 +710,7 @@ function Editor(props: {
         </select>
         {props.aprova && situacao !== 'pronta' && situacao !== 'protocolada' && <button type="button" onClick={() => void aprovar()} className={botaoSecundario}><ShieldCheck className="w-3.5 h-3.5" /> Aprovar versão final</button>}
         <a href={pecasApi.urlDocx(id)} download onClick={() => void salvar()} className={botaoSecundario}><Download className="w-3.5 h-3.5" /> .docx</a>
-        <button type="button" onClick={() => { if (timbrado) { avisar('Para o timbrado sair no PDF, marque "Gráficos de segundo plano" na janela de impressão.'); window.setTimeout(() => window.print(), 150); } else window.print(); }} className={botaoSecundario}><Printer className="w-3.5 h-3.5" /> PDF</button>
+        <button type="button" onClick={() => void baixarPdf()} className={botaoSecundario}><Printer className="w-3.5 h-3.5" /> PDF</button>
         <button type="button" onClick={() => setLateral((v) => !v)} className={botaoSecundario} title={lateral ? 'Esconder o painel lateral' : 'Mostrar o painel lateral'}>
           {lateral ? <PanelRightClose className="w-3.5 h-3.5" /> : <PanelRightOpen className="w-3.5 h-3.5" />}
         </button>

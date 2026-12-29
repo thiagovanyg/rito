@@ -231,3 +231,58 @@ test('fonte: Source Serif Pro é aceita, vai embutida no .docx e o arquivo da fo
   assert.ok(!lerZip(gerarDocx(DOC, { fonte: 'Arial' }))['word/fontTable.xml']);
   assert.ok(!lerZip(gerarDocx(DOC, { fonte: 'Source Serif Pro' }, { embutirFonte: false }))['word/fontTable.xml']);
 });
+
+test('PDF pelo servidor: a página HTML é escapada, leva o timbrado e a numeração', async () => {
+  const { htmlDaPeca } = await import('../src/pecas-pdf.js');
+  const doc = { versao: 1, blocos: [{ t: 'titulo', nivel: 1, c: [{ x: 'Dos fatos' }] },
+    { t: 'p', c: [{ x: '<script>alert(1)</script> & "aspas"', n: true }] },
+    { t: 'imagem', src: 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=', largura: 50 }, { t: 'imagem', src: url(PNG), largura: 50, legenda: 'Foto <b>' }] };
+  const sem = htmlDaPeca(doc, { numerar_paginas: true });
+  assert.ok(!sem.includes('<script>alert'), 'nada de script vindo do texto');
+  assert.match(sem, /&lt;script&gt;alert\(1\)&lt;\/script&gt; &amp; &quot;aspas&quot;/);
+  assert.ok(!sem.includes('svg+xml'), 'só PNG e JPEG entram');
+  assert.match(sem, /Foto &lt;b&gt;/);
+  assert.match(sem, /@top-right\{content:counter\(page\)/);
+  assert.ok(!/background:url/.test(sem), 'sem timbrado, sem fundo');
+  const todas = htmlDaPeca(doc, { margens: { sup: 4.25, esq: 3, inf: 2.5, dir: 2.5 } }, validarTimbrado({ modo: 'pagina', imagem_pagina: url(PNG_A4), aparece: 'todas' }));
+  assert.match(todas, /@page\{size:A4;margin:4\.25cm 2\.5cm 2\.5cm 3cm;background:url\("data:image\/png;base64,[^"]+"\) -3cm -4\.25cm \/ 21cm 29\.7cm no-repeat;/);
+  const prim = htmlDaPeca(doc, {}, validarTimbrado({ modo: 'faixas', imagem_topo: url(PNG_A4), imagem_rodape: url(JPEG, 'jpeg'), aparece: 'primeira' }));
+  assert.match(prim, /@page :first\{background:url\([^)]*\) -3cm -3cm \/ 21cm auto no-repeat, url\([^)]*\) left -3cm bottom -2cm/);
+  assert.match(htmlDaPeca(doc, { fonte: 'Source Serif Pro' }), /font-family:"Source Serif Pro"/);
+  assert.match(htmlDaPeca(doc, { fonte: 'Source Serif Pro' }), /@font-face\{font-family:'Source Serif Pro';src:url\('file:\/\//);
+});
+
+test('PDF pelo servidor: sem navegador configurado a rota diz 501; quem não vê a peça não baixa', async () => {
+  const guardado = process.env.PDF_NAVEGADOR;
+  delete process.env.PDF_NAVEGADOR;
+  try {
+    const nova = await A('POST', '/api/pecas', { titulo: 'Peça para PDF' });
+    const id = nova.corpo.peca.id;
+    const r = await A('GET', `/api/pecas/${id}/pdf`);
+    assert.equal(r.status, 501, JSON.stringify(r.corpo));
+    assert.match(r.corpo.erro, /impressão do navegador/);
+    assert.equal((await SEC('GET', `/api/pecas/${id}/pdf`)).status, 403);
+    assert.equal((await B('GET', `/api/pecas/${id}/pdf`)).status, 404, 'outro escritório não baixa');
+    assert.equal((await A('GET', '/api/pecas/timbrado')).corpo.pdf_servidor, false);
+  } finally { if (guardado) process.env.PDF_NAVEGADOR = guardado; }
+});
+
+// com um Chromium de verdade (variável do teste); sem ele, este passo é pulado
+test('PDF pelo servidor: PDF de verdade com timbrado em todas as páginas', { skip: !process.env.RITO_TESTE_NAVEGADOR && 'sem RITO_TESTE_NAVEGADOR' }, async () => {
+  Object.assign(process.env, { PDF_NAVEGADOR: process.env.RITO_TESTE_NAVEGADOR, ...(process.env.RITO_TESTE_LIBS ? { PDF_NAVEGADOR_LIBS: process.env.RITO_TESTE_LIBS } : {}), ...(process.env.RITO_TESTE_FONTCONFIG ? { PDF_FONTCONFIG: process.env.RITO_TESTE_FONTCONFIG } : {}) });
+  try {
+    assert.equal((await A('PUT', '/api/pecas/timbrado', { modo: 'pagina', imagem_pagina: url(PNG_A4), aparece: 'todas' })).status, 200);
+    assert.equal((await A('GET', '/api/pecas/timbrado')).corpo.pdf_servidor, true);
+    const par = (i) => ({ t: 'p', c: [{ x: `Parágrafo fictício ${i}. `.repeat(25) }] });
+    const nova = await A('POST', '/api/pecas', { titulo: 'Peça longa' });
+    const up = await A('PUT', `/api/pecas/${nova.corpo.peca.id}`, { versao: nova.corpo.peca.versao, conteudo: { versao: 1, blocos: Array.from({ length: 30 }, (_, i) => par(i + 1)) } });
+    assert.equal(up.status, 200);
+    const r = await A('GET', `/api/pecas/${nova.corpo.peca.id}/pdf`, undefined, { bruto: true });
+    assert.equal(r.status, 200);
+    assert.equal(r.headers.get('content-type'), 'application/pdf');
+    assert.match(r.headers.get('content-disposition'), /Peca-longa\.pdf/);
+    assert.equal(r.buf.subarray(0, 5).toString(), '%PDF-');
+    const paginas = (r.buf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length;
+    assert.ok(paginas >= 3, `esperava várias páginas, veio ${paginas}`);
+  } finally { delete process.env.PDF_NAVEGADOR; }
+});

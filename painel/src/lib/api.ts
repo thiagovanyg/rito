@@ -998,7 +998,7 @@ export interface VersaoPeca {
 export type ImportacaoTimbrado = { modo: Timbrado['modo'] | null; imagem_pagina: string | null; imagem_topo: string | null; imagem_rodape: string | null; aparece: Timbrado['aparece']; fontes: string[]; avisos: string[] };
 
 export const pecasApi = {
-  timbrado: () => api<{ timbrado: Timbrado | null; pode_mudar: boolean }>('/api/pecas/timbrado'),
+  timbrado: () => api<{ timbrado: Timbrado | null; pode_mudar: boolean; pdf_servidor: boolean }>('/api/pecas/timbrado'),
   salvarTimbrado: (t: Timbrado) => api<{ timbrado: Timbrado }>('/api/pecas/timbrado', { method: 'PUT', body: t }),
   removerTimbrado: () => api<{ timbrado: null }>('/api/pecas/timbrado', { method: 'DELETE', body: {} }),
   importarTimbrado: (conteudo_base64: string) => api<ImportacaoTimbrado>('/api/pecas/timbrado/importar', { method: 'POST', body: { conteudo_base64 } }),
@@ -1015,6 +1015,7 @@ export const pecasApi = {
   preencher: (id: number, versao: number) =>
     api<{ peca: Peca; versao: number; pendentes: string[] }>(`/api/pecas/${id}/preencher`, { method: 'POST', body: { versao } }),
   urlDocx: (id: number) => `/api/pecas/${id}/docx`,
+  urlPdf: (id: number) => `/api/pecas/${id}/pdf`,
   config: () => api<{ config: ConfigPecas; padrao: ConfigPecas }>('/api/pecas/config'),
   salvarConfig: (c: Partial<ConfigPecas>) => api<{ config: ConfigPecas }>('/api/pecas/config', { method: 'PUT', body: c }),
   modelos: () => api<{ modelos: ModeloPeca[] }>('/api/pecas/modelos'),

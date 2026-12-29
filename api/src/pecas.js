@@ -9,6 +9,7 @@ import { extrairCitacoes } from './legislacao-citacoes.js';
 import { validarDoc, camposPendentes, preencherCampos, dataExtenso, formatarDocumento, gerarDocx, mesclarConfig, validarConfig, CONFIG_PADRAO, FONTES, validarTimbrado, TIMBRADO_VAZIO } from './pecas-doc.js';
 import { MODELOS_PADRAO } from './pecas-modelos.js';
 import { importarArquivo, timbradoDoDocx } from './pecas-importar.js';
+import { gerarPdf, pdfDisponivel } from './pecas-pdf.js';
 import { escondeValores } from './fluxos.js';
 
 // resposta em arquivo (o servidor envia os bytes em vez de JSON)
@@ -182,7 +183,7 @@ export async function rotasPecas(req, caminho, corpo, u, params, { cardId = null
 
   // ---------- timbrado (vale para toda peça) ----------
   if (caminho === '/api/pecas/timbrado') {
-    if (m === 'GET') return [200, { timbrado: await lerTimbrado(), pode_mudar: u.papel === 'dono' || u.papel === 'advogado' }];
+    if (m === 'GET') return [200, { timbrado: await lerTimbrado(), pode_mudar: u.papel === 'dono' || u.papel === 'advogado', pdf_servidor: pdfDisponivel() }];
     if (m === 'PUT') {
       exigirTimbrado(u);
       const t = validarTimbrado(corpo || {});
@@ -292,7 +293,7 @@ export async function rotasPecas(req, caminho, corpo, u, params, { cardId = null
     return [201, { peca: nova, pendentes: camposPendentes(nova.conteudo) }];
   }
 
-  if ((r = caminho.match(/^\/api\/pecas\/(\d+)(?:\/(docx|versoes|restaurar|preencher|citacoes|aprovar))?(?:\/(\d+))?$/))) {
+  if ((r = caminho.match(/^\/api\/pecas\/(\d+)(?:\/(docx|pdf|versoes|restaurar|preencher|citacoes|aprovar))?(?:\/(\d+))?$/))) {
     const id = Number(r[1]);
     const peca = await linha(`${SELECT_PECA} WHERE pc.id = $1`, [id]);
     if (!peca) falha(404, 'Peça não encontrada.');
@@ -340,6 +341,12 @@ export async function rotasPecas(req, caminho, corpo, u, params, { cardId = null
       const buf = gerarDocx(peca.conteudo, await lerConfigPecas(), { titulo: peca.titulo, autor: peca.atualizado_por_nome || 'Rito', timbrado: await lerTimbrado() });
       const nome = `${peca.titulo.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').slice(0, 80) || 'peca'}.docx`;
       return [200, arquivo(nome, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buf)];
+    }
+
+    if (sub === 'pdf' && m === 'GET') {
+      const buf = await gerarPdf(peca.conteudo, await lerConfigPecas(), { titulo: peca.titulo, timbrado: await lerTimbrado() });
+      const nome = `${peca.titulo.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').slice(0, 80) || 'peca'}.pdf`;
+      return [200, arquivo(nome, 'application/pdf', buf)];
     }
 
     if (sub === 'versoes' && m === 'GET') {
