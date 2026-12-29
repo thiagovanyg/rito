@@ -8,6 +8,7 @@ import crypto from 'node:crypto';
 import { AsyncResource } from 'node:async_hooks';
 import { ErroDataJud as ErroFonte } from './datajud.js';
 import { soDigitos, lerNumeroCnj } from './cnj.js';
+import { buscarIpv4 } from './rede-ipv4.js';
 
 export class ErroDjen extends ErroFonte {}
 
@@ -60,6 +61,15 @@ async function girar() {
   } finally { rodando = false; }
 }
 
+// O DJEN recusa, com uma página em HTML, quem parece estar fora do Brasil (visto em 29/12/2026 num servidor brasileiro com o
+// IPv6 cadastrado em outro país; por isso a consulta só usa IPv4: src/rede-ipv4.js).
+const bloqueioPorPais = (status, texto) => status === 403 && /block access from your country/i.test(texto)
+  ? new ErroDjen('O DJEN recusou a consulta: para ele, este servidor parece estar fora do Brasil. Avise quem cuida do servidor.', { status })
+  : null;
+
+const foraDoAr = (e) => (e instanceof ErroDjen ? e
+  : new ErroDjen(`DJEN fora do ar ou lento (${e.name === 'TimeoutError' ? 'tempo esgotado' : e.message}).`));
+
 async function pagina(params, numero, fetchFn) {
   const { base, tempoLimite, porPagina } = cfg();
   const q = new URLSearchParams({ ...params, pagina: String(numero), itensPorPagina: String(porPagina) });
@@ -67,10 +77,12 @@ async function pagina(params, numero, fetchFn) {
   try {
     resp = await fetchFn(`${base}/api/v1/comunicacao?${q}`, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(tempoLimite) });
   } catch (e) {
-    throw new ErroDjen(`DJEN fora do ar ou lento (${e.name === 'TimeoutError' ? 'tempo esgotado' : e.message}).`);
+    throw foraDoAr(e);
   }
   if (resp.status === 429) throw new ErroDjen('DJEN pediu para esperar (limite de consultas).', { status: 429 });
-  const texto = await resp.text();
+  const texto = await resp.text().catch((e) => { throw foraDoAr(e); }); // o prazo também vale para a resposta parada no meio
+  const bloqueio = bloqueioPorPais(resp.status, texto);
+  if (bloqueio) throw bloqueio;
   let json;
   try { json = JSON.parse(texto); } catch { throw new ErroDjen(`Resposta inesperada do DJEN (HTTP ${resp.status}).`, { status: resp.status }); }
   if (!resp.ok || json.status !== 'success') {
@@ -83,7 +95,7 @@ async function pagina(params, numero, fetchFn) {
 // Devolve { itens, completo, ate }: ate = último dia percorrido sem buraco desde o início (com período; null se nem o
 // primeiro trecho foi). Um dia só acima do teto conta como percorrido (não há como pedir mais dele). Com completo=false,
 // quem chama avança o cursor só até ate: a próxima consulta recomeça no pedaço que faltou, não no período inteiro.
-export async function consultarComunicacoes(filtro, { fetchFn = fetch } = {}, profundidade = 0) {
+export async function consultarComunicacoes(filtro, { fetchFn = buscarIpv4 } = {}, profundidade = 0) {
   const params = {};
   if (filtro.numeroOab) {
     params.numeroOab = soDigitos(filtro.numeroOab).replace(/^0+/, '');
@@ -167,7 +179,7 @@ export function normalizarComunicacao(i) {
 // Devolve { bytes: Buffer, mime, sha256, tamanho }. Usa a mesma fila (naVez) das consultas, mas com prioridade e espera
 // máxima (esperaMaxMs): quem pede está na tela, segurando uma conexão do banco.
 export const MAX_CERTIDAO = 10 * 1024 * 1024; // certidão de verdade tem dezenas de KB; mais que isso não é certidão
-export async function baixarCertidao(hash, { fetchFn = fetch, esperaMaxMs = 15000 } = {}) {
+export async function baixarCertidao(hash, { fetchFn = buscarIpv4, esperaMaxMs = 15000 } = {}) {
   const h = String(hash || '').trim();
   // só o alfabeto do hash do DJEN: com "." passava ".." e a URL virava /api/v1/certidao
   if (!/^[A-Za-z0-9_-]{1,200}$/.test(h)) throw new ErroDjen('Comunicação sem hash para a certidão.', { temporario: false });
@@ -179,12 +191,16 @@ export async function baixarCertidao(hash, { fetchFn = fetch, esperaMaxMs = 1500
       resp = await fetchFn(`${base}/api/v1/comunicacao/${encodeURIComponent(h)}/certidao`,
         { headers: { Accept: 'application/pdf' }, signal: AbortSignal.timeout(tempoLimite) });
     } catch (e) {
-      throw new ErroDjen(`DJEN fora do ar ou lento (${e.name === 'TimeoutError' ? 'tempo esgotado' : e.message}).`);
+      throw foraDoAr(e);
     }
     if (resp.status === 429) throw new ErroDjen('DJEN pediu para esperar (limite de consultas).', { status: 429, temporario: true });
     if (resp.status === 404) throw new ErroDjen('O DJEN não tem certidão para esta comunicação.', { status: 404, temporario: false });
+    if (resp.status === 403) {
+      const bloqueio = bloqueioPorPais(403, String(await lerComTeto(resp, 64 * 1024).catch(() => '')));
+      if (bloqueio) throw bloqueio;
+    }
     if (!resp.ok) throw new ErroDjen(`DJEN com erro ao baixar a certidão (HTTP ${resp.status}).`, { status: resp.status, temporario: resp.status >= 500 });
-    const buf = await lerComTeto(resp, MAX_CERTIDAO);
+    const buf = await lerComTeto(resp, MAX_CERTIDAO).catch((e) => { throw foraDoAr(e); });
     // só aceitamos um PDF de verdade (o endpoint devolve application/pdf, %PDF-...): nunca arquivamos uma página de erro
     if (buf.length < 5 || buf.subarray(0, 5).toString('latin1') !== '%PDF-') {
       throw new ErroDjen('O DJEN não devolveu um PDF de certidão.', { temporario: true });

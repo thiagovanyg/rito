@@ -234,6 +234,9 @@ Campos personalizados de cliente e de processo, importação do Infinitum e busc
 
 - API pública que o site oficial https://comunica.pje.jus.br usa (`comunicaapi.pje.jus.br/api/v1/comunicacao`), sem
   chave, limite de 20 consultas por janela: o cliente espaça as chamadas (`src/djen.js`). Datas em `AAAA-MM-DD`.
+- **Só atende o Brasil** (visto em 29/12/2026): quem parece estar em outro país recebe HTTP 403. O país vem de um cadastro
+  que pode errar no IPv6, então a consulta usa **só IPv4** (`src/rede-ipv4.js`), sem reserva: se ele falhar, a rotina
+  tenta de novo mais tarde.
 - Duas consultas (`src/intimacoes.js`): **por OAB** da equipe (pega processo que ainda não está no Rito) a cada 6 h, e
   **por processo** monitorado a cada 12 h. Visto ao vivo em 06/12/2026: processos ajuizados em dezembro já tinham
   intimações no DJEN e ainda **não estavam no DataJud**. O DJEN cobre essa fase.

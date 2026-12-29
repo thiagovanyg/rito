@@ -299,5 +299,8 @@ Faça um backup antes de cada atualização.
 - **A API não sobe e fala em "passa por cima da RLS":** falta `DB_PAPEL=rito_app` no `.env` ou o `GRANT rito_app TO rito`.
 - **Entra e cai fora logo em seguida:** sem HTTPS, o `COOKIE_SECURE=1` impede o login. Confira se o Caddy tirou o
   certificado (`journalctl -u caddy`).
+- **O DJEN recusa a consulta (HTTP 403, "fora do Brasil"):** ele só atende endereços do Brasil. O servidor precisa ficar
+  no Brasil; o Rito já consulta o DJEN só por IPv4, porque o IPv6 às vezes está cadastrado em outro país. Para conferir:
+  `curl -4 -s -o /dev/null -w '%{http_code}\n' https://comunicaapi.pje.jus.br/api/v1/comunicacao/tribunal` deve dar 200.
 - **Outros erros:** veja o fim do [`painel/README.md`](painel/README.md) ou abra uma issue com o trecho do
   `journalctl -u rito` (sem senhas nem dados de clientes).
