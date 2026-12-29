@@ -19,6 +19,7 @@ import { CardJuridico } from './CardJuridico';
 import { CardConversa } from './CardConversa';
 import { CardContrato } from './CardContrato';
 import { CardDocumentos } from './CardDocumentos';
+import { EnviarAoDrive, PastaNoDrive, SeloDrive } from '../EnviarAoDrive';
 import { EnviarCard, formularioDe, itensDeSaida, mensagem, MoverCard } from './Modais';
 import { confirmar } from '../../ui/perguntas';
 import { useAba, useTextoNaoSalvo } from '../../lib/endereco';
@@ -358,11 +359,17 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
 
         {aba === 'arquivos' && (
           <div className="fx-secao">
+            <div className="flex flex-wrap items-center gap-2">
+              <PastaNoDrive alvo={{ card_id: card.id }} />
+              <EnviarAoDrive docs={dados.anexos} onFeito={() => void carregar(true)}
+                destino={card.cliente_nome ? `Os arquivos vão para a pasta do cliente ${card.cliente_nome}.` : 'Este cartão ainda não tem cliente. Os arquivos vão para “Sem cliente cadastrado”. Se puder, ligue o cliente antes.'} />
+            </div>
             {!dados.anexos.length && <Vazio icone={Paperclip} titulo="Nenhum arquivo anexado" />}
             {dados.anexos.map((a) => (
               <div key={a.id} className="fx-item">
                 <Paperclip className="w-4 h-4" />
                 <div><a href={`/api/documentos/${a.id}/download`} target="_blank" rel="noreferrer">{a.titulo}</a><small>{a.nome_arquivo} · {Math.ceil(a.tamanho_bytes / 1024)} KB · {quando(a.criado_em)}</small></div>
+                {a.no_drive && <SeloDrive link={a.drive_link} />}
               </div>
             ))}
             {!card.arquivado && (

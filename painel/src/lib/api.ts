@@ -441,6 +441,9 @@ export interface DocumentoArquivo {
   observacoes: string | null;
   criado_em: string;
   criado_por_nome?: string | null;
+  /** já está no Google Drive (e o endereço do arquivo lá) */
+  no_drive?: boolean;
+  drive_link?: string | null;
 }
 
 export interface RegistroAuditoria {

@@ -1,4 +1,5 @@
 // Clientes: tabela com busca, filtros e paginação; cada cliente abre a própria página.
+import { ArquivosDoCliente } from '../components/ArquivosDoCliente';
 import { semaforoPorDias } from '../lib/semaforo';
 import { contem } from '../lib/busca';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
@@ -498,6 +499,8 @@ function PaginaDoCliente({ id, sessao, onVoltar, onEditar, onAbrirCaso, recarreg
               </div>
             ) : <div className="k-lista"><div className="k-vazio">Nenhum documento pedido.</div></div>}
           </Grupo>
+
+          <ArquivosDoCliente clienteId={c.id} nome={c.nome} />
 
           <Grupo icone={Check} titulo="Tarefas">
             {ficha.tarefas.length ? (

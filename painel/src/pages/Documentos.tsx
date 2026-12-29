@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { EnviarAoDrive, SeloDrive } from '../components/EnviarAoDrive';
 import { contem } from '../lib/busca';
 import {
   AlertTriangle,
@@ -216,6 +217,8 @@ export function PaginaDocumentos({ veDrive = false, noDrive = false }: { veDrive
     setErroModal(null); setPaiAdendo(pai); setTituloArq(pai ? `Adendo — ${pai.titulo}` : ''); setFileSel(null); setModalUpload(true);
   };
 
+  const destinoDe = (d: DocumentoArquivo) => (d.numero_cnj ? `O arquivo vai para a pasta do processo ${d.numero_cnj}.` : d.cliente_nome ? `O arquivo vai para a pasta do cliente ${d.cliente_nome}.` : 'O arquivo vai para a pasta do cartão a que pertence.');
+
   const colArq: Coluna<(typeof agrupados)[number]>[] = [
     { id: 'doc', titulo: 'Documento', ordem: (l) => l.orig.titulo.toLowerCase(), celula: ({ orig, adendos }) => (
       <button type="button" className="k-doc" onClick={() => setVendo(orig)}>
@@ -224,7 +227,7 @@ export function PaginaDocumentos({ veDrive = false, noDrive = false }: { veDrive
         </span>
         <span className="min-w-0">
           <b className="truncate block">{orig.titulo}</b>
-          <small className="truncate block">{orig.assinado ? 'Assinado · ' : ''}{orig.nome_arquivo} · {formatarTamanho(orig.tamanho_bytes)}{adendos.length ? ` · ${adendos.length} adendo${adendos.length > 1 ? 's' : ''}` : ''}</small>
+          <small className="truncate block">{orig.no_drive && <><SeloDrive link={orig.drive_link} />{' '}</>}{orig.assinado ? 'Assinado · ' : ''}{orig.nome_arquivo} · {formatarTamanho(orig.tamanho_bytes)}{adendos.length ? ` · ${adendos.length} adendo${adendos.length > 1 ? 's' : ''}` : ''}</small>
         </span>
       </button>
     ) },
@@ -238,6 +241,7 @@ export function PaginaDocumentos({ veDrive = false, noDrive = false }: { veDrive
     { id: 'acao', titulo: '', classe: 'k-acao', celula: ({ orig }) => (
       <div className="flex gap-1.5 justify-end">
         <button type="button" className="sl-btn-escuro sl-btn-mini" onClick={() => setVendo(orig)}><Eye className="w-3.5 h-3.5" /> Ver</button>
+        {!orig.no_drive && <EnviarAoDrive soIcone rotulo="Enviar ao Drive" docs={[orig]} destino={destinoDe(orig)} onFeito={() => void carregar()} />}
         <button type="button" className="sl-icone-btn k-icone-borda" title="Anexar adendo" aria-label="Anexar adendo" onClick={() => abrirUpload(orig)}><GitBranchPlus className="w-3.5 h-3.5" /></button>
         <a className="sl-icone-btn k-icone-borda" title="Baixar" aria-label="Baixar" href={arquivosApi.urlDownload(orig.id)}><Download className="w-3.5 h-3.5" /></a>
       </div>
@@ -290,6 +294,7 @@ export function PaginaDocumentos({ veDrive = false, noDrive = false }: { veDrive
             <button type="button" data-ativo={aba === 'pendentes'} onClick={() => setAba('pendentes')}>Pedidos ao cliente <span className="k-abas-n">{!carregou ? '—' : docs.length}</span></button>
             {veDrive && <button type="button" data-ativo={aba === 'drive'} onClick={() => setAba('drive')}>Para o Drive</button>}
           </div>
+          {aba === 'cofre' && <EnviarAoDrive marcados={false} rotulo="Enviar vários ao Drive" docs={linhasArq.map((l) => l.orig)} destino="Cada arquivo vai para a pasta do cliente (ou do processo) a que pertence. Marque os que quer enviar." onFeito={() => void carregar()} />}
           {aba === 'cofre' && <Botao escuro icone={Upload} onClick={() => abrirUpload(null)}>Subir documento</Botao>}
           {aba === 'pendentes' && <Botao escuro icone={Plus} onClick={() => { setErroModal(null); setModalNovo(true); }}>Pedir ao cliente</Botao>}
         </>}>

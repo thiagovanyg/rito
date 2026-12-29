@@ -518,6 +518,13 @@ export async function garantirPasta(dados, { refazer = false, conferir = null, u
   }, { detalhe: { entidade: alvo.entidade }, silencioso: false }));
 }
 
+/** A pasta que o botão abriria para este cartão/cliente/caso/processo, se já existir (sem criar nada). */
+export async function pastaExistente(dados) {
+  let alvo;
+  try { alvo = await alvoDaPasta(dados); } catch (e) { if (e.status === 409) return null; throw e; }
+  return (await linha('SELECT entidade, entidade_id, pasta_id, link FROM drive_pastas WHERE entidade = $1 AND entidade_id = $2', [alvo.entidade, alvo.id])) || null;
+}
+
 export async function pastaDe(entidade, id) {
   if (!['cliente', 'caso', 'processo', 'card'].includes(entidade)) falha(400, 'Entidade inválida.');
   return (await linha('SELECT entidade, entidade_id, pasta_id, link FROM drive_pastas WHERE entidade = $1 AND entidade_id = $2', [entidade, Number(id)])) || null;

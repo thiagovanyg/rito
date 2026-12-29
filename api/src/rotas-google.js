@@ -16,7 +16,7 @@ import { negarAcessoAoDocumento } from './rotas-documentos.js';
 import { podeVerFluxo } from './fluxos.js';
 import {
   agendasDoGoogle, apresentar, concluirConexao, desconectar, descartarDaFila, enviarArquivosDoCartao, enviarDaFila, enviarDocumento, estaConectado, escolherAgenda, estadoDoGoogle, garantirPasta,
-  iniciarConexao, lerConfigGoogle, listarFila, mudarModo, pastaDe, salvarCliente, salvarOpcoes, sincronizarAgenda, TIPOS_DOCUMENTO,
+  iniciarConexao, lerConfigGoogle, listarFila, mudarModo, pastaDe, pastaExistente, salvarCliente, salvarOpcoes, sincronizarAgenda, TIPOS_DOCUMENTO,
 } from './google.js';
 import { INTEGRACOES, listarLogs, resumoPorIntegracao } from './integracao-log.js';
 import { lerConfigZapsign } from './zapsign.js';
@@ -100,6 +100,14 @@ export async function rotasGoogle(req, caminho, corpo, u, params) {
   }
   if (caminho === '/api/drive/pastas' && m === 'GET') {
     exigirFila(u);
+    if (!params.get('entidade')) {
+      // pelo cartão, cliente, caso ou processo: a pasta que o botão abriria (sem criar)
+      const num = (k, rotulo) => (params.get(k) ? inteiro(params.get(k), { campo: rotulo }) : null);
+      const dados = { cardId: num('card_id', 'o cartão'), clienteId: num('cliente_id', 'o cliente'), casoId: num('caso_id', 'o caso'), processoId: num('processo_id', 'o processo') };
+      if (dados.cardId && !(await itensVisiveis(u, [{ card_id: dados.cardId }])).length) falha(404, 'Cartão não encontrado.');
+      if (dados.processoId && !ehJuridico(u)) falha(403, 'Seu acesso não inclui processos.');
+      return [200, { pasta: await pastaExistente(dados) }];
+    }
     const entidade = texto(params.get('entidade'), { campo: 'o tipo', max: 20, obrigatorio: true });
     return [200, { pasta: await pastaDe(entidade, inteiro(params.get('id'), { campo: 'o código', obrigatorio: true })) }];
   }
