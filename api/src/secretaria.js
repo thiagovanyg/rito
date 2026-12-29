@@ -29,6 +29,8 @@ export const MODELOS_PADRAO = {
   remarcar: 'Tudo bem, {nome}! Avisei a equipe e vamos falar com você para combinar um novo horário.',
   remarcar_audiencia: 'Certo, {nome}. Avisei o seu advogado, que vai falar com você ainda hoje. A data da audiência é do juízo: não deixe de ir sem falar com a gente.',
   sair: 'Pronto, {nome}: você não vai mais receber lembretes automáticos por aqui. Se mudar de ideia, é só avisar o escritório.',
+  // saudação ao contato novo (lead), sem IA: variáveis {escritorio} e {nome} (primeiro nome do contato); também vale {{escritorio}}
+  saudacao_lead: 'Olá! Recebemos sua mensagem no {escritorio}. Uma pessoa da equipe vai responder por aqui assim que possível.',
   fora_expediente: 'Nosso atendimento é {expediente}. Sua mensagem ficou registrada e respondemos assim que abrirmos.',
 };
 
@@ -44,6 +46,7 @@ export const CONFIG_PADRAO = {
   // aviso automático ao cliente quando chega ato relevante no processo dele (src/cerebro.js):
   // automatico (vai pela fila) | revisar (fica esperando o advogado aprovar) | desligado; ia: a IA deixa o texto natural
   atualizar_cliente: { modo: 'automatico', ia: true },
+  saudacao_lead: { ativo: true },               // a mensagem de boas-vindas ao contato novo (texto em modelos.saudacao_lead)
   modelos: MODELOS_PADRAO,
 };
 
@@ -62,6 +65,21 @@ export async function lerConfig() {
   const cfg = mesclarConfig((await linha('SELECT config FROM wa_conexoes'))?.config || {});
   cfg.fuso = (await lerAjustes()).fuso;
   return cfg;
+}
+
+// saudação do contato novo: até 500 caracteres, não pode ficar vazia e só aceita {escritorio} e {nome}
+export const VARIAVEIS_SAUDACAO = ['escritorio', 'nome'];
+export function validarSaudacao(v) {
+  const t = texto(v, { campo: 'texto da saudação', max: 500, obrigatorio: true });
+  for (const [, k] of t.matchAll(/\{\{?(\w+)\}?\}/g)) {
+    if (!VARIAVEIS_SAUDACAO.includes(k)) falha(400, `Variável desconhecida na saudação: {${k}}. Use só {escritorio} e {nome}.`);
+  }
+  return t;
+}
+// monta o texto que sai; {{x}} e {x} valem igual. Sem nome, o "{nome}" some junto com a vírgula/espaço que vinha antes.
+export function textoSaudacao(modelo, { escritorio, nome }) {
+  const m = String(modelo || MODELOS_PADRAO.saudacao_lead).replace(/\{\{(\w+)\}\}/g, '{$1}');
+  return preencher(m.replace(/[ ,]*\{nome\}/g, /\p{L}/u.test(nome || '') ? (x) => x : ''), { escritorio, nome }).replace(/ {2,}/g, ' ').trim();
 }
 
 function validarConfig(corpo, atual) {
@@ -91,10 +109,12 @@ function validarConfig(corpo, atual) {
     if (corpo.atualizar_cliente.modo !== undefined) novo.atualizar_cliente.modo = opcao(corpo.atualizar_cliente.modo, ['automatico', 'revisar', 'desligado'], { campo: 'atualizar_cliente.modo' });
     if (corpo.atualizar_cliente.ia !== undefined) novo.atualizar_cliente.ia = booleano(corpo.atualizar_cliente.ia, true);
   }
+  if (corpo.saudacao_lead?.ativo !== undefined) novo.saudacao_lead = { ...novo.saudacao_lead, ativo: booleano(corpo.saudacao_lead.ativo, true) };
   if (corpo.limite_dia !== undefined) novo.limite_dia = inteiro(corpo.limite_dia, { campo: 'limite_dia', min: 1, max: 1000 });
   if (corpo.modelos) {
     for (const [k, v] of Object.entries(corpo.modelos)) {
       if (!(k in MODELOS_PADRAO)) falha(400, `Modelo desconhecido: ${k}.`);
+      if (k === 'saudacao_lead') { novo.modelos[k] = v === null ? MODELOS_PADRAO[k] : validarSaudacao(v); continue; }
       novo.modelos[k] = v === null || v === '' ? MODELOS_PADRAO[k] : texto(v, { campo: `modelo ${k}`, max: 2000, obrigatorio: true });
     }
   }
@@ -382,7 +402,7 @@ export async function rotasSecretaria(req, caminho, corpo, u, params) {
       await query(`INSERT INTO wa_conexoes (provedor, config) VALUES ($1, $2) ON CONFLICT (conta_id) DO UPDATE SET config = EXCLUDED.config, atualizado_em = now()`, [provedor(), JSON.stringify(gravar)]);
       // quem recebe informação de processo (consulta e aviso automático) é decisão sensível: fica na auditoria
       const { registrarAuditoria } = await import('./auditoria.js');
-      const resumo = (c) => ({ consulta_processos: c.consulta_processos, atualizar_cliente: c.atualizar_cliente, janela: c.janela, limite_dia: c.limite_dia });
+      const resumo = (c) => ({ consulta_processos: c.consulta_processos, atualizar_cliente: c.atualizar_cliente, janela: c.janela, limite_dia: c.limite_dia, saudacao_lead: c.saudacao_lead, saudacao_texto: c.modelos.saudacao_lead });
       await registrarAuditoria({ usuario: u, acao: 'whatsapp.config', entidade: 'wa_conexao', antes: resumo(antes), depois: resumo(novo), req });
       return [200, { config: novo }];
     }
