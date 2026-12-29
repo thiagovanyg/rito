@@ -145,6 +145,17 @@ test('DJEN: data de publicação e prazo sugerido da intimação', async () => {
   assert.deepEqual(c.advogados, [{ nome: 'X', numero_oab: '1', uf_oab: 'SP' }]);
 });
 
+test('DJEN: bloqueio por país vira mensagem clara; outro 403 continua genérico', async () => {
+  const { consultarComunicacoes, baixarCertidao, ErroDjen } = await import('../src/djen.js');
+  const pagina403 = (texto) => async () => new Response(`<html><h1>403 ERROR</h1>${texto}</html>`, { status: 403, headers: { 'content-type': 'text/html' } });
+  const pais = pagina403('The Amazon CloudFront distribution is configured to block access from your country.');
+  const claro = (e) => e instanceof ErroDjen && e.status === 403 && e.temporario && /fora do Brasil/.test(e.message);
+  const filtro = { numeroOab: '1', ufOab: 'AM', inicio: '2026-12-20', fim: '2026-12-21' };
+  await assert.rejects(consultarComunicacoes(filtro, { fetchFn: pais }), claro);
+  await assert.rejects(baixarCertidao('h1', { fetchFn: pais }), claro);
+  await assert.rejects(consultarComunicacoes(filtro, { fetchFn: pagina403('Request blocked.') }), /Resposta inesperada do DJEN \(HTTP 403\)/);
+});
+
 test('DJEN: baixa a certidão em PDF pelo hash e recusa o que não é PDF', async () => {
   const { baixarCertidao, ErroDjen } = await import('../src/djen.js');
   const pdf = Buffer.from('%PDF-1.4\n% certidão fictícia\n%%EOF\n');

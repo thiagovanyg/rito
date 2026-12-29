@@ -181,6 +181,7 @@ function Google({ onMudou }: { onMudou: () => void }) {
               <Campo rotulo="Pasta principal"><input className="k-input" value={raiz} onChange={(e) => setRaiz(e.target.value)} /></Campo>
               <Campo rotulo="Subpastas (separe por vírgula)"><input className="k-input" value={subpastas} onChange={(e) => setSubpastas(e.target.value)} /></Campo>
             </div>
+            {g.raiz_fixada && <p className="text-xs text-slate-500">A pasta principal já existe no Drive e o Rito a reconhece pelo número dela, não pelo nome. Você pode movê-la ou renomeá-la no próprio Drive; mudar o nome aqui não cria outra pasta.</p>}
             <Botao disabled={ocupado} onClick={() => void fazer(() => googleApi.opcoes({ raiz_nome: raiz, subpastas: subpastas.split(',').map((s) => s.trim()).filter(Boolean) }), 'Estrutura salva (vale para as pastas novas).')}>Salvar estrutura</Botao>
           </section>
 

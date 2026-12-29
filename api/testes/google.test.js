@@ -58,6 +58,7 @@ before(async () => {
       if (req.url === '/revoke') return json({});
       if (modoFalso === 'api_desligada' && req.url.startsWith('/drive/')) return json({ error: { code: 403, message: 'Google Drive API has not been used in project 1 before or it is disabled.', errors: [{ reason: 'accessNotConfigured' }] } }, 403);
       if (req.url.startsWith('/drive/v3/about')) return json({ user: { emailAddress: 'escritorio@exemplo.test' } });
+      if (req.method === 'GET' && req.url.startsWith('/drive/v3/files/')) return json({ id: decodeURIComponent(req.url.split('/drive/v3/files/')[1].split('?')[0]), trashed: false, mimeType: 'application/vnd.google-apps.folder' });
       if (req.method === 'GET' && req.url.startsWith('/drive/v3/files?q=')) return json({ files: [] });
       if (req.method === 'POST' && req.url.startsWith('/drive/v3/files?fields')) return json({ id: `pasta-${pedidos.length}`, webViewLink: `https://drive.exemplo.test/folders/${pedidos.length}` });
       if (req.url.startsWith('/upload/drive/v3/files')) return json({ id: 'arq-real-1', webViewLink: 'https://drive.exemplo.test/file/arq-real-1' });
@@ -168,6 +169,52 @@ test('Google simulado: conectar, pasta do cliente com a estrutura, sem repetir p
   assert.equal((await nomesDePastas()).length, total, 'nenhuma pasta repetida');
   assert.equal((await ok(A, 'GET', `/api/drive/pastas?entidade=cliente&id=${cliente.id}`)).pasta.link.startsWith('https://simulado.exemplo.test/'), true);
   assert.equal((await ADV('POST', '/api/drive/pastas', { card_id: card.id })).status, 200, 'advogado pode pedir a pasta de um cartão que vê');
+});
+
+test('pasta principal do Drive: guarda o id, aceita mover e renomear sem duplicar, e avisa quando some', async () => {
+  const sim = await simulado();
+  const raizDe = async () => (await sql('SELECT raiz_id FROM google_config'))[0].raiz_id;
+  const raiz = await raizDe();
+  assert.ok(raiz, 'o id da pasta principal foi guardado na primeira criação');
+  assert.equal(sim.pastas.get(raiz).nome, 'Clientes');
+  const quantasPrincipais = () => [...sim.pastas.values()].filter((p) => p.pai === 'raiz').length;
+  const antes = quantasPrincipais();
+  // a pessoa move a pasta para dentro de outra e muda o nome, direto no Drive
+  sim.pastas.set('pasta_destino', { nome: 'ESCRITÓRIO', pai: 'raiz' });
+  sim.pastas.get(raiz).pai = 'pasta_destino';
+  sim.pastas.get(raiz).nome = 'Clientes do escritório';
+  const c2 = (await ok(A, 'POST', '/api/clientes', { nome: 'Segundo Cliente Fictício', tipo_pessoa: 'PF', telefone: '92913130001' })).cliente;
+  const p2 = (await ok(A, 'POST', '/api/drive/pastas', { cliente_id: c2.id }, 200)).pasta;
+  assert.equal(await raizDe(), raiz, 'continua usando a mesma pasta principal');
+  assert.equal(sim.pastas.get(p2.pasta_id).pai, raiz, 'a pasta do cliente novo nasce dentro da pasta movida');
+  assert.equal([...sim.pastas.values()].filter((p) => p.nome === 'Clientes').length, 0, 'não criou outra pasta “Clientes”');
+  assert.equal(quantasPrincipais(), antes, 'nada novo na raiz do Meu Drive');
+  assert.equal((await ok(A, 'GET', '/api/google')).google.raiz_fixada, true);
+  // mudar o nome na tela não cria pasta nova
+  await ok(A, 'PUT', '/api/google/opcoes', { raiz_nome: 'Outro nome' }, 200);
+  const c3 = (await ok(A, 'POST', '/api/clientes', { nome: 'Terceiro Cliente Fictício', tipo_pessoa: 'PF', telefone: '92913130002' })).cliente;
+  const p3 = (await ok(A, 'POST', '/api/drive/pastas', { cliente_id: c3.id }, 200)).pasta;
+  assert.equal(sim.pastas.get(p3.pasta_id).pai, raiz);
+  await ok(A, 'PUT', '/api/google/opcoes', { raiz_nome: 'Clientes' }, 200);
+  // pastas de clientes já criadas não mudam
+  assert.equal((await sql('SELECT pasta_id FROM drive_pastas WHERE entidade = $1 AND entidade_id = $2', ['cliente', ctx.cliente]))[0]?.pasta_id !== undefined, true);
+  // isolamento: o outro escritório não enxerga o id
+  assert.equal((await sqlB('SELECT raiz_id FROM google_config'))[0]?.raiz_id ?? null, null);
+  // a pasta vai para a lixeira: nova pasta, novo id, aviso em português
+  sim.pastas.get(raiz).lixeira = true;
+  const c4 = (await ok(A, 'POST', '/api/clientes', { nome: 'Quarto Cliente Fictício', tipo_pessoa: 'PF', telefone: '92913130003' })).cliente;
+  const p4 = (await ok(A, 'POST', '/api/drive/pastas', { cliente_id: c4.id }, 200)).pasta;
+  const nova = await raizDe();
+  assert.notEqual(nova, raiz);
+  assert.equal(sim.pastas.get(p4.pasta_id).pai, nova);
+  const avisos = (await ok(A, 'GET', '/api/integracao-logs')).logs.filter((l) => l.integracao === 'google_drive' && l.nivel === 'aviso');
+  assert.equal(avisos.length, 1);
+  assert.match(avisos[0].mensagem, /pasta principal/);
+  // apagada de vez: mesma coisa
+  sim.pastas.delete(nova);
+  const c5 = (await ok(A, 'POST', '/api/clientes', { nome: 'Quinto Cliente Fictício', tipo_pessoa: 'PF', telefone: '92913130004' })).cliente;
+  await ok(A, 'POST', '/api/drive/pastas', { cliente_id: c5.id }, 200);
+  assert.notEqual(await raizDe(), nova);
 });
 
 test('opções: nomes de subpasta validados e só o dono liga o envio automático', async () => {

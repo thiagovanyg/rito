@@ -77,7 +77,7 @@ function erroDaResposta(status, json, contexto) {
 // ---------- configuração ----------
 const PADRAO = { modo: 'simulado', cliente_cifrado: null, cliente_fim: null, token_cifrado: null, conta_google: null, conectado_em: null, conectado_por: null,
   raiz_nome: 'Clientes', subpastas: ['Documentos', 'Protocolo', 'Peças'], agenda_id: null, agenda_nome: null, agenda_ativa: false, envio_automatico: false,
-  ia_classificar: false, ia_provedor: null };
+  ia_classificar: false, ia_provedor: null, raiz_id: null };
 export async function lerConfigGoogle() {
   const c = await linha('SELECT * FROM google_config');
   return c ? { ...PADRAO, ...c } : { ...PADRAO };
@@ -86,12 +86,12 @@ async function gravarConfig(parte) {
   const atual = await lerConfigGoogle();
   const n = { ...atual, ...parte };
   await query(`INSERT INTO google_config (modo, cliente_cifrado, cliente_fim, token_cifrado, conta_google, conectado_em, conectado_por, raiz_nome, subpastas, agenda_id,
-      agenda_nome, agenda_ativa, envio_automatico, ia_classificar, ia_provedor, atualizado_em)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15, now())
+      agenda_nome, agenda_ativa, envio_automatico, ia_classificar, ia_provedor, raiz_id, atualizado_em)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16, now())
     ON CONFLICT (conta_id) DO UPDATE SET modo=$1, cliente_cifrado=$2, cliente_fim=$3, token_cifrado=$4, conta_google=$5, conectado_em=$6, conectado_por=$7,
-      raiz_nome=$8, subpastas=$9, agenda_id=$10, agenda_nome=$11, agenda_ativa=$12, envio_automatico=$13, ia_classificar=$14, ia_provedor=$15, atualizado_em=now()`,
+      raiz_nome=$8, subpastas=$9, agenda_id=$10, agenda_nome=$11, agenda_ativa=$12, envio_automatico=$13, ia_classificar=$14, ia_provedor=$15, raiz_id=$16, atualizado_em=now()`,
   [n.modo, n.cliente_cifrado, n.cliente_fim, n.token_cifrado, n.conta_google, n.conectado_em, n.conectado_por, n.raiz_nome, n.subpastas, n.agenda_id,
-    n.agenda_nome, n.agenda_ativa, n.envio_automatico, n.ia_classificar, n.ia_provedor]);
+    n.agenda_nome, n.agenda_ativa, n.envio_automatico, n.ia_classificar, n.ia_provedor, n.raiz_id]);
   return lerConfigGoogle();
 }
 const contaAtual = async () => (await linha('SELECT conta_atual() AS id')).id;
@@ -111,7 +111,7 @@ export async function apresentar(cfg, { req = null, dono = false } = {}) {
     modo: cfg.modo, conectado: estaConectado(cfg), conta_google: cfg.conta_google, conectado_em: cfg.conectado_em,
     cliente: cfg.cliente_cifrado ? { definido: true, fim: cfg.cliente_fim || '' } : { definido: false },
     endereco_de_retorno: dono ? enderecoDeRetorno(req) : null,
-    raiz_nome: cfg.raiz_nome, subpastas: cfg.subpastas, agenda: cfg.agenda_id ? { id: cfg.agenda_id, nome: cfg.agenda_nome } : null, agenda_ativa: !!cfg.agenda_ativa,
+    raiz_nome: cfg.raiz_nome, raiz_fixada: !!cfg.raiz_id, subpastas: cfg.subpastas, agenda: cfg.agenda_id ? { id: cfg.agenda_id, nome: cfg.agenda_nome } : null, agenda_ativa: !!cfg.agenda_ativa,
     envio_automatico: !!cfg.envio_automatico, ia_classificar: !!cfg.ia_classificar, ia_provedor: cfg.ia_provedor,
     escopos: ESCOPOS_PEDIDOS, uso: escopos,
   };
@@ -128,6 +128,7 @@ function clienteSimulado(contaId) {
   const id = (p) => `${p}_${++s.seq}`;
   return {
     async buscarPasta(nome, pai) { const e = [...s.pastas.entries()].find(([, p]) => p.nome === nome && p.pai === (pai || 'raiz')); return e ? { id: e[0], link: `https://simulado.exemplo.test/drive/folders/${e[0]}` } : null; },
+    async pastaPorId(i) { const p = s.pastas.get(i); return p ? { id: i, trashed: !!p.lixeira } : null; },
     async criarPasta(nome, pai) { const i = id('pasta'); s.pastas.set(i, { nome, pai: pai || 'raiz' }); return { id: i, link: `https://simulado.exemplo.test/drive/folders/${i}` }; },
     async enviar({ nome, mime, buf, pai }) { const i = id('arq'); s.arquivos.set(i, { nome, mime, tamanho: buf.length, pai, sha256: crypto.createHash('sha256').update(buf).digest('hex') }); return { id: i, link: `https://simulado.exemplo.test/drive/files/${i}` }; },
     async listarAgendas() { return [{ id: 'primaria-simulada', nome: 'Agenda do escritório (simulada)', principal: true }, { id: 'prazos-simulada', nome: 'Prazos (simulada)', principal: false }]; },
@@ -187,6 +188,12 @@ function clienteReal(contaId, cfg) {
       const q = `name = '${aspas(nome)}' and '${aspas(pai || 'root')}' in parents and mimeType = '${PASTA_MIME}' and trashed = false`;
       const r = await com('GET', `/drive/v3/files?q=${encodeURIComponent(q)}&fields=${encodeURIComponent('files(id,webViewLink)')}&pageSize=1&spaces=drive`, { contexto: 'Procurar pasta no Drive' });
       return r.files?.[0] ? { id: r.files[0].id } : null;
+    },
+    async pastaPorId(i) {
+      try {
+        const r = await com('GET', `/drive/v3/files/${encodeURIComponent(i)}?fields=${encodeURIComponent('id,trashed,mimeType')}`, { contexto: 'Conferir a pasta principal no Drive' });
+        return r.mimeType === PASTA_MIME ? { id: r.id || i, trashed: !!r.trashed } : null;
+      } catch (e) { if (e.codigo === 'nao_encontrado') return null; throw e; }
     },
     async criarPasta(nome, pai) {
       const r = await com('POST', '/drive/v3/files?fields=id,webViewLink', { json: { name: nome, mimeType: PASTA_MIME, ...(pai ? { parents: [pai] } : {}) }, contexto: 'Criar pasta no Drive' });
@@ -282,7 +289,7 @@ export async function mudarModo(u, modo, req) {
   const contaId = await contaAtual();
   acessos.delete(contaId);
   // outro modo, outra conexão: quem estava conectado precisa conectar de novo (nunca herda o token do outro modo)
-  const n = await gravarConfig({ modo, token_cifrado: null, conectado_em: null, conta_google: null, conectado_por: null, agenda_id: null, agenda_nome: null, agenda_ativa: false });
+  const n = await gravarConfig({ modo, token_cifrado: null, conectado_em: null, conta_google: null, conectado_por: null, agenda_id: null, agenda_nome: null, agenda_ativa: false, raiz_id: null });
   await registrarAuditoria({ usuario: u, acao: 'google.modo', entidade: 'google', depois: { modo }, req });
   await registrarLog({ integracao: 'google', nivel: 'info', etapa: 'Trocar o modo', mensagem: `Modo ${modo === 'real' ? 'real (Google de verdade)' : 'simulado (nada sai do servidor)'}. É preciso conectar de novo.`, usuarioId: u.id });
   return n;
@@ -410,6 +417,28 @@ async function acharOuCriar(g, nome, pai) {
   return (await g.buscarPasta(nome, pai)) || g.criarPasta(nome, pai);
 }
 
+/**
+ * A pasta principal ("Clientes"). Guarda o id na primeira vez; depois usa o id (sem procurar pelo nome), então a pessoa pode
+ * movê-la ou renomeá-la no Drive. O nome configurado só vale na primeira criação. Se a pasta guardada foi apagada, está na
+ * lixeira ou o Google não a acha mais, cria uma nova, guarda o novo id e deixa um aviso no Registro de Integrações.
+ */
+async function pastaPrincipal(g, cfg) {
+  if (cfg.raiz_id) {
+    const p = await g.pastaPorId(cfg.raiz_id);
+    if (p && !p.trashed) return cfg.raiz_id;
+    const nova = await g.criarPasta(cfg.raiz_nome, null);
+    await gravarConfig({ raiz_id: nova.id });
+    await registrarLog({ integracao: 'google_drive', nivel: 'aviso', etapa: 'Pasta principal do Drive',
+      mensagem: `A pasta principal do Rito no Drive não foi encontrada (apagada ou na lixeira). O Rito criou uma nova pasta “${cfg.raiz_nome}” na raiz do Meu Drive.`,
+      dica: 'Se foi sem querer, restaure a pasta antiga da lixeira do Drive; os clientes novos passam a usar a pasta nova, e os antigos continuam onde estão.',
+      detalhe: { codigo: p ? 'na_lixeira' : 'nao_encontrada' } });
+    return nova.id;
+  }
+  const r = await acharOuCriar(g, cfg.raiz_nome, null);
+  await gravarConfig({ raiz_id: r.id });
+  return r.id;
+}
+
 /** Quem é o dono da pasta: cliente, caso, processo ou (sem cliente) o cartão. */
 async function alvoDaPasta({ cardId = null, clienteId = null, casoId = null, processoId = null }) {
   let card = null;
@@ -439,7 +468,7 @@ export async function garantirPasta(dados, { refazer = false } = {}) {
     if (existente && !refazer && cfg.subpastas.every((s) => existente.subpastas?.[s])) {
       return { pasta_id: existente.pasta_id, link: existente.link, subpastas: existente.subpastas, entidade: alvo.entidade, entidade_id: alvo.id, nova: false };
     }
-    let pai = (await acharOuCriar(g, cfg.raiz_nome, null)).id;
+    let pai = await pastaPrincipal(g, cfg);
     let ultima = null;
     for (const nome of alvo.caminho) { ultima = await acharOuCriar(g, nome, pai); pai = ultima.id; }
     const subpastas = {};
