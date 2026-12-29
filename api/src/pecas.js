@@ -6,9 +6,9 @@ import { exigirJuridico, exigirDono, exigirInscrito } from './auth.js';
 import { registrarAuditoria } from './auditoria.js';
 import { consultarLegislacaoSeHouver } from './legislacao.js';
 import { extrairCitacoes } from './legislacao-citacoes.js';
-import { validarDoc, camposPendentes, preencherCampos, dataExtenso, formatarDocumento, gerarDocx, mesclarConfig, validarConfig, CONFIG_PADRAO, FONTES } from './pecas-doc.js';
+import { validarDoc, camposPendentes, preencherCampos, dataExtenso, formatarDocumento, gerarDocx, mesclarConfig, validarConfig, CONFIG_PADRAO, FONTES, validarTimbrado, TIMBRADO_VAZIO } from './pecas-doc.js';
 import { MODELOS_PADRAO } from './pecas-modelos.js';
-import { importarArquivo } from './pecas-importar.js';
+import { importarArquivo, timbradoDoDocx } from './pecas-importar.js';
 import { escondeValores } from './fluxos.js';
 
 // resposta em arquivo (o servidor envia os bytes em vez de JSON)
@@ -19,6 +19,15 @@ const TIPOS = ['inicial', 'contestacao', 'recurso', 'manifestacao', 'procuracao'
 const SITUACOES = ['rascunho', 'revisao', 'pronta', 'protocolada', 'arquivada'];
 const INTERVALO_VERSAO_MIN = 5; // guarda uma versão a cada 5 min de edição (ou quando outra pessoa edita)
 
+// timbrado do escritório (uma linha por conta); sem linha, o documento sai sem timbrado, como sempre saiu
+export const lerTimbrado = async () => {
+  const t = await linha('SELECT modo, imagem_pagina, imagem_topo, imagem_rodape, aparece FROM pecas_timbrado');
+  return t || null;
+};
+// só dono e advogado mudam o timbrado (assistente, estagiário e secretaria só usam)
+function exigirTimbrado(u) {
+  if (u.papel !== 'dono' && u.papel !== 'advogado') falha(403, 'Só o responsável pelo escritório ou um advogado muda o timbrado.');
+}
 export const lerConfigPecas = async () => mesclarConfig((await linha('SELECT dados FROM pecas_config'))?.dados || {});
 
 // o que a peça aproveita do cartão de onde nasceu; quem não vê o cartão (ou os valores em R$) não recebe nada dele
@@ -171,6 +180,34 @@ export async function rotasPecas(req, caminho, corpo, u, params, { cardId = null
     }
   }
 
+  // ---------- timbrado (vale para toda peça) ----------
+  if (caminho === '/api/pecas/timbrado') {
+    if (m === 'GET') return [200, { timbrado: await lerTimbrado(), pode_mudar: u.papel === 'dono' || u.papel === 'advogado' }];
+    if (m === 'PUT') {
+      exigirTimbrado(u);
+      const t = validarTimbrado(corpo || {});
+      await query(`INSERT INTO pecas_timbrado (modo, imagem_pagina, imagem_topo, imagem_rodape, aparece, atualizado_por) VALUES ($1, $2, $3, $4, $5, $6)
+        ON CONFLICT (conta_id) DO UPDATE SET modo = EXCLUDED.modo, imagem_pagina = EXCLUDED.imagem_pagina, imagem_topo = EXCLUDED.imagem_topo,
+        imagem_rodape = EXCLUDED.imagem_rodape, aparece = EXCLUDED.aparece, atualizado_por = EXCLUDED.atualizado_por, atualizado_em = now()`,
+      [t.modo, t.imagem_pagina, t.imagem_topo, t.imagem_rodape, t.aparece, u.id]);
+      await registrarAuditoria({ usuario: u, acao: 'peca.timbrado_salvar', entidade: 'pecas_timbrado', req, obrigatoria: true, depois: { modo: t.modo, aparece: t.aparece } });
+      return [200, { timbrado: t }];
+    }
+    if (m === 'DELETE') {
+      exigirTimbrado(u);
+      await query('DELETE FROM pecas_timbrado');
+      await registrarAuditoria({ usuario: u, acao: 'peca.timbrado_remover', entidade: 'pecas_timbrado', req, obrigatoria: true, depois: {} });
+      return [200, { timbrado: null }];
+    }
+  }
+  // tira as imagens do cabeçalho e do rodapé de um .docx (não grava: o painel mostra a prévia e o usuário confirma)
+  if (caminho === '/api/pecas/timbrado/importar' && m === 'POST') {
+    exigirTimbrado(u);
+    const b64 = typeof corpo.conteudo_base64 === 'string' ? corpo.conteudo_base64.replace(/^data:[^,]*,/, '').replace(/\s+/g, '') : '';
+    if (!b64 || !/^[A-Za-z0-9+/]+={0,2}$/.test(b64)) falha(400, 'Envie o arquivo em conteudo_base64.');
+    return [200, timbradoDoDocx(Buffer.from(b64, 'base64'))];
+  }
+
   // ---------- modelos ----------
   if (caminho === '/api/pecas/modelos' && m === 'GET') {
     const proprios = await linhas('SELECT id, nome, tipo, descricao, criado_em FROM pecas_modelos ORDER BY nome');
@@ -300,7 +337,7 @@ export async function rotasPecas(req, caminho, corpo, u, params, { cardId = null
     }
 
     if (sub === 'docx' && m === 'GET') {
-      const buf = gerarDocx(peca.conteudo, await lerConfigPecas(), { titulo: peca.titulo, autor: peca.atualizado_por_nome || 'Rito' });
+      const buf = gerarDocx(peca.conteudo, await lerConfigPecas(), { titulo: peca.titulo, autor: peca.atualizado_por_nome || 'Rito', timbrado: await lerTimbrado() });
       const nome = `${peca.titulo.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').slice(0, 80) || 'peca'}.docx`;
       return [200, arquivo(nome, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buf)];
     }

@@ -1,0 +1,211 @@
+// Timbrado das peças (papel timbrado do escritório): API + .docx + importação + permissões + isolamento. Só dados fictícios.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { PGlite } from '@electric-sql/pglite';
+import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
+import { criarIndiceFicticio } from './amostras/legislacao/criar-indice.js';
+import { gerarDocx, lerZip, zip, validarTimbrado, medidasImagem } from '../src/pecas-doc.js';
+import { timbradoDoDocx } from '../src/pecas-importar.js';
+
+const AQUI = path.dirname(fileURLToPath(import.meta.url));
+let pglite, socket, api, base;
+
+async function comoDono(sql, params) {
+  await pglite.exec('RESET ROLE');
+  try { return (await pglite.query(sql, params)).rows; } finally { await pglite.exec('SET ROLE rito_app'); }
+}
+
+before(async () => {
+  pglite = new PGlite();
+  await pglite.exec('CREATE ROLE rito_app NOLOGIN');
+  socket = new PGLiteSocketServer({ db: pglite, port: 0, host: '127.0.0.1' });
+  await socket.start();
+  const porta = socket.server?.address?.().port ?? Number(socket.getServerConn().split(':').pop());
+  Object.assign(process.env, {
+    CADASTRO_ABERTO: '1', // os testes criam vários escritórios (sem a variável, só a primeira conta)
+    DATABASE_URL: `postgres://postgres@127.0.0.1:${porta}/postgres?sslmode=disable`, DB_PAPEL: 'rito_app', PG_MAX_CONEXOES: '1', MONITOR: '0',
+    DATAJUD_URL: 'http://127.0.0.1:9', DJEN_URL: 'http://127.0.0.1:9', IA_PROVEDOR: 'nenhum', WHATSAPP_PROVEDOR: 'simulador',
+    LEGISLACAO_INDICE: criarIndiceFicticio(),
+  });
+  const { abrirBanco } = await import('../src/db.js');
+  const { migrar } = await import('../src/migrar.js');
+  abrirBanco();
+  await migrar(path.join(AQUI, '..', 'migracoes'));
+  const { criarServidor } = await import('../server.js');
+  api = criarServidor();
+  await new Promise((ok) => api.listen(0, '127.0.0.1', ok));
+  base = `http://127.0.0.1:${api.address().port}`;
+});
+
+// cada passo protegido: se o preparo falhar no meio, o resto fecha mesmo assim (senão o socket prende o processo)
+after(async () => {
+  if (api) await new Promise((ok) => api.close(ok));
+  await (await import('../src/legislacao.js')).fecharLegislacao().catch(() => {});
+  await (await import('../src/db.js')).fecharBanco().catch(() => {});
+  if (socket) await socket.stop().catch(() => {});
+  if (pglite) await pglite.close().catch(() => {});
+});
+
+function sessao() {
+  let cookie = '';
+  return async (metodo, rota, corpo, { bruto = false } = {}) => {
+    const r = await fetch(base + rota, {
+      method: metodo,
+      headers: { ...(metodo !== 'GET' ? { 'Content-Type': 'application/json' } : {}), ...(cookie ? { Cookie: cookie } : {}) },
+      body: metodo !== 'GET' ? JSON.stringify(corpo ?? {}) : undefined,
+    });
+    const sc = r.headers.get('set-cookie');
+    if (sc) cookie = sc.split(';')[0];
+    if (bruto) return { status: r.status, headers: r.headers, buf: Buffer.from(await r.arrayBuffer()) };
+    const t = await r.text();
+    return { status: r.status, corpo: t ? JSON.parse(t) : null };
+  };
+}
+
+const ctx = {};
+const textoDe = (doc) => doc.blocos.flatMap((b) => [...(b.c ? [b.c] : []), ...(b.itens || [])]).map((c) => c.map((t) => t.x).join('')).join(' | ');
+
+const A = sessao(), B = sessao(), SEC = sessao(), EST = sessao(), ADV = sessao(), ASS = sessao();
+
+// PNG de 1x1 pixel (válido) e um JPEG mínimo; as medidas vêm dos bytes
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
+const JPEG = Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/wAARCAABAAEDASIAAhEBAxEB/9k=', 'base64');
+const url = (buf, tipo = 'png') => `data:image/${tipo};base64,${buf.toString('base64')}`;
+// PNG "A4" de mentira: só o cabeçalho (IHDR) com 2480x3508, para provar que as medidas vêm dos bytes
+const PNG_A4 = (() => { const b = Buffer.from(PNG); b.writeUInt32BE(2480, 16); b.writeUInt32BE(3508, 20); return b; })();
+const DOC = { versao: 1, blocos: [{ t: 'p', c: [{ x: 'Texto da peça fictícia.' }] }] };
+const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"';
+const REL = (itens) => `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${itens}</Relationships>`;
+const desenho = (cx, cy) => `<w:drawing><wp:anchor><wp:extent cx="${cx}" cy="${cy}"/><a:graphic><a:graphicData><a:blip r:embed="rId1"/></a:graphicData></a:graphic></wp:anchor></w:drawing>`;
+function docxComCabecalho({ cx, cy, titlePg = false, imagem = PNG_A4, semImagem = false }) {
+  return zip([
+    ['word/document.xml', Buffer.from(`<w:document ${W}><w:body><w:p><w:r><w:t>Corpo</w:t></w:r></w:p>${titlePg ? '<w:sectPr><w:titlePg/></w:sectPr>' : ''}</w:body></w:document>`)],
+    ['word/header1.xml', Buffer.from(`<w:hdr ${W}><w:p><w:r>${semImagem ? '' : desenho(cx, cy)}<w:t>Cabeçalho</w:t></w:r></w:p></w:hdr>`)],
+    ['word/_rels/header1.xml.rels', Buffer.from(REL('<Relationship Id="rId1" Type="x" Target="media/image1.png"/>'))],
+    ['word/media/image1.png', imagem],
+  ]);
+}
+
+test('preparo: dois escritórios e equipe fictícios', async () => {
+  let r = await A('POST', '/api/auth/cadastro', { escritorio: 'Escritório Exemplo A', nome: 'Dra. Ana Exemplo', email: 'ana@exemplo.test', senha: 'senha12345', oab: '000001/SP' });
+  assert.equal(r.status, 201, JSON.stringify(r.corpo));
+  assert.equal((await B('POST', '/api/auth/cadastro', { escritorio: 'Escritório Exemplo B', nome: 'Dr. Bruno Exemplo', email: 'bruno@exemplo.test', senha: 'senha12345' })).status, 201);
+  for (const [quem, papel, email] of [[SEC, 'secretaria', 'sara@exemplo.test'], [EST, 'estagiario', 'edu@exemplo.test'], [ADV, 'advogado', 'caio@exemplo.test'], [ASS, 'assistente', 'lia@exemplo.test']]) {
+    r = await A('POST', '/api/equipe', { nome: `Pessoa ${papel}`, email, papel });
+    assert.equal(r.status, 201, JSON.stringify(r.corpo));
+    assert.equal((await quem('POST', '/api/auth/entrar', { email, senha: r.corpo.senha_provisoria })).status, 200);
+  }
+});
+
+test('timbrado: sem timbrado, o .docx sai igual ao de sempre (sem imagem, sem primeira página diferente)', () => {
+  const z = lerZip(gerarDocx(DOC, {}));
+  assert.ok(!Object.keys(z).some((n) => /timbrado|header2|footer2|header1\.xml\.rels/.test(n)), Object.keys(z).join(','));
+  assert.ok(!/titlePg|rIdPrim/.test(z['word/document.xml']));
+  assert.ok(!/<wp:anchor/.test(z['word/header1.xml'] + z['word/footer1.xml']));
+  assert.deepEqual(Object.keys(z).sort(), Object.keys(lerZip(gerarDocx(DOC, {}, { timbrado: null }))).sort());
+});
+
+test('timbrado: .docx com página inteira atrás do texto em todas as páginas', () => {
+  const t = validarTimbrado({ modo: 'pagina', imagem_pagina: url(PNG_A4), aparece: 'todas' });
+  const z = lerZip(gerarDocx(DOC, {}, { timbrado: t }));
+  assert.match(z['word/header1.xml'], /behindDoc="1"[\s\S]*relativeFrom="page"[\s\S]*cy="10692000"/, 'fundo da altura da folha (29,7 cm)');
+  assert.match(z['word/header1.xml'], /r:embed="rIdTim1"/);
+  assert.match(z['word/_rels/header1.xml.rels'], /Id="rIdTim1"[^>]*Target="media\/timbrado1\.png"/);
+  assert.ok(z['word/media/timbrado1.png'], 'imagem dentro do arquivo');
+  assert.match(z['[Content_Types].xml'], /Extension="png"/);
+  assert.ok(!/titlePg/.test(z['word/document.xml']));
+  assert.ok(!/<wp:anchor/.test(z['word/footer1.xml']));
+});
+
+test('timbrado: só na primeira página usa cabeçalho e rodapé próprios; faixas de topo e rodapé', () => {
+  const t = validarTimbrado({ modo: 'faixas', imagem_topo: url(PNG_A4), imagem_rodape: url(JPEG, 'jpeg'), aparece: 'primeira' });
+  const z = lerZip(gerarDocx(DOC, { numerar_paginas: true }, { timbrado: t }));
+  assert.match(z['word/document.xml'], /<w:headerReference w:type="first" r:id="rIdPrimCab"\/>[\s\S]*<w:titlePg\/>/);
+  assert.match(z['word/header2.xml'], /<wp:anchor/);
+  assert.match(z['word/footer2.xml'], /<wp:anchor/);
+  assert.ok(!/<wp:anchor/.test(z['word/header1.xml'] + z['word/footer1.xml']), 'nas demais páginas, sem imagem');
+  assert.match(z['word/header1.xml'], /PAGE/, 'a numeração continua');
+  assert.match(z['[Content_Types].xml'], /header2\.xml/);
+  assert.match(z['word/_rels/document.xml.rels'], /rIdPrimRod/);
+  assert.match(z['word/_rels/footer2.xml.rels'], /timbrado2\.jpeg/);
+});
+
+test('timbrado: imagem inválida é recusada (pelos bytes, não pelo nome)', () => {
+  assert.throws(() => validarTimbrado({ modo: 'pagina', imagem_pagina: 'data:image/png;base64,QUJD' }), /PNG ou JPEG válida/);
+  assert.throws(() => validarTimbrado({ modo: 'pagina', imagem_pagina: url(JPEG, 'png') }), /PNG ou JPEG válida/, 'JPEG disfarçado de PNG');
+  assert.throws(() => validarTimbrado({ modo: 'pagina', imagem_pagina: 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=' }), /PNG ou JPEG/);
+  assert.throws(() => validarTimbrado({ modo: 'pagina', imagem_pagina: url(Buffer.concat([PNG, Buffer.alloc(3.2 * 1024 * 1024)])) }), /grande demais/);
+  assert.throws(() => validarTimbrado({ modo: 'pagina' }), /página inteira/);
+  assert.throws(() => validarTimbrado({ modo: 'faixas' }), /topo ou a do rodapé/);
+  assert.throws(() => validarTimbrado({ modo: 'tela', imagem_pagina: url(PNG) }), /modo/);
+  assert.ok(medidasImagem(PNG_A4).w === 2480);
+});
+
+test('timbrado: importar do .docx tira a imagem do cabeçalho; sem imagem, avisa', () => {
+  const inteira = timbradoDoDocx(docxComCabecalho({ cx: 7559675, cy: 10929620, titlePg: true }));
+  assert.equal(inteira.modo, 'pagina');
+  assert.equal(inteira.aparece, 'primeira');
+  assert.equal(inteira.imagem_pagina, url(PNG_A4));
+  const faixa = timbradoDoDocx(docxComCabecalho({ cx: 7559675, cy: 900000 }));
+  assert.equal(faixa.modo, 'faixas');
+  assert.equal(faixa.imagem_topo, url(PNG_A4));
+  assert.equal(faixa.aparece, 'todas');
+  const vazio = timbradoDoDocx(docxComCabecalho({ semImagem: true }));
+  assert.equal(vazio.modo, null);
+  assert.match(vazio.avisos.join(' '), /Não achei imagem no cabeçalho nem no rodapé/);
+  const bmp = timbradoDoDocx(docxComCabecalho({ cx: 7559675, cy: 10929620, imagem: Buffer.from('BM-nao-e-png-nem-jpeg-0123456789') }));
+  assert.equal(bmp.modo, null);
+  assert.match(bmp.avisos.join(' '), /só PNG e JPEG/);
+  assert.throws(() => timbradoDoDocx(Buffer.from('isto não é um docx')), /Envie o timbrado/);
+});
+
+test('timbrado: rotas, permissões, auditoria e isolamento entre escritórios', async () => {
+  assert.equal((await A('GET', '/api/pecas/timbrado')).corpo.timbrado, null, 'começa sem timbrado');
+  const corpo = { modo: 'pagina', imagem_pagina: url(PNG_A4), aparece: 'todas' };
+  // quem muda: dono e advogado
+  for (const quem of [EST, SEC, ASS]) assert.equal((await quem('PUT', '/api/pecas/timbrado', corpo)).status, 403);
+  assert.equal((await EST('DELETE', '/api/pecas/timbrado')).status, 403);
+  assert.equal((await EST('POST', '/api/pecas/timbrado/importar', { conteudo_base64: PNG.toString('base64') })).status, 403);
+  assert.equal((await A('PUT', '/api/pecas/timbrado', { ...corpo, imagem_pagina: 'data:image/png;base64,QUJD' })).status, 400);
+  assert.equal((await A('PUT', '/api/pecas/timbrado', corpo)).status, 200);
+  assert.equal((await ADV('PUT', '/api/pecas/timbrado', { ...corpo, aparece: 'primeira' })).status, 200);
+  // quem usa vê: estagiário e assistente; secretaria não entra em peças
+  for (const quem of [A, ADV, EST, ASS]) { const r = await quem('GET', '/api/pecas/timbrado'); assert.equal(r.status, 200); assert.equal(r.corpo.timbrado.modo, 'pagina'); }
+  assert.equal((await EST('GET', '/api/pecas/timbrado')).corpo.pode_mudar, false);
+  assert.equal((await A('GET', '/api/pecas/timbrado')).corpo.pode_mudar, true);
+  assert.equal((await SEC('GET', '/api/pecas/timbrado')).status, 403);
+  // o outro escritório não vê nem herda
+  assert.equal((await B('GET', '/api/pecas/timbrado')).corpo.timbrado, null);
+  assert.equal((await B('PUT', '/api/pecas/timbrado', { modo: 'faixas', imagem_topo: url(PNG) })).status, 200);
+  assert.equal((await A('GET', '/api/pecas/timbrado')).corpo.timbrado.aparece, 'primeira', 'o de A não mudou');
+  assert.equal((await A('GET', '/api/pecas/timbrado')).corpo.timbrado.imagem_topo, null);
+  const linhas = await comoDono("SELECT conta_id FROM pecas_timbrado");
+  assert.equal(linhas.length, 2, 'uma linha por escritório');
+  // importar pela rota (corpo grande passa do limite comum)
+  const docx = docxComCabecalho({ cx: 7559675, cy: 10929620 });
+  const imp = await A('POST', '/api/pecas/timbrado/importar', { conteudo_base64: docx.toString('base64') });
+  assert.equal(imp.status, 200, JSON.stringify(imp.corpo).slice(0, 200));
+  assert.equal(imp.corpo.modo, 'pagina');
+  assert.equal((await A('POST', '/api/pecas/timbrado/importar', { conteudo_base64: '***' })).status, 400);
+  // auditoria de quem mudou
+  const aud = await comoDono("SELECT acao FROM auditoria WHERE acao LIKE 'peca.timbrado%' ORDER BY id");
+  assert.ok(aud.length >= 3 && aud.every((l) => l.acao === 'peca.timbrado_salvar'), JSON.stringify(aud));
+});
+
+test('timbrado: vale para toda peça (.docx pela rota), de quem escreve; remover volta ao que era', async () => {
+  const nova = await EST('POST', '/api/pecas', { titulo: 'Peça de teste' });
+  assert.equal(nova.status, 201, JSON.stringify(nova.corpo));
+  const base = await EST('GET', `/api/pecas/${nova.corpo.peca.id}/docx`, undefined, { bruto: true });
+  assert.equal(base.status, 200);
+  const z = lerZip(base.buf);
+  assert.match(z['word/header2.xml'], /<wp:anchor/, 'estagiário baixa a peça já com o timbrado do escritório (primeira página)');
+  assert.equal((await EST('DELETE', '/api/pecas/timbrado')).status, 403);
+  assert.equal((await A('DELETE', '/api/pecas/timbrado')).status, 200);
+  assert.equal((await A('GET', '/api/pecas/timbrado')).corpo.timbrado, null);
+  const sem = lerZip((await EST('GET', `/api/pecas/${nova.corpo.peca.id}/docx`, undefined, { bruto: true })).buf);
+  assert.ok(!/<wp:anchor/.test(sem['word/header1.xml']) && !sem['word/header2.xml']);
+  const aud = await comoDono("SELECT acao FROM auditoria WHERE acao = 'peca.timbrado_remover'");
+  assert.equal(aud.length, 1);
+});

@@ -5,7 +5,7 @@
 // Nada aqui executa o arquivo: o .docx é lido como ZIP + XML, com limites de tamanho (inclusive descompactado).
 import zlib from 'node:zlib';
 import { falha } from './http.js';
-import { validarDoc, medidasImagem, LIMITE_IMAGEM } from './pecas-doc.js';
+import { validarDoc, medidasImagem, LIMITE_IMAGEM, LIMITE_TIMBRADO } from './pecas-doc.js';
 
 export const LIMITE_ARQUIVO = 5 * 1024 * 1024; // o arquivo como veio
 const LIMITE_DESCOMPACTADO = 40 * 1024 * 1024; // soma do que sai do ZIP (barra "zip bomb")
@@ -307,6 +307,51 @@ export function textoParaDoc(texto, { md = false } = {}) {
  * Arquivo → documento do editor. tipo pelo nome e pelos bytes (não pelo que o navegador disse).
  * Devolve { conteudo, campos, trocas: [[de, para]], avisos, resumo }.
  */
+// ---------- timbrado: as imagens do cabeçalho e do rodapé de um .docx ----------
+// Uma imagem do tamanho da folha (como o papel timbrado desenhado no Word) vira "página inteira"; imagens menores viram
+// topo (cabeçalho) e rodapé. Devolve { modo, imagem_pagina, imagem_topo, imagem_rodape, aparece, fontes, avisos }.
+export function timbradoDoDocx(buf) {
+  if (buf.length < 4 || buf.readUInt32LE(0) !== 0x04034b50) falha(400, 'Envie o timbrado em .docx (Word 2007 ou mais novo) ou como imagem PNG ou JPEG.');
+  if (buf.length > LIMITE_ARQUIVO) falha(413, 'Arquivo grande demais (máximo 5 MB).');
+  const z = lerZipSeguro(buf, { quer: (n) => /^word\/(document\.xml|styles\.xml|(header|footer)\d*\.xml|_rels\/(header|footer)\d*\.xml\.rels|media\/[^/]+)$/.test(n) });
+  if (!z['word/document.xml']) falha(400, 'O .docx não tem o corpo do documento (word/document.xml).');
+  const avisos = [];
+  const doc = z['word/document.xml'].toString('utf8');
+  const aparece = /<w:titlePg\b/.test(doc) ? 'primeira' : 'todas';
+  const fontes = [...new Set([...(z['word/styles.xml']?.toString('utf8') + doc).matchAll(/w:ascii="([^"]+)"/g)].map((m) => m[1]))].slice(0, 6);
+  const achadas = { topo: [], rodape: [] };
+  for (const nome of Object.keys(z).sort()) {
+    const m = /^word\/(header|footer)(\d*)\.xml$/.exec(nome);
+    if (!m) continue;
+    const rels = lerRels(z[`word/_rels/${m[1]}${m[2]}.xml.rels`]?.toString('utf8'));
+    for (const d of z[nome].toString('utf8').matchAll(/<w:drawing>([\s\S]*?)<\/w:drawing>/g)) {
+      const rid = /r:embed="([^"]+)"/.exec(d[1])?.[1];
+      const ext = /<wp:extent\b([^>]*)\/?>/.exec(d[1]);
+      const alvo = rid && rels[rid];
+      if (!alvo) continue;
+      const dados = z[`word/${alvo.replace(/^\.?\//, '').replace(/^word\//, '')}`];
+      const med = dados ? medidasImagem(dados) : null;
+      if (!dados || !med) { avisos.push('Uma imagem do cabeçalho ou rodapé está num formato que o Rito não guarda (só PNG e JPEG) e ficou de fora.'); continue; }
+      if (dados.length > LIMITE_TIMBRADO) { avisos.push('Uma imagem do timbrado passa de 3 MB e ficou de fora: reduza o arquivo e envie de novo.'); continue; }
+      const cx = Number(atributo(ext?.[1] ?? '', 'cx')) || 0, cy = Number(atributo(ext?.[1] ?? '', 'cy')) || 0;
+      const inteira = cx >= 0.9 * 21 * 360000 && cy >= 0.8 * 29.7 * 360000; // do tamanho da folha A4
+      achadas[m[1] === 'header' ? 'topo' : 'rodape'].push({ url: `data:image/${med.tipo};base64,${dados.toString('base64')}`, inteira, tam: dados.length });
+    }
+  }
+  const todas = [...achadas.topo, ...achadas.rodape];
+  if (!todas.length) {
+    avisos.push('Não achei imagem no cabeçalho nem no rodapé deste arquivo. Se o timbrado está no corpo do documento, salve-o como imagem (PNG) e envie a imagem.');
+    return { modo: null, imagem_pagina: null, imagem_topo: null, imagem_rodape: null, aparece, fontes, avisos };
+  }
+  const inteira = todas.find((i) => i.inteira);
+  if (inteira) {
+    if (todas.length > 1) avisos.push('O arquivo tem mais de uma imagem no cabeçalho e no rodapé; usei a da página inteira.');
+    return { modo: 'pagina', imagem_pagina: inteira.url, imagem_topo: null, imagem_rodape: null, aparece, fontes, avisos };
+  }
+  if (achadas.topo.length > 1 || achadas.rodape.length > 1) avisos.push('Havia mais de uma imagem no cabeçalho ou no rodapé; usei a primeira de cada.');
+  return { modo: 'faixas', imagem_pagina: null, imagem_topo: achadas.topo[0]?.url ?? null, imagem_rodape: achadas.rodape[0]?.url ?? null, aparece, fontes, avisos };
+}
+
 export function importarArquivo(buf, nomeArquivo, { converter = true } = {}) {
   if (!buf.length) falha(400, 'O arquivo está vazio.');
   if (buf.length > LIMITE_ARQUIVO) falha(413, 'Arquivo grande demais (máximo 5 MB).');

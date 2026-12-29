@@ -16,7 +16,7 @@ import { falha } from './http.js';
 import { fusoAtual } from './db.js';
 
 // ---------- formatação (ABNT NBR 14724, 10520, 6024 + prática forense) ----------
-export const FONTES = ['Times New Roman', 'Arial'];
+export const FONTES = ['Times New Roman', 'Arial', 'Source Serif Pro'];
 export const CONFIG_PADRAO = {
   fonte: 'Times New Roman',
   tamanho: 12,                                   // pt
@@ -226,6 +226,63 @@ function runs(c, extra = '') {
     return partes.map((parte, k) => `<w:r>${rpr ? `<w:rPr>${rpr}</w:rPr>` : ''}${k ? '<w:br/>' : ''}<w:t xml:space="preserve">${esc(parte)}</w:t></w:r>`).join('');
   }).join('');
 }
+// ---------- timbrado do escritório (imagens de fundo da página, ou de topo e de rodapé) ----------
+export const LIMITE_TIMBRADO = 3 * 1024 * 1024; // bytes de cada imagem do timbrado
+export const TIMBRADO_VAZIO = { modo: 'pagina', imagem_pagina: null, imagem_topo: null, imagem_rodape: null, aparece: 'todas' };
+
+// confere pelos bytes (não pelo que o navegador disse) e devolve { dataUrl, buf, tipo, w, h }
+export function lerImagemTimbrado(dataUrl, onde) {
+  const m = typeof dataUrl === 'string' ? DATA_URL.exec(dataUrl) : null;
+  if (!m) falha(400, `${onde}: a imagem precisa ser PNG ou JPEG.`);
+  const buf = Buffer.from(m[2], 'base64');
+  if (buf.length > LIMITE_TIMBRADO) falha(413, `${onde}: imagem grande demais (máximo 3 MB). Reduza o arquivo e envie de novo.`);
+  const med = medidasImagem(buf);
+  if (!med || med.tipo !== m[1] || !med.w || !med.h || med.w > 10000 || med.h > 10000) falha(400, `${onde}: o arquivo não é uma imagem PNG ou JPEG válida.`);
+  return { dataUrl, buf, tipo: med.tipo, w: med.w, h: med.h };
+}
+export function validarTimbrado(corpo) {
+  const c = { ...TIMBRADO_VAZIO };
+  if (corpo.modo !== undefined) { if (!['pagina', 'faixas'].includes(corpo.modo)) falha(400, 'modo: use pagina ou faixas.'); c.modo = corpo.modo; }
+  if (corpo.aparece !== undefined) { if (!['todas', 'primeira'].includes(corpo.aparece)) falha(400, 'aparece: use todas ou primeira.'); c.aparece = corpo.aparece; }
+  const nomes = { imagem_pagina: 'Imagem da página', imagem_topo: 'Imagem do topo', imagem_rodape: 'Imagem do rodapé' };
+  for (const k of Object.keys(nomes)) {
+    if (corpo[k] === undefined || corpo[k] === null || corpo[k] === '') continue;
+    c[k] = lerImagemTimbrado(corpo[k], nomes[k]).dataUrl;
+  }
+  if (c.modo === 'pagina' && !c.imagem_pagina) falha(400, 'Envie a imagem da página inteira do timbrado.');
+  if (c.modo === 'faixas' && !c.imagem_topo && !c.imagem_rodape) falha(400, 'Envie ao menos a imagem do topo ou a do rodapé.');
+  return c;
+}
+// imagens do timbrado que vão para o .docx, já com tamanho na página (largura sempre 21 cm; altura pela proporção)
+function imagensTimbrado(t) {
+  if (!t) return [];
+  const cm = { pagina: 29.7 };
+  const quais = t.modo === 'pagina' ? [['pagina', t.imagem_pagina]] : [['topo', t.imagem_topo], ['rodape', t.imagem_rodape]];
+  const lista = [];
+  for (const [papel, url] of quais) {
+    const m = url ? DATA_URL.exec(url) : null;
+    if (!m) continue;
+    const buf = Buffer.from(m[2], 'base64');
+    const med = medidasImagem(buf);
+    if (!med) continue;
+    const n = lista.length + 1;
+    lista.push({ papel, n, rid: `rIdTim${n}`, ext: med.tipo === 'png' ? 'png' : 'jpeg', buf, w: med.w, h: med.h,
+      cx: Math.round(21 * EMU_CM), cy: Math.round((papel === 'pagina' ? cm.pagina : 21 * (med.h / med.w)) * EMU_CM) });
+  }
+  return lista;
+}
+// imagem ancorada na página, atrás do texto (não ocupa lugar: o texto segue as margens do escritório)
+function ancoraXml(img, id, aoRodape) {
+  const y = aoRodape ? Math.round(29.7 * EMU_CM) - img.cy : 0;
+  return `<w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="${id}" behindDoc="1" locked="0" layoutInCell="1" allowOverlap="1">`
+    + '<wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionH>'
+    + `<wp:positionV relativeFrom="page"><wp:posOffset>${y}</wp:posOffset></wp:positionV><wp:extent cx="${img.cx}" cy="${img.cy}"/><wp:wrapNone/>`
+    + `<wp:docPr id="${id}" name="Timbrado ${img.papel}"/>`
+    + '<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">'
+    + `<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${id}" name="timbrado${img.n}.${img.ext}"/><pic:cNvPicPr/></pic:nvPicPr>`
+    + `<pic:blipFill><a:blip r:embed="${img.rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>`
+    + `<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${img.cx}" cy="${img.cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>`;
+}
 const JC = { esquerda: 'left', centro: 'center', direita: 'right', justificado: 'both' };
 
 const EMU_CM = 360000;
@@ -260,7 +317,7 @@ function imagensDoDoc(doc) {
   return lista;
 }
 
-function corpoXml(doc, cfg, imagens = []) {
+function corpoXml(doc, cfg, imagens = [], primeiraDiferente = false) {
   const numeros = numerarTitulos(doc.blocos, cfg.numeracao_titulos);
   const porBloco = new Map(imagens.map((i) => [i.idx, i]));
   const out = [];
@@ -283,7 +340,8 @@ function corpoXml(doc, cfg, imagens = []) {
   });
   const m = cfg.margens;
   out.push(`<w:sectPr><w:headerReference w:type="default" r:id="rId2"/><w:footerReference w:type="default" r:id="rId3"/>`
-    + `<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="${twip(m.sup)}" w:right="${twip(m.dir)}" w:bottom="${twip(m.inf)}" w:left="${twip(m.esq)}" w:header="709" w:footer="567" w:gutter="0"/></w:sectPr>`);
+    + (primeiraDiferente ? '<w:headerReference w:type="first" r:id="rIdPrimCab"/><w:footerReference w:type="first" r:id="rIdPrimRod"/>' : '')
+    + `<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="${twip(m.sup)}" w:right="${twip(m.dir)}" w:bottom="${twip(m.inf)}" w:left="${twip(m.esq)}" w:header="709" w:footer="567" w:gutter="0"/>${primeiraDiferente ? '<w:titlePg/>' : ''}</w:sectPr>`);
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:document ${W}><w:body>${out.join('')}</w:body></w:document>`;
 }
 
@@ -305,18 +363,30 @@ function estilosXml(cfg) {
     + '</w:styles>';
 }
 
-const cabecalhoXml = (cfg) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:hdr ${W}>`
+const FUNDO = (ancoras) => (ancoras ? `<w:p><w:pPr><w:spacing w:line="20" w:lineRule="exact"/></w:pPr>${ancoras}</w:p>` : '');
+const cabecalhoXml = (cfg, ancoras = '') => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:hdr ${W}>` + FUNDO(ancoras)
   + (cfg.numerar_paginas ? '<w:p><w:pPr><w:pStyle w:val="Cabecalho"/><w:jc w:val="right"/></w:pPr><w:fldSimple w:instr=" PAGE "><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p>' : '')
   + (cfg.cabecalho ? `<w:p><w:pPr><w:pStyle w:val="Cabecalho"/><w:jc w:val="center"/></w:pPr>${runs([{ x: cfg.cabecalho }])}</w:p>` : '')
-  + (!cfg.numerar_paginas && !cfg.cabecalho ? '<w:p/>' : '') + '</w:hdr>';
-const rodapeXml = (cfg) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:ftr ${W}>`
-  + (cfg.rodape ? `<w:p><w:pPr><w:pStyle w:val="Cabecalho"/><w:jc w:val="center"/></w:pPr>${runs([{ x: cfg.rodape }], '<w:sz w:val="18"/>')}</w:p>` : '<w:p/>') + '</w:ftr>';
+  + (!cfg.numerar_paginas && !cfg.cabecalho && !ancoras ? '<w:p/>' : '') + '</w:hdr>';
+const rodapeXml = (cfg, ancoras = '') => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:ftr ${W}>` + FUNDO(ancoras)
+  + (cfg.rodape ? `<w:p><w:pPr><w:pStyle w:val="Cabecalho"/><w:jc w:val="center"/></w:pPr>${runs([{ x: cfg.rodape }], '<w:sz w:val="18"/>')}</w:p>` : (ancoras ? '' : '<w:p/>')) + '</w:ftr>';
 
-export function gerarDocx(doc, cfgSalva, { titulo = 'Peça', autor = 'Rito' } = {}) {
+export function gerarDocx(doc, cfgSalva, { titulo = 'Peça', autor = 'Rito', timbrado = null } = {}) {
   const cfg = mesclarConfig(cfgSalva);
   const agora = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
   const imagens = imagensDoDoc(doc);
-  const tipos = [...new Set(imagens.map((i) => i.ext))].map((e) => `<Default Extension="${e}" ContentType="image/${e}"/>`).join('');
+  // timbrado: imagens ancoradas atrás do texto no cabeçalho (fundo e topo) e no rodapé; "só a primeira" usa o cabeçalho e o rodapé da primeira página
+  const tim = imagensTimbrado(timbrado);
+  const doTopo = tim.filter((i) => i.papel !== 'rodape');
+  const doRodape = tim.filter((i) => i.papel === 'rodape');
+  const primeira = tim.length > 0 && timbrado.aparece === 'primeira';
+  const ancorar = (lista, rodape) => lista.map((i, k) => ancoraXml(i, 100 + i.n + k, rodape)).join('');
+  const relImgs = (lista) => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+    + lista.map((i) => `<Relationship Id="${i.rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/timbrado${i.n}.${i.ext}"/>`).join('') + '</Relationships>';
+  const partes = []; // [nome, xml] das relações das partes do timbrado
+  const cabPadrao = primeira ? '' : ancorar(doTopo, false), rodPadrao = primeira ? '' : ancorar(doRodape, true);
+  const tipos0 = [...imagens, ...tim].map((i) => i.ext);
+  const tipos = [...new Set(tipos0)].map((e) => `<Default Extension="${e}" ContentType="image/${e}"/>`).join('');
   const arquivos = [
     ['[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
       + '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' + tipos
@@ -324,6 +394,7 @@ export function gerarDocx(doc, cfgSalva, { titulo = 'Peça', autor = 'Rito' } = 
       + '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>'
       + '<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>'
       + '<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>'
+      + (primeira ? '<Override PartName="/word/header2.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/><Override PartName="/word/footer2.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>' : '')
       + '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>'],
     ['_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
       + '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>'
@@ -335,14 +406,23 @@ export function gerarDocx(doc, cfgSalva, { titulo = 'Peça', autor = 'Rito' } = 
       + '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
       + '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>'
       + '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>'
+      + (primeira ? '<Relationship Id="rIdPrimCab" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header2.xml"/><Relationship Id="rIdPrimRod" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer2.xml"/>' : '')
       + imagens.map((i) => `<Relationship Id="${i.rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/imagem${i.n}.${i.ext}"/>`).join('')
       + '</Relationships>'],
-    ['word/document.xml', corpoXml(doc, cfg, imagens)],
+    ['word/document.xml', corpoXml(doc, cfg, imagens, primeira)],
     ['word/styles.xml', estilosXml(cfg)],
-    ['word/header1.xml', cabecalhoXml(cfg)],
-    ['word/footer1.xml', rodapeXml(cfg)],
+    ['word/header1.xml', cabecalhoXml(cfg, cabPadrao)],
+    ['word/footer1.xml', rodapeXml(cfg, rodPadrao)],
   ];
-  return zip([...arquivos.map(([nome, texto]) => [nome, Buffer.from(texto, 'utf8')]), ...imagens.map((i) => [`word/media/imagem${i.n}.${i.ext}`, i.buf])]);
+  if (cabPadrao) partes.push(['word/_rels/header1.xml.rels', relImgs(doTopo)]);
+  if (rodPadrao) partes.push(['word/_rels/footer1.xml.rels', relImgs(doRodape)]);
+  if (primeira) {
+    arquivos.push(['word/header2.xml', cabecalhoXml(cfg, ancorar(doTopo, false))], ['word/footer2.xml', rodapeXml(cfg, ancorar(doRodape, true))]);
+    if (doTopo.length) partes.push(['word/_rels/header2.xml.rels', relImgs(doTopo)]);
+    if (doRodape.length) partes.push(['word/_rels/footer2.xml.rels', relImgs(doRodape)]);
+  }
+  return zip([...arquivos, ...partes].map(([nome, texto]) => [nome, Buffer.from(texto, 'utf8')])
+    .concat(imagens.map((i) => [`word/media/imagem${i.n}.${i.ext}`, i.buf]), tim.map((i) => [`word/media/timbrado${i.n}.${i.ext}`, i.buf])));
 }
 
 // ---------- ZIP mínimo (deflate, sem biblioteca) ----------
