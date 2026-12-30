@@ -394,6 +394,8 @@ test('o mesmo celular em dois números é recusado, inclusive ao mesmo tempo e s
   sockDe(ctx.eva).ler(CEL.eva); sockDe(extra).ler(CEL.eva);
   await ate(() => [ctx.eva, extra].filter((n) => situacao(n) === 'conectado').length === 1 && [ctx.eva, extra].filter((n) => situacao(n) === 'desconectado').length === 1, 'um conecta e o outro é recusado');
   const ficou = situacao(ctx.eva) === 'conectado' ? ctx.eva : extra; const saiu = ficou === extra ? ctx.eva : extra;
+  // a trava do telefone só vale para número que já teve conversa (sem nenhuma, o celular certo pode tomar o lugar)
+  const primeira = msg({ fone: novoFone() }); sockDe(ficou).chega(primeira); await gravada(primeira.key.id, ficou);
   await ok(EVA, 'POST', `${N}/${ficou}/sair`);
   // outro telefone no número que já teve conversas: recusa. O mesmo telefone volta.
   await lerQr(EVA, ficou, CEL.novo);

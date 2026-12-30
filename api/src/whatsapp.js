@@ -20,7 +20,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { comConta, query, banco, foraDoContexto, linha, linhas } from './db.js';
+import { comConta, comLixeira, query, banco, foraDoContexto, linha, linhas } from './db.js';
 import { SQL_PRINCIPAL, ehPrincipal, garantirPrincipal } from './wa-principal.js';
 import { registrarAuditoria } from './auditoria.js';
 import { GATEWAYS, contextoProvedor, camposDecifrados, situacao as situacaoGateway, pegarQr, enviar as enviarGateway, enviarMidia as enviarMidiaGateway, enviarModelo as enviarModeloGateway } from './wa-provedores.js';
@@ -420,17 +420,22 @@ function conferirCelular(c, fone, atual) {
   conferencias.set(c.contaId, p);
   return p;
 }
+// Alguma conversa já passou por este número? Contam as da lixeira, as apagadas de vez e os contatos que mandaram ignorar.
+const jaTeveConversa = async (numeroId) => !!(await comLixeira(() => linha(`SELECT 1 FROM wa_conversas WHERE numero_id = $1
+  UNION ALL SELECT 1 FROM wa_conversas_apagadas WHERE numero_id = $1 UNION ALL SELECT 1 FROM wa_ignorados WHERE numero_id = $1 LIMIT 1`, [numeroId])));
 async function lerCelular(c, fone, atual) {
   if (!fone) return { erro: 'Não foi possível saber o telefone deste celular. Leia o QR Code de novo.' };
+  let trocouCelular = false; // leu com o celular errado e nenhuma conversa entrou: o certo toma o lugar
   if (!ehOrganizacao(c)) {
     const n = await numeroElegivel(c.numeroId);
     if (!n) return { erro: null }; // desativado, ou a pessoa saiu: encerra sem mais
-    if (n.telefone_conectado && !mesmoTelefone(n.telefone_conectado, fone)) {
+    trocouCelular = !!n.telefone_conectado && !mesmoTelefone(n.telefone_conectado, fone);
+    if (trocouCelular && await jaTeveConversa(c.numeroId)) {
       return { erro: `Este número já tem conversas do telefone com final ${n.telefone_conectado.slice(-4)}. Leia o QR Code com o mesmo celular ou, para usar outro telefone, cadastre um número novo.` };
     }
   }
   if (await celularEmUso(c, fone)) return { erro: 'Este celular já está ligado a outro número do escritório. Use outro celular ou, antes, desconecte-o do outro número.' };
-  if (!ehOrganizacao(c)) await query('UPDATE wa_numeros SET telefone_conectado = COALESCE(telefone_conectado, $2), telefone = $2 WHERE id = $1', [c.numeroId, fone]);
+  if (!ehOrganizacao(c)) await query('UPDATE wa_numeros SET telefone_conectado = CASE WHEN $3 THEN $2 ELSE COALESCE(telefone_conectado, $2) END, telefone = $2 WHERE id = $1', [c.numeroId, fone, trocouCelular]);
   if (atual()) c.numero = fone; // já vale para a próxima conferência da fila
   return { ok: true };
 }
@@ -804,9 +809,17 @@ export async function sairDoNumero(contaId, numeroId) {
   if (!Number.isInteger(numeroId) || numeroId <= 0) throw new Error('Número inválido.'); // null seria a Organização
   return encerrar(estado(contaId, numeroId));
 }
-/** A pessoa saiu do escritório: encerra o WhatsApp pessoal dela. Dentro do escritório. */
+/** A pessoa saiu do escritório: encerra o WhatsApp pessoal dela. Dentro do escritório.
+ *  Devolve false se algum aparelho NÃO confirmou a saída (o Rito pode continuar na lista de aparelhos do celular). */
 export async function encerrarDeQuemSaiu(contaId, usuarioId) {
-  for (const n of await linhas("SELECT id FROM wa_numeros WHERE usuario_id = $1 AND funcao = 'pessoal' AND provedor = 'baileys'", [usuarioId])) await sairDoNumero(contaId, n.id);
+  let confirmado = true;
+  for (const n of await linhas("SELECT id FROM wa_numeros WHERE usuario_id = $1 AND funcao = 'pessoal' AND provedor = 'baileys'", [usuarioId])) {
+    try { if ((await sairDoNumero(contaId, n.id)) === false) confirmado = false; } catch (e) {
+      confirmado = false;
+      console.error('WhatsApp (saída da pessoa, desconectar):', e.message);
+    }
+  }
+  return confirmado;
 }
 /** Conferência do próprio motor, a cada minuto: número desativado ou pessoa que saiu por outro caminho não fica conectado. */
 export async function conferirPessoais() {

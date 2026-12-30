@@ -40,6 +40,7 @@ export const ESPECIAIS = [
   { id: 'atender_fila', nome: 'Atender a fila sem equipe', dica: 'Conversas que ainda não têm equipe nem responsável.' },
   { id: 'atribuir_conversas', nome: 'Passar conversa para outra pessoa', dica: 'Sem isto, só puxa para si.' },
   { id: 'conectar_whatsapp', nome: 'Cadastrar números de WhatsApp', dica: 'Criar, ligar e desligar números.' },
+  { id: 'conectar_meu_whatsapp', nome: 'Ligar o próprio WhatsApp', dica: 'Advogado e assistente jurídico já podem.' },
 ];
 export const ALCANCES = [
   { id: 'meus', nome: 'Só as conversas dela' },
@@ -133,6 +134,7 @@ const REGRAS = [
   [/^\/api\/radar(\/|$)/, 'radar'],
   // o próprio número pessoal: ver o QR e desconectar valem sempre, com qualquer cargo (a rota confere que é da pessoa)
   [NUMERO_DA_PESSOA, null, ['POST']],
+  [/^\/api\/whatsapp\/meu-numero(\/|$)/, null], // o próprio número: a rota confere quem pode (src/wa-numeros.js)
   [/^\/api\/whatsapp\/numeros(\/|$)/, 'whatsapp'],
   [/^\/api\/whatsapp\/setores(\/|$)/, 'equipe'],
   [/^\/api\/whatsapp\/(ia|equipe)(\/|$)/, 'configuracoes'],

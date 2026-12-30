@@ -382,9 +382,11 @@ export async function rotasConta(req, caminho, corpo, u) {
     // número pessoal (src/wa-lixeira.js): saiu, as conversas vão para a lixeira dela por 30 dias; voltou, ela mesma restaura.
     // Uma falha aqui não segura a saída: a rotina do servidor faz de novo.
     let numeroPessoal = null;
+    let aparelhoEncerrado = true;
     if (ativo !== alvo.ativo) {
       // antes de recolher as conversas: o WhatsApp dela sai do Rito, e nada mais chega
-      if (!ativo) await (await import('./whatsapp.js')).encerrarDeQuemSaiu(u.conta_id, alvo.id).catch((e) => console.error('WhatsApp (saída da pessoa, desconectar):', e.message));
+      if (!ativo) aparelhoEncerrado = await (await import('./whatsapp.js')).encerrarDeQuemSaiu(u.conta_id, alvo.id)
+        .catch((e) => { console.error('WhatsApp (saída da pessoa, desconectar):', e.message); return false; });
       const lixeira = await import('./wa-lixeira.js');
       try {
         if (ativo) await lixeira.pessoaVoltou(alvo.id);
@@ -394,6 +396,8 @@ export async function rotasConta(req, caminho, corpo, u) {
           if (r.conversas || r.com_historico) numeroPessoal = { com_historico: r.com_historico };
         }
       } catch (e) { console.error('WhatsApp (saída da pessoa):', e.message); }
+      // sem confirmação, o responsável é avisado na hora, mesmo sem histórico. Nada de telefone nem de quantas conversas há.
+      if (!ativo && (numeroPessoal || !aparelhoEncerrado)) numeroPessoal = { com_historico: numeroPessoal?.com_historico || 0, aparelho_encerrado: aparelhoEncerrado };
     }
     return [200, { usuario: { ...novo, papel_rotulo: PAPEIS[novo.papel].rotulo }, ...(numeroPessoal ? { numero_pessoal: numeroPessoal } : {}) }];
   }

@@ -375,7 +375,7 @@ export async function tratar(req, res) {
       || (caminho === '/api/ajustes' && req.method !== 'GET') || (caminho === '/api/identidade' && req.method !== 'GET') || /^\/api\/clientes\/\d+\/(exportar|anonimizar)$/.test(caminho)
       || (CONFIGURAR_QUADRO.test(caminho) && req.method !== 'GET') || (caminho.startsWith('/api/automacoes') && req.method !== 'GET')
       // cargos (quem vê o quê) e números de WhatsApp (credenciais): só com login
-      || (caminho.startsWith('/api/cargos') && req.method !== 'GET') || (caminho.startsWith('/api/whatsapp/numeros') && req.method !== 'GET'))) {
+      || (caminho.startsWith('/api/cargos') && req.method !== 'GET') || (/^\/api\/whatsapp\/(numeros|meu-numero)/.test(caminho) && req.method !== 'GET'))) {
       return enviar(res, 403, { erro: 'Faça isso com login, não com token de API.' });
     }
     // mídia do WhatsApp: até 16 MB de arquivo (≈ 22 MB em base64); o resto, o limite comum de upload

@@ -19,7 +19,7 @@ import { exigirDono } from './auth.js';
 import { cifrar, podeGuardarSegredos } from './segredos.js';
 import { GATEWAYS, camposDecifrados, enviarModelo as enviarModeloGateway, enviar as enviarGateway, enviarMidia as enviarMidiaGateway, situacao } from './wa-provedores.js';
 import { PROVEDORES_CONEXAO, validarUrlGateway, origemPublica } from './rotas-conexoes.js';
-import { comCargo } from './cargos.js';
+import { comCargo, pode, temEspecial } from './cargos.js';
 import { hashDoToken } from './webhook-whatsapp.js';
 import { numeroDoJid, status as statusPrincipal, qrPessoalLigado, enviarPeloQrDoNumero, conectarNumero, situacaoDoNumero, resumoDoNumero, sairDoNumero } from './whatsapp.js';
 import { registrarAuditoria } from './auditoria.js';
@@ -112,7 +112,7 @@ export async function comConexaoPrincipal(contaId, numeros) {
   const provedor_real = st.provedor === 'qr' ? 'baileys' : st.provedor;
   return numeros.map((n) => (n.principal ? { ...n, provedor_real, telefone: st.numero ?? null, conectado: st.conectado } : n));
 }
-const verNumero = async (u, id, req) => apresentar((await comConexaoPrincipal(u.conta_id, [await linha(`${SELECT_NUMERO} WHERE n.id = $1`, [id])]))[0], req, true, u);
+const verNumero = async (u, id, req, podeCadastrar = true) => apresentar((await comConexaoPrincipal(u.conta_id, [await linha(`${SELECT_NUMERO} WHERE n.id = $1`, [id])]))[0], req, podeCadastrar, u);
 
 // quem cadastra número: o responsável; com cargo, quem tem "Cadastrar números de WhatsApp" (src/cargos.js já conferiu)
 function exigirCadastrar(u) {
@@ -154,8 +154,9 @@ async function conferirMaximo() {
 // grava: a trava impede que dois cadastros ao mesmo tempo passem os dois.
 const limitePessoais = async () => (await linha('SELECT max_pessoais_qr AS n FROM wa_conexoes'))?.n ?? 3;
 const pessoaisEmUso = async (menos = 0) => (await linha("SELECT count(*)::int AS n FROM wa_numeros WHERE provedor = 'baileys' AND ativo AND id <> $1", [menos])).n;
+const travarPessoais = () => query('SELECT pg_advisory_xact_lock(838, conta_atual())');
 async function conferirLimitePessoais(menos = 0) {
-  await query('SELECT pg_advisory_xact_lock(838, conta_atual())');
+  await travarPessoais();
   const limite = await limitePessoais();
   if (await pessoaisEmUso(menos) >= limite) falha(409, `O escritório já tem o máximo de números pessoais por QR Code (${limite}). O responsável pode aumentar o limite ou desativar um deles.`);
 }
@@ -174,6 +175,113 @@ async function exigirMeuQr(id, u) {
   const n = await linha("SELECT id, provedor, usuario_id FROM wa_numeros WHERE id = $1 AND funcao = 'pessoal'", [id]);
   if (!n || n.usuario_id == null || n.usuario_id !== u.id) falha(404, 'Número não encontrado.');
   if (n.provedor !== 'baileys') falha(409, 'Este número não usa QR Code.');
+}
+
+// O cadastro em si (vale para /numeros e para /meu-numero). conferir roda dentro da transação, antes de gravar.
+async function inserirNumero(u, req, { nome, cor, telefone, prov, fn, campos, setores, conferir }) {
+  const token = crypto.randomBytes(24).toString('hex');
+  const numero = await transacao(async () => {
+    await conferir?.();
+    const n = await linha('INSERT INTO wa_numeros (nome, cor, telefone, provedor, webhook_token, funcao, limite_hora, max_textos_iguais, usuario_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *',
+      [nome, cor, telefone, prov, token, fn.funcao, fn.limite, fn.iguais, fn.funcao === 'pessoal' ? u.id : null]).catch((e) => { if (e.code === '23505') falha(409, 'Já existe um número com esse nome.'); throw e; });
+    const config = montarConfig(u.conta_id, n.id, prov, {}, campos);
+    await query('UPDATE wa_numeros SET config = $2 WHERE id = $1', [n.id, JSON.stringify(config)]);
+    await query('INSERT INTO wa_numero_rotas (token_hash, conta_id, numero_id) VALUES ($1, $2, $3)', [hashDoToken(token), u.conta_id, n.id]);
+    if (fn.funcao !== 'pessoal') await gravarSetores(n.id, setores);
+    return n;
+  });
+  await registrarAuditoria({ usuario: u, acao: 'whatsapp.numero.criar', entidade: 'wa_numero', entidadeId: numero.id, req });
+  return numero;
+}
+
+// desativa em vez de apagar: as conversas continuam deste número, sem se misturar com as de outro. O webhook dele deixa de
+// valer na hora (destinoDoNumero confere "ativo").
+async function desativarNumero(u, atual, req) {
+  await query('UPDATE wa_numeros SET ativo = false, conectado = false, envia_automacao = false WHERE id = $1', [atual.id]);
+  await registrarAuditoria({ usuario: u, acao: 'whatsapp.numero.desativar', entidade: 'wa_numero', entidadeId: atual.id, req });
+  return { ok: true, ...(atual.provedor === 'baileys' ? await desconectarQr(u, atual.id, req) : {}) };
+}
+
+// liga o pessoal por QR: quem chama já conferiu que o número é da própria pessoa
+async function conectarPessoalQr(u, id) {
+  if (!qrPessoalLigado()) falha(409, 'O número pessoal por QR Code ainda não está liberado neste servidor.');
+  const s = await conectarNumero(u.conta_id, id, u);
+  return { ...s, detalhe: s.conectado ? null : s.erro || (s.situacao === 'aguardando_qr' ? 'Leia o QR Code com o celular deste número.' : 'Conectando...') };
+}
+
+// ---------- o próprio número pessoal (/api/whatsapp/meu-numero) ----------
+/** Quem liga o PRÓPRIO WhatsApp: dono, advogado, assistente jurídico, ou cargo com "Ligar o próprio WhatsApp". */
+export function podeLigarMeuWhatsapp(u) {
+  if (u.papel === 'dono') return true;
+  if (comCargo(u) && !pode(u.cargo.permissoes, 'whatsapp', 'ver')) return false;
+  return u.papel === 'advogado' || u.papel === 'assistente' || (comCargo(u) && temEspecial(u.cargo.permissoes, 'conectar_meu_whatsapp'));
+}
+function exigirPoderLigar(u) {
+  if (!podeLigarMeuWhatsapp(u)) falha(403, 'Seu acesso não permite ligar um número próprio. O responsável pelo escritório pode liberar no seu cargo.');
+}
+// um pessoal por QR ativo para cada pessoa, por este caminho (dentro da transação, depois da trava do limite)
+async function conferirSemOutro(u, menos = 0) {
+  if (await linha("SELECT 1 FROM wa_numeros WHERE usuario_id = $1 AND funcao = 'pessoal' AND provedor = 'baileys' AND ativo AND id <> $2", [u.id, menos])) {
+    falha(409, 'Você já tem um WhatsApp ligado por QR Code. Desative o anterior antes de ligar outro.');
+  }
+}
+// a mesma resposta para número que não existe e para o de outra pessoa
+async function meuNumero(id, u) {
+  const n = await linha("SELECT * FROM wa_numeros WHERE id = $1 AND funcao = 'pessoal'", [id]);
+  if (!n || n.usuario_id == null || n.usuario_id !== u.id) falha(404, 'Número não encontrado.');
+  if (n.provedor !== 'baileys') falha(409, 'Este número não usa QR Code.');
+  return n;
+}
+const corValida = (cor, padrao) => (/^#[0-9a-fA-F]{6}$/.test(String(cor || '')) ? cor : padrao);
+
+async function rotasMeuNumero(req, caminho, corpo, u) {
+  const m = req.method;
+  let r;
+  if (caminho === '/api/whatsapp/meu-numero' && m === 'GET') {
+    const liberado = qrPessoalLigado();
+    const numeros = await linhas(`${SELECT_NUMERO} WHERE n.funcao = 'pessoal' AND n.usuario_id = $1 ORDER BY n.criado_em, n.id`, [u.id]);
+    return [200, { liberado, pode: podeLigarMeuWhatsapp(u), limite_atingido: liberado && await pessoaisEmUso() >= await limitePessoais(),
+      numeros: numeros.map((n) => apresentar(n, req, false, u)) }];
+  }
+  if (caminho === '/api/whatsapp/meu-numero' && m === 'POST') {
+    exigirPoderLigar(u);
+    if (!qrPessoalLigado()) falha(409, 'O número pessoal por QR Code ainda não está liberado neste servidor.');
+    await conferirMaximo();
+    // só nome e cor vêm da tela; o resto é sempre este (e o telefone vem do celular que ler o QR)
+    const numero = await inserirNumero(u, req, {
+      nome: texto(corpo.nome, { campo: 'o nome do número', max: 60, obrigatorio: true }), cor: corValida(corpo.cor, '#3f3f46'),
+      telefone: null, prov: 'baileys', fn: { funcao: 'pessoal', limite: null, iguais: null }, campos: {},
+      conferir: async () => { await travarPessoais(); await conferirSemOutro(u); await conferirLimitePessoais(); },
+    });
+    return [201, { numero: await verNumero(u, numero.id, req, false) }];
+  }
+  if ((r = caminho.match(/^\/api\/whatsapp\/meu-numero\/(\d+)$/)) && m === 'PATCH') {
+    exigirPoderLigar(u);
+    const id = Number(r[1]);
+    const atual = await meuNumero(id, u);
+    if (corpo.ativo !== undefined && !booleano(corpo.ativo)) falha(400, 'Para desativar, use "Desativar".');
+    const nome = corpo.nome !== undefined ? texto(corpo.nome, { campo: 'o nome do número', max: 60, obrigatorio: true }) : atual.nome;
+    const reativar = corpo.ativo !== undefined && !atual.ativo;
+    if (reativar) await conferirMaximo();
+    await transacao(async () => {
+      if (reativar) { await travarPessoais(); await conferirSemOutro(u, id); await conferirLimitePessoais(id); }
+      await query('UPDATE wa_numeros SET nome = $2, cor = $3, ativo = $4 WHERE id = $1', [id, nome, corValida(corpo.cor, atual.cor), atual.ativo || reativar])
+        .catch((e) => { if (e.code === '23505') falha(409, 'Já existe um número com esse nome.'); throw e; });
+    });
+    await registrarAuditoria({ usuario: u, acao: 'whatsapp.numero.editar', entidade: 'wa_numero', entidadeId: id, req });
+    return [200, { numero: await verNumero(u, id, req, false) }];
+  }
+  if ((r = caminho.match(/^\/api\/whatsapp\/meu-numero\/(\d+)\/conectar$/)) && m === 'POST') {
+    exigirPoderLigar(u);
+    const n = await meuNumero(Number(r[1]), u);
+    if (!n.ativo) falha(409, 'Ligue o número antes de conectar.');
+    return [200, await conectarPessoalQr(u, n.id)];
+  }
+  // desativar o próprio vale mesmo sem a permissão (quem a perdeu precisa poder desligar)
+  if ((r = caminho.match(/^\/api\/whatsapp\/meu-numero\/(\d+)$/)) && m === 'DELETE') {
+    return [200, await desativarNumero(u, await meuNumero(Number(r[1]), u), req)];
+  }
+  return null;
 }
 
 async function gravarSetores(numeroId, setores) {
@@ -210,6 +318,7 @@ function montarConfig(contaId, numeroId, prov, anterior, campos) {
 }
 
 export async function rotasNumeros(req, caminho, corpo, u) {
+  if (caminho.startsWith('/api/whatsapp/meu-numero')) return rotasMeuNumero(req, caminho, corpo, u);
   if (!caminho.startsWith('/api/whatsapp/numeros')) return null;
   const m = req.method;
   let r;
@@ -251,21 +360,11 @@ export async function rotasNumeros(req, caminho, corpo, u) {
     const prov = opcao(corpo.provedor, provedores(), { campo: 'o provedor', padrao: 'simulador' });
     if (prov === 'baileys') telefone = null; // vem do celular que ler o QR
     if (prov === 'simulador' && process.env.NODE_ENV === 'production') falha(400, 'Simulador não existe em produção: escolha um provedor.');
-    const token = crypto.randomBytes(24).toString('hex');
     const fn = lerFuncao(corpo);
     await conferirPessoal(corpo, fn.funcao, null, u);
     conferirQr(prov, fn.funcao);
-    const numero = await transacao(async () => {
-      if (prov === 'baileys') await conferirLimitePessoais();
-      const n = await linha('INSERT INTO wa_numeros (nome, cor, telefone, provedor, webhook_token, funcao, limite_hora, max_textos_iguais, usuario_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *',
-        [nome, cor, telefone, prov, token, fn.funcao, fn.limite, fn.iguais, fn.funcao === 'pessoal' ? u.id : null]).catch((e) => { if (e.code === '23505') falha(409, 'Já existe um número com esse nome.'); throw e; });
-      const config = montarConfig(u.conta_id, n.id, prov, {}, corpo.campos);
-      await query('UPDATE wa_numeros SET config = $2 WHERE id = $1', [n.id, JSON.stringify(config)]);
-      await query('INSERT INTO wa_numero_rotas (token_hash, conta_id, numero_id) VALUES ($1, $2, $3)', [hashDoToken(token), u.conta_id, n.id]);
-      if (fn.funcao !== 'pessoal') await gravarSetores(n.id, corpo.setores);
-      return n;
-    });
-    await registrarAuditoria({ usuario: u, acao: 'whatsapp.numero.criar', entidade: 'wa_numero', entidadeId: numero.id, req });
+    const numero = await inserirNumero(u, req, { nome, cor, telefone, prov, fn, campos: corpo.campos, setores: corpo.setores,
+      conferir: prov === 'baileys' ? () => conferirLimitePessoais() : null });
     return [201, { numero: await verNumero(u, numero.id, req) }];
   }
 
@@ -323,11 +422,7 @@ export async function rotasNumeros(req, caminho, corpo, u) {
     const atual = await linha('SELECT id, principal, provedor FROM wa_numeros WHERE id = $1', [id]);
     if (!atual) falha(404, 'Número não encontrado.');
     if (atual.principal) falha(409, 'A Organização é o número principal e não pode ser desativada. Para desconectar, use Integrações › WhatsApp.');
-    // desativa em vez de apagar: as conversas continuam deste número, sem se misturar com as de outro. O webhook dele deixa de
-    // valer na hora (destinoDoNumero confere "ativo"). Para voltar: PATCH { ativo: true }.
-    await query('UPDATE wa_numeros SET ativo = false, conectado = false, envia_automacao = false WHERE id = $1', [id]);
-    await registrarAuditoria({ usuario: u, acao: 'whatsapp.numero.desativar', entidade: 'wa_numero', entidadeId: id, req });
-    return [200, { ok: true, ...(atual.provedor === 'baileys' ? await desconectarQr(u, id, req) : {}) }];
+    return [200, await desativarNumero(u, atual, req)]; // para voltar: PATCH { ativo: true }
   }
 
   // QR Code do número pessoal: só a própria pessoa, com qualquer cargo. POST até para consultar: a resposta traz o QR, que não
@@ -353,9 +448,8 @@ export async function rotasNumeros(req, caminho, corpo, u) {
     if (pessoal && pessoal.usuario_id !== u.id) falha(403, 'Este é o número pessoal de outra pessoa: só ela conecta.');
     if (!n.ativo) falha(409, 'Ligue o número antes de conectar.');
     if (n.provedor === 'baileys') {
-      if (!pessoal || !qrPessoalLigado()) falha(409, 'O número pessoal por QR Code ainda não está liberado neste servidor.');
-      const s = await conectarNumero(u.conta_id, id, u);
-      return [200, { ...s, detalhe: s.conectado ? null : s.erro || (s.situacao === 'aguardando_qr' ? 'Leia o QR Code com o celular deste número.' : 'Conectando...') }];
+      if (!pessoal) falha(409, 'O número pessoal por QR Code ainda não está liberado neste servidor.');
+      return [200, await conectarPessoalQr(u, id)];
     }
     let st = { conectado: true };
     if (n.provedor !== 'simulador') {

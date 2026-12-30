@@ -529,7 +529,7 @@ test('saída da pessoa: número pessoal desligado e conversas na lixeira dela, c
   // o PDF falha na hora: a pessoa sai do mesmo jeito, e a conversa com cartão espera o histórico
   pdf.erro = Object.assign(new Error('travou'), { status: 500 });
   const r = await ok(ANA, 'PATCH', `/api/equipe/${ctx.ids.rui}`, { ativo: false }, 200);
-  assert.deepEqual(r.numero_pessoal, { com_historico: 1 });
+  assert.deepEqual(r.numero_pessoal, { com_historico: 1, aparelho_encerrado: true });
   await lixeira.aguardarLixeira();
   assert.deepEqual(await um('SELECT ativo, conectado FROM wa_numeros WHERE id = $1', [ctx.pessoal]), { ativo: false, conectado: false });
   assert.ok(await excluida(ctx.doRui));
