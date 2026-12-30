@@ -68,6 +68,7 @@ export type ModeloCargo = Omit<Cargo, 'id' | 'pessoas' | 'descricao'> & { descri
 
 export interface NumeroWhatsapp {
   id: number;
+  principal?: boolean; // a "Organização": o número principal, conectado em Integrações › WhatsApp
   nome: string;
   cor: string;
   telefone: string | null;
@@ -76,7 +77,7 @@ export interface NumeroWhatsapp {
   ativo: boolean;
   conectado: boolean;
   setores: number[];
-  conversas_abertas: number;
+  conversas_abertas: number | null; // null: a pessoa não vê todas
   funcao?: 'geral' | 'pessoal' | 'campanhas' | 'posvenda';
   limite_hora?: number | null;
   limite_hora_efetivo?: number;
@@ -1052,7 +1053,7 @@ export const numerosApi = {
   listar: () => api<{ numeros: NumeroWhatsapp[]; provedores: ProvedorNumero[]; pode_cadastrar: boolean }>('/api/whatsapp/numeros'),
   criar: (dados: Record<string, unknown>) => api<{ numero: NumeroWhatsapp }>('/api/whatsapp/numeros', { method: 'POST', body: dados }),
   atualizar: (id: number, dados: Record<string, unknown>) => api<{ numero: NumeroWhatsapp }>(`/api/whatsapp/numeros/${id}`, { method: 'PATCH', body: dados }),
-  apagar: (id: number) => api<{ ok: boolean }>(`/api/whatsapp/numeros/${id}`, { method: 'DELETE' }),
+  desativar: (id: number) => api<{ ok: boolean }>(`/api/whatsapp/numeros/${id}`, { method: 'DELETE' }), // as conversas ficam
   conectar: (id: number) => api<{ conectado: boolean; detalhe: string | null }>(`/api/whatsapp/numeros/${id}/conectar`, { method: 'POST' }),
 };
 

@@ -178,6 +178,7 @@ const FRASES: Record<string, string> = {
   'whatsapp.numero.criar': 'Cadastrou o número de WhatsApp',
   'whatsapp.numero.editar': 'Alterou o número de WhatsApp',
   'whatsapp.numero.apagar': 'Apagou um número de WhatsApp',
+  'whatsapp.numero.desativar': 'Desativou o número de WhatsApp',
   'whatsapp.conversa_atualizar': 'Atualizou a conversa com',
   'whatsapp.conversa_puxar': 'Assumiu a conversa com',
   'whatsapp.conversa_soltar': 'Devolveu à fila a conversa com',

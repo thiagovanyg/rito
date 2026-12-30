@@ -117,11 +117,11 @@ export function PaginaAtendimentoWhatsapp({
 
   const [vista, setVista] = useState<FiltroVista>('abertas');
   const [setorFiltro, setSetorFiltro] = useState<number | 'todos'>('todos');
-  // vários números do escritório (api/src/wa-numeros.js): filtro, etiqueta na conversa e simulador por número
+  // números do escritório, com a Organização (api/src/wa-numeros.js): filtro e etiqueta na conversa quando há mais de um, e simulador por número
   const [numeros, setNumeros] = useState<NumeroWhatsapp[]>([]);
   const [numerosVieram, setNumerosVieram] = useState(false);
   const [assistenteVeio, setAssistenteVeio] = useState(false);
-  const [numeroFiltro, setNumeroFiltro] = useState<number | 'todos' | 'principal'>('todos');
+  const [numeroFiltro, setNumeroFiltro] = useState<number | 'todos'>('todos');
   const [numerosAberto, setNumerosAberto] = useState(false);
   const [simNumeroId, setSimNumeroId] = useState<number | ''>('');
   const carregarNumeros = useCallback(() => { numerosApi.listar().then((r) => setNumeros(r.numeros)).catch(() => setNumeros([])).finally(() => setNumerosVieram(true)); }, []);
@@ -320,14 +320,13 @@ export function PaginaAtendimentoWhatsapp({
         if (vista === 'minhas' && c.responsavel_id !== sessao.usuario.id) return false;
       }
       if (setorFiltro !== 'todos' && c.setor_id !== setorFiltro) return false;
-      if (numeroFiltro === 'principal' && c.numero_id) return false;
-      if (typeof numeroFiltro === 'number' && c.numero_id !== numeroFiltro) return false;
+      if (numeroFiltro !== 'todos' && c.numero_id !== numeroFiltro) return false;
       if (q) {
         if (!contem(q, `${c.cliente_nome || ''} ${c.nome || ''} ${c.numero || ''} ${c.ultima_mensagem || ''}`)) return false;
       }
       return true;
     });
-  }, [conversas, vista, setorFiltro, busca, sessao.usuario.id]);
+  }, [conversas, vista, setorFiltro, numeroFiltro, busca, sessao.usuario.id]);
 
   const timeline = useMemo(() => {
     if (!detalhe) return [];
@@ -593,7 +592,7 @@ export function PaginaAtendimentoWhatsapp({
         <SlidersHorizontal className="w-4 h-4 shrink-0" />
         <span className="truncate">Filtros e ações
           {setorFiltro !== 'todos' && ` · ${setores.find((s) => s.id === setorFiltro)?.nome || 'setor'}`}
-          {numeroFiltro !== 'todos' && ` · ${numeroFiltro === 'principal' ? 'Principal' : numeros.find((n) => n.id === numeroFiltro)?.nome || 'número'}`}
+          {numeroFiltro !== 'todos' && ` · ${numeros.find((n) => n.id === numeroFiltro)?.nome || 'número'}`}
         </span>
         <ChevronDown className={`w-4 h-4 shrink-0 ${filtrosAbertos ? 'rotate-180' : ''}`} />
       </button>
@@ -646,7 +645,7 @@ export function PaginaAtendimentoWhatsapp({
             className="k-botao k-botao-mini"
           >
             <Phone className="w-3.5 h-3.5" />
-            Números{numeros.length ? ` (${numeros.length + 1})` : ''}
+            Números{numeros.length > 1 ? ` (${numeros.length})` : ''}
           </button>
           {conexao?.provedor === 'simulador' && (
             <button
@@ -719,12 +718,10 @@ export function PaginaAtendimentoWhatsapp({
         </form>
       )}
 
-      {numeros.length > 0 && (
+      {numeros.length > 1 && (
         <div className="k-numeros-filtro" role="tablist" aria-label="Número do escritório">
           <Phone className="w-3.5 h-3.5" />
-          {([['todos', 'Todos os números'], ['principal', 'Principal']] as const).map(([id, rotulo]) => (
-            <button key={id} type="button" data-ativo={numeroFiltro === id} onClick={() => setNumeroFiltro(id)}>{rotulo}</button>
-          ))}
+          <button type="button" data-ativo={numeroFiltro === 'todos'} onClick={() => setNumeroFiltro('todos')}>Todos os números</button>
           {numeros.map((n) => (
             <button key={n.id} type="button" data-ativo={numeroFiltro === n.id} onClick={() => setNumeroFiltro(n.id)}>
               <i style={{ background: n.conectado ? 'var(--sem-verde)' : 'var(--sem-vermelho)' }} />{n.nome}
@@ -826,7 +823,7 @@ export function PaginaAtendimentoWhatsapp({
                         {c.ultima_mensagem || 'Sem mensagens'}
                       </p>
                       <div className="flex flex-wrap items-center gap-1.5 mt-2">
-                        {c.numero_nome && (
+                        {numeros.length > 1 && c.numero_nome && (
                           <span className="inline-flex items-center gap-1 rounded-[var(--rito-canto-etiqueta)] bg-botao text-botao-letra px-2 py-0.5 text-[13px] font-medium" title="Número do escritório em que o cliente escreveu">
                             <Phone className="w-2.5 h-2.5" />
                             {c.numero_nome}
@@ -1420,7 +1417,7 @@ export function PaginaAtendimentoWhatsapp({
                   onChange={(e) => setSimNumeroId(e.target.value ? Number(e.target.value) : '')}
                   className="k-input k-input-mini"
                 >
-                  <option value="">Número principal</option>
+                  <option value="">{numeros.find((n) => n.principal)?.nome || 'Organização'} (número principal)</option>
                   {numeros.filter((n) => n.provedor === 'simulador' && n.ativo).map((n) => <option key={n.id} value={n.id}>{n.nome}</option>)}
                 </select>
               </label>

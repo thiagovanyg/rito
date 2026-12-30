@@ -1,8 +1,8 @@
-// Números de WhatsApp do escritório (modelo do Zapflow, NumerosWhatsApp): além do número principal (Conexões),
-// cada equipe pode ter o seu. Cada número tem provedor, credenciais (guardadas cifradas, nunca voltam para a tela)
+// Números de WhatsApp do escritório (modelo do Zapflow, NumerosWhatsApp): o principal aparece como "Organização" (conecta em
+// Integrações; aqui mudam só o nome e a cor) e cada equipe pode ter o seu. Número não é apagado, é desativado: as conversas ficam. Cada número tem provedor, credenciais (guardadas cifradas, nunca voltam para a tela)
 // e as equipes que o atendem: quem tem cargo com alcance "equipe" só vê as conversas dos números dele.
 import { useEffect, useState } from 'react';
-import { Check, Copy, Phone, Plug, Plus, Trash2 } from 'lucide-react';
+import { Check, Copy, Phone, Plug, Plus, PowerOff } from 'lucide-react';
 import { equipesApi } from '../lib/api-equipes';
 import { ErroApi, numerosApi, type NumeroWhatsapp, type ProvedorNumero } from '../lib/api';
 import { Botao, Campo, Modal, Pilula, Vazio } from '../ui/kit';
@@ -10,7 +10,7 @@ import { Botao, Campo, Modal, Pilula, Vazio } from '../ui/kit';
 const CORES = ['#27272a', '#3f3f46', '#52525b', '#71717a', '#3f6212', '#1f3b57'];
 type Equipe = { id: number; nome: string; cor: string };
 type Funcao = 'geral' | 'pessoal' | 'campanhas' | 'posvenda';
-type Form = { id?: number; nome: string; cor: string; telefone: string; provedor: string; setores: number[]; campos: Record<string, string>; ativo: boolean; funcao: Funcao; limite: string; iguais: string };
+type Form = { id?: number; principal?: boolean; nome: string; cor: string; telefone: string; provedor: string; setores: number[]; campos: Record<string, string>; ativo: boolean; funcao: Funcao; limite: string; iguais: string };
 
 const novo = (): Form => ({ nome: '', cor: '#3f3f46', telefone: '', provedor: 'simulador', setores: [], campos: {}, ativo: true, funcao: 'geral', limite: '', iguais: '' });
 
@@ -54,10 +54,10 @@ export function NumerosWhatsapp({ onFechar, onMudou }: { onFechar: () => void; o
     setErro(null);
     try {
       const campos = Object.fromEntries(Object.entries(form.campos).filter(([, v]) => v !== ''));
-      const dados = { nome: form.nome, cor: form.cor, telefone: form.telefone || null, provedor: form.provedor, setores: form.setores, campos, ativo: form.ativo,
+      const dados = form.principal ? { nome: form.nome, cor: form.cor } : { nome: form.nome, cor: form.cor, telefone: form.telefone || null, provedor: form.provedor, setores: form.setores, campos, ativo: form.ativo,
         funcao: form.funcao, limite_hora: form.limite ? Number(form.limite) : null, max_textos_iguais: form.iguais ? Number(form.iguais) : null };
       const r = form.id ? await numerosApi.atualizar(form.id, dados) : await numerosApi.criar(dados);
-      if (r.numero.ativo && !r.numero.conectado) await numerosApi.conectar(r.numero.id).catch(() => null);
+      if (r.numero.ativo && !r.numero.conectado && !r.numero.principal) await numerosApi.conectar(r.numero.id).catch(() => null);
       setForm(null);
       await carregar();
       onMudou?.();
@@ -67,16 +67,16 @@ export function NumerosWhatsapp({ onFechar, onMudou }: { onFechar: () => void; o
       setOcupado(false);
     }
   }
-  async function apagar() {
+  async function desativar() {
     if (!form?.id) return;
     setOcupado(true);
     try {
-      await numerosApi.apagar(form.id);
+      await numerosApi.desativar(form.id);
       setForm(null);
       await carregar();
       onMudou?.();
     } catch (e) {
-      setErro(e instanceof ErroApi ? e.message : 'Não foi possível apagar.');
+      setErro(e instanceof ErroApi ? e.message : 'Não foi possível desativar.');
     } finally {
       setOcupado(false);
     }
@@ -97,9 +97,9 @@ export function NumerosWhatsapp({ onFechar, onMudou }: { onFechar: () => void; o
 
   if (form) {
     return (
-      <Modal titulo={form.id ? form.nome || 'Número' : 'Novo número'} sub="Cada número atende as equipes marcadas; a resposta sai sempre pelo número em que o cliente escreveu." onFechar={() => setForm(null)} largura={620}
+      <Modal titulo={form.id ? form.nome || 'Número' : 'Novo número'} sub={form.principal ? 'O número principal do escritório: atende todas as equipes e conecta em Integrações › WhatsApp.' : 'Cada número atende as equipes marcadas; a resposta sai sempre pelo número em que o cliente escreveu.'} onFechar={() => setForm(null)} largura={620}
         rodape={<>
-          {form.id && <Botao icone={Trash2} className="mr-auto" disabled={ocupado} onClick={() => void apagar()}>Apagar número</Botao>}
+          {form.id && form.ativo && !form.principal && <Botao icone={PowerOff} className="mr-auto" title="As conversas dele continuam guardadas" disabled={ocupado} onClick={() => void desativar()}>Desativar número</Botao>}
           <Botao onClick={() => setForm(null)}>Voltar</Botao>
           <Botao escuro icone={Check} disabled={ocupado || !form.nome.trim()} onClick={() => void salvar()}>{ocupado ? 'Salvando…' : 'Salvar número'}</Botao>
         </>}>
@@ -107,7 +107,7 @@ export function NumerosWhatsapp({ onFechar, onMudou }: { onFechar: () => void; o
           {erro && <div className="k-aviso-linha" data-tom="urgente">{erro}</div>}
           <div className="grid grid-cols-2 gap-3">
             <Campo rotulo="Nome"><input className="k-input" value={form.nome} maxLength={60} onChange={(e) => setForm({ ...form, nome: e.target.value })} placeholder="Ex.: Trabalhista" autoFocus /></Campo>
-            <Campo rotulo="Telefone (opcional)"><input className="k-input" value={form.telefone} onChange={(e) => setForm({ ...form, telefone: e.target.value.replace(/\D/g, '') })} placeholder="5511999990000" /></Campo>
+            {!form.principal && <Campo rotulo="Telefone (opcional)"><input className="k-input" value={form.telefone} onChange={(e) => setForm({ ...form, telefone: e.target.value.replace(/\D/g, '') })} placeholder="5511999990000" /></Campo>}
           </div>
           <div className="k-campo">
             <span>Cor</span>
@@ -115,6 +115,7 @@ export function NumerosWhatsapp({ onFechar, onMudou }: { onFechar: () => void; o
               {CORES.map((c) => <button key={c} type="button" data-ativo={form.cor === c} style={{ background: c }} aria-label={`Cor ${c}`} onClick={() => setForm({ ...form, cor: c })} />)}
             </div>
           </div>
+          {!form.principal && <>
           <div className="k-campo">
             <span>Para que serve este número</span>
             <div className="k-abas">
@@ -173,16 +174,17 @@ export function NumerosWhatsapp({ onFechar, onMudou }: { onFechar: () => void; o
           {form.id && (
             <label className="flex items-center gap-2 text-[13.5px]">
               <input type="checkbox" checked={form.ativo} onChange={(e) => setForm({ ...form, ativo: e.target.checked })} />
-              Número ligado (desligado, ninguém responde por ele)
+              Número ligado (desligado, ninguém responde por ele; as conversas continuam guardadas)
             </label>
           )}
+          </>}
         </div>
       </Modal>
     );
   }
 
   return (
-    <Modal titulo="Números do escritório" sub="O número principal fica em Integrações › WhatsApp. Aqui ficam os números de cada equipe." onFechar={onFechar} largura={720}
+    <Modal titulo="Números do escritório" sub="A Organização é o número principal e conecta em Integrações › WhatsApp. Os outros são os números de cada equipe." onFechar={onFechar} largura={720}
       rodape={podeCadastrar ? <Botao escuro icone={Plus} onClick={() => { setErro(null); setForm(novo()); }}>Novo número</Botao> : undefined}>
       {erro && <div className="k-aviso-linha mb-3" data-tom="urgente">{erro}</div>}
       {numeros.length === 0 ? (
@@ -201,10 +203,10 @@ export function NumerosWhatsapp({ onFechar, onMudou }: { onFechar: () => void; o
                   {!n.ativo ? <Pilula tom="suave">desligado</Pilula> : n.conectado ? <Pilula tom="ok">conectado</Pilula> : <Pilula tom="urgente">desconectado</Pilula>}
                 </div>
                 <small>
-                  {n.provedor_nome}{n.telefone ? ` · +${n.telefone}` : ''} · {n.conversas_abertas} conversa{n.conversas_abertas === 1 ? '' : 's'} aberta{n.conversas_abertas === 1 ? '' : 's'}
+                  {n.provedor_nome}{n.telefone ? ` · +${n.telefone}` : ''}{n.conversas_abertas !== null && ` · ${n.conversas_abertas} conversa${n.conversas_abertas === 1 ? '' : 's'} aberta${n.conversas_abertas === 1 ? '' : 's'}`}
                 </small>
                 <div className="k-numero-equipes">
-                  {n.setores.length === 0 ? <span>sem equipe: entra na fila geral</span> : n.setores.map((id) => {
+                  {n.principal ? <span>número principal: todas as equipes</span> : n.setores.length === 0 ? <span>sem equipe: entra na fila geral</span> : n.setores.map((id) => {
                     const e = nomeEquipe(id);
                     return <span key={id}><i style={{ background: e?.cor || '#71717a' }} />{e?.nome || 'Equipe'}</span>;
                   })}
@@ -217,8 +219,8 @@ export function NumerosWhatsapp({ onFechar, onMudou }: { onFechar: () => void; o
               </div>
               {podeCadastrar && (
                 <div className="flex items-center gap-1.5">
-                  {n.ativo && !n.conectado && <Botao icone={Plug} onClick={() => void conectar(n)}>Conectar</Botao>}
-                  <Botao onClick={() => { setErro(null); setForm({ id: n.id, nome: n.nome, cor: n.cor, telefone: n.telefone || '', provedor: n.provedor, setores: n.setores, campos: {}, ativo: n.ativo,
+                  {n.ativo && !n.conectado && !n.principal && <Botao icone={Plug} onClick={() => void conectar(n)}>Conectar</Botao>}
+                  <Botao onClick={() => { setErro(null); setForm({ id: n.id, principal: n.principal, nome: n.nome, cor: n.cor, telefone: n.telefone || '', provedor: n.provedor, setores: n.setores, campos: {}, ativo: n.ativo,
                     funcao: n.funcao || 'geral', limite: n.limite_hora ? String(n.limite_hora) : '', iguais: n.max_textos_iguais ? String(n.max_textos_iguais) : '' }); }}>Editar</Botao>
                 </div>
               )}
