@@ -150,9 +150,9 @@ export async function rotasAtendimentoWhatsapp(req, caminho, corpo, u) {
           valeu.direcao AS ultima_direcao_valida,
           (SELECT count(*)::int FROM wa_notas_internas n WHERE n.conversa_id = c.id) AS notas_qtd
        FROM recentes c
-       LEFT JOIN LATERAL (SELECT w.texto, w.autor, w.direcao, w.resumo_processo, w.erro FROM wa_mensagens w WHERE w.conversa_id = c.id ORDER BY w.id DESC LIMIT 1) ult ON true
+       LEFT JOIN LATERAL (SELECT w.texto, w.autor, w.direcao, w.resumo_processo, w.erro FROM wa_mensagens w WHERE w.conversa_id = c.id ORDER BY w.criado_em DESC, w.id DESC LIMIT 1) ult ON true
        -- de quem é a vez: a resposta que falhou no envio não conta (o cliente continua esperando)
-       LEFT JOIN LATERAL (SELECT w.direcao FROM wa_mensagens w WHERE w.conversa_id = c.id AND (w.direcao = 'entrada' OR w.erro IS NULL) ORDER BY w.id DESC LIMIT 1) valeu ON true
+       LEFT JOIN LATERAL (SELECT w.direcao FROM wa_mensagens w WHERE w.conversa_id = c.id AND (w.direcao = 'entrada' OR w.erro IS NULL) ORDER BY w.criado_em DESC, w.id DESC LIMIT 1) valeu ON true
        LEFT JOIN clientes cl ON cl.id = c.cliente_id
        LEFT JOIN wa_setores s ON s.id = c.setor_id
        LEFT JOIN usuarios resp ON resp.id = c.responsavel_id
@@ -215,10 +215,10 @@ export async function rotasAtendimentoWhatsapp(req, caminho, corpo, u) {
       `SELECT w.*, us.nome AS usuario_nome,
          CASE WHEN md.id IS NOT NULL THEN json_build_object('id', md.id, 'tipo', md.tipo, 'mime', md.mime, 'nome', md.nome, 'tamanho', md.tamanho, 'voz', md.voz,
            'transcricao', CASE WHEN md.transcricao_situacao IS NOT NULL THEN json_build_object('situacao', md.transcricao_situacao, 'texto', md.transcricao_texto, 'aviso', md.transcricao_aviso) END) END AS midia
-       FROM (SELECT * FROM wa_mensagens WHERE conversa_id = $1 ORDER BY id DESC LIMIT 200) w
+       FROM (SELECT * FROM wa_mensagens WHERE conversa_id = $1 ORDER BY criado_em DESC, id DESC LIMIT 200) w
        LEFT JOIN usuarios us ON us.id = w.usuario_id
        LEFT JOIN wa_midias md ON md.id = w.midia_id
-       ORDER BY w.id`,
+       ORDER BY w.criado_em, w.id`,
       [id],
     );
     const notas = await linhas(

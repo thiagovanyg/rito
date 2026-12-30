@@ -144,9 +144,9 @@ export async function rotasWhatsapp(req, caminho, corpo, u, params) {
     const aguardando = params.get('aguardando') === '1';
     const lista = await linhas(`SELECT c.id, c.jid, c.numero, c.nome, c.cliente_id, cl.nome AS cliente_nome, cl.whatsapp_autorizado, c.lead_id,
         c.ia_pausada, c.aguardando_equipe_desde, c.ultima_entrada_em, c.ultima_saida_em,
-        (SELECT texto FROM wa_mensagens w WHERE w.conversa_id = c.id ORDER BY w.id DESC LIMIT 1) AS ultima_mensagem,
-        (SELECT autor FROM wa_mensagens w WHERE w.conversa_id = c.id ORDER BY w.id DESC LIMIT 1) AS ultimo_autor,
-        (SELECT resumo_processo FROM wa_mensagens w WHERE w.conversa_id = c.id ORDER BY w.id DESC LIMIT 1) AS ultimo_resumo
+        (SELECT texto FROM wa_mensagens w WHERE w.conversa_id = c.id ORDER BY w.criado_em DESC, w.id DESC LIMIT 1) AS ultima_mensagem,
+        (SELECT autor FROM wa_mensagens w WHERE w.conversa_id = c.id ORDER BY w.criado_em DESC, w.id DESC LIMIT 1) AS ultimo_autor,
+        (SELECT resumo_processo FROM wa_mensagens w WHERE w.conversa_id = c.id ORDER BY w.criado_em DESC, w.id DESC LIMIT 1) AS ultimo_resumo
       FROM wa_conversas c LEFT JOIN clientes cl ON cl.id = c.cliente_id
       WHERE ($1::boolean IS FALSE OR c.aguardando_equipe_desde IS NOT NULL)
       ORDER BY GREATEST(c.ultima_entrada_em, c.ultima_saida_em) DESC NULLS LAST LIMIT 200`, [aguardando]);
@@ -155,7 +155,7 @@ export async function rotasWhatsapp(req, caminho, corpo, u, params) {
   if ((r = caminho.match(/^\/api\/whatsapp\/conversas\/(\d+)$/)) && m === 'GET') {
     const c = await linha(`SELECT c.*, cl.nome AS cliente_nome, cl.whatsapp_autorizado FROM wa_conversas c LEFT JOIN clientes cl ON cl.id = c.cliente_id WHERE c.id = $1`, [Number(r[1])]);
     if (!c) falha(404, 'Conversa não encontrada.');
-    const msgs = await linhas('SELECT * FROM (SELECT * FROM wa_mensagens WHERE conversa_id = $1 ORDER BY id DESC LIMIT 200) x ORDER BY id', [c.id]);
+    const msgs = await linhas('SELECT * FROM (SELECT * FROM wa_mensagens WHERE conversa_id = $1 ORDER BY criado_em DESC, id DESC LIMIT 200) x ORDER BY criado_em, id', [c.id]);
     return [200, { conversa: c, mensagens: msgs.map((x) => apresentarMensagem(x, u)) }];
   }
   if ((r = caminho.match(/^\/api\/whatsapp\/conversas\/(\d+)\/responder$/)) && m === 'POST') {

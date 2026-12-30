@@ -238,7 +238,7 @@ export async function montarRadar(u, { de = 'eu', dias = 7, tipos = TIPOS, agora
   if (quer('whatsapp')) {
     // cliente pediu atendente ou fez pergunta que o assistente não responde (lead sem resposta já entra como 'lead')
     const rs = await linhas(`SELECT w.id, w.cliente_id, c.nome AS cliente_nome, w.aguardando_equipe_desde, w.ia_pausada, c.responsavel_id, r.nome AS responsavel_nome,
-        (SELECT texto FROM wa_mensagens m WHERE m.conversa_id = w.id AND m.direcao = 'entrada' ORDER BY m.id DESC LIMIT 1) AS ultima
+        (SELECT texto FROM wa_mensagens m WHERE m.conversa_id = w.id AND m.direcao = 'entrada' ORDER BY m.criado_em DESC, m.id DESC LIMIT 1) AS ultima
       FROM wa_conversas w JOIN clientes c ON c.id = w.cliente_id LEFT JOIN usuarios r ON r.id = c.responsavel_id
       WHERE w.aguardando_equipe_desde IS NOT NULL ${filtroResp('c.responsavel_id')}
       ORDER BY w.aguardando_equipe_desde LIMIT ${limite}`, [u.id]);

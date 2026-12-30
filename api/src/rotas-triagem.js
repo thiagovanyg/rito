@@ -61,7 +61,7 @@ export async function rotasTriagem(req, caminho, corpo, u) {
       LEFT JOIN leads l ON l.id = c.lead_id
       LEFT JOIN usuarios resp ON resp.id = c.responsavel_id
       LEFT JOIN wa_numeros num ON num.id = c.numero_id
-      LEFT JOIN LATERAL (SELECT w.texto, w.direcao, w.criado_em FROM wa_mensagens w WHERE w.conversa_id = c.id ORDER BY w.id DESC LIMIT 1) ult ON true
+      LEFT JOIN LATERAL (SELECT w.texto, w.direcao, w.criado_em FROM wa_mensagens w WHERE w.conversa_id = c.id ORDER BY w.criado_em DESC, w.id DESC LIMIT 1) ult ON true
       WHERE t.atualizado_em > now() - interval '30 days'
       ORDER BY c.id, t.id DESC`);
     conversas.sort((a, b) => Number(b.com_assistente) - Number(a.com_assistente) || new Date(b.ultima_em || b.atualizado_em) - new Date(a.ultima_em || a.atualizado_em));
