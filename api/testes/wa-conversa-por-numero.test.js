@@ -125,14 +125,14 @@ const fotografia = async (conta) => {
   return { conversas: await tabela('wa_conversas'), mensagens: await tabela('wa_mensagens'), midias: await tabela('wa_midias'), edicoes: await tabela('wa_mensagens_edicoes'),
     chaves: await tabela('wa_mensagens_chaves', 'mensagem_id'), conexoes: await tabela('wa_conexoes', 'conta_id'), notas: await tabela('wa_notas_internas'), leads: await tabela('leads') };
 };
-// antes da 835 todo número era de equipe (não havia a coluna "principal"): é a regra antiga
+// antes da 835 todo número era de equipe (não havia a coluna "principal"): é a regra antiga, e ninguém tinha número pessoal
 const acesso = async ({ antes = false } = {}) => {
   const { conversaNoAlcance } = await import('../src/cargos.js');
   const r = {};
   for (const [quem, id] of Object.entries(ctx.ids)) {
     r[quem] = await db.comConta(ctx.conta, async () => {
       const p = await db.linha('SELECT u.id, u.papel, c.permissoes FROM usuarios u LEFT JOIN cargos c ON c.id = u.cargo_id WHERE u.id = $1', [id]);
-      const u = { id: p.id, papel: p.papel, cargo: p.permissoes ? { permissoes: p.permissoes } : null, ...(antes ? { __principal: null } : {}) };
+      const u = { id: p.id, papel: p.papel, cargo: p.permissoes ? { permissoes: p.permissoes } : null, ...(antes ? { __principal: null, __pessoais: new Map() } : {}) };
       const vistas = [];
       for (const c of await db.linhas('SELECT id, responsavel_id, setor_id, numero_id FROM wa_conversas ORDER BY id')) if (await conversaNoAlcance(u, c)) vistas.push(c.id);
       return vistas;
@@ -205,7 +205,7 @@ test('migração: nada se perde, a Organização aparece e quem vê o quê não 
   const pastaSessao = path.join(process.env.WA_PASTA, `conta-${ctx.conta}`, 'creds.json');
   const sessaoAntes = fs.statSync(pastaSessao).mtimeMs;
 
-  assert.deepEqual(await migrar(MIGRACOES), [ATUAL]);
+  assert.equal((await migrar(MIGRACOES))[0], ATUAL); // e as seguintes: nenhuma muda nada nestes dados
 
   assert.deepEqual(await fotografia(ctx.conta), antesA); assert.deepEqual(await fotografia(ctx.contaB), antesB);
   assert.deepEqual(await acesso(), vistasAntes, 'mesmo acesso, antes e depois');
@@ -339,11 +339,9 @@ test('lembrete e aviso saem pela Organização, mesmo que o cliente só fale com
   assert.deepEqual(m, { numero_id: ctx.org, cliente_id: cli });
 });
 
-test('número pessoal: nada automático sai por ele, e desconhecido continua de fora (só muda na etapa 3)', async () => {
+test('número pessoal: a mesma pessoa nele e na Organização são duas conversas, e nada automático sai por ele', async () => {
   const { numero } = await ok(A, 'POST', '/api/whatsapp/numeros', { nome: 'Pessoal', provedor: 'simulador', funcao: 'pessoal' });
   const fone = novoFone();
-  assert.equal((await peloNumero(numero.id, { fone })).ignorada, true); assert.equal((await conversas(fone)).length, 0);
-  // conhecido pela Organização: entra, sem nenhuma resposta automática
   chegar(msg({ fone })); await ate(async () => (await conversas(fone)).length === 1, 'conversa na Organização'); await respiro();
   await peloNumero(numero.id, { fone, texto: 'no pessoal' });
   const pessoal = (await conversas(fone)).find((c) => c.numero_id === numero.id);
@@ -376,7 +374,7 @@ test('desativar um número mantém as conversas; a Organização não é desativ
   await recusa(A, 'PATCH', org, { setores: [] }, 409, /todas as equipes/);
   await recusa(A, 'POST', `${org}/conectar`, {}, 409, /Integrações/);
   await recusa(PESSOAS.meus, 'PATCH', org, { nome: 'x' }, 403);
-  await assert.rejects(sql(`UPDATE wa_numeros SET funcao = 'pessoal' WHERE id = $1`, [ctx.org]), /wa_numeros_principal_check/);
+  await assert.rejects(sql(`UPDATE wa_numeros SET funcao = 'pessoal' WHERE id = $1`, [ctx.org]), /wa_numeros_principal_check|não vira pessoal/);
   const { numero: n } = await ok(A, 'PATCH', org, { nome: 'Pós-venda', cor: '#1f3b57' });
   assert.deepEqual([n.nome, n.principal, n.conectado], ['Pós-venda', true, true]);
 });
@@ -400,7 +398,7 @@ test('isolamento: outro escritório não vê, não altera e não recebe nada', a
 
 test('apagar um escritório inteiro no banco não esbarra nos números presos às conversas', async () => {
   const { rows: [{ id }] } = await pglite.query("INSERT INTO contas (nome) VALUES ('Delta') RETURNING id");
-  await pglite.query("SELECT set_config('app.conta_id', $1, false)", [String(id)]);
+  await pglite.query("SELECT set_config('app.conta_id', $1, false), set_config('app.usuario_id', '', false), set_config('app.ve_todos', 'on', false)", [String(id)]); // rotina do servidor
   await pglite.query(`WITH n AS (INSERT INTO wa_numeros (conta_id, nome, provedor, principal) VALUES ($1, 'Organização', 'conexao', true) RETURNING id)
     INSERT INTO wa_conversas (conta_id, jid, numero_id) SELECT $1, 'x@lid', id FROM n`, [id]);
   await pglite.query('DELETE FROM contas WHERE id = $1', [id]);

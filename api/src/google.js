@@ -667,7 +667,7 @@ async function enviarDaFilaTravado(id, { usuario = null, automatico = false, aju
     await query(`UPDATE drive_fila SET situacao = 'enviado', tipo = $2, nome_final = $3, subpasta = $4, automatico = $5, erro = NULL, drive_arquivo_id = $6, drive_link = $7,
       decidido_por = $8, decidido_em = now() WHERE id = $1`, [id, tipo, nomeFinal, subpasta, automatico, r.id, r.link, usuario?.id ?? null]);
     await registrarAuditoria({ usuario: usuario || { id: null, nome: 'Automação' }, acao: automatico ? 'drive.enviar.automatico' : 'drive.enviar', entidade: 'drive_fila', entidadeId: id,
-      depois: { tipo, subpasta, numero_pessoal: item.numero_pessoal, ...(item.fonte === 'arquivo' ? { documento_id: item.fonte_id } : {}), card_id: item.card_id, cliente_id: item.cliente_id, ...extra } });
+      depois: { tipo, subpasta, numero_pessoal: item.numero_pessoal, ...(item.fonte === 'arquivo' ? { documento_id: item.fonte_id } : {}), card_id: item.card_id, ...(item.numero_pessoal ? {} : { cliente_id: item.cliente_id }), ...extra } });
   } catch (e) {
     const msg = String(e.message || e).slice(0, 300);
     await query(`UPDATE drive_fila SET situacao = 'erro', erro = $2, decidido_por = $3, decidido_em = now() WHERE id = $1`, [id, msg, usuario?.id ?? null]);

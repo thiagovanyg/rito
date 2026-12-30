@@ -7,6 +7,8 @@
 //   - o próprio token de webhook (a mensagem que chega por ele vai para este escritório e este número, só);
 //   - as equipes que o atendem (wa_numero_setores): quem tem cargo com alcance "equipe" vê só as conversas dos
 //     números das equipes dele (src/cargos.js, conversaNoAlcance).
+// Número PESSOAL (src/wa-pessoal.js): é de quem o cadastrou (usuario_id), não tem equipe, e só essa pessoa mexe nele, conecta e vê as
+// conversas. Quem cadastra números vê que ele existe e de quem é, e pode desativar. Não muda de pessoa nem de função.
 // Cada conversa é de um número só (o mesmo contato em dois números são duas conversas), e a resposta sai por ele. Número não é
 // apagado: é desativado, e as conversas dele continuam dele.
 import crypto from 'node:crypto';
@@ -20,6 +22,7 @@ import { comCargo } from './cargos.js';
 import { hashDoToken } from './webhook-whatsapp.js';
 import { numeroDoJid, status as statusPrincipal } from './whatsapp.js';
 import { registrarAuditoria } from './auditoria.js';
+import { numeroPessoal } from './wa-pessoal.js';
 
 const PROVEDORES = ['simulador', ...GATEWAYS];
 // função do número (E10): o que ele faz no escritório. O pessoal nunca envia por automação nem IA.
@@ -62,9 +65,18 @@ export async function destinoDoNumero(token) {
   return { contaId: r.conta_id, numeroId: n.id, prov: n.provedor, campos: camposDecifrados(n.config, contextoNumero(r.conta_id, n.id, n.provedor)) };
 }
 
+// número pessoal de outra pessoa (ou de ninguém, se veio de antes da migração 836)
+const deOutraPessoa = (n, u) => n.funcao === 'pessoal' && (n.usuario_id == null || n.usuario_id !== u.id);
+
 // o que a tela vê de um número: nunca o segredo (só os 4 últimos caracteres); o endereço do webhook só para quem cadastra
-function apresentar(n, req, podeCadastrar) {
+function apresentar(n, req, podeCadastrar, u) {
   const def = PROVEDORES_CONEXAO[n.principal ? n.provedor_real : n.provedor];
+  const pessoa = n.funcao === 'pessoal' ? { pessoa: n.pessoa_nome ?? null, meu: !deOutraPessoa(n, u) } : {};
+  // pessoal de outra pessoa: só o bastante para saber que existe e poder desativar
+  if (deOutraPessoa(n, u)) {
+    return { id: n.id, principal: false, nome: n.nome, cor: n.cor, telefone: null, provedor: n.provedor, provedor_nome: def?.label || n.provedor, funcao: 'pessoal',
+      ativo: n.ativo, conectado: null, setores: [], conversas_abertas: null, envia_automacao: false, ...pessoa };
+  }
   const campos = {};
   for (const f of n.principal ? [] : def?.fields || []) {
     if (f.secret) campos[f.key] = n.config?.[`${f.key}_cifrado`] ? { definido: true, fim: n.config?.[`${f.key}_fim`] || '' } : { definido: false };
@@ -74,7 +86,7 @@ function apresentar(n, req, podeCadastrar) {
     id: n.id, principal: n.principal, nome: n.nome, cor: n.cor, telefone: n.telefone, provedor: n.provedor, provedor_nome: def?.label || n.provedor,
     funcao: n.funcao || 'geral', limite_hora: n.limite_hora ?? null, limite_hora_efetivo: n.limite_hora ?? limiteHoraPadrao(n.funcao),
     max_textos_iguais: n.max_textos_iguais ?? null, envia_automacao: !!n.envia_automacao,
-    ativo: n.ativo, conectado: n.conectado, setores: n.setores || [], conversas_abertas: n.conversas_abertas,
+    ativo: n.ativo, conectado: n.conectado, setores: n.setores || [], conversas_abertas: n.conversas_abertas, ...pessoa,
     ...(podeCadastrar ? {
       campos,
       webhook: n.webhook_token && !n.principal && n.provedor !== 'simulador' ? `${origemPublica(req)}/api/publico/webhook-whatsapp-numero/${n.webhook_token}` : null,
@@ -82,7 +94,7 @@ function apresentar(n, req, podeCadastrar) {
   };
 }
 
-const SELECT_NUMERO = `SELECT n.*,
+const SELECT_NUMERO = `SELECT n.*, (SELECT us.nome FROM usuarios us WHERE us.id = n.usuario_id) AS pessoa_nome,
     COALESCE((SELECT array_agg(ns.setor_id ORDER BY ns.setor_id) FROM wa_numero_setores ns WHERE ns.numero_id = n.id), '{}') AS setores,
     (SELECT count(*)::int FROM wa_conversas c WHERE c.numero_id = n.id AND c.status <> 'resolvida') AS conversas_abertas
   FROM wa_numeros n`;
@@ -94,7 +106,7 @@ export async function comConexaoPrincipal(contaId, numeros) {
   const provedor_real = st.provedor === 'qr' ? 'baileys' : st.provedor;
   return numeros.map((n) => (n.principal ? { ...n, provedor_real, telefone: st.numero ?? null, conectado: st.conectado } : n));
 }
-const verNumero = async (u, id, req) => apresentar((await comConexaoPrincipal(u.conta_id, [await linha(`${SELECT_NUMERO} WHERE n.id = $1`, [id])]))[0], req, true);
+const verNumero = async (u, id, req) => apresentar((await comConexaoPrincipal(u.conta_id, [await linha(`${SELECT_NUMERO} WHERE n.id = $1`, [id])]))[0], req, true, u);
 
 // quem cadastra número: o responsável; com cargo, quem tem "Cadastrar números de WhatsApp" (src/cargos.js já conferiu)
 function exigirCadastrar(u) {
@@ -115,6 +127,16 @@ function recusarNaOrganizacao(corpo) {
   if (corpo.funcao === 'pessoal') falha(409, 'A Organização é o número do escritório e não pode virar número pessoal. Cadastre o pessoal como outro número.');
   if (corpo.ativo !== undefined && !booleano(corpo.ativo)) falha(409, 'A Organização é o número principal e não pode ser desativada. Para desconectar, use Integrações › WhatsApp.');
   if (['provedor', 'campos', 'telefone', 'setores'].some((k) => corpo[k] !== undefined)) falha(409, 'A conexão da Organização muda em Integrações › WhatsApp, e ela atende todas as equipes. Aqui mudam só o nome, a cor, a função e os limites.');
+}
+
+// O pessoal é de quem cadastra, e não troca de função nem de pessoa (o banco também recusa: migração 836)
+async function conferirPessoal(corpo, funcao, atual, u) {
+  if (atual && atual.funcao === 'pessoal' && funcao !== 'pessoal') falha(409, 'Número pessoal não muda de função: as conversas dele apareceriam para a equipe. Desative este e cadastre outro.');
+  if (funcao !== 'pessoal') return;
+  if (corpo.usuario_id !== undefined && corpo.usuario_id !== null && Number(corpo.usuario_id) !== u.id) falha(403, 'O número pessoal é cadastrado pela própria pessoa, no acesso dela.');
+  if (atual && atual.funcao !== 'pessoal' && await linha('SELECT 1 FROM wa_conversas WHERE numero_id = $1 LIMIT 1', [atual.id])) {
+    falha(409, 'Este número já tem conversas da equipe e não pode virar pessoal: elas sumiriam para todos. Cadastre o pessoal como outro número.');
+  }
 }
 
 async function conferirMaximo() {
@@ -166,13 +188,15 @@ export async function rotasNumeros(req, caminho, corpo, u) {
     // que é de todos, sem o total de conversas (inclui as que a pessoa não vê)
     if (comCargo(u) && u.cargo.permissoes.alcance !== 'escritorio') {
       const minhas = (await linhas('SELECT setor_id FROM equipe_membros WHERE usuario_id = $1', [u.id])).map((x) => x.setor_id);
-      numeros = numeros.filter((n) => n.principal || (n.setores || []).some((id) => minhas.includes(id)))
+      numeros = numeros.filter((n) => n.principal || n.funcao === 'pessoal' || (n.setores || []).some((id) => minhas.includes(id)))
         .map((n) => (n.principal ? { ...n, conversas_abertas: null } : n));
     }
     const provedores = PROVEDORES.map((id) => ({ id, nome: PROVEDORES_CONEXAO[id].label, dica: PROVEDORES_CONEXAO[id].hint,
       campos: PROVEDORES_CONEXAO[id].fields.map((f) => ({ key: f.key, label: f.label, secret: f.secret, required: f.required, placeholder: f.placeholder })) }));
     const pode = podeCadastrar(u);
-    return [200, { numeros: numeros.map((n) => apresentar(n, req, pode)), provedores, pode_cadastrar: pode }];
+    // o pessoal de outra pessoa só aparece para quem cadastra números
+    if (!pode) numeros = numeros.filter((n) => !deOutraPessoa(n, u));
+    return [200, { numeros: numeros.map((n) => apresentar(n, req, pode, u)), provedores, pode_cadastrar: pode }];
   }
 
   if (caminho === '/api/whatsapp/numeros' && m === 'POST') {
@@ -186,13 +210,14 @@ export async function rotasNumeros(req, caminho, corpo, u) {
     if (prov === 'simulador' && process.env.NODE_ENV === 'production') falha(400, 'Simulador não existe em produção: escolha um provedor.');
     const token = crypto.randomBytes(24).toString('hex');
     const fn = lerFuncao(corpo);
+    await conferirPessoal(corpo, fn.funcao, null, u);
     const numero = await transacao(async () => {
-      const n = await linha('INSERT INTO wa_numeros (nome, cor, telefone, provedor, webhook_token, funcao, limite_hora, max_textos_iguais) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *',
-        [nome, cor, telefone, prov, token, fn.funcao, fn.limite, fn.iguais]).catch((e) => { if (e.code === '23505') falha(409, 'Já existe um número com esse nome.'); throw e; });
+      const n = await linha('INSERT INTO wa_numeros (nome, cor, telefone, provedor, webhook_token, funcao, limite_hora, max_textos_iguais, usuario_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *',
+        [nome, cor, telefone, prov, token, fn.funcao, fn.limite, fn.iguais, fn.funcao === 'pessoal' ? u.id : null]).catch((e) => { if (e.code === '23505') falha(409, 'Já existe um número com esse nome.'); throw e; });
       const config = montarConfig(u.conta_id, n.id, prov, {}, corpo.campos);
       await query('UPDATE wa_numeros SET config = $2 WHERE id = $1', [n.id, JSON.stringify(config)]);
       await query('INSERT INTO wa_numero_rotas (token_hash, conta_id, numero_id) VALUES ($1, $2, $3)', [hashDoToken(token), u.conta_id, n.id]);
-      await gravarSetores(n.id, corpo.setores);
+      if (fn.funcao !== 'pessoal') await gravarSetores(n.id, corpo.setores);
       return n;
     });
     await registrarAuditoria({ usuario: u, acao: 'whatsapp.numero.criar', entidade: 'wa_numero', entidadeId: numero.id, req });
@@ -205,6 +230,10 @@ export async function rotasNumeros(req, caminho, corpo, u) {
     const atual = await linha('SELECT * FROM wa_numeros WHERE id = $1', [id]);
     if (!atual) falha(404, 'Número não encontrado.');
     if (atual.principal) recusarNaOrganizacao(corpo);
+    // o pessoal de outra pessoa: quem cadastra números só pode desativar
+    if (deOutraPessoa(atual, u) && !(Object.keys(corpo).length === 1 && corpo.ativo !== undefined && !booleano(corpo.ativo))) {
+      falha(403, 'Este é o número pessoal de outra pessoa: só ela muda ou liga. Você pode desativá-lo.');
+    }
     const nome = corpo.nome !== undefined ? texto(corpo.nome, { campo: 'o nome do número', max: 60, obrigatorio: true }) : atual.nome;
     const cor = corpo.cor !== undefined && /^#[0-9a-fA-F]{6}$/.test(String(corpo.cor)) ? corpo.cor : atual.cor;
     let telefone = atual.telefone;
@@ -219,14 +248,16 @@ export async function rotasNumeros(req, caminho, corpo, u) {
     const config = corpo.campos !== undefined || prov !== atual.provedor
       ? montarConfig(u.conta_id, id, prov, prov === atual.provedor ? atual.config : {}, corpo.campos) : atual.config;
     const fn = lerFuncao(corpo, atual);
+    await conferirPessoal(corpo, fn.funcao, atual, u);
     await transacao(async () => {
       await query(`UPDATE wa_numeros SET nome = $2, cor = $3, telefone = $4, ativo = $5, provedor = $6, config = $7,
         funcao = $8, limite_hora = $9, max_textos_iguais = $10,
-        envia_automacao = CASE WHEN $8 = 'pessoal' THEN false ELSE envia_automacao END,
+        envia_automacao = CASE WHEN $8 = 'pessoal' THEN false ELSE envia_automacao END, usuario_id = CASE WHEN $8 = 'pessoal' AND funcao <> 'pessoal' THEN $11::int ELSE usuario_id END,
         conectado = CASE WHEN $6 <> provedor OR NOT $5 THEN false ELSE conectado END WHERE id = $1`,
-      [id, nome, cor, telefone, ativo, prov, JSON.stringify(config), fn.funcao, fn.limite, fn.iguais])
+      [id, nome, cor, telefone, ativo, prov, JSON.stringify(config), fn.funcao, fn.limite, fn.iguais, u.id])
         .catch((e) => { if (e.code === '23505') falha(409, 'Já existe um número com esse nome.'); throw e; });
-      if (corpo.setores !== undefined) await gravarSetores(id, corpo.setores);
+      if (fn.funcao === 'pessoal') await gravarSetores(id, []);
+      else if (corpo.setores !== undefined) await gravarSetores(id, corpo.setores);
     });
     await registrarAuditoria({ usuario: u, acao: 'whatsapp.numero.editar', entidade: 'wa_numero', entidadeId: id, req });
     return [200, { numero: await verNumero(u, id, req) }];
@@ -252,6 +283,8 @@ export async function rotasNumeros(req, caminho, corpo, u) {
     const n = await provedorDoNumero(u.conta_id, id);
     if (!n) falha(404, 'Número não encontrado.');
     if (n.principal) falha(409, 'A Organização conecta em Integrações › WhatsApp.');
+    const pessoal = await numeroPessoal(id);
+    if (pessoal && pessoal.usuario_id !== u.id) falha(403, 'Este é o número pessoal de outra pessoa: só ela conecta.');
     if (!n.ativo) falha(409, 'Ligue o número antes de conectar.');
     let st = { conectado: true };
     if (n.provedor !== 'simulador') {

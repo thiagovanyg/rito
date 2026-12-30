@@ -16,6 +16,7 @@ import { podeVerFluxo } from './fluxos.js';
 import { buscarCard, buscarFluxo, catalogo, fasesDe } from './rotas-fluxos.js';
 import { origemPublica } from './rotas-conexoes.js';
 import { apresentarMensagem } from './atendimento.js';
+import { numeroPessoal } from './wa-pessoal.js';
 import { criarCartaoDoContato, lerConfigCrm } from './crm.js';
 import { documentosPedidos, lerConfigAtivacao, limparListas } from './ativacao.js';
 import { apresentarConfig, contratosDoCard, gerarContrato, lerConfigZapsign, listarModelos, novoWebhookZapsign, salvarConfigZapsign, simularSituacao } from './zapsign.js';
@@ -23,7 +24,8 @@ import { apresentarConfig, contratosDoCard, gerarContrato, lerConfigZapsign, lis
 const apresentarCrm = (c) => ({ ativo: !!c.ativo, fluxo_id: c.fluxo_id, fase_id: c.fase_id, rodizio_ids: c.rodizio_ids || [], campo_telefone: c.campo_telefone, campo_origem: c.campo_origem });
 
 // cartão → conversa (a do cartão; senão a mais recente do lead; senão a do cliente), dentro do alcance de quem pede. O mesmo
-// contato pode ter uma conversa em cada número: a de número pessoal só entra se não houver outra.
+// contato pode ter uma conversa em cada número. A de número pessoal só existe para a pessoa dele (o banco esconde das outras,
+// que veem a do escritório, se houver), e mesmo para ela só entra se não houver outra.
 const CONVERSA_DO_CONTATO = (coluna) => `SELECT c.* FROM wa_conversas c LEFT JOIN wa_numeros n ON n.id = c.numero_id WHERE c.${coluna} = $1
   ORDER BY (n.funcao IS NOT DISTINCT FROM 'pessoal'), GREATEST(c.ultima_entrada_em, c.ultima_saida_em, c.criado_em) DESC, c.id DESC LIMIT 1`;
 async function conversaDoCartao(card, u) {
@@ -189,7 +191,9 @@ export async function rotasCrm(req, caminho, corpo, u) {
     const { respostaDaEquipe, avisoDeFalha } = await import('./atendimento.js');
     const msg = await respostaDaEquipe(u.conta_id, conv.id, t, u.id);
     if (msg.erro) falha(409, avisoDeFalha(msg.erro), { mensagem: msg });
-    await registrarAuditoria({ usuario: u, acao: 'crm.cartao.mensagem', entidade: 'card', entidadeId: card.id, depois: { conversa_id: conv.id }, req });
+    // número pessoal: a trilha não liga a mensagem ao cartão, que tem o nome do contato
+    await registrarAuditoria({ usuario: u, acao: 'crm.cartao.mensagem', ...(await numeroPessoal(conv.numero_id) ? { entidade: 'wa_conversa', entidadeId: conv.id }
+      : { entidade: 'card', entidadeId: card.id, depois: { conversa_id: conv.id } }), req });
     return [201, { mensagem: msg }];
   }
 

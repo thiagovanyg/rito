@@ -212,8 +212,18 @@ async function numeroDeEquipe(u, conv) {
   return conv.numero_id !== u.__principal;
 }
 
-/** A conversa está no alcance do cargo? (conv: { responsavel_id, setor_id, numero_id }) */
+// número pessoal: de quem é cada um (a regra do banco, migração 836, repetida aqui: ela vale antes de cargo e alcance)
+async function pessoaDoNumero(u, conv) {
+  if (conv.numero_id == null) return undefined;
+  u.__pessoais ??= new Map((await linhas("SELECT id, usuario_id FROM wa_numeros WHERE funcao = 'pessoal'")).map((n) => [n.id, n.usuario_id]));
+  return u.__pessoais.get(conv.numero_id);
+}
+
+/** A pessoa alcança a conversa? (conv: { responsavel_id, setor_id, numero_id }) */
 export async function conversaNoAlcance(u, conv) {
+  // conversa de número pessoal: só da própria pessoa, qualquer que seja o papel, o cargo ou o alcance
+  const pessoa = await pessoaDoNumero(u, conv);
+  if (pessoa !== undefined) return pessoa === u.id;
   if (!comCargo(u)) return true;
   const p = u.cargo.permissoes;
   if (p.alcance === 'escritorio') return true;

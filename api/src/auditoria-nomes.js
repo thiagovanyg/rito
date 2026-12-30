@@ -1,6 +1,7 @@
 // O nome do que foi mexido, para a tela da Auditoria. A trilha guarda só o número do item (LGPD: nome de pessoa não fica
 // gravado num registro que não se apaga); o nome é buscado na hora de mostrar. Item apagado ou anonimizado: sem nome.
 import { linhas } from './db.js';
+import { naoPessoal } from './wa-pessoal.js';
 
 const POR_ID = (tabela, nome) => `SELECT id, ${nome} AS nome FROM ${tabela} WHERE id = ANY($1::int[])`;
 const COM_CLIENTE = (tabela, texto) => `SELECT x.id, concat_ws(' · ', c.nome, nullif(${texto}, '')) AS nome FROM ${tabela} x LEFT JOIN clientes c ON c.id = x.cliente_id WHERE x.id = ANY($1::int[])`;
@@ -18,7 +19,7 @@ const CONSULTAS = {
   coletor: POR_ID('coletores', 'nome'), categoria_profissional: POR_ID('categorias_profissionais', 'nome'), tabela_honorarios: POR_ID('tabelas_honorarios', 'nome'),
   tipos_atividade: POR_ID('tipos_atividade', 'nome'), tipos_despesa: POR_ID('tipos_despesa', 'nome'), intimacao: POR_ID('intimacoes', 'numero_cnj'),
   wa_conversa: `SELECT w.id, coalesce(c.nome, l.nome, w.nome) AS nome FROM wa_conversas w LEFT JOIN clientes c ON c.id = w.cliente_id
-    LEFT JOIN leads l ON l.id = w.lead_id WHERE w.id = ANY($1::int[])`,
+    LEFT JOIN leads l ON l.id = w.lead_id WHERE w.id = ANY($1::int[]) AND ${naoPessoal('w')}`, // número pessoal: a trilha não diz com quem
 };
 export const ENTIDADES_COM_NOME = Object.keys(CONSULTAS);
 

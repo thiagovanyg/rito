@@ -145,50 +145,41 @@ test('funções dos números: pessoal nunca é liberado para automação; só o 
   ctx.pessoal = pessoal.id;
 });
 
-test('número pessoal: ignora quem não é cliente nem lead, grava quem é, e nunca responde sozinho', async () => {
-  const antes = (await sql('SELECT count(*)::int AS n FROM wa_conversas'))[0].n;
-  const r = await chegar(ctx.pessoal, '92911110000', 'Oi, tudo bem?');
-  assert.equal(r.ignorada, true);
-  assert.equal((await sql('SELECT count(*)::int AS n FROM wa_conversas'))[0].n, antes, 'nada gravado');
+test('número pessoal: guarda a conversa de qualquer contato, não cria lead e nunca responde sozinho', async () => {
+  assert.equal((await chegar(ctx.pessoal, '92911110000', 'Oi, tudo bem?')).acao, 'pessoal');
   assert.equal((await sql('SELECT count(*)::int AS n FROM leads'))[0].n, 0, 'nenhum lead novo');
+  assert.equal((await sql('SELECT count(*)::int AS n FROM cards'))[0].n, 0, 'nenhum cartão');
 
   await ok(A, 'POST', '/api/clientes', { nome: 'Cliente Fictício', tipo_pessoa: 'PF', telefone: '92922220000' });
-  const c = await chegar(ctx.pessoal, '92922220000', 'Bom dia, doutora');
-  assert.equal(c.acao, 'pessoal');
+  assert.equal((await chegar(ctx.pessoal, '92922220000', 'Bom dia, doutora')).acao, 'pessoal');
   const [conv] = await sql("SELECT id, cliente_id FROM wa_conversas WHERE numero = '5592922220000'");
-  assert.ok(conv.cliente_id);
-  assert.equal((await sql("SELECT count(*)::int AS n FROM wa_mensagens WHERE conversa_id = $1 AND direcao = 'saida'", [conv.id]))[0].n, 0, 'nenhuma resposta automática');
+  assert.ok(conv.cliente_id, 'cliente conhecido continua reconhecido');
+  assert.equal((await sql("SELECT count(*)::int AS n FROM wa_mensagens WHERE direcao = 'saida'"))[0].n, 0, 'nenhuma resposta automática');
 
   // nem a automação, nem o assistente: o guarda do envio recusa
   const { responder } = await import('../src/atendimento.js');
   const conversa = (await sql('SELECT * FROM wa_conversas WHERE id = $1', [conv.id]))[0];
   await assert.rejects(() => db.comConta(ctx.conta, () => responder(ctx.conta, conversa, 'texto automático', { autor: 'sistema' })), /pessoal/);
-  // uma pessoa da equipe pode responder
-  const m = await ok(A, 'POST', `/api/whatsapp/conversas/${conv.id}/responder`, { texto: 'Bom dia!' });
-  assert.ok(m.mensagem.id);
 
-  // lead que já existe (formulário do site, por exemplo): a conversa do número pessoal é gravada
+  // lead que já existe (formulário do site, por exemplo): não duplica nem muda
   await sql("INSERT INTO leads (nome, telefone, mensagem, origem) VALUES ('Lead Fictício', '(92) 93333-0000', 'quero consulta', 'site')");
   assert.equal((await chegar(ctx.pessoal, '92933330000', 'Vi o site')).acao, 'pessoal');
-  assert.equal((await sql("SELECT count(*)::int AS n FROM leads WHERE nome = 'Lead Fictício' OR telefone LIKE '5592933330000%'"))[0].n, 1, 'não duplica o lead');
+  assert.deepEqual(await sql('SELECT nome, mensagem FROM leads'), [{ nome: 'Lead Fictício', mensagem: 'quero consulta' }]);
 });
 
-test('número pessoal: pela tela, só o dono escreve (advogado e assistente leem, mas levam 403)', async () => {
+test('número pessoal: só a pessoa dele vê e escreve, pela conversa ou pelo cartão (os outros recebem 404)', async () => {
   const ASS = sessao();
   const m = await ok(A, 'POST', '/api/equipe', { nome: 'Pessoa assistente', email: 'ass@alfa.test', papel: 'assistente' });
   await ok(ASS, 'POST', '/api/auth/entrar', { email: 'ass@alfa.test', senha: m.senha_provisoria }, 200);
   const [conv] = await sql("SELECT id FROM wa_conversas WHERE numero = '5592922220000'");
   const card = (await ok(A, 'POST', `/api/whatsapp/inbox/${conv.id}/card`, { fluxo_id: ctx.fluxo }, 201)).card_id;
-  const antes = (await sql("SELECT count(*)::int AS n FROM wa_mensagens WHERE conversa_id = $1 AND direcao = 'saida'", [conv.id]))[0].n;
   for (const [quem, sessaoDe] of [['advogado', ADV], ['assistente', ASS]]) {
-    const r = await sessaoDe('POST', `/api/whatsapp/conversas/${conv.id}/responder`, { texto: 'Posso ajudar?' });
-    assert.equal(r.status, 403, `${quem} pela conversa`);
-    assert.match(r.corpo.erro, /Só o dono responde pelo número pessoal/);
-    assert.equal((await sessaoDe('POST', `/api/cards/${card}/conversa/mensagens`, { texto: 'Posso ajudar?' })).status, 403, `${quem} pelo cartão`);
-    assert.equal((await sessaoDe('GET', `/api/cards/${card}/conversa`)).status, 200, `${quem} continua lendo`);
+    assert.equal((await sessaoDe('POST', `/api/whatsapp/conversas/${conv.id}/responder`, { texto: 'Posso ajudar?' })).status, 404, `${quem} pela conversa`);
+    assert.equal((await sessaoDe('POST', `/api/cards/${card}/conversa/mensagens`, { texto: 'Posso ajudar?' })).status, 404, `${quem} pelo cartão`);
+    assert.deepEqual(await ok(sessaoDe, 'GET', `/api/cards/${card}/conversa`), { conversa: null, mensagens: [] }, `${quem} vê o cartão, não a conversa`);
   }
-  assert.equal((await sql("SELECT count(*)::int AS n FROM wa_mensagens WHERE conversa_id = $1 AND direcao = 'saida'", [conv.id]))[0].n, antes, 'nada foi enviado');
-  // o dono envia pelas duas portas
+  assert.equal((await sql("SELECT count(*)::int AS n FROM wa_mensagens WHERE conversa_id = $1 AND direcao = 'saida'", [conv.id]))[0].n, 0, 'nada foi enviado');
+  // a pessoa do número envia pelas duas portas
   assert.ok((await ok(A, 'POST', `/api/whatsapp/conversas/${conv.id}/responder`, { texto: 'Aqui é a doutora.' })).mensagem.id);
   assert.equal((await A('POST', `/api/cards/${card}/conversa/mensagens`, { texto: 'Pelo cartão também.' })).status, 201);
 });

@@ -267,15 +267,15 @@ test('fila: descartar, e o conteúdo do arquivo nunca aparece no registro', asyn
   assert.equal((await simulado()).arquivos.size, 1);
 });
 
-test('número pessoal: só entra na fila depois que a conversa vira cartão no CRM; envio automático só se o dono ligar', async () => {
+test('número pessoal: o arquivo fica no Rito, mas só entra na fila do Drive depois que a conversa vira cartão no CRM; envio automático só se o dono ligar', async () => {
   await ok(A, 'POST', '/api/clientes', { nome: 'Cliente Pessoal Fictício', tipo_pessoa: 'PF', telefone: '92977770000' });
   const pessoal = await numero({ nome: 'Pessoal', funcao: 'pessoal' });
-  await chegar(pessoal.id, '92977770000', 'bom dia'); // contato conhecido: a conversa é gravada
+  await chegar(pessoal.id, '92977770000', 'bom dia');
   const [conv] = await sql("SELECT id FROM wa_conversas WHERE numero_id = $1", [pessoal.id]);
   // 1) sem cartão: o documento do número pessoal NÃO entra na fila
   await chegar(pessoal.id, '92977770000', 'documento', { buf: PDF, nome: 'CNH.pdf' });
   assert.equal((await sql('SELECT count(*)::int AS n FROM drive_fila WHERE numero_pessoal'))[0].n, 0, 'sem cartão, nada entra');
-  assert.equal((await sql('SELECT count(*)::int AS n FROM wa_midias WHERE conversa_id = $1 AND criado_por IS NULL', [conv.id]))[0].n, 0, 'e o arquivo nem é guardado no servidor');
+  assert.equal((await sql('SELECT count(*)::int AS n FROM wa_midias WHERE conversa_id = $1 AND criado_por IS NULL', [conv.id]))[0].n, 1, 'mas o arquivo está guardado no Rito');
   // 2) a pessoa manda a conversa para o CRM: agora os documentos entram (esperando confirmação)
   await ok(A, 'POST', `/api/whatsapp/inbox/${conv.id}/card`, { fluxo_id: ctx.fluxo }, 201);
   await chegar(pessoal.id, '92977770000', 'documento', { buf: PDF, nome: 'CNH.pdf' });

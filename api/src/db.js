@@ -158,6 +158,20 @@ export async function transacao(fn) {
   try { const r = await fn(); await atual.cliente.query('COMMIT'); return r; } catch (e) { await atual.cliente.query('ROLLBACK').catch(() => {}); throw e; } finally { atual.emTransacao = 0; }
 }
 
+// Roda fn vendo o escritório inteiro, como rotina do servidor, no meio do pedido de uma pessoa. Só para o que ela tem direito de
+// resolver sem ver (ex.: um arquivo ainda é usado por conversa que ela não enxerga?): o que voltar daqui não vai para a tela.
+// A conexão é a do pedido: não rode outra consulta ao mesmo tempo. Se falhar dentro de uma transação, o ROLLBACK devolve tudo.
+export async function comoRotina(fn) {
+  const c = ctx();
+  if (!c) throw new Error('comoRotina() precisa rodar dentro de comConta().');
+  const { rows: [antes] } = await c.cliente.query("SELECT coalesce(current_setting('app.usuario_id', true), '') AS usuario, coalesce(current_setting('app.ve_todos', true), '') AS todos");
+  const definir = (usuario, todos) => c.cliente.query("SELECT set_config('app.usuario_id', $1, false), set_config('app.ve_todos', $2, false)", [usuario, todos]);
+  await definir('', 'on');
+  try { return await fn(); } finally {
+    try { await definir(antes.usuario, antes.todos); } catch (e) { if (!c.emTransacao) throw e; }
+  }
+}
+
 // Consulta na conexão do escritório atual (ou no pool, fora de contexto: só para tabelas sem RLS)
 // Consultas com parâmetros viram "prepared statements" com nome fixo (hash do texto): o Postgres guarda o plano por
 // conexão e não replaneja a cada requisição (as políticas de RLS deixam o planejamento caro). Teto de nomes por

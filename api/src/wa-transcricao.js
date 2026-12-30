@@ -164,11 +164,13 @@ export function agendarTranscricao(contaId, midiaId, fetchFn = fetch) {
 }
 
 // ---------- chegada do áudio/vídeo do contato ----------
+const AVISO_PESSOAL = 'Áudio do número pessoal: só é transcrito se você pedir.';
 /**
  * Guarda o áudio ou vídeo recebido, liga à mensagem e (áudio) agenda a transcrição. Devolve a mídia ou null. Falha aqui nunca derruba o atendimento.
  * doCelular: foi a EQUIPE que mandou, pelo celular: guarda do mesmo jeito, mas não transcreve (nada vai à OpenAI).
+ * pessoal: chegou no número pessoal: guarda e não transcreve sozinho; o botão "Transcrever" fica para a pessoa pedir.
  */
-export async function guardarMidiaDoContato(contaId, conv, mensagemId, anexo, { fetchFn, doCelular = false, transcrever = !doCelular } = {}) {
+export async function guardarMidiaDoContato(contaId, conv, mensagemId, anexo, { fetchFn, doCelular = false, pessoal = false, transcrever = !doCelular } = {}) {
   let m;
   try { m = prepararMidia(anexo.buf, anexo.nome || 'arquivo', { recebida: true }); } catch (e) { console.error('WhatsApp (mídia recebida):', e.message); return null; }
   if (!['audio', 'video'].includes(m.tipo)) return null;
@@ -177,7 +179,9 @@ export async function guardarMidiaDoContato(contaId, conv, mensagemId, anexo, { 
     AND md.criado_por IS NULL AND md.tipo IN ('audio','video') AND md.criado_em > now() - interval '1 day'`, [conv.id, doCelular ? 'saida' : 'entrada'])).n >= 60) return null;
   const { sha256, caminho } = await gravarArquivo(contaId, m.buf, m.ext);
   let situacao = null; let aviso = null;
-  if (m.tipo === 'audio' && transcrever) {
+  if (m.tipo === 'audio' && transcrever && pessoal) {
+    situacao = 'indisponivel'; aviso = AVISO_PESSOAL;
+  } else if (m.tipo === 'audio' && transcrever) {
     const s = await situacaoDaTranscricao();
     situacao = s.pronta ? 'pendente' : 'indisponivel'; aviso = s.pronta ? null : s.motivo;
   }
@@ -203,11 +207,16 @@ export async function repetirTranscricao(contaId, midiaId, fetchFn = fetch) {
   return { ok: true };
 }
 
-/** Ao subir a API: retoma os áudios que ficaram "pendente" (o serviço reiniciou no meio). Quem já gastou as 3 tentativas vira "falhou". */
+/**
+ * Ao subir a API: retoma os áudios que ficaram "pendente" (o serviço reiniciou no meio). Quem já gastou as 3 tentativas vira "falhou".
+ * O áudio do número pessoal nunca é retomado sozinho: volta a esperar o pedido da pessoa.
+ */
 export async function retomarTranscricoes() {
   const contas = (await banco().query('SELECT id FROM contas WHERE ativo')).rows;
   for (const { id } of contas) {
     await comConta(id, async () => {
+      await query(`UPDATE wa_midias md SET transcricao_situacao = 'indisponivel', transcricao_aviso = $1 FROM wa_conversas c JOIN wa_numeros n ON n.id = c.numero_id
+        WHERE c.id = md.conversa_id AND n.funcao = 'pessoal' AND md.transcricao_situacao = 'pendente'`, [AVISO_PESSOAL]);
       await query(`UPDATE wa_midias SET transcricao_situacao = 'falhou', transcricao_aviso = 'O servidor reiniciou e este áudio já tinha esgotado as tentativas.'
         WHERE transcricao_situacao = 'pendente' AND transcricao_tentativas >= $1`, [MAX_TENTATIVAS]);
       const pendentes = await linhas(`SELECT id FROM wa_midias WHERE transcricao_situacao = 'pendente' ORDER BY id LIMIT 200`);

@@ -289,7 +289,7 @@ test('erro inesperado no trabalho de fundo: o áudio não fica "transcrevendo" p
   const { id } = await ultimaMidia();
   await sql(`UPDATE wa_midias SET transcricao_situacao = 'pendente', transcricao_tentativas = 0 WHERE id = $1`, [id]);
   await pglite.exec('RESET ROLE; ALTER TABLE wa_midias RENAME COLUMN transcricao_tentativas TO tentativas_temp'); // força um erro de banco fora do tratamento normal
-  try { agendarTranscricao(ctx.conta, id); await aguardarTranscricoes(); } finally { await pglite.exec('RESET ROLE; ALTER TABLE wa_midias RENAME COLUMN tentativas_temp TO transcricao_tentativas'); }
+  try { agendarTranscricao(ctx.conta, id); await aguardarTranscricoes(); } finally { await pglite.exec('RESET ROLE; ALTER TABLE wa_midias RENAME COLUMN tentativas_temp TO transcricao_tentativas; SET ROLE rito_app'); } // devolve o papel da aplicação: sem ele, a RLS não vale
   const [r] = await sql('SELECT transcricao_situacao AS s, transcricao_aviso AS a FROM wa_midias WHERE id = $1', [id]);
   assert.equal(r.s, 'falhou'); assert.match(r.a, /erro no servidor/);
   // e "Tentar transcrever" volta a funcionar
@@ -298,23 +298,22 @@ test('erro inesperado no trabalho de fundo: o áudio não fica "transcrevendo" p
   assert.equal((await sql('SELECT transcricao_situacao AS s FROM wa_midias WHERE id = $1', [id]))[0].s, 'pronta');
 });
 
-test('número pessoal: áudio de cliente é guardado e transcrito sem nenhuma saída; de desconhecido não grava nem envia nada', async () => {
+test('número pessoal: o áudio é guardado e não vai à OpenAI sozinho, nem na retomada; só quando a pessoa pede', async () => {
+  const { retomarTranscricoes, aguardarTranscricoes } = await import('../src/wa-transcricao.js');
   const { numero: n } = await ok(A, 'POST', '/api/whatsapp/numeros', { provedor: 'simulador', nome: 'Pessoal', funcao: 'pessoal' });
   await sql('UPDATE wa_numeros SET conectado = true WHERE id = $1', [n.id]);
-  await ok(A, 'POST', '/api/clientes', { nome: 'Cliente Fictício', tipo_pessoa: 'PF', telefone: '92988880001' });
   const antes = pedidos.length;
-  await chegar(OGG, { fone: '92988880001', numeroId: n.id });
-  const md = await ultimaMidia();
-  assert.equal(md.transcricao_situacao, 'pronta'); assert.equal(pedidos.length - antes, 1);
-  const conv = (await sql('SELECT id FROM wa_conversas WHERE numero_id = $1', [n.id]))[0].id;
-  assert.equal((await sql(`SELECT count(*)::int AS n FROM wa_mensagens WHERE conversa_id = $1 AND direcao = 'saida'`, [conv]))[0].n, 0, 'nada sai pelo número pessoal');
-  // desconhecido: nada gravado, nada enviado à OpenAI
-  const midias = (await sql('SELECT count(*)::int AS n FROM wa_midias'))[0].n; const convs = (await sql('SELECT count(*)::int AS n FROM wa_conversas'))[0].n;
-  const antes2 = pedidos.length;
   await chegar(OGG, { fone: '92988889999', numeroId: n.id });
-  assert.equal((await sql('SELECT count(*)::int AS n FROM wa_midias'))[0].n, midias);
-  assert.equal((await sql('SELECT count(*)::int AS n FROM wa_conversas'))[0].n, convs);
-  assert.equal(pedidos.length, antes2);
+  const md = await ultimaMidia();
+  assert.equal(md.tipo, 'audio'); assert.equal(md.transcricao_situacao, 'indisponivel'); assert.match(md.transcricao_aviso, /só é transcrito se você pedir/);
+  await sql("UPDATE wa_midias SET transcricao_situacao = 'pendente' WHERE id = $1", [md.id]);
+  await retomarTranscricoes(); await aguardarTranscricoes();
+  assert.equal((await ultimaMidia()).transcricao_situacao, 'indisponivel');
+  assert.equal(pedidos.length, antes);
+  assert.equal((await ADV('POST', `/api/whatsapp/midias/${md.id}/transcrever`)).status, 404, 'outra pessoa nem sabe que o áudio existe');
+  await ok(A, 'POST', `/api/whatsapp/midias/${md.id}/transcrever`, undefined, 202); await aguardarTranscricoes();
+  assert.equal((await ultimaMidia()).transcricao_situacao, 'pronta'); assert.equal(pedidos.length - antes, 1);
+  assert.equal((await sql(`SELECT count(*)::int AS n FROM wa_mensagens WHERE conversa_id = $1 AND direcao = 'saida'`, [md.conversa_id]))[0].n, 0, 'nada sai pelo número pessoal');
 });
 
 test('cargo sem alcance da conversa: não ouve o áudio nem manda de novo à OpenAI (404)', async () => {

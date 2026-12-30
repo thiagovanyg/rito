@@ -11,6 +11,7 @@
 // envia. O resto roda normalmente; o webhook avisa o outro sistema com mensagem_recuperada: true.
 // O que sai para fora (WhatsApp, webhook) é marcado como feito ANTES de sair: se o sistema cair no meio, não repete.
 import crypto from 'node:crypto';
+import { naoPessoal, numeroPessoal } from './wa-pessoal.js';
 import { fusoAtual, banco, comConta, ctx, foraDoContexto, linha, linhas, query, transacao } from './db.js';
 import { data, falha } from './http.js';
 import { somarDiasDeTrabalho, hoje, dataValida } from './datas.js';
@@ -123,6 +124,7 @@ export async function aoMudarCard(mudancas, { recuperada = false } = {}) {
 /** Mensagem nova no WhatsApp (chamado por src/atendimento.js, dentro de comConta). Só identificadores vão para a fila. */
 export async function aoReceberMensagem({ conversa, mensagemId, recuperada = false }) {
   if (conversa.canal && conversa.canal !== 'whatsapp') return;
+  if (await numeroPessoal(conversa.numero_id)) return; // número pessoal não aciona automação
   const autos = (await ativasDoTipo('whatsapp_recebida')).filter((a) => !a.gatilho.numero_id || a.gatilho.numero_id === conversa.numero_id);
   let n = 0;
   for (const a of autos) {
@@ -195,7 +197,8 @@ export async function lerCard(id, { travar = false } = {}) {
       r.nome AS responsavel_nome, cl.nome AS cliente_nome, cv.nome AS contato_nome, cv.numero AS contato_numero
     FROM cards c JOIN fluxos f ON f.id = c.fluxo_id JOIN fluxo_fases fa ON fa.id = c.fase_id
     LEFT JOIN usuarios r ON r.id = c.responsavel_id LEFT JOIN clientes cl ON cl.id = c.cliente_id
-    LEFT JOIN wa_conversas cv ON cv.id = c.conversa_id
+    -- conversa de número pessoal: a automação sabe só o que está no próprio cartão
+    LEFT JOIN wa_conversas cv ON cv.id = c.conversa_id AND ${naoPessoal('cv')}
     WHERE c.id = $1${travar ? ' FOR UPDATE OF c' : ''}`, [id]);
 }
 

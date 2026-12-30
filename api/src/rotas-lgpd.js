@@ -1,16 +1,20 @@
 // LGPD (Issue #30): exportar dados completos de um cliente e anonimizar/excluir a pedido, com auditoria.
 // Em escritórios de advocacia há dever legal de guarda de autos e registros fiscais, então a exclusão
 // anonimiza os dados pessoais de identificação/contato e desativa o cadastro, preservando a integridade processual.
-import { linha, linhas, query, transacao } from './db.js';
+import { comoRotina, linha, linhas, query, transacao } from './db.js';
 import { booleano, falha } from './http.js';
 import { exigirDono } from './auth.js';
 import { registrarAuditoria } from './auditoria.js';
 import { caminhoArquivo } from './wa-midia.js';
+import { naoPessoal } from './wa-pessoal.js';
 import fs from 'node:fs/promises';
 
 // cartões do titular: ligados ao cliente, aos leads dele ou às conversas dele
 const CARTOES_DO_TITULAR = `(c.cliente_id = $1 OR c.lead_id IN (SELECT id FROM leads WHERE cliente_id = $1)
   OR c.conversa_id IN (SELECT id FROM wa_conversas WHERE cliente_id = $1 OR lead_id IN (SELECT id FROM leads WHERE cliente_id = $1)))`;
+
+// o cartão é do escritório, mesmo quando só uma conversa de número pessoal (que quem pede não vê) o liga ao titular
+const cartoesDoTitular = async (id) => (await comoRotina(() => linhas(`SELECT c.id FROM cards c WHERE ${CARTOES_DO_TITULAR}`, [id]))).map((c) => c.id);
 
 export async function rotasLgpd(req, caminho, corpo, u) {
   let r;
@@ -33,22 +37,24 @@ export async function rotasLgpd(req, caminho, corpo, u) {
       `SELECT id, descricao, ate, situacao, pedido_em, recebido_em FROM documentos_pendentes WHERE cliente_id = $1`,
       [id],
     );
+    const cartoesIds = await cartoesDoTitular(id);
     const documentos_arquivos = await linhas(
       `SELECT id, titulo, nome_arquivo, mime, tamanho_bytes, sha256, assinado, documento_pai_id, criado_em
        FROM documentos_arquivos
-       WHERE cliente_id = $1 OR card_id IN (SELECT c.id FROM cards c WHERE ${CARTOES_DO_TITULAR})
+       WHERE cliente_id = $1 OR card_id = ANY($2::int[])
        ORDER BY criado_em`,
-      [id],
+      [id, cartoesIds],
     );
     const honorarios = u.papel === 'dono'
       ? await linhas(`SELECT id, descricao, modalidade, valor_total_centavos, situacao, vencimento, criado_em,
           (SELECT json_agg(json_build_object('vencimento', pa.vencimento, 'valor_centavos', pa.valor_centavos) ORDER BY pa.numero)
             FROM honorarios_parcelas pa WHERE pa.honorario_id = honorarios.id) AS parcelas FROM honorarios WHERE cliente_id = $1`, [id])
       : [];
+    // conversa em número pessoal não entra, nem aparece aqui que ela existe (decisão do escritório em aberto: api/README.md)
     const conversas_whatsapp = await linhas(
       `SELECT id, numero, nome, ultima_entrada_em, ultima_saida_em, criado_em
-       FROM wa_conversas
-       WHERE cliente_id = $1 OR lead_id IN (SELECT id FROM leads WHERE cliente_id = $1)
+       FROM wa_conversas w
+       WHERE (cliente_id = $1 OR lead_id IN (SELECT id FROM leads WHERE cliente_id = $1)) AND ${naoPessoal('w')}
        ORDER BY criado_em`,
       [id],
     );
@@ -65,8 +71,8 @@ export async function rotasLgpd(req, caminho, corpo, u) {
     const cartoes = await linhas(
       `SELECT c.id, c.titulo, c.valores, c.tags, c.criado_em,
          (SELECT json_agg(json_build_object('texto', m.texto, 'criado_em', m.criado_em) ORDER BY m.id) FROM card_comentarios m WHERE m.card_id = c.id) AS comentarios
-       FROM cards c WHERE ${CARTOES_DO_TITULAR} ORDER BY c.criado_em`,
-      [id],
+       FROM cards c WHERE c.id = ANY($1::int[]) ORDER BY c.criado_em`,
+      [cartoesIds],
     );
 
     // contratos de antes do Rito: a lista só guarda o nome
@@ -126,7 +132,7 @@ export async function rotasLgpd(req, caminho, corpo, u) {
       );
       const convIds = convs.map((c) => c.id);
       // cartões dos quadros (antes de mexer nos leads e conversas, que os identificam)
-      const cartoesIds = (await linhas(`SELECT c.id FROM cards c WHERE ${CARTOES_DO_TITULAR}`, [id])).map((c) => c.id);
+      const cartoesIds = await cartoesDoTitular(id);
       if (cartoesIds.length) {
         await query(`UPDATE cards SET titulo = $2, valores = '{}'::jsonb, tags = '{}', id_externo = NULL, atualizado_em = now() WHERE id = ANY($1::int[])`, [cartoesIds, novoNome]);
         await query(`UPDATE card_comentarios SET texto = '[anonimizado LGPD]' WHERE card_id = ANY($1::int[])`, [cartoesIds]);
@@ -204,13 +210,13 @@ export async function rotasLgpd(req, caminho, corpo, u) {
     });
     // arquivo da mídia é por conteúdo (sha256): só apaga do disco se nenhuma outra conversa do escritório usa o mesmo
     for (const c of new Set(midias)) {
-      if (await linha('SELECT 1 FROM wa_midias WHERE caminho = $1 LIMIT 1', [c])) continue;
+      if (await comoRotina(() => linha('SELECT 1 FROM wa_midias WHERE caminho = $1 LIMIT 1', [c]))) continue; // inclusive as que quem pede não vê
       try { await fs.unlink(caminhoArquivo(c)); } catch (e) { if (e.code !== 'ENOENT') console.error('[lgpd] mídia não apagada:', e.message); }
     }
     return [200, {
       cliente: depois,
       anonimizados: resumo,
-      mensagem: 'Dados cadastrais, leads, conversas/mensagens de WhatsApp, termos monitorados e consultas do titular anonimizados (LGPD).',
+      mensagem: 'Dados cadastrais, leads, conversas/mensagens de WhatsApp, termos monitorados e consultas do titular anonimizados (LGPD). Conversas em números pessoais de outras pessoas da equipe não são alcançadas por aqui: se houver, cada pessoa cuida das suas.',
       retidos_por_dever_legal: 'Autos/processos, arquivos assinados no cofre e lançamentos fiscais permanecem retidos por dever legal de guarda e sigilo da advocacia.',
     }];
   }

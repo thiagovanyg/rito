@@ -13,6 +13,7 @@ import { receber, garantirSetoresPadrao, chaveTelefone, respostaMidiaDaEquipe, a
 import { garantirPrincipal } from './wa-principal.js';
 import { prepararMidia, caminhoArquivo } from './wa-midia.js';
 import { registrarAuditoria } from './auditoria.js';
+import { numeroPessoal } from './wa-pessoal.js';
 import { situacaoDaTranscricao, salvarConfigTranscricao, repetirTranscricao } from './wa-transcricao.js';
 
 const RESPOSTAS_PADRAO = [
@@ -247,6 +248,10 @@ export async function rotasAtendimentoWhatsapp(req, caminho, corpo, u) {
     const id = Number(r[1]);
     const atual = await linha('SELECT * FROM wa_conversas WHERE id = $1', [id]);
     if (!atual) falha(404, 'Conversa não encontrada.');
+    const pessoal = !!(await numeroPessoal(atual.numero_id));
+    if (pessoal && (corpo.setor_id || (corpo.responsavel_id && Number(corpo.responsavel_id) !== u.id))) {
+      falha(409, 'Conversa do seu número pessoal: só você vê, então ela não pode ser passada para outra pessoa ou equipe.');
+    }
     const sets = [];
     const vals = [id];
     if (corpo.status !== undefined) {
@@ -306,8 +311,9 @@ export async function rotasAtendimentoWhatsapp(req, caminho, corpo, u) {
       acao: 'whatsapp.conversa_atualizar',
       entidade: 'wa_conversa',
       entidadeId: id,
-      antes: { status: atual.status, setor_id: atual.setor_id, responsavel_id: atual.responsavel_id, cliente_id: atual.cliente_id },
-      depois: { status: depois.status, setor_id: depois.setor_id, responsavel_id: depois.responsavel_id, cliente_id: depois.cliente_id },
+      // número pessoal: a trilha não diz com quem é a conversa (o cliente apareceria pelo nome)
+      antes: { status: atual.status, setor_id: atual.setor_id, responsavel_id: atual.responsavel_id, ...(pessoal ? {} : { cliente_id: atual.cliente_id }) },
+      depois: { status: depois.status, setor_id: depois.setor_id, responsavel_id: depois.responsavel_id, ...(pessoal ? {} : { cliente_id: depois.cliente_id }) },
       req,
     });
     return [200, { conversa: depois }];
@@ -425,7 +431,9 @@ export async function rotasAtendimentoWhatsapp(req, caminho, corpo, u) {
   if (caminho === '/api/whatsapp/transcricao' && m === 'GET') return [200, { transcricao: await situacaoDaTranscricao() }];
   if (caminho === '/api/whatsapp/transcricao' && m === 'PUT') return [200, { transcricao: await salvarConfigTranscricao(u, corpo, req) }];
   if ((r = caminho.match(/^\/api\/whatsapp\/midias\/(\d+)\/transcrever$/)) && m === 'POST') {
-    if (!ehJuridico(u)) falha(403, 'Só a equipe jurídica pede a transcrição de novo.');
+    // no número pessoal, quem pede é a própria pessoa (o banco já esconde o áudio das outras), qualquer que seja o papel
+    if (!ehJuridico(u) && !(await linha(`SELECT 1 FROM wa_midias md JOIN wa_conversas c ON c.id = md.conversa_id JOIN wa_numeros n ON n.id = c.numero_id
+      WHERE md.id = $1 AND n.funcao = 'pessoal'`, [Number(r[1])]))) falha(403, 'Só a equipe jurídica pede a transcrição de novo.');
     return [202, await repetirTranscricao(u.conta_id, Number(r[1]))];
   }
   // GET /api/whatsapp/midias/:id → o arquivo (imagem, áudio e vídeo abrem no navegador; documento baixa)
@@ -560,7 +568,8 @@ export async function rotasAtendimentoWhatsapp(req, caminho, corpo, u) {
     if (corpo.numero_id !== undefined && corpo.numero_id !== null && corpo.numero_id !== '') {
       numeroId = inteiro(corpo.numero_id, { campo: 'o número do escritório', min: 1 });
       const n = await linha('SELECT id, principal, provedor, ativo FROM wa_numeros WHERE id = $1', [numeroId]);
-      if (!n || !n.ativo || (!n.principal && n.provedor !== 'simulador')) falha(400, 'Esse número do escritório não está no simulador.');
+      const pessoal = n && await numeroPessoal(n.id);
+      if (!n || !n.ativo || (!n.principal && n.provedor !== 'simulador') || (pessoal && pessoal.usuario_id !== u.id)) falha(400, 'Esse número do escritório não está no simulador.');
     }
     const resultado = await receber(u.conta_id, { jid, numero: jid.split('@')[0], nome, texto: msg }, { numeroId });
     // a triagem de setor e o contador de não lidas acontecem no próprio receber (igual a mensagem de verdade)
