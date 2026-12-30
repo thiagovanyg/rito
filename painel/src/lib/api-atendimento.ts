@@ -57,6 +57,8 @@ export interface WaConversaInbox {
   trecho?: string | null;
   trecho_em?: string | null;
   trecho_mensagem_id?: number | null;
+  /** muda quando a foto do contato muda; sem foto, nada */
+  foto_versao?: number | null;
   /** fixada no alto por quem está vendo */
   fixada?: boolean;
   /** conversa do número pessoal de quem está vendo */
@@ -196,6 +198,7 @@ export const atendimentoWhatsappApi = {
   usarResposta: (id: number, conversaId: number | null) =>
     api<{ texto: string }>(`/api/whatsapp/respostas/${id}/usar`, { method: 'POST', body: { conversa_id: conversaId } }),
   buscar: (termo: string, numero?: number) => api<{ conversas: WaConversaInbox[]; mais: boolean }>(`/api/whatsapp/inbox?${new URLSearchParams({ busca: termo, ...(numero ? { numero: String(numero) } : {}) })}`),
+  foto: (c: { id: number; foto_versao?: number | null }) => (c.foto_versao ? `/api/whatsapp/inbox/${c.id}/foto?v=${c.foto_versao}` : null),
   fixar: (id: number, fixada: boolean) => api<{ fixada: boolean }>(`/api/whatsapp/inbox/${id}/fixar`, { method: 'PUT', body: { fixada } }),
   puxar: (id: number) => api<{ conversa: WaConversaInbox }>(`/api/whatsapp/inbox/${id}/puxar`, { method: 'POST', body: {} }),
   soltar: (id: number) => api<{ conversa: WaConversaInbox }>(`/api/whatsapp/inbox/${id}/soltar`, { method: 'POST', body: {} }),

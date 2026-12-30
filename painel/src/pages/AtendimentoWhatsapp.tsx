@@ -45,6 +45,7 @@ import {
 } from 'lucide-react';
 import { MenuDaConversa } from '../components/MenuDaConversa';
 import { TrechoAchado, useBuscaNoTexto } from '../components/BuscaWhatsapp';
+import { Avatar } from '../components/Avatar';
 import { SeletorNumeros } from '../components/SeletorNumeros';
 import { JanelaQr, LigarMeuWhatsapp } from '../components/LigarWhatsapp';
 import { ListaVazia } from '../components/ListaVaziaWhatsapp';
@@ -72,7 +73,7 @@ import {
   type WaRespostaRapida,
   type WaSetor,
 } from '../lib/api-atendimento';
-import { horaLocal as horaCurta, iniciais, tomAvatar } from '../lib/format';
+import { horaLocal as horaCurta } from '../lib/format';
 
 type FiltroVista = 'aguardando' | 'minhas' | 'abertas' | 'resolvidas' | 'assistente';
 
@@ -941,9 +942,7 @@ export function PaginaAtendimentoWhatsapp({
                     className={`min-w-0 flex-1 text-left pl-4 py-3.5 flex items-start gap-3 cursor-pointer disabled:opacity-50 disabled:cursor-default ${escolhidas ? 'pr-4' : 'pr-1'}`}
                   >
                     {escolhidas && (escolhidas.has(c.id) ? <SquareCheck className="w-4 h-4 mt-3 shrink-0" /> : <Square className="w-4 h-4 mt-3 shrink-0 text-apoio" />)}
-                    <span className={`w-10 h-10 rounded-full text-[13px] font-semibold flex items-center justify-center shrink-0 ${tomAvatar(titulo)}`}>
-                      {iniciais(titulo)}
-                    </span>
+                    <Avatar nome={titulo} foto={atendimentoWhatsappApi.foto(c)} tamanho={40} />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
                         <span className="flex min-w-0 items-center gap-1">
@@ -1070,13 +1069,7 @@ export function PaginaAtendimentoWhatsapp({
                   title="Ver o contato, o cliente e os processos"
                   className="flex items-center gap-3 min-w-0 text-left rounded-[var(--rito-canto)] -m-1 p-1 hover:bg-recuo transition cursor-pointer max-md:flex-1 max-md:gap-2"
                 >
-                  <span
-                    className={`w-10 h-10 rounded-full text-[13px] font-semibold flex items-center justify-center shrink-0 ${tomAvatar(
-                      conv.cliente_nome || conv.nome || 'C',
-                    )}`}
-                  >
-                    {iniciais(conv.cliente_nome || conv.nome || 'C')}
-                  </span>
+                  <Avatar nome={conv.cliente_nome || conv.nome || 'C'} foto={atendimentoWhatsappApi.foto(conv)} tamanho={40} />
                   <span className="min-w-0 block">
                     <span className="flex items-center gap-2">
                       <h2 className="text-sm font-semibold text-tinta truncate hover:underline">

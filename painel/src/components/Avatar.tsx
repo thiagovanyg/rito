@@ -1,9 +1,12 @@
+import { useState } from 'react';
 import { iniciais, tomAvatar } from '../lib/format';
 
 /** foto da pessoa, ou as iniciais quando não tem foto */
 export function Avatar({ nome, foto, tamanho = 32, className = '' }: { nome: string; foto?: string | null; tamanho?: number; className?: string }) {
   const estilo = { width: tamanho, height: tamanho, fontSize: Math.max(10, Math.round(tamanho * 0.34)) };
-  if (foto) return <img src={foto} alt="" style={estilo} className={`rounded-full object-cover shrink-0 ${className}`} />;
+  // imagem que não abriu volta às iniciais (guarda QUAL falhou: a próxima versão da foto é tentada de novo)
+  const [falhou, setFalhou] = useState<string | null>(null);
+  if (foto && foto !== falhou) return <img src={foto} alt="" loading="lazy" onError={() => setFalhou(foto)} style={estilo} className={`rounded-full object-cover shrink-0 ${className}`} />;
   return (
     <span style={estilo} className={`rounded-full font-semibold flex items-center justify-center shrink-0 ${tomAvatar(nome)} ${className}`}>
       {iniciais(nome)}

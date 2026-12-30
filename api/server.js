@@ -68,6 +68,7 @@ import { rotasTriagem } from './src/rotas-triagem.js';
 import { rotasAtendimentoWhatsapp } from './src/rotas-atendimento-whatsapp.js';
 import { rotasLixeira } from './src/rotas-lixeira.js';
 import { iniciarLixeira } from './src/wa-lixeira.js';
+import { iniciarFotos, pararFotos } from './src/wa-fotos.js';
 import { rotasPecas, ARQUIVO } from './src/pecas.js';
 import { rotasLegislacao } from './src/legislacao.js';
 import { rotasCasos } from './src/rotas-casos.js';
@@ -507,6 +508,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     saindo = true;
     console.log(`${sinal}: encerrando...`);
     pararMonitor();
+    pararFotos();
     const whatsapp = pausarWhatsapp().catch((e) => console.error('WhatsApp (encerrar):', e.message));
     servidor.close(() => whatsapp.then(fecharBanco).finally(() => process.exit(0)));
     servidor.closeIdleConnections();
@@ -523,6 +525,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   iniciarWebhooks();
   iniciarAutomacoes();
   iniciarLixeira();
+  iniciarFotos();
   encerrarColetasInterrompidas().catch((e) => console.error('Coletas:', e.message));
   retomarTranscricoes().catch((e) => console.error('Transcrição:', e.message));
 }

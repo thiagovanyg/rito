@@ -18,6 +18,8 @@ export const falso = {
   eco: 'antes',           // o Baileys devolve o envio próprio como 'append': 'antes' ou 'depois' de sendMessage responder, ou 'nao'
   falhaAoEnviar: null,    // Error: o próximo sendMessage falha
   telefoneDoLid: {},      // '...@lid' → '55...@s.whatsapp.net'
+  fotos: new Map(),       // jid → endereço da foto de perfil, ou Error (sem foto, escondida, falha); sem nada: undefined
+  fotosPedidas: [],       // { pasta, jid }, na ordem
 
   // Vários celulares (testes/wa-varias-sessoes.test.js). Ligado: cada conexão usa a PASTA dela. Com creds.json (inventado) ela
   // abre no telefone guardado ali; sem ele, pede QR até o teste chamar sock.ler(telefone).
@@ -65,6 +67,12 @@ export function makeWASocket({ auth } = {}) {
       return m;
     },
     async updateMediaMessage(m) { return m; },
+    async profilePictureUrl(jid) {
+      falso.fotosPedidas.push({ pasta: sock.pasta ?? null, jid });
+      const f = falso.fotos.get(jid);
+      if (f instanceof Error) throw f;
+      return f;
+    },
     async logout() { sock.saiu = (sock.saiu || 0) + 1; },
     end() { if (sock.encerrado && falso.varios) return; sock.encerrado = true; sock.guardados = []; ev.emit('connection.update', { connection: 'close' }); },
   };

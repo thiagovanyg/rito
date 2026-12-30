@@ -17,6 +17,7 @@ import { numeroPessoal } from './wa-pessoal.js';
 import { excluiDoEscritorio } from './rotas-lixeira.js';
 import { comCargo, conversaNoAlcance, esperandoPorNumero } from './cargos.js';
 import { buscarConversas, termoDaBusca } from './wa-busca.js';
+import { fotosLigadas } from './wa-fotos.js';
 import { situacaoDaTranscricao, salvarConfigTranscricao, repetirTranscricao } from './wa-transcricao.js';
 
 const MAX_FIXADAS = 10;
@@ -65,7 +66,7 @@ async function linhasDaLista(u, quais, primeiro) {
     // depois de escolhidas as conversas, a última mensagem de cada uma numa busca só (LATERAL), em vez de três subconsultas
     // por linha sobre todas as conversas. Fixadas por quem pede ficam no alto.
     `WITH recentes AS (${quais})
-       SELECT c.id, fx.conversa_id IS NOT NULL AS fixada, c.jid, c.canal, c.numero, c.nome, c.cliente_id, cl.nome AS cliente_nome, cl.whatsapp_autorizado, c.lead_id,
+       SELECT c.id, fx.conversa_id IS NOT NULL AS fixada, (SELECT fo.versao FROM wa_fotos fo WHERE fo.conversa_id = c.id AND fo.foto IS NOT NULL) AS foto_versao, c.jid, c.canal, c.numero, c.nome, c.cliente_id, cl.nome AS cliente_nome, cl.whatsapp_autorizado, c.lead_id,
           c.ia_pausada, c.com_assistente, c.aguardando_equipe_desde, c.ultima_entrada_em, c.ultima_saida_em,
           c.status, c.resolvida_em, c.setor_id, s.nome AS setor_nome, s.cor AS setor_cor,
           c.responsavel_id, resp.nome AS responsavel_nome, c.nao_lidas,
@@ -88,6 +89,7 @@ async function linhasDaLista(u, quais, primeiro) {
   );
   return lista.map(({ ultimo_erro: erro, ultima_direcao_valida: direcao, ...c }) => ({
     ...c,
+    foto_versao: fotosLigadas() ? c.foto_versao : null,
     ultima_mensagem: ultimaMensagemVisivel(c, u),
     vez: direcao === 'entrada' ? 'escritorio' : direcao === 'saida' ? 'cliente' : null,
     ultima_falha: c.ultima_direcao === 'saida' ? falhaDaUltima(erro) : null,
@@ -221,6 +223,13 @@ export async function rotasAtendimentoWhatsapp(req, caminho, corpo, u, params) {
     }];
   }
 
+  // a foto do contato: a lista só leva o número da versão; a imagem vem por aqui. Não marca a conversa como lida.
+  if ((r = caminho.match(/^\/api\/whatsapp\/inbox\/(\d+)\/foto$/)) && m === 'GET') {
+    const f = fotosLigadas() ? await linha('SELECT foto, mime FROM wa_fotos WHERE conversa_id = $1 AND foto IS NOT NULL', [Number(r[1])]) : null;
+    if (!f) falha(404, 'Sem foto.');
+    return [200, { __binario: f.foto, contentType: f.mime, filename: 'foto', inline: true }];
+  }
+
   // fixar é de cada pessoa: não muda a conversa, não conta para os outros e não vai para a auditoria
   if ((r = caminho.match(/^\/api\/whatsapp\/inbox\/(\d+)\/fixar$/)) && m === 'PUT') {
     const id = Number(r[1]);
@@ -262,6 +271,7 @@ export async function rotasAtendimentoWhatsapp(req, caminho, corpo, u, params) {
       await query('UPDATE wa_conversas SET nao_lidas = 0 WHERE id = $1', [id]);
       c.nao_lidas = 0;
     }
+    c.foto_versao = fotosLigadas() ? (await linha('SELECT versao FROM wa_fotos WHERE conversa_id = $1 AND foto IS NOT NULL', [id]))?.versao ?? null : null;
     const msgs = await linhas(
       `SELECT w.*, us.nome AS usuario_nome,
          CASE WHEN md.id IS NOT NULL THEN json_build_object('id', md.id, 'tipo', md.tipo, 'mime', md.mime, 'nome', md.nome, 'tamanho', md.tamanho, 'voz', md.voz,

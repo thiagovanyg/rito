@@ -166,6 +166,7 @@ export async function rotasLgpd(req, caminho, corpo, u) {
         await query(`UPDATE wa_notas_internas SET texto = '[anonimizado LGPD]' WHERE conversa_id = ANY($1::int[])`, [convIds]);
         // fotos, áudios e documentos trocados na conversa: as linhas saem aqui; os arquivos, depois do commit
         midiasApagadas = (await linhas('DELETE FROM wa_midias WHERE conversa_id = ANY($1::int[]) RETURNING caminho', [convIds])).map((x) => x.caminho);
+        await query('DELETE FROM wa_fotos WHERE conversa_id = ANY($1::int[])', [convIds]); // a foto de perfil também é dado dele
       }
       // códigos das conversas dele já apagadas
       await comoRotina(() => query('DELETE FROM wa_conversas_apagadas WHERE lead_id IN (SELECT id FROM leads WHERE cliente_id = $1 OR nome = $2)', [id, novoNome]));

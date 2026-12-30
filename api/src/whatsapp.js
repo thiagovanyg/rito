@@ -129,6 +129,9 @@ function soltar(c) {
 let aoReceber = async () => {};
 let aoEscreverNoCelular = async () => {};
 let aoEditar = async () => {}; // (contaId, { jid, numero, waId, doCelular, texto, quando }, { numeroId }): alguém editou uma mensagem no WhatsApp
+// foto de perfil de um contato mudou (src/wa-fotos.js): (contaId, numeroId, jid)
+let aoMudarFoto = () => {};
+export const definirAoMudarFoto = (fn) => { aoMudarFoto = fn; };
 export function definirAoReceber(receber, doCelular, editada) {
   aoReceber = receber;
   if (doCelular) aoEscreverNoCelular = doCelular;
@@ -564,6 +567,9 @@ async function abrir(c, vez, conferido) {
       }
     });
   });
+  ouvir('contacts.update', (lista) => quandoLiberada(() => {
+    for (const x of lista || []) if (x?.id && x.imgUrl !== undefined) aoMudarFoto(c.contaId, c.numeroId, x.id);
+  }));
   ouvir('messages.update', (lista) => quandoLiberada(() => {
     for (const m of lista || []) {
       try { tratarEdicao(c, sock, m); } catch (e) { console.error('WhatsApp (mensagem editada):', e.message); }
@@ -783,6 +789,16 @@ export function resumoDoNumero(contaId, numeroId) {
   const { situacao, erro } = estado(contaId, numeroId);
   return { situacao, conectado: situacao === 'conectado', erro };
 }
+// ---------- foto de perfil dos contatos (src/wa-fotos.js) ----------
+/** Conexões por QR abertas agora. O simulador não tem socket e não entra. */
+export const conexoesDeQrConectadas = () => [...conexoes.values()].filter((c) => c.situacao === 'conectado' && c.sock).map(({ contaId, numeroId }) => ({ contaId, numeroId }));
+/** O endereço da foto, sempre pela conexão DAQUELE número. null: conexão fechada. url vazia: o contato não tem foto. */
+export async function enderecoDaFoto(contaId, numeroId, jid) {
+  const c = estado(contaId, numeroId);
+  if (c.situacao !== 'conectado' || !c.sock) return null;
+  return { url: await c.sock.profilePictureUrl(jid, 'preview', 10000) };
+}
+
 /** Clique em conectar. Com a sessão salva, religa sem QR; sem ela, devolve o QR (ou "conectando": a tela consulta de novo). */
 export async function conectarNumero(contaId, numeroId, usuario) {
   const c = estado(contaId, numeroId);
