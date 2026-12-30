@@ -164,16 +164,20 @@ export function agendarTranscricao(contaId, midiaId, fetchFn = fetch) {
 }
 
 // ---------- chegada do áudio/vídeo do contato ----------
-/** Guarda o áudio ou vídeo recebido, liga à mensagem e (áudio) agenda a transcrição. Devolve a mídia ou null. Falha aqui nunca derruba o atendimento. */
-export async function guardarMidiaDoContato(contaId, conv, mensagemId, anexo, { fetchFn } = {}) {
+/**
+ * Guarda o áudio ou vídeo recebido, liga à mensagem e (áudio) agenda a transcrição. Devolve a mídia ou null. Falha aqui nunca derruba o atendimento.
+ * doCelular: foi a EQUIPE que mandou, pelo celular: guarda do mesmo jeito, mas não transcreve (nada vai à OpenAI).
+ */
+export async function guardarMidiaDoContato(contaId, conv, mensagemId, anexo, { fetchFn, doCelular = false, transcrever = !doCelular } = {}) {
   let m;
   try { m = prepararMidia(anexo.buf, anexo.nome || 'arquivo'); } catch (e) { console.error('WhatsApp (mídia recebida):', e.message); return null; }
   if (!['audio', 'video'].includes(m.tipo)) return null;
-  // no máximo 60 áudios/vídeos por conversa por dia (estranho mandando sem parar não enche o disco nem a conta da OpenAI)
-  if ((await linha(`SELECT count(*)::int AS n FROM wa_midias WHERE conversa_id = $1 AND criado_por IS NULL AND tipo IN ('audio','video') AND criado_em > now() - interval '1 day'`, [conv.id])).n >= 60) return null;
+  // no máximo 60 áudios/vídeos por conversa, por lado e por dia (estranho mandando sem parar não enche o disco nem a conta da OpenAI)
+  if ((await linha(`SELECT count(*)::int AS n FROM wa_mensagens w JOIN wa_midias md ON md.id = w.midia_id WHERE w.conversa_id = $1 AND w.direcao = $2
+    AND md.criado_por IS NULL AND md.tipo IN ('audio','video') AND md.criado_em > now() - interval '1 day'`, [conv.id, doCelular ? 'saida' : 'entrada'])).n >= 60) return null;
   const { sha256, caminho } = await gravarArquivo(contaId, m.buf, m.ext);
   let situacao = null; let aviso = null;
-  if (m.tipo === 'audio') {
+  if (m.tipo === 'audio' && transcrever) {
     const s = await situacaoDaTranscricao();
     situacao = s.pronta ? 'pendente' : 'indisponivel'; aviso = s.pronta ? null : s.motivo;
   }

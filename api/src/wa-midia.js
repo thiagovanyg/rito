@@ -218,19 +218,21 @@ export function webmParaOgg(buf) {
   return Buffer.concat(paginas);
 }
 
-// Prepara o arquivo enviado pela equipe: confere o tipo e o limite, converte WebM→OGG. Lança { status, message }.
-export function prepararMidia(buf, nome) {
+// Prepara o arquivo: confere o tipo e o limite, converte WebM→OGG. Lança { status, message }.
+// recebida: passou pelo WhatsApp (não vamos enviar): foto em boa qualidade ou escaneada passa de 5 MB, vale o teto geral.
+export function prepararMidia(buf, nome, { recebida = false } = {}) {
   const erro = (status, message) => Object.assign(new Error(message), { status });
   let d = detectar(buf, nome);
   if (!d) throw erro(400, 'Tipo de arquivo não aceito. Envie imagem (JPG, PNG, WEBP), áudio (OGG, MP3, M4A), vídeo (MP4) ou documento (PDF, DOCX, XLSX, PPTX, TXT, CSV).');
+  const LIMITE = recebida ? 16 * MB : LIMITES[d.tipo];
   // o limite vale ANTES da conversão (WebM grande não chega a ser convertido)
-  if (buf.length > LIMITES[d.tipo]) throw erro(413, `Arquivo grande demais: ${d.tipo} vai até ${LIMITES[d.tipo] / MB} MB.`);
+  if (buf.length > LIMITE) throw erro(413, `Arquivo grande demais: ${d.tipo} vai até ${LIMITE / MB} MB.`);
   if (d.mime === 'audio/webm') {
     const ogg = webmParaOgg(buf);
     if (!ogg) throw erro(400, 'Áudio do navegador em formato não suportado (precisa ser Opus).');
     buf = ogg;
     d = { tipo: 'audio', mime: 'audio/ogg; codecs=opus', ext: 'ogg' };
   }
-  if (buf.length > LIMITES[d.tipo]) throw erro(413, `Arquivo grande demais: ${d.tipo} vai até ${LIMITES[d.tipo] / MB} MB.`);
+  if (buf.length > LIMITE) throw erro(413, `Arquivo grande demais: ${d.tipo} vai até ${LIMITE / MB} MB.`);
   return { buf, ...d, nome: nomeSeguro(nome, d.ext) };
 }
