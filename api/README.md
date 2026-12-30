@@ -346,7 +346,9 @@ linha do tempo, prazos, o que pede atenção) com o que cada ato significa e a l
     nasce quando ele responder). O que o próprio Rito enviou não se repete: o id é escolhido antes do envio.
   - **Fotos, vídeos, áudios e documentos**, dos dois lados, ficam em `WA_MIDIA_PASTA`, com ou sem Google Drive (a fila de
     classificação do Drive continua à parte, com 20 arquivos por dia por conversa, só do contato). Limites: 16 MB por
-    arquivo e, por conversa, de cada lado, 100 fotos e documentos (até 300 MB) e 60 áudios e vídeos em 24 h; os tipos aceitos são os mesmos do envio. Passou do
+    arquivo e, por conversa, de cada lado, 100 fotos e documentos (até 300 MB) e 60 áudios e vídeos em 24 h; além dos tipos
+    do envio, aceita ZIP, RAR, 7Z, DOC, XLS, PPT, MSG, RTF, ODT/ODS/ODP, XML, JSON, EML, ICS, VCF, OFX, P7S, GIF, HEIC, TIFF,
+    WAV e vídeo WebM, AVI, MKV, WMV e MPEG (o que o navegador não abre fica para baixar; executável, HTML e SVG não). Passou do
     limite, tipo não aceito ou falhou o download: a mensagem fica, sem o arquivo. Foto de visualização única não é guardada.
     Áudio da equipe pelo celular é guardado, sem transcrição. **Esta pasta não entra no `npm run backup`.**
   - Continuam de fora: grupos, status, canais, listas de transmissão e a conversa do número consigo mesmo. Edição, reação e

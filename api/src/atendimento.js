@@ -496,7 +496,10 @@ async function guardarAnexo(contaId, conv, mensagemId, anexo, { doCelular = fals
   const { prepararMidia } = await import('./wa-midia.js');
   const { guardarMidiaDoContato } = await import('./wa-transcricao.js');
   // chegou como áudio ou vídeo do WhatsApp
-  if (['audio', 'video'].includes(anexo.tipo)) return guardarMidiaDoContato(contaId, conv, mensagemId, anexo, { fetchFn, doCelular });
+  if (['audio', 'video'].includes(anexo.tipo)) {
+    const md = await guardarMidiaDoContato(contaId, conv, mensagemId, anexo, { fetchFn, doCelular });
+    if (md || numeroPessoal) return md; // formato que não toca no navegador: segue abaixo, como documento para baixar
+  }
   const { estaConectado, lerConfigGoogle, registrarDocumentoRecebido } = await import('./google.js');
   const card = await linha(`SELECT id, cliente_id FROM cards WHERE NOT arquivado AND (conversa_id = $1 OR ($2::int IS NOT NULL AND lead_id = $2)) ORDER BY id DESC LIMIT 1`, [conv.id, conv.lead_id ?? null]);
   const hoje = await linha(`SELECT count(*)::int AS n, coalesce(sum(md.tamanho), 0)::bigint AS bytes FROM wa_mensagens m JOIN wa_midias md ON md.id = m.midia_id

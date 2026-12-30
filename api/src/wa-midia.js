@@ -6,6 +6,7 @@
 //   audio     OGG/Opus (voz), MP3, M4A/AAC, AMR; WebM/Opus do navegador vira OGG/Opus aqui   até 16 MB
 //   video     MP4, 3GP                                 até 16 MB
 //   documento PDF, DOCX, XLSX, PPTX, TXT, CSV            até 16 MB
+// Arquivo que PASSOU pelo WhatsApp (recebido, ou enviado pela equipe no celular) aceita mais tipos, até 16 MB: detectarRecebida.
 // Nada de HTML, SVG ou executável: o arquivo é servido de volta só para a equipe logada, com nosniff.
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
@@ -52,6 +53,39 @@ export function detectar(buf, nome = '') {
     return { tipo: 'documento', mime: ext === 'csv' ? 'text/csv; charset=utf-8' : 'text/plain; charset=utf-8', ext };
   }
   return null;
+}
+
+// Tipos a mais para o que passou pelo WhatsApp (nada disto é aceito no envio pelo painel). O que o navegador não abre (AVI,
+// MKV, WMV, HEIC, TIFF...) entra como 'documento': a equipe baixa, em vez de ver um player quebrado. Compactado não é aberto aqui.
+const RECEBIDOS_ZIP = { odt: 'application/vnd.oasis.opendocument.text', ods: 'application/vnd.oasis.opendocument.spreadsheet', odp: 'application/vnd.oasis.opendocument.presentation' };
+const RECEBIDOS_OLE = { doc: 'application/msword', xls: 'application/vnd.ms-excel', ppt: 'application/vnd.ms-powerpoint', msg: 'application/vnd.ms-outlook' };
+const RECEBIDOS_TEXTO = { xml: 'application/xml', json: 'application/json', eml: 'message/rfc822', ics: 'text/calendar', vcf: 'text/vcard', ofx: 'application/x-ofx' };
+function detectarRecebida(buf, nome) {
+  if (!buf?.length) return null;
+  const ext = extensao(nome);
+  const doc = (mime, e) => ({ tipo: 'documento', mime, ext: e });
+  if (comeca(buf, [0x50, 0x4b, 0x03, 0x04])) {
+    if (RECEBIDOS_ZIP[ext]) return doc(RECEBIDOS_ZIP[ext], ext);
+    return ['zip', ''].includes(ext) ? doc('application/zip', 'zip') : detectar(buf, nome); // .jar, .apk, .docm... continuam de fora
+  }
+  if (ascii(buf, 0, 6) === 'Rar!\x1a\x07') return doc('application/vnd.rar', 'rar');
+  if (comeca(buf, [0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c])) return doc('application/x-7z-compressed', '7z');
+  if (comeca(buf, [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])) return RECEBIDOS_OLE[ext] ? doc(RECEBIDOS_OLE[ext], ext) : null; // .msi tem o mesmo começo
+  if (ascii(buf, 0, 5) === '{\\rtf') return doc('application/rtf', 'rtf');
+  if (ext === 'p7s' && buf[0] === 0x30) return doc('application/pkcs7-signature', 'p7s'); // documento com assinatura digital
+  if (/^GIF8[79]a/.test(ascii(buf, 0, 6))) return { tipo: 'imagem', mime: 'image/gif', ext: 'gif' };
+  if (comeca(buf, [0x49, 0x49, 0x2a, 0x00]) || comeca(buf, [0x4d, 0x4d, 0x00, 0x2a])) return doc('image/tiff', 'tif');
+  if (ascii(buf, 4, 8) === 'ftyp' && /^(heic|heix|hevc|hevx|heim|heis|mif1|msf1)/.test(ascii(buf, 8, 12))) return doc('image/heic', 'heic'); // foto do iPhone
+  if (ascii(buf, 0, 4) === 'RIFF' && ascii(buf, 8, 12) === 'WAVE') return { tipo: 'audio', mime: 'audio/wav', ext: 'wav' };
+  if (ascii(buf, 0, 4) === 'RIFF' && ascii(buf, 8, 12) === 'AVI ') return doc('video/x-msvideo', 'avi');
+  if (comeca(buf, [0x30, 0x26, 0xb2, 0x75, 0x8e, 0x66, 0xcf, 0x11])) return ext === 'wma' ? doc('audio/x-ms-wma', 'wma') : doc('video/x-ms-wmv', 'wmv');
+  if (comeca(buf, [0x00, 0x00, 0x01, 0xba]) || comeca(buf, [0x00, 0x00, 0x01, 0xb3])) return doc('video/mpeg', 'mpg');
+  if (comeca(buf, [0x1a, 0x45, 0xdf, 0xa3])) {
+    if (ascii(buf, 0, 64).includes('matroska')) return doc('video/x-matroska', 'mkv');
+    if (/V_VP8|V_VP9|V_AV1/.test(ascii(buf, 0, 65536))) return { tipo: 'video', mime: 'video/webm', ext: 'webm' };
+  }
+  if (RECEBIDOS_TEXTO[ext] && !buf.subarray(0, 8192).includes(0)) return doc(RECEBIDOS_TEXTO[ext], ext);
+  return detectar(buf, nome);
 }
 
 // nome de arquivo seguro para guardar e mandar ao WhatsApp (sem caminho nem caractere de controle)
@@ -219,10 +253,10 @@ export function webmParaOgg(buf) {
 }
 
 // Prepara o arquivo: confere o tipo e o limite, converte WebM→OGG. Lança { status, message }.
-// recebida: passou pelo WhatsApp (não vamos enviar): foto em boa qualidade ou escaneada passa de 5 MB, vale o teto geral.
+// recebida: passou pelo WhatsApp (não vamos enviar): aceita mais tipos, e foto em boa qualidade ou escaneada passa de 5 MB: vale o teto geral.
 export function prepararMidia(buf, nome, { recebida = false } = {}) {
   const erro = (status, message) => Object.assign(new Error(message), { status });
-  let d = detectar(buf, nome);
+  let d = recebida ? detectarRecebida(buf, nome) : detectar(buf, nome);
   if (!d) throw erro(400, 'Tipo de arquivo não aceito. Envie imagem (JPG, PNG, WEBP), áudio (OGG, MP3, M4A), vídeo (MP4) ou documento (PDF, DOCX, XLSX, PPTX, TXT, CSV).');
   const LIMITE = recebida ? 16 * MB : LIMITES[d.tipo];
   // o limite vale ANTES da conversão (WebM grande não chega a ser convertido)

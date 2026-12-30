@@ -170,7 +170,7 @@ export function agendarTranscricao(contaId, midiaId, fetchFn = fetch) {
  */
 export async function guardarMidiaDoContato(contaId, conv, mensagemId, anexo, { fetchFn, doCelular = false, transcrever = !doCelular } = {}) {
   let m;
-  try { m = prepararMidia(anexo.buf, anexo.nome || 'arquivo'); } catch (e) { console.error('WhatsApp (mídia recebida):', e.message); return null; }
+  try { m = prepararMidia(anexo.buf, anexo.nome || 'arquivo', { recebida: true }); } catch (e) { console.error('WhatsApp (mídia recebida):', e.message); return null; }
   if (!['audio', 'video'].includes(m.tipo)) return null;
   // no máximo 60 áudios/vídeos por conversa, por lado e por dia (estranho mandando sem parar não enche o disco nem a conta da OpenAI)
   if ((await linha(`SELECT count(*)::int AS n FROM wa_mensagens w JOIN wa_midias md ON md.id = w.midia_id WHERE w.conversa_id = $1 AND w.direcao = $2

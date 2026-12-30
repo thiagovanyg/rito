@@ -29,7 +29,7 @@ const OGG = Buffer.concat([Buffer.from('OggS'), Buffer.alloc(200, 1)]);
 
 function sessao() {
   let cookie = null;
-  return async (metodo, caminho, corpo) => {
+  return Object.assign(async (metodo, caminho, corpo) => {
     const res = await fetch(`${base}${caminho}`, { method: metodo,
       headers: { ...(metodo !== 'GET' ? { 'Content-Type': 'application/json' } : {}), ...(cookie ? { Cookie: cookie } : {}) },
       body: corpo !== undefined ? JSON.stringify(corpo) : undefined });
@@ -37,7 +37,7 @@ function sessao() {
     if (sc) cookie = sc.split(';')[0];
     const tipo = res.headers.get('content-type') || '';
     return { status: res.status, corpo: tipo.includes('json') ? await res.json().catch(() => null) : Buffer.from(await res.arrayBuffer()) };
-  };
+  }, { cookie: () => cookie });
 }
 const A = sessao(); const B = sessao();
 const ctx = {};
@@ -425,6 +425,37 @@ test('arquivo grande, com erro ou de visualização única: a mensagem fica, sem
   assert.equal((await midia(maior5.key.id)).tipo, 'imagem', 'foto recebida acima de 5 MB é guardada');
   await respiro();
   for (const m of [grande, unica, falha, exe]) assert.equal((await gravada(m.key.id)).midia_id, null);
+});
+
+test('zip, doc antigo, foto do iPhone e outros vídeos são guardados; o que o navegador não abre fica para baixar', async () => {
+  const fone = novoFone(); const b = (...x) => Buffer.concat([...x.map((y) => Buffer.from(y)), Buffer.alloc(300, 1)]);
+  const OLE = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]; const ZIP = [0x50, 0x4b, 3, 4]; const EBML = [0x1a, 0x45, 0xdf, 0xa3];
+  const aceitos = [
+    ['provas.zip', b(ZIP), 'documento', 'application/zip'], ['contrato antigo.doc', b(OLE), 'documento', 'application/msword'],
+    ['planilha.xls', b(OLE), 'documento', 'application/vnd.ms-excel'], ['fotos.rar', b('Rar!\x1a\x07\x00'), 'documento', 'application/vnd.rar'],
+    ['modelo.odt', b(ZIP), 'documento', 'application/vnd.oasis.opendocument.text'], ['IMG_1.HEIC', b([0, 0, 0, 24], 'ftypheic'), 'documento', 'image/heic'],
+    ['nota.xml', Buffer.from('<?xml version="1.0"?><nfe/>'), 'documento', 'application/xml'], ['camera.avi', b('RIFF', [1, 1, 1, 1], 'AVI '), 'documento', 'video/x-msvideo'],
+    ['tela.mkv', b(EBML, 'matroska V_VP9'), 'documento', 'video/x-matroska'], ['tela.webm', b(EBML, 'webm V_VP9'), 'video', 'video/webm'],
+    ['iphone.mov', b([0, 0, 0, 20], 'ftypqt  '), 'video', 'video/mp4'], ['gravacao.wav', b('RIFF', [1, 1, 1, 1], 'WAVE'), 'audio', 'audio/wav'],
+  ].map(([nome, buf, tipo, mime]) => ({ nome, tipo, mime, m: comArquivo(msg({ fone, message: { documentMessage: { fileName: nome } } }), buf) }));
+  const recusados = [['instalar.msi', b(OLE)], ['app.apk', b(ZIP)], ['macro.docm', b(ZIP)], ['pagina.html', Buffer.from('<html></html>')], ['figura.svg', Buffer.from('<svg/>')], ['programa.exe', b('MZ')]]
+    .map(([nome, buf]) => comArquivo(msg({ fone, message: { documentMessage: { fileName: nome } } }), buf));
+  const video = comArquivo(msg({ fone, message: { videoMessage: {} } }), b('RIFF', [1, 1, 1, 1], 'AVI ')); // chegou como vídeo, em formato que não toca
+  chegar([...aceitos.map((a) => a.m), ...recusados, video]);
+  for (const a of aceitos) {
+    const md = await midia(a.m.key.id);
+    assert.deepEqual([md.tipo, md.mime], [a.tipo, a.mime], a.nome);
+    if (a.nome !== 'iphone.mov') assert.equal(md.nome, a.nome);
+  }
+  assert.equal((await midia(video.key.id)).tipo, 'documento');
+  await respiro();
+  for (const m of recusados) assert.equal((await gravada(m.key.id)).midia_id, null, m.message.documentMessage.fileName);
+  const zip = await midia(aceitos[0].m.key.id);
+  const r = await fetch(`${base}/api/whatsapp/midias/${zip.id}`, { headers: { Cookie: A.cookie() } });
+  assert.match(r.headers.get('content-disposition'), /^attachment/); assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
+  // pelo painel, a lista de envio continua a mesma
+  const c = await conversa(fone);
+  assert.equal((await A('POST', `/api/whatsapp/conversas/${c.id}/midia`, { arquivo_base64: b(ZIP).toString('base64'), nome: 'a.zip' })).status, 400);
 });
 
 test('limite de arquivos por dia: o contato que passa dele não enche o disco, e a equipe não é afetada', async () => {
