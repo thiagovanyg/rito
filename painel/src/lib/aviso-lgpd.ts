@@ -1,0 +1,2 @@
+/** Aviso fixo na exportação de dados do cliente (LGPD): é o mesmo para todo cliente, de propósito, e não entra no arquivo. */
+export const AVISO_EXPORTACAO = 'A exportação não inclui conversas de WhatsApp em números pessoais da equipe nem as que estão na lixeira. Este aviso é igual para todos os clientes: pode haver ou não conversas assim. Se o pedido do titular abranger tudo, pergunte à equipe e confira a lixeira antes de responder.';

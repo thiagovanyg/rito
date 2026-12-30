@@ -29,6 +29,8 @@ import { ListaAfazeres } from '../components/afazeres/Lista';
 import {
  Avatar, Busca, Campo, Chips, dataBr, FalhaAoCarregar, Grupo, Kpi, Modal, Pagina, Pilula, reais, Tabela, Topo, Vazio, type Coluna,
   Recorte, Blocos, Osso } from '../ui/kit';
+import { confirmar as perguntarConfirmar } from '../ui/perguntas';
+import { AVISO_EXPORTACAO } from '../lib/aviso-lgpd';
 
 interface Props {
   sessao: SessaoRito;
@@ -367,6 +369,8 @@ function PaginaDoCliente({ id, sessao, onVoltar, onEditar, onAbrirCaso, recarreg
     } catch (e) { setErro(erroMsg(e, 'Não foi possível alterar a situação.')); }
   }
   async function exportar() {
+    // o mesmo aviso para todo cliente; não vai dentro do arquivo
+    if (!await perguntarConfirmar({ titulo: 'Exportar os dados deste cliente?', texto: AVISO_EXPORTACAO, botao: 'Exportar', cancelar: 'Cancelar' })) return;
     try {
       const dados = await lgpdApi.exportarCliente(c.id);
       const url = URL.createObjectURL(new Blob([JSON.stringify(dados, null, 2)], { type: 'application/json' }));

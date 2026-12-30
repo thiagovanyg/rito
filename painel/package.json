@@ -10,7 +10,7 @@
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc --noEmit",
-    "test": "node --test src/lib/semaforo.test.ts src/lib/fluxos.test.ts src/lib/menu.test.ts src/lib/quadros.test.ts src/lib/quadros-cartao.test.ts src/lib/icones-quadro.test.ts src/lib/afazeres.test.ts src/lib/agenda-prazos.test.ts src/lib/format.test.ts src/lib/endereco.test.ts src/lib/publicacoes-dias.test.ts src/lib/combina-processo.test.ts src/lib/busca.test.ts src/lib/parcelas.test.ts src/lib/porConversa.test.ts src/lib/recorte-prazos.test.ts src/lib/auditoria.test.ts src/lib/altura.test.ts src/lib/despesas.test.ts src/lib/listas-documentos.test.ts src/lib/resumo-caso.test.ts src/lib/lixeira.test.ts",
+    "test": "node --test src/lib/semaforo.test.ts src/lib/fluxos.test.ts src/lib/menu.test.ts src/lib/quadros.test.ts src/lib/quadros-cartao.test.ts src/lib/icones-quadro.test.ts src/lib/afazeres.test.ts src/lib/agenda-prazos.test.ts src/lib/format.test.ts src/lib/endereco.test.ts src/lib/publicacoes-dias.test.ts src/lib/combina-processo.test.ts src/lib/busca.test.ts src/lib/parcelas.test.ts src/lib/porConversa.test.ts src/lib/recorte-prazos.test.ts src/lib/auditoria.test.ts src/lib/altura.test.ts src/lib/despesas.test.ts src/lib/listas-documentos.test.ts src/lib/resumo-caso.test.ts src/lib/lixeira.test.ts src/lib/aviso-lgpd.test.ts",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview"
   },

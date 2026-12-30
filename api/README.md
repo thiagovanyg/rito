@@ -299,8 +299,10 @@ linha do tempo, prazos, o que pede atenção) com o que cada ato significa e a l
     - Virar cartão é escolha da pessoa. A equipe vê o cartão, não a conversa; os documentos que chegam **depois** disso entram na
       fila do Drive, que só a pessoa confirma (ou vão sozinhos, se o dono ligou o envio automático).
     - Auditoria: registra o que a pessoa fez, sem nome nem telefone do contato.
-    - LGPD: a exportação do titular não inclui nem menciona essas conversas (**decisão do escritório em aberto**), e a anonimização
-      não alcança as de outras pessoas. Os cartões ligados a elas entram, porque são do escritório.
+    - LGPD: a exportação do titular não inclui essas conversas. Quem gera a exportação lê antes um **aviso fixo, igual para todo
+      cliente**, de que pode haver conversas em números pessoais e na lixeira, sem dizer se há nem de quem; o aviso não entra no
+      arquivo (`painel/src/lib/aviso-lgpd.ts`). A anonimização alcança a lixeira do escritório, mas não
+      as conversas de outras pessoas. Os cartões ligados a elas entram, porque são do escritório.
     - A cópia de segurança (`npm run backup`) inclui essas conversas, cifradas, como tudo: quem tem o servidor e a chave as abre.
   - Número não é apagado, é **desativado**: o banco recusa apagar um número com conversas.
   - **Excluir conversa** (migração 837, `src/wa-lixeira.js`, `src/rotas-lixeira.js`): tira do Rito, **nunca do celular** (o código

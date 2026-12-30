@@ -492,6 +492,18 @@ test('saída da pessoa: número pessoal desligado e conversas na lixeira dela, c
   assert.equal(await excluida(ctx.doRui), null);
 });
 
+test('LGPD: a exportação não traz a conversa da lixeira; a anonimização alcança a que ainda está lá', async () => {
+  const c = await semCartao('5592981110013', { texto: 'segredo do titular' });
+  await excluir(ANA, [c.id]);
+  const pacote = await ok(ANA, 'GET', `/api/clientes/${c.cliente_id}/exportar`);
+  assert.deepEqual(pacote.conversas_whatsapp, []);
+  assert.ok(!('aviso' in pacote), 'o aviso é da tela, não do arquivo');
+  await ok(ANA, 'POST', `/api/clientes/${c.cliente_id}/anonimizar`, { confirmar: true });
+  assert.ok(await excluida(c.id));
+  assert.equal(await quantos(`wa_mensagens WHERE conversa_id = $1 AND texto LIKE '%segredo%'`, [c.id]), 0);
+  assert.doesNotMatch(JSON.stringify(await um('SELECT * FROM wa_conversas WHERE id = $1', [c.id])), /81110013/);
+});
+
 test('automação não escreve para conversa na lixeira, e a exclusão não conhece nenhuma função de envio', async () => {
   for (const f of ['wa-lixeira.js', 'wa-historico.js', 'rotas-lixeira.js']) {
     const codigo = fs.readFileSync(path.join(SRC, f), 'utf8').replace(/^\s*(\/\/|\*|\/\*).*$/gm, '');
