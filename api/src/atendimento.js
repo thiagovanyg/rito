@@ -35,7 +35,7 @@
 import { comConta, comLixeira, linha, linhas, query, transacao } from './db.js';
 import { enviarTexto, enviarMidia, editarTexto, editaMensagens, jidDoTelefone, soDigitos, status as statusWhatsapp } from './whatsapp.js';
 import { gravarArquivo } from './wa-midia.js';
-import { ehPrincipal, garantirPrincipal, idPrincipal } from './wa-principal.js';
+import { garantirPrincipal, idPrincipal } from './wa-principal.js';
 import { falha } from './http.js';
 import { exigirPessoaDoNumero, naoPessoal, numeroPessoal } from './wa-pessoal.js';
 import { lerConfig, tratarRespostaLembrete, processosConsultaveis, agendaDoCliente, foraDoExpediente, expedienteTexto, preencher, textoSaudacao, definirEnvio } from './secretaria.js';
@@ -552,10 +552,10 @@ export async function registrarEdicao(contaId, { jid, numero = null, waId, doCel
 }
 
 // O que a tela precisa para oferecer "Editar": até quando, e o texto sem a assinatura. null = não dá para editar.
-// só na Organização conectada por QR Code (Instagram não tem número; os outros números não usam QR)
+// só em número conectado por QR Code: a Organização ou o pessoal (Instagram não tem número)
 export async function edicaoPossivel(contaId, conv, u) {
-  if (!(await ehPrincipal(conv.numero_id))) return () => null;
-  const conexao = await editaMensagens(contaId).catch(() => false);
+  if (!conv.numero_id) return () => null;
+  const conexao = await editaMensagens(contaId, conv.numero_id).catch(() => false);
   const assinatura = await assinaturaDe(u.id);
   return (m) => {
     const ate = new Date(m.criado_em).getTime() + EDITAR_ATE_MS;
@@ -571,13 +571,13 @@ export async function editarDaEquipe(contaId, conversaId, mensagemId, texto, u) 
   if (m.direcao !== 'saida' || m.autor !== 'equipe' || m.usuario_id !== u.id) falha(403, 'Só quem escreveu a mensagem pelo Rito pode editá-la aqui.');
   if (m.midia_id) falha(409, 'Só mensagens de texto podem ser editadas.');
   if (m.erro) falha(409, 'Esta mensagem não foi enviada: não há o que editar.');
-  if (!(await ehPrincipal(conv.numero_id))) falha(409, 'Só dá para editar mensagens no número conectado por QR Code.');
+  if (!conv.numero_id || !(await editaMensagens(contaId, conv.numero_id))) falha(409, 'Só dá para editar mensagens no número conectado por QR Code.');
   if (new Date(m.criado_em).getTime() + EDITAR_ATE_MS <= Date.now()) falha(409, 'O prazo do WhatsApp para editar (15 minutos) já passou. Mande uma nova mensagem com a correção.');
   // mantém a assinatura como saiu: com o nome, se tinha
   const assinatura = await assinaturaDe(u.id);
   const novo = assinatura && m.texto.startsWith(assinatura) && !texto.startsWith(assinatura) ? assinatura + texto : texto;
   if (novo === m.texto) return { mensagem: m, mudou: false };
-  try { await editarTexto(contaId, conv.jid, m.wa_id, novo); } catch (e) { falha(e.status || 502, e.status ? e.message : 'O WhatsApp não confirmou a edição. Confira no celular antes de tentar de novo.'); }
+  try { await editarTexto(contaId, conv.jid, m.wa_id, novo, { numeroId: conv.numero_id }); } catch (e) { falha(e.status || 502, e.status ? e.message : 'O WhatsApp não confirmou a edição. Confira no celular antes de tentar de novo.'); }
   const nova = await transacao(async () => gravarEdicao(await linha('SELECT * FROM wa_mensagens WHERE id = $1 FOR UPDATE', [m.id]), novo, { usuarioId: u.id }));
   return { mensagem: nova, mudou: true };
 }

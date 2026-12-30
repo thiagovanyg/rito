@@ -383,6 +383,8 @@ export async function rotasConta(req, caminho, corpo, u) {
     // Uma falha aqui não segura a saída: a rotina do servidor faz de novo.
     let numeroPessoal = null;
     if (ativo !== alvo.ativo) {
+      // antes de recolher as conversas: o WhatsApp dela sai do Rito, e nada mais chega
+      if (!ativo) await (await import('./whatsapp.js')).encerrarDeQuemSaiu(u.conta_id, alvo.id).catch((e) => console.error('WhatsApp (saída da pessoa, desconectar):', e.message));
       const lixeira = await import('./wa-lixeira.js');
       try {
         if (ativo) await lixeira.pessoaVoltou(alvo.id);

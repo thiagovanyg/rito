@@ -120,6 +120,7 @@ export async function cargoDoUsuario(u) {
 // ---------- rota → módulo ----------
 // A primeira regra que casa decide. modulo null = livre para qualquer pessoa logada (a própria rota ainda confere o
 // resto). Rota que não casa com nenhuma regra: recusada para quem tem cargo.
+const NUMERO_DA_PESSOA = /^\/api\/whatsapp\/numeros\/\d+\/(qr\/consultar|sair)$/;
 const REGRAS = [
   [/^\/api\/(eu|termos)(\/|$)/, null],
   [/^\/api\/conectar-claude(\/|$)/, null], // a própria rota confere: ligar é do dono; criar acesso depende do cargo liberado pelo dono
@@ -130,6 +131,8 @@ const REGRAS = [
   [/^\/api\/ajustes$/, null, ['GET']], // fuso e preferências do escritório
   [/^\/api\/identidade$/, null, ['GET']], // logo e cores: o painel aplica para todos
   [/^\/api\/radar(\/|$)/, 'radar'],
+  // o próprio número pessoal: ver o QR e desconectar valem sempre, com qualquer cargo (a rota confere que é da pessoa)
+  [NUMERO_DA_PESSOA, null, ['POST']],
   [/^\/api\/whatsapp\/numeros(\/|$)/, 'whatsapp'],
   [/^\/api\/whatsapp\/setores(\/|$)/, 'equipe'],
   [/^\/api\/whatsapp\/(ia|equipe)(\/|$)/, 'configuracoes'],
@@ -167,7 +170,7 @@ const DELETE_DA_PROPRIA_AUTORIA = [/^\/api\/chat\/mensagens\/\d+$/, DESPESA];
 // rotas que exigem uma ação especial além do módulo
 const ESPECIAL_DA_ROTA = [
   [/^\/api\/clientes\/\d+\/exportar$/, 'exportar'],
-  [/^\/api\/whatsapp\/numeros(\/|$)/, 'conectar_whatsapp', ['POST', 'PATCH', 'PUT', 'DELETE']],
+  [/^\/api\/whatsapp\/numeros(?!\/\d+\/(qr\/consultar|sair)$)(\/|$)/, 'conectar_whatsapp', ['POST', 'PATCH', 'PUT', 'DELETE']],
 ];
 
 export function moduloDaRota(caminho, metodo) {
