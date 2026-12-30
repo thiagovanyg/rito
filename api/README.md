@@ -351,8 +351,14 @@ linha do tempo, prazos, o que pede atenção) com o que cada ato significa e a l
     WAV e vídeo WebM, AVI, MKV, WMV e MPEG (o que o navegador não abre fica para baixar; executável, HTML e SVG não). Passou do
     limite, tipo não aceito ou falhou o download: a mensagem fica, sem o arquivo. Foto de visualização única não é guardada.
     Áudio da equipe pelo celular é guardado, sem transcrição. **Esta pasta não entra no `npm run backup`.**
-  - Continuam de fora: grupos, status, canais, listas de transmissão e a conversa do número consigo mesmo. Edição, reação e
-    mensagem apagada não são registradas.
+  - **Mensagens editadas** (migração 833): `POST /api/whatsapp/conversas/:id/mensagens/:mensagem/editar { texto }` troca o
+    texto de uma mensagem já enviada, e o contato vê "editada". Só quem escreveu a mensagem pelo Rito, só texto, e até 14
+    minutos e meio depois do envio (o WhatsApp aceita até 15). O que o contato edita, ou a equipe edita no celular, também
+    aparece no Rito. Nos dois casos a conversa mostra o texto novo e guarda os anteriores (`wa_mensagens_edicoes`); a fila,
+    as não lidas e o assistente não mudam. A auditoria registra quem editou, sem o texto. A anonimização (LGPD) apaga os
+    textos anteriores. Não vale para API oficial, gateways, outros números nem Instagram.
+  - Continuam de fora: grupos, status, canais, listas de transmissão e a conversa do número consigo mesmo. Reação e mensagem
+    apagada não são registradas.
   - Vale para o QR Code (Baileys). Nos provedores por webhook, o que é enviado pelo próprio número continua ignorado.
 - **Equipe no mesmo número** (como na GPI; migração 036):
   - Um número do escritório para todos. A mensagem da equipe sai assinada com o primeiro nome de quem respondeu
