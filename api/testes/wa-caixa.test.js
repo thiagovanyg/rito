@@ -303,3 +303,11 @@ test('busca: passa das 200 e avisa que há mais', async () => {
   const r = await buscar(ANA, 'volume');
   assert.deepEqual([r.conversas.length, r.mais], [200, true]);
 });
+
+// o corte das 200 vem DEPOIS do alcance do cargo: conversas de outra pessoa não empurram para fora a que se pode ver
+test('busca: as 200 são contadas só entre as que o cargo alcança', async () => {
+  await conversa({ nome: 'Alcance antiga', texto: 'escondidinha', minutos: 100000 });
+  for (let i = 0; i < 201; i++) await conversa({ nome: `Alheia ${i}`, texto: 'escondidinha', responsavel: ctx.ids.advogado });
+  const r = await buscar(P.so_meus, 'escondidinha');
+  assert.deepEqual([nomes(r), r.mais], [['Alcance antiga'], false]);
+});
