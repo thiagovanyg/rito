@@ -1,12 +1,14 @@
 // Vários números de WhatsApp no mesmo escritório (modelo do Zapflow, server/wa-numeros.mjs).
 //
-// O número principal continua sendo o de Conexões (wa_conexoes). Os outros ficam aqui, cada um com:
+// O número principal continua sendo o de Conexões (wa_conexoes). Aqui ele aparece como a "Organização" (src/wa-principal.js):
+// só nome, cor e limites mudam por aqui; não é apagado, desativado nem vira pessoal. Os outros ficam aqui, cada um com:
 //   - o próprio provedor (simulador, API oficial da Meta, Evolution, WAHA, Z-API, UAZAPI) e credenciais cifradas
 //     com contexto do PRÓPRIO número (copiar a credencial de um número para outro, no banco, não abre nada);
 //   - o próprio token de webhook (a mensagem que chega por ele vai para este escritório e este número, só);
 //   - as equipes que o atendem (wa_numero_setores): quem tem cargo com alcance "equipe" vê só as conversas dos
 //     números das equipes dele (src/cargos.js, conversaNoAlcance).
-// A conversa guarda por qual número o contato escreveu por último, e a resposta sai por ele.
+// Cada conversa é de um número só (o mesmo contato em dois números são duas conversas), e a resposta sai por ele. Número não é
+// apagado: é desativado, e as conversas dele continuam dele.
 import crypto from 'node:crypto';
 import { banco, comConta, linha, linhas, query, transacao } from './db.js';
 import { falha, texto, inteiro, opcao, booleano } from './http.js';
@@ -16,7 +18,7 @@ import { GATEWAYS, camposDecifrados, enviarModelo as enviarModeloGateway, enviar
 import { PROVEDORES_CONEXAO, validarUrlGateway, origemPublica } from './rotas-conexoes.js';
 import { comCargo } from './cargos.js';
 import { hashDoToken } from './webhook-whatsapp.js';
-import { numeroDoJid } from './whatsapp.js';
+import { numeroDoJid, status as statusPrincipal } from './whatsapp.js';
 import { registrarAuditoria } from './auditoria.js';
 
 const PROVEDORES = ['simulador', ...GATEWAYS];
@@ -28,12 +30,13 @@ const MAX_NUMEROS = 30;
 
 /** Provedor e credenciais (decifradas, só para usar aqui) de um número. Chamar dentro do escritório. */
 export async function provedorDoNumero(contaId, numeroId) {
-  const n = await linha('SELECT id, nome, provedor, config, ativo, conectado FROM wa_numeros WHERE id = $1', [numeroId]);
+  const n = await linha('SELECT id, nome, principal, provedor, config, ativo, conectado FROM wa_numeros WHERE id = $1', [numeroId]);
   if (!n) return null;
   return { ...n, cfg: GATEWAYS.includes(n.provedor) ? camposDecifrados(n.config, contextoNumero(contaId, n.id, n.provedor)) : {} };
 }
 
 /** Resposta da equipe saindo pelo número da conversa. Devolve { wa_id } ou lança erro (gravado na mensagem). */
+// (a Organização não passa por aqui: src/whatsapp.js envia pela conexão principal)
 export async function enviarPeloNumero(contaId, numeroId, jid, { texto: corpo = null, midia = null, modelo = null }) {
   const n = await comConta(contaId, () => provedorDoNumero(contaId, numeroId));
   if (!n || !n.ativo) throw Object.assign(new Error('O número do escritório desta conversa foi desligado. Ligue-o de novo ou responda por outro número.'), { status: 409 });
@@ -61,20 +64,20 @@ export async function destinoDoNumero(token) {
 
 // o que a tela vê de um número: nunca o segredo (só os 4 últimos caracteres); o endereço do webhook só para quem cadastra
 function apresentar(n, req, podeCadastrar) {
-  const def = PROVEDORES_CONEXAO[n.provedor];
+  const def = PROVEDORES_CONEXAO[n.principal ? n.provedor_real : n.provedor];
   const campos = {};
-  for (const f of def?.fields || []) {
+  for (const f of n.principal ? [] : def?.fields || []) {
     if (f.secret) campos[f.key] = n.config?.[`${f.key}_cifrado`] ? { definido: true, fim: n.config?.[`${f.key}_fim`] || '' } : { definido: false };
     else campos[f.key] = n.config?.[f.key] ?? '';
   }
   return {
-    id: n.id, nome: n.nome, cor: n.cor, telefone: n.telefone, provedor: n.provedor, provedor_nome: def?.label || n.provedor,
+    id: n.id, principal: n.principal, nome: n.nome, cor: n.cor, telefone: n.telefone, provedor: n.provedor, provedor_nome: def?.label || n.provedor,
     funcao: n.funcao || 'geral', limite_hora: n.limite_hora ?? null, limite_hora_efetivo: n.limite_hora ?? limiteHoraPadrao(n.funcao),
     max_textos_iguais: n.max_textos_iguais ?? null, envia_automacao: !!n.envia_automacao,
-    ativo: n.ativo, conectado: n.conectado, setores: n.setores || [], conversas_abertas: n.conversas_abertas ?? 0,
+    ativo: n.ativo, conectado: n.conectado, setores: n.setores || [], conversas_abertas: n.conversas_abertas,
     ...(podeCadastrar ? {
       campos,
-      webhook: n.webhook_token && n.provedor !== 'simulador' ? `${origemPublica(req)}/api/publico/webhook-whatsapp-numero/${n.webhook_token}` : null,
+      webhook: n.webhook_token && !n.principal && n.provedor !== 'simulador' ? `${origemPublica(req)}/api/publico/webhook-whatsapp-numero/${n.webhook_token}` : null,
     } : {}),
   };
 }
@@ -83,6 +86,15 @@ const SELECT_NUMERO = `SELECT n.*,
     COALESCE((SELECT array_agg(ns.setor_id ORDER BY ns.setor_id) FROM wa_numero_setores ns WHERE ns.numero_id = n.id), '{}') AS setores,
     (SELECT count(*)::int FROM wa_conversas c WHERE c.numero_id = n.id AND c.status <> 'resolvida') AS conversas_abertas
   FROM wa_numeros n`;
+
+/** A Organização com a situação de verdade: telefone, provedor e conexão são os de Conexões (wa_conexoes). */
+export async function comConexaoPrincipal(contaId, numeros) {
+  if (!numeros.some((n) => n.principal)) return numeros;
+  const st = await statusPrincipal(contaId);
+  const provedor_real = st.provedor === 'qr' ? 'baileys' : st.provedor;
+  return numeros.map((n) => (n.principal ? { ...n, provedor_real, telefone: st.numero ?? null, conectado: st.conectado } : n));
+}
+const verNumero = async (u, id, req) => apresentar((await comConexaoPrincipal(u.conta_id, [await linha(`${SELECT_NUMERO} WHERE n.id = $1`, [id])]))[0], req, true);
 
 // quem cadastra número: o responsável; com cargo, quem tem "Cadastrar números de WhatsApp" (src/cargos.js já conferiu)
 function exigirCadastrar(u) {
@@ -96,6 +108,18 @@ function lerFuncao(corpo, atual = {}) {
   const limite = corpo.limite_hora !== undefined ? (corpo.limite_hora === null || corpo.limite_hora === '' ? null : inteiro(corpo.limite_hora, { campo: 'o limite por hora', min: 1, max: 500 })) : (atual.limite_hora ?? null);
   const iguais = corpo.max_textos_iguais !== undefined ? (corpo.max_textos_iguais === null || corpo.max_textos_iguais === '' ? null : inteiro(corpo.max_textos_iguais, { campo: 'o limite de textos iguais', min: 1, max: 50 })) : (atual.max_textos_iguais ?? null);
   return { funcao, limite, iguais };
+}
+
+// A Organização é o número principal: a conexão dela muda em Integrações › WhatsApp, e ela atende todas as equipes
+function recusarNaOrganizacao(corpo) {
+  if (corpo.funcao === 'pessoal') falha(409, 'A Organização é o número do escritório e não pode virar número pessoal. Cadastre o pessoal como outro número.');
+  if (corpo.ativo !== undefined && !booleano(corpo.ativo)) falha(409, 'A Organização é o número principal e não pode ser desativada. Para desconectar, use Integrações › WhatsApp.');
+  if (['provedor', 'campos', 'telefone', 'setores'].some((k) => corpo[k] !== undefined)) falha(409, 'A conexão da Organização muda em Integrações › WhatsApp, e ela atende todas as equipes. Aqui mudam só o nome, a cor, a função e os limites.');
+}
+
+async function conferirMaximo() {
+  const total = await linha('SELECT count(*)::int AS n FROM wa_numeros WHERE ativo AND NOT principal');
+  if (total.n >= MAX_NUMEROS) falha(409, `No máximo ${MAX_NUMEROS} números ativos por escritório.`);
 }
 
 async function gravarSetores(numeroId, setores) {
@@ -137,11 +161,13 @@ export async function rotasNumeros(req, caminho, corpo, u) {
   let r;
 
   if (caminho === '/api/whatsapp/numeros' && m === 'GET') {
-    let numeros = await linhas(`${SELECT_NUMERO} ORDER BY n.criado_em, n.id`);
-    // quem tem cargo sem "todas do escritório" vê só os números das equipes dele (nem o nome dos outros)
+    let numeros = await comConexaoPrincipal(u.conta_id, await linhas(`${SELECT_NUMERO} ORDER BY n.principal DESC, n.criado_em, n.id`));
+    // quem tem cargo sem "todas do escritório" vê só os números das equipes dele (nem o nome dos outros) e a Organização,
+    // que é de todos, sem o total de conversas (inclui as que a pessoa não vê)
     if (comCargo(u) && u.cargo.permissoes.alcance !== 'escritorio') {
       const minhas = (await linhas('SELECT setor_id FROM equipe_membros WHERE usuario_id = $1', [u.id])).map((x) => x.setor_id);
-      numeros = numeros.filter((n) => (n.setores || []).some((id) => minhas.includes(id)));
+      numeros = numeros.filter((n) => n.principal || (n.setores || []).some((id) => minhas.includes(id)))
+        .map((n) => (n.principal ? { ...n, conversas_abertas: null } : n));
     }
     const provedores = PROVEDORES.map((id) => ({ id, nome: PROVEDORES_CONEXAO[id].label, dica: PROVEDORES_CONEXAO[id].hint,
       campos: PROVEDORES_CONEXAO[id].fields.map((f) => ({ key: f.key, label: f.label, secret: f.secret, required: f.required, placeholder: f.placeholder })) }));
@@ -151,8 +177,7 @@ export async function rotasNumeros(req, caminho, corpo, u) {
 
   if (caminho === '/api/whatsapp/numeros' && m === 'POST') {
     exigirCadastrar(u);
-    const total = await linha('SELECT count(*)::int AS n FROM wa_numeros');
-    if (total.n >= MAX_NUMEROS) falha(409, `No máximo ${MAX_NUMEROS} números por escritório.`);
+    await conferirMaximo();
     const nome = texto(corpo.nome, { campo: 'o nome do número', max: 60, obrigatorio: true });
     const cor = /^#[0-9a-fA-F]{6}$/.test(String(corpo.cor || '')) ? corpo.cor : '#3f3f46';
     const telefone = corpo.telefone ? String(corpo.telefone).replace(/\D/g, '') : null;
@@ -171,7 +196,7 @@ export async function rotasNumeros(req, caminho, corpo, u) {
       return n;
     });
     await registrarAuditoria({ usuario: u, acao: 'whatsapp.numero.criar', entidade: 'wa_numero', entidadeId: numero.id, req });
-    return [201, { numero: apresentar(await linha(`${SELECT_NUMERO} WHERE n.id = $1`, [numero.id]), req, true) }];
+    return [201, { numero: await verNumero(u, numero.id, req) }];
   }
 
   if ((r = caminho.match(/^\/api\/whatsapp\/numeros\/(\d+)$/)) && m === 'PATCH') {
@@ -179,6 +204,7 @@ export async function rotasNumeros(req, caminho, corpo, u) {
     const id = Number(r[1]);
     const atual = await linha('SELECT * FROM wa_numeros WHERE id = $1', [id]);
     if (!atual) falha(404, 'Número não encontrado.');
+    if (atual.principal) recusarNaOrganizacao(corpo);
     const nome = corpo.nome !== undefined ? texto(corpo.nome, { campo: 'o nome do número', max: 60, obrigatorio: true }) : atual.nome;
     const cor = corpo.cor !== undefined && /^#[0-9a-fA-F]{6}$/.test(String(corpo.cor)) ? corpo.cor : atual.cor;
     let telefone = atual.telefone;
@@ -187,6 +213,7 @@ export async function rotasNumeros(req, caminho, corpo, u) {
       if (telefone && !/^[0-9]{8,15}$/.test(telefone)) falha(400, 'Telefone: DDI + DDD + número, só dígitos.');
     }
     const ativo = corpo.ativo !== undefined ? booleano(corpo.ativo) : atual.ativo;
+    if (ativo && !atual.ativo) await conferirMaximo();
     const prov = corpo.provedor !== undefined ? opcao(corpo.provedor, PROVEDORES, { campo: 'o provedor' }) : atual.provedor;
     // trocou de provedor: as credenciais do anterior não servem (nem abririam: o contexto tem o provedor)
     const config = corpo.campos !== undefined || prov !== atual.provedor
@@ -202,20 +229,19 @@ export async function rotasNumeros(req, caminho, corpo, u) {
       if (corpo.setores !== undefined) await gravarSetores(id, corpo.setores);
     });
     await registrarAuditoria({ usuario: u, acao: 'whatsapp.numero.editar', entidade: 'wa_numero', entidadeId: id, req });
-    return [200, { numero: apresentar(await linha(`${SELECT_NUMERO} WHERE n.id = $1`, [id]), req, true) }];
+    return [200, { numero: await verNumero(u, id, req) }];
   }
 
   if ((r = caminho.match(/^\/api\/whatsapp\/numeros\/(\d+)$/)) && m === 'DELETE') {
     exigirCadastrar(u);
     const id = Number(r[1]);
-    const atual = await linha('SELECT id FROM wa_numeros WHERE id = $1', [id]);
+    const atual = await linha('SELECT id, principal FROM wa_numeros WHERE id = $1', [id]);
     if (!atual) falha(404, 'Número não encontrado.');
-    // as conversas ficam (voltam para o número principal); o token do webhook deixa de valer na hora
-    await transacao(async () => {
-      await query('DELETE FROM wa_numero_rotas WHERE conta_id = $1 AND numero_id = $2', [u.conta_id, id]);
-      await query('DELETE FROM wa_numeros WHERE id = $1', [id]);
-    });
-    await registrarAuditoria({ usuario: u, acao: 'whatsapp.numero.apagar', entidade: 'wa_numero', entidadeId: id, req });
+    if (atual.principal) falha(409, 'A Organização é o número principal e não pode ser desativada. Para desconectar, use Integrações › WhatsApp.');
+    // desativa em vez de apagar: as conversas continuam deste número, sem se misturar com as de outro. O webhook dele deixa de
+    // valer na hora (destinoDoNumero confere "ativo"). Para voltar: PATCH { ativo: true }.
+    await query('UPDATE wa_numeros SET ativo = false, conectado = false, envia_automacao = false WHERE id = $1', [id]);
+    await registrarAuditoria({ usuario: u, acao: 'whatsapp.numero.desativar', entidade: 'wa_numero', entidadeId: id, req });
     return [200, { ok: true }];
   }
 
@@ -225,6 +251,7 @@ export async function rotasNumeros(req, caminho, corpo, u) {
     const id = Number(r[1]);
     const n = await provedorDoNumero(u.conta_id, id);
     if (!n) falha(404, 'Número não encontrado.');
+    if (n.principal) falha(409, 'A Organização conecta em Integrações › WhatsApp.');
     if (!n.ativo) falha(409, 'Ligue o número antes de conectar.');
     let st = { conectado: true };
     if (n.provedor !== 'simulador') {

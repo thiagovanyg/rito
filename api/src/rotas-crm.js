@@ -22,12 +22,15 @@ import { apresentarConfig, contratosDoCard, gerarContrato, lerConfigZapsign, lis
 
 const apresentarCrm = (c) => ({ ativo: !!c.ativo, fluxo_id: c.fluxo_id, fase_id: c.fase_id, rodizio_ids: c.rodizio_ids || [], campo_telefone: c.campo_telefone, campo_origem: c.campo_origem });
 
-// cartão → conversa (a do cartão; senão a do lead; senão a mais recente do cliente), dentro do alcance de quem pede
+// cartão → conversa (a do cartão; senão a mais recente do lead; senão a do cliente), dentro do alcance de quem pede. O mesmo
+// contato pode ter uma conversa em cada número: a de número pessoal só entra se não houver outra.
+const CONVERSA_DO_CONTATO = (coluna) => `SELECT c.* FROM wa_conversas c LEFT JOIN wa_numeros n ON n.id = c.numero_id WHERE c.${coluna} = $1
+  ORDER BY (n.funcao IS NOT DISTINCT FROM 'pessoal'), GREATEST(c.ultima_entrada_em, c.ultima_saida_em, c.criado_em) DESC, c.id DESC LIMIT 1`;
 async function conversaDoCartao(card, u) {
   let conv = null;
   if (card.conversa_id) conv = await linha('SELECT * FROM wa_conversas WHERE id = $1', [card.conversa_id]);
-  if (!conv && card.lead_id) conv = await linha('SELECT * FROM wa_conversas WHERE lead_id = $1 ORDER BY id DESC LIMIT 1', [card.lead_id]);
-  if (!conv && card.cliente_id) conv = await linha('SELECT * FROM wa_conversas WHERE cliente_id = $1 ORDER BY ultima_entrada_em DESC NULLS LAST LIMIT 1', [card.cliente_id]);
+  if (!conv && card.lead_id) conv = await linha(CONVERSA_DO_CONTATO('lead_id'), [card.lead_id]);
+  if (!conv && card.cliente_id) conv = await linha(CONVERSA_DO_CONTATO('cliente_id'), [card.cliente_id]);
   if (!conv) return null;
   if (comCargo(u) && !pode(u.cargo.permissoes, 'whatsapp', 'ver')) falha(403, 'Seu cargo não inclui o WhatsApp.');
   if (!(await conversaNoAlcance(u, conv))) falha(404, 'Conversa não encontrada.');

@@ -21,6 +21,7 @@ import { validarValor, valorEmTexto, VINCULOS } from './fluxos.js';
 import { catalogo, fasesDe, gravar, inserirCard } from './rotas-fluxos.js';
 import { automaticasNaHora, chaveTelefone, limiteAutomaticasHora, responder, envioIncerto, AVISO_ENVIO_INCERTO } from './atendimento.js';
 import { limiteHoraPadrao } from './wa-numeros.js';
+import { provedorDaConta } from './whatsapp.js';
 import { cadastrarClienteDoCartao, lerConfigAtivacao, pedirDocumentosDoCartao, textoDaLista } from './ativacao.js';
 import { vencimentoAntesDe } from './prazo-cartao.js';
 import { levarHonorariosAoProcesso } from './honorarios-do-cartao.js';
@@ -126,8 +127,8 @@ export async function aoReceberMensagem({ conversa, mensagemId, recuperada = fal
   let n = 0;
   for (const a of autos) {
     const cards = await linhas(`SELECT id FROM cards WHERE fluxo_id = $1 AND NOT arquivado
-      AND (conversa_id = $2 OR ($3::int IS NOT NULL AND cliente_id = $3)) ORDER BY id DESC LIMIT 5`,
-    [a.fluxo_id, conversa.id, conversa.cliente_id]);
+      AND (conversa_id = $2 OR ($3::int IS NOT NULL AND cliente_id = $3) OR ($4::int IS NOT NULL AND lead_id = $4)) ORDER BY id DESC LIMIT 5`,
+    [a.fluxo_id, conversa.id, conversa.cliente_id, conversa.lead_id ?? null]);
     for (const c of cards.length ? cards : [{ id: null }]) {
       n += await enfileirar(a, { cardId: c.id, alvo: `conversa:${conversa.id}`, evento: { tipo: 'whatsapp_recebida', conversa_id: conversa.id, mensagem_id: mensagemId, ...(recuperada ? { recuperada } : {}) } });
     }
@@ -395,12 +396,12 @@ const PASSOS = {
     const fluxo = await fluxoAtivo(a.fluxo_id);
     if (a.so_sem_cartao) {
       if (amb.card?.fluxo_id === fluxo.id) return { texto: 'Já havia um cartão: não criou outro.' };
-      const [processo, conversa, cliente] = [vinculo('processo_id'), vinculo('conversa_id'), vinculo('cliente_id')];
+      const [processo, conversa, cliente, lead] = ['processo_id', 'conversa_id', 'cliente_id', 'lead_id'].map(vinculo);
       // do mesmo processo (ou, sem processo, do mesmo contato); ou um que esta automação já criou a partir deste cartão
       const achado = await linha(`SELECT id FROM cards WHERE fluxo_id = $1 AND NOT arquivado AND (
-          CASE WHEN $2::int IS NOT NULL THEN processo_id = $2 ELSE conversa_id = $3::int OR cliente_id = $4::int END
+          CASE WHEN $2::int IS NOT NULL THEN processo_id = $2 ELSE conversa_id = $3::int OR cliente_id = $4::int OR lead_id = $7::int END
           OR id IN (SELECT card_id FROM card_eventos WHERE automacao_id = $5 AND tipo = 'criado' AND dados->>'origem_card_id' = $6))
-        ORDER BY id DESC LIMIT 1`, [fluxo.id, processo, conversa, cliente, au.id, amb.card ? String(amb.card.id) : null]);
+        ORDER BY id DESC LIMIT 1`, [fluxo.id, processo, conversa, cliente, au.id, amb.card ? String(amb.card.id) : null, lead]);
       if (achado) return { texto: 'O quadro de destino já tinha um cartão deste caso ou contato: não criou outro.', cardId: achado.id };
     }
     const fase = await faseAtiva(fluxo.id, a.fase_id);
@@ -573,9 +574,11 @@ const PASSOS = {
   // só pelos números liberados e só para quem já escreveu para aquele número
   async whatsapp(a, amb, au, contaId, { e, i }) {
     if (e.evento.recuperada) return { texto: 'Não enviou: a mensagem do contato chegou com o Rito fora do ar, e uma resposta automática sairia atrasada. A conversa está na fila da equipe.' };
-    const numero = await linha('SELECT id, nome, provedor, ativo, envia_automacao, funcao, limite_hora, max_textos_iguais FROM wa_numeros WHERE id = $1', [a.numero_id]);
+    const numero = await linha('SELECT id, nome, principal, provedor, ativo, envia_automacao, funcao, limite_hora, max_textos_iguais FROM wa_numeros WHERE id = $1', [a.numero_id]);
     if (numero?.funcao === 'pessoal') falha(409, 'O número pessoal nunca envia por automação nem por IA.');
     if (!numero?.ativo || !numero.envia_automacao) falha(409, 'O número escolhido está desligado ou não está liberado para envio automático.');
+    // a Organização usa o provedor de Conexões
+    if (numero.principal) numero.provedor = (await provedorDaConta(contaId)).modo;
     let conversa = null;
     if (a.telefone_campo) {
       const tel = amb.card?.valores?.[a.telefone_campo];
@@ -587,9 +590,10 @@ const PASSOS = {
     } else {
       const id = amb.card?.conversa_id || amb.extra.conversa_id;
       conversa = id ? await linha(`SELECT * FROM wa_conversas WHERE id = $1 AND numero_id = $2 AND canal = 'whatsapp'`, [id, numero.id]) : null;
-      if (!conversa && amb.card?.cliente_id) {
-        conversa = await linha(`SELECT * FROM wa_conversas WHERE cliente_id = $1 AND numero_id = $2 AND canal = 'whatsapp' ORDER BY ultima_entrada_em DESC NULLS LAST LIMIT 1`,
-          [amb.card.cliente_id, numero.id]);
+      // a conversa do cartão é de outro número: a do mesmo cliente (ou lead) neste
+      if (!conversa && (amb.card?.cliente_id || amb.card?.lead_id)) {
+        conversa = await linha(`SELECT * FROM wa_conversas WHERE (cliente_id = $1 OR lead_id = $3) AND numero_id = $2 AND canal = 'whatsapp' ORDER BY ultima_entrada_em DESC NULLS LAST LIMIT 1`,
+          [amb.card.cliente_id, numero.id, amb.card.lead_id]);
       }
     }
     if (!conversa || !(await linha(`SELECT 1 FROM wa_mensagens WHERE conversa_id = $1 AND direcao = 'entrada' LIMIT 1`, [conversa.id]))) {

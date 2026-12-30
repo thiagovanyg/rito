@@ -144,7 +144,7 @@ test('saudação: não repete em 24 h nem com a equipe conversando; volta depois
 
   // a equipe escreveu primeiro (conversa criada por ela): quando o contato responde, não sai saudação, mesmo depois de 40 dias
   const [{ id: contaId }] = await comoDonoSql("SELECT id FROM contas WHERE nome = 'Escritório Regra Saudação'");
-  const [{ id: convId }] = await comoDonoSql("INSERT INTO wa_conversas (conta_id, jid, numero, nome) VALUES ($1, $2, '5521933340002', 'Hugo Exemplo') RETURNING id", [contaId, jidDe('21933340002')]);
+  const [{ id: convId }] = await comoDonoSql("INSERT INTO wa_conversas (conta_id, jid, numero, nome, numero_id) SELECT $1, $2, '5521933340002', 'Hugo Exemplo', id FROM wa_numeros WHERE conta_id = $1 AND principal RETURNING id", [contaId, jidDe('21933340002')]);
   await comoDonoSql("INSERT INTO wa_mensagens (conta_id, conversa_id, direcao, autor, texto) VALUES ($1, $2, 'saida', 'equipe', 'Olá, Hugo, aqui é do escritório.')", [contaId, convId]);
   await envelhecer(jidDe('21933340002'), 40);
   r = await A.zap('21933340002', 'Oi, pode falar', 'Hugo Exemplo');

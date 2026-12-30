@@ -15,7 +15,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { comConta, query, banco, linha } from './db.js';
-import { GATEWAYS, contextoProvedor, camposDecifrados, situacao as situacaoGateway, pegarQr, enviar as enviarGateway, enviarMidia as enviarMidiaGateway } from './wa-provedores.js';
+import { SQL_PRINCIPAL, ehPrincipal, garantirPrincipal } from './wa-principal.js';
+import { GATEWAYS, contextoProvedor, camposDecifrados, situacao as situacaoGateway, pegarQr, enviar as enviarGateway, enviarMidia as enviarMidiaGateway, enviarModelo as enviarModeloGateway } from './wa-provedores.js';
 
 const PASTA_API = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const pastaSessoes = () => path.resolve(PASTA_API, process.env.WA_PASTA || '.whatsapp-sessoes');
@@ -107,13 +108,17 @@ export function definirAoReceber(receber, doCelular, editada) {
 }
 
 async function gravar(contaId, c) {
-  await comConta(contaId, () => query(`INSERT INTO wa_conexoes (provedor, situacao, numero, nome, ultimo_erro, conectado_em)
+  await comConta(contaId, async () => {
+    await query(`INSERT INTO wa_conexoes (provedor, situacao, numero, nome, ultimo_erro, conectado_em)
       VALUES ($1, $2, $3, $4, $5, CASE WHEN $2 = 'conectado' THEN now() END)
     ON CONFLICT (conta_id) DO UPDATE SET provedor = EXCLUDED.provedor, situacao = EXCLUDED.situacao,
       numero = COALESCE(EXCLUDED.numero, wa_conexoes.numero), nome = COALESCE(EXCLUDED.nome, wa_conexoes.nome),
       ultimo_erro = EXCLUDED.ultimo_erro,
       conectado_em = CASE WHEN EXCLUDED.situacao = 'conectado' AND wa_conexoes.situacao <> 'conectado' THEN now() ELSE wa_conexoes.conectado_em END,
-      atualizado_em = now()`, [provedor(), c.situacao, c.numero, c.nome, c.erro])).catch((e) => console.error('WhatsApp (gravar):', e.message));
+      atualizado_em = now()`, [provedor(), c.situacao, c.numero, c.nome, c.erro]);
+    // conectou: a Organização aparece na lista de números
+    if (c.situacao === 'conectado') await garantirPrincipal();
+  }).catch((e) => console.error('WhatsApp (gravar):', e.message));
 }
 
 // ---------- JIDs ----------
@@ -313,7 +318,8 @@ function tratarEdicaoCifrada(contaId, c, sock, m, id) {
   if (!id) return;
   depoisDeGravar(c, async () => {
     const original = await comConta(contaId, () => linha(`SELECT k.chave, floor(extract(epoch FROM w.criado_em))::float8 AS em
-      FROM wa_mensagens w JOIN wa_mensagens_chaves k ON k.mensagem_id = w.id WHERE w.wa_id = $1`, [id]));
+      FROM wa_mensagens w JOIN wa_mensagens_chaves k ON k.mensagem_id = w.id JOIN wa_conversas v ON v.id = w.conversa_id
+      WHERE w.wa_id = $1 AND v.numero_id = ${SQL_PRINCIPAL}`, [id])); // entre dois números do escritório, o mesmo id está nos dois lados
     const r = await baileys.abrirCifrada({ key: m.key, message: m.message, messageTimestamp: m.messageTimestamp }, {
       me: { id: sock.user?.id, lid: sock.user?.lid }, lidMapping: sock.signalRepository?.lidMapping, logger: MUDO,
       getParent: async () => original && { messageSecret: original.chave, timestampS: original.em },
@@ -566,17 +572,21 @@ export async function sair(contaId) {
   return retrato(contaId, modo);
 }
 
+// número da conversa: a Organização sai por aqui (a conexão principal); os outros, por src/wa-numeros.js
+const porOutroNumero = async (contaId, numeroId) => !!numeroId && !(await comConta(contaId, () => ehPrincipal(numeroId)));
+
 // Envia texto. Devolve { wa_id } ou lança erro (quem chama grava a falha na mensagem).
 export async function enviarTexto(contaId, jid, texto, { mensagemId = null, numeroId = null, modelo = null } = {}) {
   // conversa do Direct do Instagram (src/meta.js): sai pela Send API da página, não pelo WhatsApp
   if (String(jid).startsWith('ig:')) return (await import('./meta.js')).enviarInstagram(contaId, jid, texto);
   // conversa que chegou por outro número do escritório: a resposta sai por ele (src/wa-numeros.js)
-  if (numeroId) return (await import('./wa-numeros.js')).enviarPeloNumero(contaId, numeroId, jid, { texto, modelo });
+  if (await porOutroNumero(contaId, numeroId)) return (await import('./wa-numeros.js')).enviarPeloNumero(contaId, numeroId, jid, { texto, modelo });
   const { modo, cfg } = await provedorDaConta(contaId);
   // Meta e gateways: o próprio provedor diz se está desconectado (a resposta vira o erro gravado na mensagem)
   if (GATEWAYS.includes(modo)) {
     const numero = numeroDoJid(jid);
     if (!numero) throw Object.assign(new Error('Contato sem telefone conhecido (endereço @lid): responda pelo celular.'), { status: 409 });
+    if (modelo && modo === 'meta') return enviarModeloGateway(modo, cfg, numero, modelo);
     return enviarGateway(modo, cfg, numero, texto);
   }
   const c = modo === 'painel' ? await situacaoDoPainel(contaId) : estado(contaId);
@@ -590,8 +600,8 @@ export async function enviarTexto(contaId, jid, texto, { mensagemId = null, nume
 // Envia mídia (src/wa-midia.js já conferiu tipo e tamanho). midia: { tipo, mime, nome, buf, legenda, voz }.
 // Devolve { wa_id } ou lança erro (quem chama grava a falha na mensagem).
 export async function enviarMidia(contaId, jid, midia, { numeroId = null } = {}) {
-  if (numeroId && !String(jid).startsWith('ig:')) return (await import('./wa-numeros.js')).enviarPeloNumero(contaId, numeroId, jid, { midia });
   if (String(jid).startsWith('ig:')) throw Object.assign(new Error('No Instagram, por enquanto, a resposta pelo Rito é só texto: mande o arquivo pelo app do Instagram.'), { status: 409 });
+  if (await porOutroNumero(contaId, numeroId)) return (await import('./wa-numeros.js')).enviarPeloNumero(contaId, numeroId, jid, { midia });
   const { modo, cfg } = await provedorDaConta(contaId);
   if (GATEWAYS.includes(modo)) {
     const numero = numeroDoJid(jid);

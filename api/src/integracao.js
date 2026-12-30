@@ -14,6 +14,7 @@ import { banco, comConta, linha, linhas, query } from './db.js';
 import { falha, texto } from './http.js';
 import { jidDoTelefone, numeroDoJid, soDigitos } from './whatsapp.js';
 import { receber } from './atendimento.js';
+import { garantirPrincipal } from './wa-principal.js';
 
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 const REENTREGA_MS = 2 * 60000;
@@ -100,6 +101,7 @@ export async function rotasIntegracao(req, caminho, corpo) {
           nome = COALESCE(EXCLUDED.nome, wa_conexoes.nome), ultimo_erro = NULL, atualizado_em = now(),
           conectado_em = CASE WHEN EXCLUDED.situacao = 'conectado' AND wa_conexoes.situacao <> 'conectado' THEN now() ELSE wa_conexoes.conectado_em END`,
       [situacao, numero, texto(corpo.nome, { campo: 'o nome', max: 100 })]);
+      if (situacao === 'conectado') await garantirPrincipal();
       return [200, { ok: true }];
     }
     if (caminho === '/api/integracao/whatsapp/recebida' && m === 'POST') {

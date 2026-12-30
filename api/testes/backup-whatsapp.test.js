@@ -44,7 +44,8 @@ test('backup dos arquivos do WhatsApp: cópia única, cifrada, e volta idêntica
   sql('postgres', 'CREATE DATABASE origem');
   migrar('origem');
   sql('origem', `INSERT INTO contas (nome) VALUES ('Escritório Fictício A'), ('Escritório Fictício B');
-    INSERT INTO wa_conversas (conta_id, jid) VALUES (1, 'ficticio-1@lid'), (2, 'ficticio-2@lid')`);
+    INSERT INTO wa_numeros (conta_id, nome, provedor, principal) VALUES (1, 'Organização', 'conexao', true), (2, 'Organização', 'conexao', true);
+    INSERT INTO wa_conversas (conta_id, jid, numero_id) SELECT conta_id, 'ficticio-' || conta_id || '@lid', id FROM wa_numeros ORDER BY conta_id`);
 
   let n = 0;
   const fazer = (nome, extra = {}) => criarBackup({ url: url('origem'), destino: path.join(copias, nome), senha, documentos: docs, midias, ...extra });

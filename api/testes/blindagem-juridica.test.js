@@ -249,7 +249,8 @@ test('LGPD: formulário público persiste consentimento/versão e anonimização
 
   await dbMod.comConta(contaId, async () => {
     const conv = await dbMod.linha(
-      `INSERT INTO wa_conversas (jid, numero, nome, cliente_id) VALUES ('5581999990001@s.whatsapp.net', '5581999990001', 'Maria Titular Teste', $1) RETURNING id`,
+      `WITH n AS (INSERT INTO wa_numeros (nome, provedor, principal) VALUES ('Organização', 'conexao', true) RETURNING id)
+       INSERT INTO wa_conversas (jid, numero, nome, cliente_id, numero_id) SELECT '5581999990001@s.whatsapp.net', '5581999990001', 'Maria Titular Teste', $1, id FROM n RETURNING id`,
       [cliId],
     );
     await dbMod.query(

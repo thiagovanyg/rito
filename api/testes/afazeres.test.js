@@ -455,7 +455,8 @@ test('listas longas: nenhum atrasado ou de hoje fica de fora, e a contagem é de
 test('números da Home: petições de hoje, contatos e mensagens, gráfico e novidades, por cargo e por escritório', async () => {
   const numeros = async (quem) => ok(quem, 'GET', '/api/afazeres/numeros');
   const antes = await numeros(ADV);
-  const [conversa] = await sql(`INSERT INTO wa_conversas (jid) VALUES ('5500900000001@s.whatsapp.net') RETURNING id`);
+  const [conversa] = await sql(`WITH n AS (INSERT INTO wa_numeros (nome, provedor, principal) VALUES ('Organização', 'conexao', true) RETURNING id)
+    INSERT INTO wa_conversas (jid, numero_id) SELECT '5500900000001@s.whatsapp.net', id FROM n RETURNING id`);
   await sql(`INSERT INTO wa_mensagens (conversa_id, direcao, autor, texto, erro) VALUES ($1, 'saida', 'ia', 'a', NULL), ($1, 'saida', 'equipe', 'b', NULL),
     ($1, 'saida', 'equipe', 'c', 'falhou'), ($1, 'entrada', 'contato', 'd', NULL), ($1, 'saida', 'sistema', 'e', NULL)`, [conversa.id]);
   await sql(`INSERT INTO pecas (titulo, tipo, situacao, conteudo) VALUES ('fictícia 1', 'contestacao', 'revisao', '[]'), ('fictícia 2', 'procuracao', 'revisao', '[]')`);

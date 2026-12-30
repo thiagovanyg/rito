@@ -17,6 +17,7 @@ import {
   ACOES, BUSCAR_POR, camposCitados, condicoesAtendidas, EM_BREVE, GATILHOS, lerAcoes, lerCondicoes, lerGatilho, OPERADORES_AUTO,
   preencher, valorDoModelo, VARIAVEIS,
 } from './automacoes-regras.js';
+import { provedorDaConta } from './whatsapp.js';
 import { ambiente, despertar, hashDaEntrada, lerCard, novoTokenDeEntrada } from './automacoes.js';
 
 const auditar = (u, req, acao, entidadeId, depois = null) => registrarAuditoria({ usuario: u, acao, entidade: 'automacao', entidadeId, depois, req });
@@ -25,12 +26,14 @@ const usaWebhook = (d) => d.gatilho?.tipo === 'webhook' || (d.acoes || []).some(
 async function contexto(u) {
   const fluxos = (await linhas('SELECT id, nome, ativo, config FROM fluxos ORDER BY posicao, id')).filter((f) => podeVerFluxo(u, f.config));
   const fases = await linhas('SELECT id, fluxo_id, nome, ativo FROM fluxo_fases ORDER BY posicao, id');
+  const { modo } = await provedorDaConta(u.conta_id); // o provedor da Organização é o de Conexões
   return {
     fluxos: new Map(fluxos.map((f) => [f.id, { id: f.id, nome: f.nome, ativo: f.ativo,
       fases: fases.filter((x) => x.fluxo_id === f.id).map(({ id, nome, ativo }) => ({ id, nome, ativo })) }])),
     cat: await catalogo(),
     membros: new Set((await linhas('SELECT id FROM usuarios WHERE conta_id = $1 AND ativo', [u.conta_id])).map((x) => x.id)),
-    numeros: new Map((await linhas('SELECT id, nome, provedor, ativo, envia_automacao, funcao FROM wa_numeros ORDER BY id')).map((n) => [n.id, n])),
+    numeros: new Map((await linhas(`SELECT id, nome, CASE WHEN principal THEN $1 ELSE provedor END AS provedor, ativo, envia_automacao, funcao
+      FROM wa_numeros ORDER BY principal DESC, id`, [modo])).map((n) => [n.id, n])),
     oabs: new Set((await linhas('SELECT id FROM oabs_monitoradas')).map((o) => o.id)),
     agentes: new Map((await linhas('SELECT id, nome, tipo FROM agentes WHERE NOT arquivado ORDER BY nome')).map((g) => [g.id, g])),
   };

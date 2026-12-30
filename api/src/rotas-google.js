@@ -9,7 +9,7 @@
 //   /api/integracao-status | /api/integracao-logs      tela Integrações (SÓ o dono)
 // Quem pode o quê é decidido aqui, não no menu: credenciais e conexão só o dono; fila do Drive: dono, advogado, assistente e secretaria
 // (estagiário não); token de API nunca administra o Google (server.js).
-import { linha, linhas } from './db.js';
+import { ctx, linha, linhas } from './db.js';
 import { falha, inteiro, texto } from './http.js';
 import { exigirDono, ehJuridico } from './auth.js';
 import { negarAcessoAoDocumento } from './rotas-documentos.js';
@@ -21,6 +21,7 @@ import {
 import { INTEGRACOES, listarLogs, resumoPorIntegracao } from './integracao-log.js';
 import { lerConfigZapsign } from './zapsign.js';
 import { listarProvedores } from './ia-provedores.js';
+import { comConexaoPrincipal } from './wa-numeros.js';
 
 const PAPEIS_DA_FILA = ['dono', 'advogado', 'assistente', 'secretaria'];
 function exigirFila(u) {
@@ -195,7 +196,7 @@ async function statusDasIntegracoes() {
   const resumo = await resumoPorIntegracao();
   const g = await estadoDoGoogle();
   const z = await lerConfigZapsign();
-  const numeros = await linhas('SELECT id, nome, funcao, conectado FROM wa_numeros ORDER BY id');
+  const numeros = await comConexaoPrincipal(ctx().contaId, await linhas('SELECT id, nome, principal, funcao, conectado FROM wa_numeros WHERE ativo ORDER BY principal DESC, id'));
   const ia = (await listarProvedores()).filter((p) => p.pronto || p.chave?.definida || p.chave?.definido);
   const auto = await linha(`SELECT COUNT(*) FILTER (WHERE ativa)::int AS ativas, COUNT(*)::int AS total FROM automacoes`);
   const exec = await linha(`SELECT COUNT(*) FILTER (WHERE situacao = 'erro' AND criado_em > now() - interval '24 hours')::int AS erros_24h,

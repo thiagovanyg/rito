@@ -10,6 +10,7 @@ import { falha, texto, inteiro, opcao, booleano } from './http.js';
 import { ehJuridico, exigirDono, exigirAdvogado } from './auth.js';
 import * as wa from './whatsapp.js';
 import { receber, garantirSetoresPadrao, chaveTelefone, respostaMidiaDaEquipe, apresentarMensagem, ultimaMensagemVisivel, avisoDeFalha, falhaDaUltima, edicaoPossivel, editarDaEquipe } from './atendimento.js';
+import { garantirPrincipal } from './wa-principal.js';
 import { prepararMidia, caminhoArquivo } from './wa-midia.js';
 import { registrarAuditoria } from './auditoria.js';
 import { situacaoDaTranscricao, salvarConfigTranscricao, repetirTranscricao } from './wa-transcricao.js';
@@ -555,15 +556,15 @@ export async function rotasAtendimentoWhatsapp(req, caminho, corpo, u) {
     if (!jid) falha(400, 'Número inválido: use DDD + número (ex.: 11999887766).');
 
     // chegar por outro número do escritório (src/wa-numeros.js): só número no simulador
-    let numeroId = null;
+    let numeroId = await garantirPrincipal();
     if (corpo.numero_id !== undefined && corpo.numero_id !== null && corpo.numero_id !== '') {
       numeroId = inteiro(corpo.numero_id, { campo: 'o número do escritório', min: 1 });
-      const n = await linha('SELECT id, provedor, ativo FROM wa_numeros WHERE id = $1', [numeroId]);
-      if (!n || !n.ativo || n.provedor !== 'simulador') falha(400, 'Esse número do escritório não está no simulador.');
+      const n = await linha('SELECT id, principal, provedor, ativo FROM wa_numeros WHERE id = $1', [numeroId]);
+      if (!n || !n.ativo || (!n.principal && n.provedor !== 'simulador')) falha(400, 'Esse número do escritório não está no simulador.');
     }
     const resultado = await receber(u.conta_id, { jid, numero: jid.split('@')[0], nome, texto: msg }, { numeroId });
     // a triagem de setor e o contador de não lidas acontecem no próprio receber (igual a mensagem de verdade)
-    const conv = await linha('SELECT c.*, s.nome AS setor_nome FROM wa_conversas c LEFT JOIN wa_setores s ON s.id = c.setor_id WHERE c.jid = $1', [jid]);
+    const conv = await linha('SELECT c.*, s.nome AS setor_nome FROM wa_conversas c LEFT JOIN wa_setores s ON s.id = c.setor_id WHERE c.jid = $1 AND c.numero_id = $2', [jid, numeroId]);
     const setorSugerido = conv?.setor_id ? { nome: conv.setor_nome } : null;
 
     const passos = [{ tipo: 'entrou', texto: `Mensagem recebida de ${nome} no WhatsApp.` }];

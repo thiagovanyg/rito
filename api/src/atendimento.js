@@ -22,9 +22,13 @@
 //     assistente quieto. Não cria lead e nunca envia nada.
 //   • Mensagem EDITADA mostra o texto novo e guarda o anterior (wa_mensagens_edicoes). Pelo Rito, só quem escreveu edita, no
 //     prazo do WhatsApp. Edição que chega do WhatsApp só troca o texto: não mexe na fila nem aciona o assistente ou automação.
+//   • A conversa é por NÚMERO do escritório + contato (migração 835): quem escreve para dois números tem duas conversas, e cada
+//     resposta sai pelo número da conversa. O que o Rito manda por conta própria (lembrete, aviso de processo, aviso ao lead do
+//     anúncio) sai sempre pela Organização (src/wa-principal.js), mesmo que o contato só tenha escrito para outro número.
 import { comConta, linha, linhas, query, transacao } from './db.js';
 import { enviarTexto, enviarMidia, editarTexto, editaMensagens, jidDoTelefone, soDigitos, status as statusWhatsapp } from './whatsapp.js';
 import { gravarArquivo } from './wa-midia.js';
+import { ehPrincipal, garantirPrincipal, idPrincipal } from './wa-principal.js';
 import { falha } from './http.js';
 import { lerConfig, tratarRespostaLembrete, processosConsultaveis, agendaDoCliente, foraDoExpediente, expedienteTexto, preencher, textoSaudacao, definirEnvio } from './secretaria.js';
 import { resumoParaCliente, RODAPE } from './resumo.js';
@@ -85,8 +89,7 @@ export async function acharCliente(numero) {
 
 // já é cliente ou lead? (pelo telefone, ignorando o 9º dígito e o +55; o jid sem telefone @lid não conta)
 async function contatoConhecido(jid, numero) {
-  const conv = await linha('SELECT id, cliente_id, lead_id FROM wa_conversas WHERE jid = $1', [jid]);
-  if (conv?.cliente_id || conv?.lead_id) return true;
+  if (await linha('SELECT 1 FROM wa_conversas WHERE jid = $1 AND (cliente_id IS NOT NULL OR lead_id IS NOT NULL) LIMIT 1', [jid])) return true;
   const tel = numero || (String(jid).includes('@s.whatsapp.net') ? String(jid).split('@')[0] : null);
   const chave = chaveTelefone(tel);
   if (!chave) return false;
@@ -97,7 +100,7 @@ async function contatoConhecido(jid, numero) {
 const nomeEscritorio = async () => (await linha('SELECT nome FROM contas WHERE id = conta_atual()'))?.nome || 'escritório';
 const primeiroNome = (n) => String(n || '').trim().split(/\s+/)[0] || '';
 
-// id do WhatsApp na mensagem já enviada. Se o provedor repetir um id (único por escritório), a mensagem saiu do mesmo
+// id do WhatsApp na mensagem já enviada. Se o provedor repetir um id (único por conversa), a mensagem saiu do mesmo
 // jeito: fica sem o id em vez de virar "erro de envio". Devolve true se gravou.
 async function gravarWaId(mensagemId, waId, chave = null) {
   try {
@@ -178,11 +181,25 @@ export const automaticasNaHora = (conversaId) => linha(`SELECT count(*) FILTER (
 const HORA = (p) => `LEAST(COALESCE(${p}::timestamptz, now()), now())`;
 
 // Endereço da conversa deste contato. O mesmo contato pode vir ora com o telefone, ora com o "@lid" (só no QR): se já há
-// conversa com o mesmo telefone, a mensagem entra nela em vez de abrir outra.
-async function jidDaConversa(jid, numero, unir) {
+// conversa com o mesmo telefone NESTE número do escritório, a mensagem entra nela em vez de abrir outra.
+async function jidDaConversa(jid, numero, unir, numeroId) {
   if (!unir || !numero) return jid;
-  return (await linha(`SELECT jid FROM wa_conversas WHERE (jid = $1 OR numero = $2) AND canal = 'whatsapp'
-    ORDER BY (jid = $1) DESC, GREATEST(ultima_entrada_em, ultima_saida_em, criado_em) DESC LIMIT 1`, [jid, numero]))?.jid || jid;
+  return (await linha(`SELECT jid FROM wa_conversas WHERE (jid = $1 OR numero = $2) AND canal = 'whatsapp' AND numero_id = $3
+    ORDER BY (jid = $1) DESC, GREATEST(ultima_entrada_em, ultima_saida_em, criado_em) DESC LIMIT 1`, [jid, numero, numeroId]))?.jid || jid;
+}
+
+// Esta mensagem já entrou por este número? (Uma mensagem entre dois números do escritório tem o mesmo id nos dois lados.)
+const jaGravada = async (waId, numeroId) => !!waId && !!(await linha(`SELECT 1 FROM wa_mensagens m JOIN wa_conversas c ON c.id = m.conversa_id
+  WHERE m.wa_id = $1 AND c.numero_id IS NOT DISTINCT FROM $2::int LIMIT 1`, [waId, numeroId]));
+
+// As outras conversas do mesmo contato (ele escreveu para outro número do escritório): continua sendo UM lead, e a saudação de
+// primeiro contato não se repete.
+const OUTRAS_DO_CONTATO = `SELECT o.id FROM wa_conversas o JOIN wa_conversas c ON c.id = $1 WHERE o.id <> c.id AND o.canal = 'whatsapp' AND c.canal = 'whatsapp'
+  AND (o.jid = c.jid OR o.numero = c.numero)`;
+async function ligarLeadDoContato(conv) {
+  if (conv.lead_id || conv.cliente_id) return conv;
+  return await linha(`UPDATE wa_conversas SET lead_id = x.lead_id FROM (SELECT lead_id FROM wa_conversas WHERE id IN (${OUTRAS_DO_CONTATO}) AND lead_id IS NOT NULL
+    ORDER BY ultima_entrada_em DESC NULLS LAST, id DESC LIMIT 1) x WHERE id = $1 RETURNING wa_conversas.*`, [conv.id]) || conv;
 }
 
 // vínculo com o cliente conferido a cada mensagem: se o telefone do cliente mudou (ou estava errado), a conversa se desliga dele
@@ -209,7 +226,7 @@ const respondidaNoCelular = async (mensagemId) => !!(await linha(`SELECT 1 FROM 
 const abrirAnexo = async (anexo) => (typeof anexo === 'function' ? anexo().catch(() => null) : anexo);
 
 // Ponto de entrada: mensagem recebida (do WhatsApp real ou do simulador). Roda fora de requisição: usa comConta.
-// numeroId: por qual número do escritório chegou (src/wa-numeros.js); null = o número principal (Conexões)
+// numeroId: por qual número do escritório chegou (src/wa-numeros.js); null = a Organização, o número principal (Conexões)
 // quando: hora da mensagem (sem ela, agora) · recuperada: chegou com o Rito fora do ar, nada é enviado por causa dela
 // aoGravar: avisa que a mensagem já está no banco (src/whatsapp.js)
 export async function receber(contaId, m, { fetchFn, numeroId = null, aoGravar } = {}) {
@@ -217,27 +234,27 @@ export async function receber(contaId, m, { fetchFn, numeroId = null, aoGravar }
   aoGravar?.();
   if (saida) return saida;
   const anexo = await abrirAnexo(m.anexo);
-  return comConta(contaId, () => atenderEntrada(contaId, m, reg, anexo, { fetchFn, numeroId }));
+  return comConta(contaId, () => atenderEntrada(contaId, m, reg, anexo, { fetchFn }));
 }
 
-async function registrarEntrada({ jid, numero = null, nome = null, texto, waId = null, canal = 'whatsapp', quando = null, recuperada = false, unirPeloTelefone = false, chave = null }, numeroId) {
-  if (waId && await linha('SELECT 1 FROM wa_mensagens WHERE wa_id = $1', [waId])) return { saida: { duplicada: true } };
+async function registrarEntrada({ jid, numero = null, nome = null, texto, waId = null, canal = 'whatsapp', quando = null, recuperada = false, unirPeloTelefone = false, chave = null }, porNumero) {
+  // Instagram não passa por número de WhatsApp
+  const numeroId = canal === 'instagram' ? null : porNumero ?? await garantirPrincipal();
+  if (await jaGravada(waId, numeroId)) return { saida: { duplicada: true } };
   // número pessoal (E10): só grava conversa de quem já é cliente ou lead; o resto é ignorado (nada é gravado)
-  const funcao = numeroId ? (await linha('SELECT funcao FROM wa_numeros WHERE id = $1', [numeroId]))?.funcao : null;
+  const { funcao = null, principal = true } = (numeroId && await linha('SELECT funcao, principal FROM wa_numeros WHERE id = $1', [numeroId])) || {};
   if (funcao === 'pessoal' && !(await contatoConhecido(jid, numero))) return { saida: { ignorada: true, motivo: 'número pessoal: contato que não é cliente nem lead' } };
   // Registro numa transação: o upsert trava a linha da conversa até o COMMIT, então duas primeiras mensagens
   // simultâneas do mesmo número entram uma depois da outra (antes, cada uma criava o seu lead). O envio da resposta
   // fica fora (rede lenta não segura a trava).
   const reg = await transacao(async () => {
-    // a conversa fica no número pelo qual o contato escreveu por último (a resposta sai por ele)
     let conv = await linha(`INSERT INTO wa_conversas (jid, numero, nome, ultima_entrada_em, canal, numero_id) VALUES ($1, $2, $3, ${HORA('$6')}, $4, $5)
-      ON CONFLICT (conta_id, jid) DO UPDATE SET numero = COALESCE(EXCLUDED.numero, wa_conversas.numero),
-        nome = COALESCE(EXCLUDED.nome, wa_conversas.nome), ultima_entrada_em = GREATEST(wa_conversas.ultima_entrada_em, EXCLUDED.ultima_entrada_em),
-        numero_id = CASE WHEN EXCLUDED.canal = 'whatsapp' THEN EXCLUDED.numero_id ELSE wa_conversas.numero_id END
-      RETURNING *`, [await jidDaConversa(jid, numero, unirPeloTelefone), numero, nome, canal === 'instagram' ? 'instagram' : 'whatsapp', numeroId, quando]);
+      ON CONFLICT (conta_id, jid, numero_id) DO UPDATE SET numero = COALESCE(EXCLUDED.numero, wa_conversas.numero),
+        nome = COALESCE(EXCLUDED.nome, wa_conversas.nome), ultima_entrada_em = GREATEST(wa_conversas.ultima_entrada_em, EXCLUDED.ultima_entrada_em)
+      RETURNING *`, [await jidDaConversa(jid, numero, unirPeloTelefone, numeroId), numero, nome, canal === 'instagram' ? 'instagram' : 'whatsapp', numeroId, quando]);
     // a mesma mensagem chegando em paralelo (provedor reenviando): a segunda vê a primeira só depois da trava
-    if (waId && await linha('SELECT 1 FROM wa_mensagens WHERE wa_id = $1', [waId])) return null;
-    conv = await conferirCliente(conv);
+    if (await jaGravada(waId, numeroId)) return null;
+    conv = await ligarLeadDoContato(await conferirCliente(conv));
     const recebida = await linha(`INSERT INTO wa_mensagens (conversa_id, direcao, autor, texto, wa_id, criado_em) VALUES ($1, 'entrada', 'contato', $2, $3, ${HORA('$4')}) RETURNING id`,
       [conv.id, texto, waId, quando]);
     await guardarChave(recebida.id, chave);
@@ -246,12 +263,12 @@ async function registrarEntrada({ jid, numero = null, nome = null, texto, waId =
     let setorId = conv.setor_id;
     // número de uma equipe só: a conversa nova já entra nela
     // número de várias equipes: a triagem escolhe só entre as equipes dele
-    if (!setorId && numeroId) {
+    if (!setorId && !principal) {
       const doNumero = await linhas(`SELECT s.id, s.nome FROM wa_numero_setores ns JOIN wa_setores s ON s.id = ns.setor_id
         WHERE ns.numero_id = $1 AND s.ativo ORDER BY s.ordem, s.id`, [numeroId]);
       setorId = doNumero.length === 1 ? doNumero[0].id : doNumero.length ? classificarSetorPorTexto(texto, doNumero)?.id || null : null;
     }
-    if (!setorId && !numeroId) {
+    if (!setorId && principal) {
       await garantirSetoresPadrao();
       setorId = classificarSetorPorTexto(texto, await linhas('SELECT id, nome, descricao FROM wa_setores WHERE ativo ORDER BY ordem, id'))?.id || null;
     }
@@ -272,14 +289,15 @@ async function registrarEntrada({ jid, numero = null, nome = null, texto, waId =
 
 // Mensagem que a equipe escreveu no celular (ou em outro aparelho ligado ao número), não pelo Rito: entra como saída da
 // equipe, sem usuário, e vale como resposta. Nunca envia nada e nunca cria lead (quem cria é a resposta do contato).
-export async function registrarDoCelular(contaId, { jid, numero = null, texto, waId = null, quando = null, unirPeloTelefone = false, anexo: arquivo = null, chave = null }, { aoGravar } = {}) {
+export async function registrarDoCelular(contaId, { jid, numero = null, texto, waId = null, quando = null, unirPeloTelefone = false, anexo: arquivo = null, chave = null }, { numeroId: porNumero = null, aoGravar } = {}) {
   const reg = await comConta(contaId, () => transacao(async () => {
-    let conv = await linha(`INSERT INTO wa_conversas (jid, numero, ultima_saida_em) VALUES ($1, $2, ${HORA('$3')})
-      ON CONFLICT (conta_id, jid) DO UPDATE SET numero = COALESCE(EXCLUDED.numero, wa_conversas.numero),
+    const numeroId = porNumero ?? await garantirPrincipal();
+    let conv = await linha(`INSERT INTO wa_conversas (jid, numero, ultima_saida_em, numero_id) VALUES ($1, $2, ${HORA('$3')}, $4)
+      ON CONFLICT (conta_id, jid, numero_id) DO UPDATE SET numero = COALESCE(EXCLUDED.numero, wa_conversas.numero),
         ultima_saida_em = GREATEST(wa_conversas.ultima_saida_em, EXCLUDED.ultima_saida_em) RETURNING *`,
-    [await jidDaConversa(jid, numero, unirPeloTelefone), numero, quando]);
-    if (waId && await linha('SELECT 1 FROM wa_mensagens WHERE wa_id = $1', [waId])) return null;
-    conv = await conferirCliente(conv);
+    [await jidDaConversa(jid, numero, unirPeloTelefone, numeroId), numero, quando, numeroId]);
+    if (await jaGravada(waId, numeroId)) return null;
+    conv = await ligarLeadDoContato(await conferirCliente(conv));
     const m = await linha(`INSERT INTO wa_mensagens (conversa_id, direcao, autor, pelo_celular, texto, wa_id, criado_em) VALUES ($1, 'saida', 'equipe', true, $2, $3, ${HORA('$4')}) RETURNING id`,
       [conv.id, texto, waId, quando]);
     await guardarChave(m.id, chave);
@@ -476,11 +494,12 @@ async function registrarLead(conv, texto, mensagemId, { recuperada = false } = {
   // saudação: só no primeiro contato; volta apenas se a conversa ficou 30 dias sem nenhuma mensagem (entrada ou saída).
   // Se a equipe (ou um aviso do sistema) escreveu antes do contato, não sai. Compara com a mensagem ANTERIOR a esta
   // (a atual já está gravada). A conversa está travada pela transação do receber: duas mensagens juntas não geram duas saudações.
+  const DO_CONTATO = `(conversa_id = $1 OR conversa_id IN (${OUTRAS_DO_CONTATO})) AND id <> $2`;
   const anterior = await linha(`SELECT direcao, criado_em, now() - interval '30 days' > criado_em AS parada FROM wa_mensagens
-    WHERE conversa_id = $1 AND id <> $2 ORDER BY criado_em DESC, id DESC LIMIT 1`, [conv.id, mensagemId]);
+    WHERE ${DO_CONTATO} ORDER BY criado_em DESC, id DESC LIMIT 1`, [conv.id, mensagemId]);
   let avisar = false;
   if (!anterior) avisar = true;
-  else if (anterior.parada) avisar = !!(await linha("SELECT 1 FROM wa_mensagens WHERE conversa_id = $1 AND id <> $2 AND direcao = 'entrada' LIMIT 1", [conv.id, mensagemId]));
+  else if (anterior.parada) avisar = !!(await linha(`SELECT 1 FROM wa_mensagens WHERE ${DO_CONTATO} AND direcao = 'entrada' LIMIT 1`, [conv.id, mensagemId]));
   if (avisar) await query('UPDATE wa_conversas SET aviso_lead_em = now() WHERE id = $1', [conv.id]);
   return { lead_id: conv.lead_id, avisar };
 }
@@ -500,19 +519,21 @@ async function gravarEdicao(m, texto, { usuarioId = null, quando = null } = {}) 
   return nova;
 }
 
-// Chegou do WhatsApp (src/whatsapp.js). A mensagem tem de ser da mesma conversa e do mesmo lado: ninguém edita a do outro.
-export async function registrarEdicao(contaId, { jid, numero = null, waId, doCelular = false, texto, quando = null }) {
+// Chegou do WhatsApp (src/whatsapp.js). A mensagem tem de ser do mesmo número, da mesma conversa e do mesmo lado: ninguém
+// edita a do outro.
+export async function registrarEdicao(contaId, { jid, numero = null, waId, doCelular = false, texto, quando = null }, { numeroId = null } = {}) {
   return comConta(contaId, () => transacao(async () => {
     const m = await linha(`SELECT w.* FROM wa_mensagens w JOIN wa_conversas c ON c.id = w.conversa_id
-      WHERE w.wa_id = $1 AND w.direcao = $2 AND c.numero_id IS NULL AND (c.jid = $3 OR ($4::text IS NOT NULL AND c.numero = $4)) FOR UPDATE OF w`,
-    [waId, doCelular ? 'saida' : 'entrada', jid, numero]);
+      WHERE w.wa_id = $1 AND w.direcao = $2 AND c.numero_id = $5 AND (c.jid = $3 OR ($4::text IS NOT NULL AND c.numero = $4)) FOR UPDATE OF w`,
+    [waId, doCelular ? 'saida' : 'entrada', jid, numero, numeroId ?? await idPrincipal()]);
     return m && m.texto !== texto ? gravarEdicao(m, texto, { quando }) : null;
   }));
 }
 
 // O que a tela precisa para oferecer "Editar": até quando, e o texto sem a assinatura. null = não dá para editar.
+// só na Organização conectada por QR Code (Instagram não tem número; os outros números não usam QR)
 export async function edicaoPossivel(contaId, conv, u) {
-  if (conv.numero_id || (conv.canal && conv.canal !== 'whatsapp')) return () => null;
+  if (!(await ehPrincipal(conv.numero_id))) return () => null;
   const conexao = await editaMensagens(contaId).catch(() => false);
   const assinatura = await assinaturaDe(u.id);
   return (m) => {
@@ -529,7 +550,7 @@ export async function editarDaEquipe(contaId, conversaId, mensagemId, texto, u) 
   if (m.direcao !== 'saida' || m.autor !== 'equipe' || m.usuario_id !== u.id) falha(403, 'Só quem escreveu a mensagem pelo Rito pode editá-la aqui.');
   if (m.midia_id) falha(409, 'Só mensagens de texto podem ser editadas.');
   if (m.erro) falha(409, 'Esta mensagem não foi enviada: não há o que editar.');
-  if (conv.numero_id || (conv.canal && conv.canal !== 'whatsapp')) falha(409, 'Só dá para editar mensagens no número conectado por QR Code.');
+  if (!(await ehPrincipal(conv.numero_id))) falha(409, 'Só dá para editar mensagens no número conectado por QR Code.');
   if (new Date(m.criado_em).getTime() + EDITAR_ATE_MS <= Date.now()) falha(409, 'O prazo do WhatsApp para editar (15 minutos) já passou. Mande uma nova mensagem com a correção.');
   // mantém a assinatura como saiu: com o nome, se tinha
   const assinatura = await assinaturaDe(u.id);
@@ -657,24 +678,25 @@ export async function respostaDaEquipe(contaId, conversaId, texto, usuarioId) {
   return m;
 }
 
-// Conversa do cliente (para o escritório mandar o resumo por iniciativa própria).
+// Conversa do cliente NA ORGANIZAÇÃO (para o escritório mandar o resumo por iniciativa própria): mesmo que ele só tenha escrito
+// para outro número, o que parte do escritório sai pelo principal.
 export async function conversaDoCliente(cliente) {
   const jid = jidDoTelefone(cliente.telefone);
   if (!jid) return null;
   const ligar = (await acharCliente(jid.split('@')[0]))?.id === cliente.id ? cliente.id : null; // telefone dividido: não liga
-  return linha(`INSERT INTO wa_conversas (jid, numero, nome, cliente_id) VALUES ($1, $2, $3, $4)
-    ON CONFLICT (conta_id, jid) DO UPDATE SET cliente_id = COALESCE(wa_conversas.cliente_id, EXCLUDED.cliente_id)
-    RETURNING *`, [jid, jid.split('@')[0], cliente.nome, ligar]);
+  return linha(`INSERT INTO wa_conversas (jid, numero, nome, cliente_id, numero_id) VALUES ($1, $2, $3, $4, $5)
+    ON CONFLICT (conta_id, jid, numero_id) DO UPDATE SET cliente_id = COALESCE(wa_conversas.cliente_id, EXCLUDED.cliente_id)
+    RETURNING *`, [jid, jid.split('@')[0], cliente.nome, ligar, await garantirPrincipal()]);
 }
 
-// a fila de lembretes (src/secretaria.js) envia por aqui: a mensagem aparece na conversa do cliente
+// a fila de lembretes (src/secretaria.js) envia por aqui, sempre pela Organização: a mensagem aparece na conversa do cliente nela
 definirEnvio(async (contaId, item) => {
   if (!(await statusWhatsapp(contaId)).conectado) return { erro: 'WhatsApp desconectado', desconectado: true };
   // só liga a conversa ao cliente se o telefone não for de outro cliente também (o mesmo cuidado do receber)
   const ligar = item.cliente_id && (await acharCliente(item.jid.split('@')[0]))?.id === item.cliente_id ? item.cliente_id : null;
-  const conv = await linha(`INSERT INTO wa_conversas (jid, numero, cliente_id) VALUES ($1, $2, $3)
-    ON CONFLICT (conta_id, jid) DO UPDATE SET cliente_id = COALESCE(wa_conversas.cliente_id, EXCLUDED.cliente_id) RETURNING *`,
-  [item.jid, item.jid.split('@')[0], ligar]);
+  const conv = await linha(`INSERT INTO wa_conversas (jid, numero, cliente_id, numero_id) VALUES ($1, $2, $3, $4)
+    ON CONFLICT (conta_id, jid, numero_id) DO UPDATE SET cliente_id = COALESCE(wa_conversas.cliente_id, EXCLUDED.cliente_id) RETURNING *`,
+  [item.jid, item.jid.split('@')[0], ligar, await garantirPrincipal()]);
   // aviso de processo é "modelo": a caixa de entrada mascara para quem não lê resumo de processo
   const m = await responder(contaId, conv, item.texto, { autor: item.tipo === 'atualizacao' ? 'modelo' : 'sistema' });
   return { mensagem_id: m.id, erro: avisoDeFalha(m.erro) || null, incerto: envioIncerto(m.erro) };

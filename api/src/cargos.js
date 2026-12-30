@@ -15,6 +15,7 @@
 import { linha, linhas, query } from './db.js';
 import { falha, texto, inteiro, opcao } from './http.js';
 import { exigirDono } from './auth.js';
+import { idPrincipal } from './wa-principal.js';
 
 export const MODULOS = [
   { id: 'radar', nome: 'Radar', grupo: 'Atendimento' },
@@ -204,6 +205,13 @@ async function numerosDosSetores(u) {
   return u.__numeros;
 }
 
+// a Organização (e o Instagram, que não tem número) é de todos: valem o setor, o responsável e a fila, não as equipes do número
+async function numeroDeEquipe(u, conv) {
+  if (conv.numero_id == null) return false;
+  if (u.__principal === undefined) u.__principal = await idPrincipal();
+  return conv.numero_id !== u.__principal;
+}
+
 /** A conversa está no alcance do cargo? (conv: { responsavel_id, setor_id, numero_id }) */
 export async function conversaNoAlcance(u, conv) {
   if (!comCargo(u)) return true;
@@ -211,10 +219,10 @@ export async function conversaNoAlcance(u, conv) {
   if (p.alcance === 'escritorio') return true;
   if (conv.responsavel_id === u.id) return true;
   const naFila = conv.responsavel_id == null && conv.setor_id == null;
-  if (p.alcance === 'meus') return naFila && temEspecial(p, 'atender_fila') && conv.numero_id == null;
+  if (p.alcance === 'meus') return naFila && temEspecial(p, 'atender_fila') && !(await numeroDeEquipe(u, conv));
   const setores = await setoresDe(u);
   if (conv.setor_id != null && setores.includes(conv.setor_id)) return true;
-  if (conv.numero_id != null) {
+  if (await numeroDeEquipe(u, conv)) {
     // número de outra equipe: só quem é de uma equipe ligada a ele
     if (!(await numerosDosSetores(u)).includes(conv.numero_id)) return false;
     return conv.setor_id == null; // chegou pelo número da equipe e ainda não foi passada a outra equipe
