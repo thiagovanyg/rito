@@ -24,6 +24,7 @@ export const falso = {
   varios: false,
   socks: [],              // todos os criados, na ordem
   segurarAbertura: null,  // async (pasta): segura a leitura das credenciais (a abertura fica no meio)
+  aoAbrir: null,          // (sock): logo depois de abrir, no mesmo fio de quem pediu a conexão (como a biblioteca de verdade)
   naoAbrir: null,         // (pasta) => true: a conexão com sessão salva não chega a abrir
   da(pasta) { return falso.socks.findLast((s) => s.pasta === pasta) || null; },
   abertas() { return falso.socks.filter((s) => !s.encerrado); },
@@ -96,7 +97,7 @@ function variosCelulares(sock, dir, emitir) {
   setImmediate(() => {
     if (sock.encerrado) return;
     if (!fs.existsSync(creds)) sock.pedirQr();
-    else if (!falso.naoAbrir?.(sock.pasta)) sock.abrir(JSON.parse(fs.readFileSync(creds, 'utf8')).fone);
+    else if (!falso.naoAbrir?.(sock.pasta)) { sock.abrir(JSON.parse(fs.readFileSync(creds, 'utf8')).fone); falso.aoAbrir?.(sock); }
   });
   return sock;
 }

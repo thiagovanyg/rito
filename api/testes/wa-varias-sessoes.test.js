@@ -96,7 +96,7 @@ after(async () => {
   process.env.WHATSAPP_PROVEDOR = 'simulador';
   if (raiz) fs.rmSync(raiz, { recursive: true, force: true });
 });
-beforeEach(() => { falso.segurarAbertura = null; falso.naoAbrir = null; });
+beforeEach(() => { falso.segurarAbertura = null; falso.naoAbrir = null; falso.aoAbrir = null; });
 
 // ---------- o que "chega" do WhatsApp ----------
 let seq = 0;
@@ -539,6 +539,18 @@ test('a pessoa sai do escritório: o WhatsApp dela sai do Rito na hora; se volta
   assert.deepEqual(falso.socks.slice(antes).map((x) => x.pasta), [null, ctx.ana].map(pastaDe), 'nem depois de reiniciar');
   await ok(ANA, 'PATCH', `/api/equipe/${ctx.ids.rui}`, { ativo: true }); await respiro();
   assert.equal(situacao(ctx.rui), 'desconectado');
+});
+
+test('a conexão que abre durante o pedido de alguém recebe como rotina do servidor, sem herdar o acesso da pessoa', async () => {
+  const quem = [];
+  wa.definirAoReceber((conta, m, extra) => { quem.push(db.ctx()?.usuarioId ?? null); return atendimento.receber(conta, m, extra); });
+  const m = msg({ fone: novoFone(), texto: 'durante o pedido' });
+  sockDe(null).cair(440); await respiro();
+  falso.aoAbrir = (s) => s.chega(m);
+  // qualquer pessoa que abre a tela do WhatsApp religa a Organização pela sessão salva
+  assert.equal((await ok(OUTROS.secretaria, 'GET', '/api/whatsapp')).conexao.conectado, true);
+  await gravada(m.key.id, ctx.org); assert.deepEqual(quem, [null]);
+  wa.definirAoReceber(atendimento.receber); await orgConectada();
 });
 
 test('a Organização sai: os pessoais continuam', async () => {
