@@ -15,6 +15,11 @@
 //   • A equipe assumiu a conversa (ia_pausada) → o assistente fica quieto até alguém religar. A equipe respondeu
 //     → o assistente fica quieto por algumas horas (pausa_horas).
 //   • Fora do expediente, quem escreve fica sabendo o horário de atendimento.
+//   • Mensagem RECUPERADA (chegou com o Rito fora do ar) entra com a hora em que foi escrita, como não lida e na fila da
+//     equipe. Cria lead e cartão, como qualquer outra, mas nada é enviado por causa dela: nem saudação, nem resposta do
+//     assistente, nem mensagem de automação (src/automacoes.js pula o passo de WhatsApp).
+//   • Mensagem escrita pela equipe NO CELULAR entra como saída da equipe e vale como resposta: tira da fila e deixa o
+//     assistente quieto. Não cria lead e nunca envia nada.
 import { comConta, linha, linhas, query, transacao } from './db.js';
 import { enviarTexto, enviarMidia, jidDoTelefone, soDigitos, status as statusWhatsapp } from './whatsapp.js';
 import { gravarArquivo } from './wa-midia.js';
@@ -160,151 +165,240 @@ export const limiteAutomaticasHora = () => Math.max(1, Number(process.env.WA_RES
 export const automaticasNaHora = (conversaId) => linha(`SELECT count(*) FILTER (WHERE autor IN ('ia', 'modelo'))::int AS resumos, count(*)::int AS todas
   FROM wa_mensagens WHERE conversa_id = $1 AND direcao = 'saida' AND autor IN ('ia', 'modelo', 'sistema') AND criado_em > now() - interval '1 hour'`, [conversaId]);
 
+// hora da mensagem: a informada (nunca no futuro) ou agora
+const HORA = (p) => `LEAST(COALESCE(${p}::timestamptz, now()), now())`;
+
+// Endereço da conversa deste contato. O mesmo contato pode vir ora com o telefone, ora com o "@lid" (só no QR): se já há
+// conversa com o mesmo telefone, a mensagem entra nela em vez de abrir outra.
+async function jidDaConversa(jid, numero, unir) {
+  if (!unir || !numero) return jid;
+  return (await linha(`SELECT jid FROM wa_conversas WHERE (jid = $1 OR numero = $2) AND canal = 'whatsapp'
+    ORDER BY (jid = $1) DESC, GREATEST(ultima_entrada_em, ultima_saida_em, criado_em) DESC LIMIT 1`, [jid, numero]))?.jid || jid;
+}
+
+// vínculo com o cliente conferido a cada mensagem: se o telefone do cliente mudou (ou estava errado), a conversa se desliga dele
+async function conferirCliente(conv) {
+  if (conv.cliente_id) {
+    const atual = await linha('SELECT telefone FROM clientes WHERE id = $1 AND ativo', [conv.cliente_id]);
+    if (!atual || !conv.numero || chaveTelefone(atual.telefone) !== chaveTelefone(conv.numero)) {
+      conv = await linha('UPDATE wa_conversas SET cliente_id = NULL WHERE id = $1 RETURNING *', [conv.id]);
+    }
+  }
+  if (!conv.cliente_id && conv.numero) {
+    const c = await acharCliente(conv.numero);
+    if (c) conv = await linha('UPDATE wa_conversas SET cliente_id = $2 WHERE id = $1 RETURNING *', [conv.id, c.id]);
+  }
+  return conv;
+}
+
+// A equipe já respondeu esta mensagem pelo celular? As duas podem ser gravadas fora de ordem (a foto demora a baixar, as
+// recuperadas chegam juntas): vale a hora de cada uma, não a ordem de gravação.
+const respondidaNoCelular = async (mensagemId) => !!(await linha(`SELECT 1 FROM wa_mensagens e JOIN wa_mensagens s
+  ON s.conversa_id = e.conversa_id AND s.direcao = 'saida' AND s.pelo_celular AND s.criado_em > e.criado_em WHERE e.id = $1 LIMIT 1`, [mensagemId]));
+
+// Arquivo da mensagem: já baixado, ou uma função que baixa (QR). Baixa sem segurar conexão do banco, com a mensagem já gravada.
+const abrirAnexo = async (anexo) => (typeof anexo === 'function' ? anexo().catch(() => null) : anexo);
+
 // Ponto de entrada: mensagem recebida (do WhatsApp real ou do simulador). Roda fora de requisição: usa comConta.
 // numeroId: por qual número do escritório chegou (src/wa-numeros.js); null = o número principal (Conexões)
-export async function receber(contaId, { jid, numero = null, nome = null, texto, waId = null, canal = 'whatsapp', anexo = null }, { fetchFn, numeroId = null } = {}) {
-  return comConta(contaId, async () => {
-    if (waId && await linha('SELECT 1 FROM wa_mensagens WHERE wa_id = $1', [waId])) return { duplicada: true };
-    // número pessoal (E10): só grava conversa de quem já é cliente ou lead; o resto é ignorado (nada é gravado)
-    const funcao = numeroId ? (await linha('SELECT funcao FROM wa_numeros WHERE id = $1', [numeroId]))?.funcao : null;
-    if (funcao === 'pessoal' && !(await contatoConhecido(jid, numero))) return { ignorada: true, motivo: 'número pessoal: contato que não é cliente nem lead' };
-    // Registro numa transação: o upsert trava a linha da conversa até o COMMIT, então duas primeiras mensagens
-    // simultâneas do mesmo número entram uma depois da outra (antes, cada uma criava o seu lead). O envio da resposta
-    // fica fora (rede lenta não segura a trava).
-    const reg = await transacao(async () => {
-      // a conversa fica no número pelo qual o contato escreveu por último (a resposta sai por ele)
-      let conv = await linha(`INSERT INTO wa_conversas (jid, numero, nome, ultima_entrada_em, canal, numero_id) VALUES ($1, $2, $3, now(), $4, $5)
-        ON CONFLICT (conta_id, jid) DO UPDATE SET numero = COALESCE(EXCLUDED.numero, wa_conversas.numero),
-          nome = COALESCE(EXCLUDED.nome, wa_conversas.nome), ultima_entrada_em = now(),
-          numero_id = CASE WHEN EXCLUDED.canal = 'whatsapp' THEN EXCLUDED.numero_id ELSE wa_conversas.numero_id END
-        RETURNING *`, [jid, numero, nome, canal === 'instagram' ? 'instagram' : 'whatsapp', numeroId]);
-      // a mesma mensagem chegando em paralelo (provedor reenviando): a segunda vê a primeira só depois da trava
-      if (waId && await linha('SELECT 1 FROM wa_mensagens WHERE wa_id = $1', [waId])) return null;
-      // vínculo conferido a cada mensagem: se o telefone do cliente mudou (ou estava errado), a conversa se desliga dele
-      if (conv.cliente_id) {
-        const atual = await linha('SELECT telefone FROM clientes WHERE id = $1 AND ativo', [conv.cliente_id]);
-        if (!atual || !conv.numero || chaveTelefone(atual.telefone) !== chaveTelefone(conv.numero)) {
-          conv = await linha('UPDATE wa_conversas SET cliente_id = NULL WHERE id = $1 RETURNING *', [conv.id]);
-        }
-      }
-      if (!conv.cliente_id && conv.numero) {
-        const c = await acharCliente(conv.numero);
-        if (c) conv = await linha('UPDATE wa_conversas SET cliente_id = $2 WHERE id = $1 RETURNING *', [conv.id, c.id]);
-      }
-      const recebida = await linha(`INSERT INTO wa_mensagens (conversa_id, direcao, autor, texto, wa_id) VALUES ($1, 'entrada', 'contato', $2, $3) RETURNING id`, [conv.id, texto, waId]);
-      // caixa de entrada: conta como não lida, reabre se estava resolvida e, sem setor, recebe a sugestão da triagem
-      let setorId = conv.setor_id;
-      // número de uma equipe só: a conversa nova já entra nela
-      // número de várias equipes: a triagem escolhe só entre as equipes dele
-      if (!setorId && numeroId) {
-        const doNumero = await linhas(`SELECT s.id, s.nome FROM wa_numero_setores ns JOIN wa_setores s ON s.id = ns.setor_id
-          WHERE ns.numero_id = $1 AND s.ativo ORDER BY s.ordem, s.id`, [numeroId]);
-        setorId = doNumero.length === 1 ? doNumero[0].id : doNumero.length ? classificarSetorPorTexto(texto, doNumero)?.id || null : null;
-      }
-      if (!setorId && !numeroId) {
-        await garantirSetoresPadrao();
-        setorId = classificarSetorPorTexto(texto, await linhas('SELECT id, nome, descricao FROM wa_setores WHERE ativo ORDER BY ordem, id'))?.id || null;
-      }
-      conv = await linha(`UPDATE wa_conversas SET nao_lidas = nao_lidas + 1, status = 'aberta', resolvida_em = NULL, setor_id = $2
-        WHERE id = $1 RETURNING *`, [conv.id, setorId]);
-      const cliente = conv.cliente_id ? await linha('SELECT id, nome, whatsapp_autorizado FROM clientes WHERE id = $1 AND ativo', [conv.cliente_id]) : null;
-      const lead = cliente || (funcao === 'pessoal' && !conv.lead_id) ? null : await registrarLead(conv, texto, recebida.id);
-      return { conv, cliente, lead, mensagemId: recebida.id };
-    });
-    if (!reg) return { duplicada: true };
-    const { conv, cliente } = reg;
-    // documento ou foto que o contato mandou: guarda o arquivo e põe na fila do Google Drive (E13). Falha aqui nunca derruba o atendimento
-    if (anexo?.buf && ['audio', 'video'].includes(anexo.tipo)) {
-      // áudio e vídeo do contato: player na conversa e (áudio) transcrição em segundo plano (src/wa-transcricao.js)
-      await import('./wa-transcricao.js').then((t) => t.guardarMidiaDoContato(contaId, conv, reg.mensagemId, anexo, { fetchFn })).catch((e) => console.error('WhatsApp (áudio/vídeo recebido):', e.message));
-    } else if (anexo?.buf) await guardarAnexoRecebido(contaId, conv, reg.mensagemId, anexo, funcao === 'pessoal', texto).catch((e) => console.error('Drive (anexo recebido):', e.message));
-    // automações dos quadros (src/automacoes.js): só enfileira; uma falha aqui não derruba o atendimento
-    await import('./automacoes.js').then((a) => a.aoReceberMensagem({ conversa: conv, mensagemId: reg.mensagemId }))
-      .catch((e) => console.error('Automações (mensagem recebida):', e.message));
-    // número pessoal: a conversa fica registrada e só. Sem assistente, sem resposta automática, sem lead novo.
-    if (funcao === 'pessoal') return { acao: 'pessoal', lead_id: reg.lead?.lead_id ?? null };
-    // CRM (src/crm.js): lead novo vira cartão na fase inicial; uma falha aqui não derruba o atendimento
-    if (!cliente && reg.lead?.lead_id) {
-      await import('./crm.js').then((c) => c.aoNovoLead({ conversa: conv, leadId: reg.lead.lead_id, origem: canal === 'instagram' ? 'Instagram' : 'whatsapp' }))
-        .catch((e) => console.error('CRM (lead novo):', e.message));
-    }
-    const cfg = await lerConfig();
-    if (!cliente) {
-      const triagem = await assistenteDeAtendimento(contaId, conv, texto, { fetchFn });
-      if (triagem) return { lead_id: reg.lead.lead_id, ...triagem };
-      // toda mensagem de lead que o assistente não atendeu volta a esperar a equipe (em "Sua vez" e na Fila), saia ou não a saudação;
-      // o "recebemos sua mensagem" não é atendimento
-      await paraEquipe(conv.id);
-      if (!reg.lead.avisar) return { acao: 'lead', lead_id: reg.lead.lead_id };
-      // o escritório pode desligar a saudação (Avisos aos clientes › Saudação do WhatsApp): a conversa fica na fila e nada sai sozinho
-      if (cfg.saudacao_lead?.ativo === false) return { acao: 'lead', lead_id: reg.lead.lead_id, saudacao: 'desligada' };
-      const fora = foraDoExpediente(cfg) ? ` ${preencher(cfg.modelos.fora_expediente, { expediente: expedienteTexto(cfg) })}` : '';
-      const saudacao = textoSaudacao(cfg.modelos.saudacao_lead, { escritorio: await nomeEscritorio(), nome: primeiroNome(conv.nome) });
-      return { acao: 'lead', lead_id: reg.lead.lead_id, resposta: await responder(contaId, conv, saudacao + fora, { autor: 'sistema' }) };
-    }
+// quando: hora da mensagem (sem ela, agora) · recuperada: chegou com o Rito fora do ar, nada é enviado por causa dela
+// aoGravar: avisa que a mensagem já está no banco (src/whatsapp.js)
+export async function receber(contaId, m, { fetchFn, numeroId = null, aoGravar } = {}) {
+  const { reg, saida } = await comConta(contaId, () => registrarEntrada(m, numeroId));
+  aoGravar?.();
+  if (saida) return saida;
+  const anexo = await abrirAnexo(m.anexo);
+  return comConta(contaId, () => atenderEntrada(contaId, m, reg, anexo, { fetchFn, numeroId }));
+}
 
-    const feitas = await automaticasNaHora(conv.id);
-    if (feitas.todas >= limiteAutomaticasHora()) {
-      await paraEquipe(conv.id);
-      return { acao: 'equipe', motivo: 'limite de respostas automáticas por hora' };
+async function registrarEntrada({ jid, numero = null, nome = null, texto, waId = null, canal = 'whatsapp', quando = null, recuperada = false, unirPeloTelefone = false }, numeroId) {
+  if (waId && await linha('SELECT 1 FROM wa_mensagens WHERE wa_id = $1', [waId])) return { saida: { duplicada: true } };
+  // número pessoal (E10): só grava conversa de quem já é cliente ou lead; o resto é ignorado (nada é gravado)
+  const funcao = numeroId ? (await linha('SELECT funcao FROM wa_numeros WHERE id = $1', [numeroId]))?.funcao : null;
+  if (funcao === 'pessoal' && !(await contatoConhecido(jid, numero))) return { saida: { ignorada: true, motivo: 'número pessoal: contato que não é cliente nem lead' } };
+  // Registro numa transação: o upsert trava a linha da conversa até o COMMIT, então duas primeiras mensagens
+  // simultâneas do mesmo número entram uma depois da outra (antes, cada uma criava o seu lead). O envio da resposta
+  // fica fora (rede lenta não segura a trava).
+  const reg = await transacao(async () => {
+    // a conversa fica no número pelo qual o contato escreveu por último (a resposta sai por ele)
+    let conv = await linha(`INSERT INTO wa_conversas (jid, numero, nome, ultima_entrada_em, canal, numero_id) VALUES ($1, $2, $3, ${HORA('$6')}, $4, $5)
+      ON CONFLICT (conta_id, jid) DO UPDATE SET numero = COALESCE(EXCLUDED.numero, wa_conversas.numero),
+        nome = COALESCE(EXCLUDED.nome, wa_conversas.nome), ultima_entrada_em = GREATEST(wa_conversas.ultima_entrada_em, EXCLUDED.ultima_entrada_em),
+        numero_id = CASE WHEN EXCLUDED.canal = 'whatsapp' THEN EXCLUDED.numero_id ELSE wa_conversas.numero_id END
+      RETURNING *`, [await jidDaConversa(jid, numero, unirPeloTelefone), numero, nome, canal === 'instagram' ? 'instagram' : 'whatsapp', numeroId, quando]);
+    // a mesma mensagem chegando em paralelo (provedor reenviando): a segunda vê a primeira só depois da trava
+    if (waId && await linha('SELECT 1 FROM wa_mensagens WHERE wa_id = $1', [waId])) return null;
+    conv = await conferirCliente(conv);
+    const recebida = await linha(`INSERT INTO wa_mensagens (conversa_id, direcao, autor, texto, wa_id, criado_em) VALUES ($1, 'entrada', 'contato', $2, $3, ${HORA('$4')}) RETURNING id`,
+      [conv.id, texto, waId, quando]);
+    const respondida = await respondidaNoCelular(recebida.id);
+    // caixa de entrada: conta como não lida, reabre se estava resolvida e, sem setor, recebe a sugestão da triagem
+    let setorId = conv.setor_id;
+    // número de uma equipe só: a conversa nova já entra nela
+    // número de várias equipes: a triagem escolhe só entre as equipes dele
+    if (!setorId && numeroId) {
+      const doNumero = await linhas(`SELECT s.id, s.nome FROM wa_numero_setores ns JOIN wa_setores s ON s.id = ns.setor_id
+        WHERE ns.numero_id = $1 AND s.ativo ORDER BY s.ordem, s.id`, [numeroId]);
+      setorId = doNumero.length === 1 ? doNumero[0].id : doNumero.length ? classificarSetorPorTexto(texto, doNumero)?.id || null : null;
     }
-
-    // resposta a lembrete (1 confirma, 2 remarca, SAIR) vale sempre, até com a equipe na conversa
-    const lembrete = await tratarRespostaLembrete(cliente, texto);
-    if (lembrete) {
-      if (lembrete.paraEquipe) await paraEquipe(conv.id);
-      return { acao: lembrete.acao, compromisso_id: lembrete.compromisso_id, resposta: await responder(contaId, conv, lembrete.texto, { autor: 'sistema' }) };
+    if (!setorId && !numeroId) {
+      await garantirSetoresPadrao();
+      setorId = classificarSetorPorTexto(texto, await linhas('SELECT id, nome, descricao FROM wa_setores WHERE ativo ORDER BY ordem, id'))?.id || null;
     }
-
-    const conexao = await linha('SELECT ia_ligada FROM wa_conexoes');
-    const pausado = conv.ia_pausada || (conv.pausado_ate && new Date(conv.pausado_ate) > new Date());
-    if (pausado || conexao?.ia_ligada === false) {
-      await paraEquipe(conv.id);
-      return { acao: 'equipe', motivo: conv.ia_pausada ? 'equipe assumiu a conversa' : pausado ? 'a equipe respondeu há pouco' : 'assistente desligado' };
+    conv = await linha(respondida ? 'UPDATE wa_conversas SET setor_id = $2 WHERE id = $1 RETURNING *'
+      : `UPDATE wa_conversas SET nao_lidas = nao_lidas + 1, status = 'aberta', resolvida_em = NULL, setor_id = $2
+      WHERE id = $1 RETURNING *`, [conv.id, setorId]);
+    const cliente = conv.cliente_id ? await linha('SELECT id, nome, whatsapp_autorizado FROM clientes WHERE id = $1 AND ativo', [conv.cliente_id]) : null;
+    const lead = cliente || (funcao === 'pessoal' && !conv.lead_id) ? null : await registrarLead(conv, texto, recebida.id, { recuperada });
+    // recuperada: já entra na fila aqui, junto com a mensagem (nada depois disso pode deixá-la esquecida), e sai do assistente
+    if (recuperada && !respondida && funcao !== 'pessoal') {
+      conv = await linha(`UPDATE wa_conversas c SET aguardando_equipe_desde = LEAST(COALESCE(c.aguardando_equipe_desde, m.criado_em), m.criado_em), com_assistente = false
+        FROM wa_mensagens m WHERE m.id = $2 AND c.id = $1 RETURNING c.*`, [conv.id, recebida.id]);
     }
-
-    const pedido = entenderPedido(texto);
-    const nomeCli = primeiroNome(cliente.nome);
-    const fora = foraDoExpediente(cfg) ? `\n\n${preencher(cfg.modelos.fora_expediente, { expediente: expedienteTexto(cfg) })}` : '';
-    const consultaveis = await processosConsultaveis(cliente.id, cfg);
-    if (pedido === 'atendente') {
-      await paraEquipe(conv.id, true);
-      return { acao: 'atendente', resposta: await responder(contaId, conv, `Certo${nomeCli ? `, ${nomeCli}` : ''}! Avisei a equipe, que vai responder por aqui assim que possível.${fora}`, { autor: 'sistema' }) };
-    }
-    if (pedido === 'menu') {
-      const opcoes = [consultaveis.length && '1 - Andamento do seu processo', '2 - Falar com a equipe', '3 - Seus próximos compromissos'].filter(Boolean);
-      return { acao: 'menu', resposta: await responder(contaId, conv, `Olá${nomeCli ? `, ${nomeCli}` : ''}! Aqui é a secretaria virtual do ${await nomeEscritorio()}.\nPosso ajudar com:\n${opcoes.join('\n')}\nResponda com o número.${fora}`, { autor: 'sistema' }) };
-    }
-    if (pedido === 'agenda') return { acao: 'agenda', resposta: await responder(contaId, conv, await agendaDoCliente(cliente.id, cfg.fuso), { autor: 'sistema' }) };
-    if (pedido === 'processo') {
-      if (!consultaveis.length) {
-        await paraEquipe(conv.id);
-        return { acao: 'equipe', motivo: 'consulta não liberada', resposta: await responder(contaId, conv, `A consulta do andamento por aqui não está liberada para o seu cadastro. Avisei a equipe, que vai responder por aqui.${fora}`, { autor: 'sistema' }) };
-      }
-      // resumos demais na mesma hora: a equipe assume, sem mais uma mensagem automática
-      if (feitas.resumos >= limiteResumosHora()) {
-        await paraEquipe(conv.id);
-        return { acao: 'equipe', motivo: 'limite de resumos automáticos por hora' };
-      }
-      return { acao: 'resumo', ...(await enviarResumos(contaId, conv, cliente, consultaveis, { fetchFn })) };
-    }
-
-    // agente "Como está meu processo?" (E11), se estiver LIGADO para este número: entende a pergunta livre; qualquer erro cai na regra antiga
-    const agente = conv.numero_id ? await linha(`SELECT a.id FROM agentes a JOIN agentes_versoes v ON v.agente_id = a.id AND v.versao = a.versao_atual
-      WHERE a.ativo AND NOT a.arquivado AND a.tipo = 'atendimento' AND v.config->>'modelo' = 'como_esta_meu_processo'
-        AND (v.config->>'wa_numero_id')::int = $1 ORDER BY a.id LIMIT 1`, [conv.numero_id]) : null;
-    if (agente) {
-      try {
-        const { executarAgente } = await import('./agentes.js');
-        const r = await executarAgente(agente.id, { texto, telefone: conv.numero }, { origem: 'whatsapp', contaId, fetchFn, fetchJus: fetchFn });
-        if (r.resultado.acao === 'equipe') await paraEquipe(conv.id);
-        return { acao: r.resultado.acao === 'equipe' ? 'equipe' : 'agente', motivo: r.resultado.motivo, resposta: await responder(contaId, conv, r.texto, { autor: r.resultado.acao === 'equipe' ? 'sistema' : 'ia' }) };
-      } catch (e) { console.warn(`Agente de atendimento: ${e.message}. Seguindo a regra antiga.`); }
-    }
-    // pergunta livre: a secretaria não responde dúvida jurídica
-    await paraEquipe(conv.id);
-    return { acao: 'equipe', resposta: await responder(contaId, conv, `Recebi sua mensagem e passei para a equipe, que vai responder por aqui.${consultaveis.length ? ' Se quiser o resumo do andamento do seu processo, responda 1.' : ''}${fora}`, { autor: 'sistema' }) };
+    return { conv, cliente, lead, mensagemId: recebida.id, funcao };
   });
+  return reg ? { reg } : { saida: { duplicada: true } };
+}
+
+// Mensagem que a equipe escreveu no celular (ou em outro aparelho ligado ao número), não pelo Rito: entra como saída da
+// equipe, sem usuário, e vale como resposta. Nunca envia nada e nunca cria lead (quem cria é a resposta do contato).
+export async function registrarDoCelular(contaId, { jid, numero = null, texto, waId = null, quando = null, unirPeloTelefone = false, anexo: arquivo = null }, { aoGravar } = {}) {
+  const reg = await comConta(contaId, () => transacao(async () => {
+    let conv = await linha(`INSERT INTO wa_conversas (jid, numero, ultima_saida_em) VALUES ($1, $2, ${HORA('$3')})
+      ON CONFLICT (conta_id, jid) DO UPDATE SET numero = COALESCE(EXCLUDED.numero, wa_conversas.numero),
+        ultima_saida_em = GREATEST(wa_conversas.ultima_saida_em, EXCLUDED.ultima_saida_em) RETURNING *`,
+    [await jidDaConversa(jid, numero, unirPeloTelefone), numero, quando]);
+    if (waId && await linha('SELECT 1 FROM wa_mensagens WHERE wa_id = $1', [waId])) return null;
+    conv = await conferirCliente(conv);
+    const m = await linha(`INSERT INTO wa_mensagens (conversa_id, direcao, autor, pelo_celular, texto, wa_id, criado_em) VALUES ($1, 'saida', 'equipe', true, $2, $3, ${HORA('$4')}) RETURNING id`,
+      [conv.id, texto, waId, quando]);
+    // só responde o que veio ANTES dela: o que o contato escreveu depois continua não lido e na fila
+    const { pausa_horas: horas } = await lerConfig();
+    await query(`UPDATE wa_conversas c SET nao_lidas = LEAST(c.nao_lidas, d.n),
+        aguardando_equipe_desde = CASE WHEN d.n > 0 AND c.aguardando_equipe_desde IS NOT NULL THEN GREATEST(c.aguardando_equipe_desde, d.primeira) END,
+        com_assistente = c.com_assistente AND d.n > 0,
+        pausado_ate = GREATEST(c.pausado_ate, s.criado_em + make_interval(hours => $3))
+      FROM wa_mensagens s, LATERAL (SELECT count(*)::int AS n, min(e.criado_em) AS primeira FROM wa_mensagens e
+        WHERE e.conversa_id = s.conversa_id AND e.direcao = 'entrada' AND e.criado_em >= s.criado_em) d
+      WHERE s.id = $2 AND c.id = $1`, [conv.id, m.id, horas]);
+    if (conv.lead_id) await marcarLeadRespondido(conv.lead_id, m.id);
+    return { conv, mensagemId: m.id };
+  }));
+  aoGravar?.();
+  if (!reg) return { duplicada: true };
+  const anexo = await abrirAnexo(arquivo);
+  if (anexo?.buf) {
+    await comConta(contaId, () => guardarAnexo(contaId, reg.conv, reg.mensagemId, anexo, { doCelular: true }))
+      .catch((e) => console.error('WhatsApp (arquivo enviado pelo celular):', e.message));
+  }
+  return { acao: 'celular', conversa_id: reg.conv.id, mensagem_id: reg.mensagemId };
+}
+const marcarLeadRespondido = (leadId, mensagemId) => query(`UPDATE leads l SET ultima_resposta_em = GREATEST(l.ultima_resposta_em, m.criado_em),
+  situacao = CASE WHEN l.situacao = 'novo' THEN 'em_atendimento' ELSE l.situacao END FROM wa_mensagens m WHERE m.id = $2 AND l.id = $1`, [leadId, mensagemId]);
+
+async function atenderEntrada(contaId, { texto, canal = 'whatsapp', recuperada = false }, reg, anexo, { fetchFn }) {
+  const { cliente, funcao } = reg;
+  let { conv } = reg;
+  // arquivo que o contato mandou (foto, documento, áudio, vídeo): uma falha aqui nunca derruba o atendimento
+  if (anexo?.buf) {
+    await guardarAnexo(contaId, conv, reg.mensagemId, anexo, { numeroPessoal: funcao === 'pessoal', legenda: texto, fetchFn })
+      .catch((e) => console.error('WhatsApp (arquivo recebido):', e.message));
+    // enquanto o arquivo baixava, a equipe pode ter respondido ou assumido a conversa
+    conv = await linha('SELECT * FROM wa_conversas WHERE id = $1', [conv.id]);
+    if (!conv) return { acao: 'conversa apagada' };
+  }
+  // automações dos quadros (src/automacoes.js): só enfileira; uma falha aqui não derruba o atendimento
+  await import('./automacoes.js').then((a) => a.aoReceberMensagem({ conversa: conv, mensagemId: reg.mensagemId, recuperada }))
+    .catch((e) => console.error('Automações (mensagem recebida):', e.message));
+  // número pessoal: a conversa fica registrada e só. Sem assistente, sem resposta automática, sem lead novo.
+  if (funcao === 'pessoal') return { acao: 'pessoal', lead_id: reg.lead?.lead_id ?? null };
+  // CRM (src/crm.js): lead novo vira cartão na fase inicial; uma falha aqui não derruba o atendimento
+  if (!cliente && reg.lead?.lead_id) {
+    await import('./crm.js').then((c) => c.aoNovoLead({ conversa: conv, leadId: reg.lead.lead_id, origem: canal === 'instagram' ? 'Instagram' : 'whatsapp', recuperada }))
+      .catch((e) => console.error('CRM (lead novo):', e.message));
+  }
+  // Nada sai sozinho por causa de mensagem recuperada (já está na fila da equipe) nem da que a equipe já respondeu no
+  // celular. O pedido do cliente vale do mesmo jeito: SAIR tira a autorização, e 1/2 respondem ao lembrete.
+  if (recuperada || await respondidaNoCelular(reg.mensagemId)) {
+    const lembrete = cliente ? await tratarRespostaLembrete(cliente, texto, { mensagemId: reg.mensagemId }) : null;
+    return { acao: recuperada ? 'recuperada' : 'respondida_no_celular', lead_id: reg.lead?.lead_id ?? null, ...(lembrete ? { lembrete: lembrete.acao } : {}) };
+  }
+  const cfg = await lerConfig();
+  if (!cliente) {
+    const triagem = await assistenteDeAtendimento(contaId, conv, texto, { fetchFn });
+    if (triagem) return { lead_id: reg.lead.lead_id, ...triagem };
+    // toda mensagem de lead que o assistente não atendeu volta a esperar a equipe (em "Sua vez" e na Fila), saia ou não a saudação;
+    // o "recebemos sua mensagem" não é atendimento
+    await paraEquipe(conv.id);
+    if (!reg.lead.avisar) return { acao: 'lead', lead_id: reg.lead.lead_id };
+    // o escritório pode desligar a saudação (Avisos aos clientes › Saudação do WhatsApp): a conversa fica na fila e nada sai sozinho
+    if (cfg.saudacao_lead?.ativo === false) return { acao: 'lead', lead_id: reg.lead.lead_id, saudacao: 'desligada' };
+    const fora = foraDoExpediente(cfg) ? ` ${preencher(cfg.modelos.fora_expediente, { expediente: expedienteTexto(cfg) })}` : '';
+    const saudacao = textoSaudacao(cfg.modelos.saudacao_lead, { escritorio: await nomeEscritorio(), nome: primeiroNome(conv.nome) });
+    return { acao: 'lead', lead_id: reg.lead.lead_id, resposta: await responder(contaId, conv, saudacao + fora, { autor: 'sistema' }) };
+  }
+
+  const feitas = await automaticasNaHora(conv.id);
+  if (feitas.todas >= limiteAutomaticasHora()) {
+    await paraEquipe(conv.id);
+    return { acao: 'equipe', motivo: 'limite de respostas automáticas por hora' };
+  }
+
+  // resposta a lembrete (1 confirma, 2 remarca, SAIR) vale sempre, até com a equipe na conversa
+  const lembrete = await tratarRespostaLembrete(cliente, texto);
+  if (lembrete) {
+    if (lembrete.paraEquipe) await paraEquipe(conv.id);
+    return { acao: lembrete.acao, compromisso_id: lembrete.compromisso_id, resposta: await responder(contaId, conv, lembrete.texto, { autor: 'sistema' }) };
+  }
+
+  const conexao = await linha('SELECT ia_ligada FROM wa_conexoes');
+  const pausado = conv.ia_pausada || (conv.pausado_ate && new Date(conv.pausado_ate) > new Date());
+  if (pausado || conexao?.ia_ligada === false) {
+    await paraEquipe(conv.id);
+    return { acao: 'equipe', motivo: conv.ia_pausada ? 'equipe assumiu a conversa' : pausado ? 'a equipe respondeu há pouco' : 'assistente desligado' };
+  }
+
+  const pedido = entenderPedido(texto);
+  const nomeCli = primeiroNome(cliente.nome);
+  const fora = foraDoExpediente(cfg) ? `\n\n${preencher(cfg.modelos.fora_expediente, { expediente: expedienteTexto(cfg) })}` : '';
+  const consultaveis = await processosConsultaveis(cliente.id, cfg);
+  if (pedido === 'atendente') {
+    await paraEquipe(conv.id, true);
+    return { acao: 'atendente', resposta: await responder(contaId, conv, `Certo${nomeCli ? `, ${nomeCli}` : ''}! Avisei a equipe, que vai responder por aqui assim que possível.${fora}`, { autor: 'sistema' }) };
+  }
+  if (pedido === 'menu') {
+    const opcoes = [consultaveis.length && '1 - Andamento do seu processo', '2 - Falar com a equipe', '3 - Seus próximos compromissos'].filter(Boolean);
+    return { acao: 'menu', resposta: await responder(contaId, conv, `Olá${nomeCli ? `, ${nomeCli}` : ''}! Aqui é a secretaria virtual do ${await nomeEscritorio()}.\nPosso ajudar com:\n${opcoes.join('\n')}\nResponda com o número.${fora}`, { autor: 'sistema' }) };
+  }
+  if (pedido === 'agenda') return { acao: 'agenda', resposta: await responder(contaId, conv, await agendaDoCliente(cliente.id, cfg.fuso), { autor: 'sistema' }) };
+  if (pedido === 'processo') {
+    if (!consultaveis.length) {
+      await paraEquipe(conv.id);
+      return { acao: 'equipe', motivo: 'consulta não liberada', resposta: await responder(contaId, conv, `A consulta do andamento por aqui não está liberada para o seu cadastro. Avisei a equipe, que vai responder por aqui.${fora}`, { autor: 'sistema' }) };
+    }
+    // resumos demais na mesma hora: a equipe assume, sem mais uma mensagem automática
+    if (feitas.resumos >= limiteResumosHora()) {
+      await paraEquipe(conv.id);
+      return { acao: 'equipe', motivo: 'limite de resumos automáticos por hora' };
+    }
+    return { acao: 'resumo', ...(await enviarResumos(contaId, conv, cliente, consultaveis, { fetchFn })) };
+  }
+
+  // agente "Como está meu processo?" (E11), se estiver LIGADO para este número: entende a pergunta livre; qualquer erro cai na regra antiga
+  const agente = conv.numero_id ? await linha(`SELECT a.id FROM agentes a JOIN agentes_versoes v ON v.agente_id = a.id AND v.versao = a.versao_atual
+    WHERE a.ativo AND NOT a.arquivado AND a.tipo = 'atendimento' AND v.config->>'modelo' = 'como_esta_meu_processo'
+      AND (v.config->>'wa_numero_id')::int = $1 ORDER BY a.id LIMIT 1`, [conv.numero_id]) : null;
+  if (agente) {
+    try {
+      const { executarAgente } = await import('./agentes.js');
+      const r = await executarAgente(agente.id, { texto, telefone: conv.numero }, { origem: 'whatsapp', contaId, fetchFn, fetchJus: fetchFn });
+      if (r.resultado.acao === 'equipe') await paraEquipe(conv.id);
+      return { acao: r.resultado.acao === 'equipe' ? 'equipe' : 'agente', motivo: r.resultado.motivo, resposta: await responder(contaId, conv, r.texto, { autor: r.resultado.acao === 'equipe' ? 'sistema' : 'ia' }) };
+    } catch (e) { console.warn(`Agente de atendimento: ${e.message}. Seguindo a regra antiga.`); }
+  }
+  // pergunta livre: a secretaria não responde dúvida jurídica
+  await paraEquipe(conv.id);
+  return { acao: 'equipe', resposta: await responder(contaId, conv, `Recebi sua mensagem e passei para a equipe, que vai responder por aqui.${consultaveis.length ? ' Se quiser o resumo do andamento do seu processo, responda 1.' : ''}${fora}`, { autor: 'sistema' }) };
 }
 
 async function enviarResumos(contaId, conv, cliente, processos, { fetchFn } = {}) {
@@ -350,21 +444,29 @@ async function assistenteDeAtendimento(contaId, conv, texto, { fetchFn } = {}) {
 
 // lead do número desconhecido (dentro da transação do receber, com a conversa travada). avisar: a mensagem fixa sai
 // agora (primeiro contato, ou depois de 30 dias parada; decidido aqui dentro, então duas mensagens juntas não mandam dois avisos)
-async function registrarLead(conv, texto, mensagemId) {
+async function registrarLead(conv, texto, mensagemId, { recuperada = false } = {}) {
   if (conv.lead_id) {
-    await query(`UPDATE leads SET ultima_entrada_em = now(), mensagem = $2,
-      situacao = CASE WHEN situacao = 'arquivado' THEN 'novo' ELSE situacao END WHERE id = $1`, [conv.lead_id, texto.slice(0, 5000)]);
+    // a recuperada pode ser mais antiga que a última já gravada: não troca o texto nem a hora por algo mais velho
+    await query(`UPDATE leads l SET ultima_entrada_em = GREATEST(l.ultima_entrada_em, m.criado_em),
+      mensagem = CASE WHEN m.criado_em >= l.ultima_entrada_em THEN $2 ELSE l.mensagem END,
+      situacao = CASE WHEN l.situacao = 'arquivado' THEN 'novo' ELSE l.situacao END FROM wa_mensagens m WHERE m.id = $3 AND l.id = $1`, [conv.lead_id, texto.slice(0, 5000), mensagemId]);
   } else {
-    const lead = await linha(`INSERT INTO leads (nome, telefone, mensagem, origem, wa_contato_id) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-      [conv.nome, conv.numero, texto.slice(0, 5000), conv.canal === 'instagram' ? 'instagram' : 'whatsapp', conv.id]);
+    const lead = await linha(`INSERT INTO leads (nome, telefone, mensagem, origem, wa_contato_id, ultima_entrada_em)
+      SELECT $1, $2, $3, $4, $5, criado_em FROM wa_mensagens WHERE id = $6 RETURNING id`,
+      [conv.nome, conv.numero, texto.slice(0, 5000), conv.canal === 'instagram' ? 'instagram' : 'whatsapp', conv.id, mensagemId]);
     await query('UPDATE wa_conversas SET lead_id = $2 WHERE id = $1', [conv.id, lead.id]);
     conv.lead_id = lead.id;
   }
+  // a equipe já respondeu pelo celular (as duas entraram fora de ordem): o lead não fica como "sem resposta" no Radar
+  const resposta = await linha(`SELECT s.id FROM wa_mensagens e JOIN wa_mensagens s ON s.conversa_id = e.conversa_id AND s.pelo_celular AND s.criado_em > e.criado_em
+    WHERE e.id = $1 ORDER BY s.criado_em DESC, s.id DESC LIMIT 1`, [mensagemId]);
+  if (resposta) await marcarLeadRespondido(conv.lead_id, resposta.id);
+  if (recuperada) return { lead_id: conv.lead_id, avisar: false };
   // saudação: só no primeiro contato; volta apenas se a conversa ficou 30 dias sem nenhuma mensagem (entrada ou saída).
   // Se a equipe (ou um aviso do sistema) escreveu antes do contato, não sai. Compara com a mensagem ANTERIOR a esta
   // (a atual já está gravada). A conversa está travada pela transação do receber: duas mensagens juntas não geram duas saudações.
   const anterior = await linha(`SELECT direcao, criado_em, now() - interval '30 days' > criado_em AS parada FROM wa_mensagens
-    WHERE conversa_id = $1 AND id <> $2 ORDER BY id DESC LIMIT 1`, [conv.id, mensagemId]);
+    WHERE conversa_id = $1 AND id <> $2 ORDER BY criado_em DESC, id DESC LIMIT 1`, [conv.id, mensagemId]);
   let avisar = false;
   if (!anterior) avisar = true;
   else if (anterior.parada) avisar = !!(await linha("SELECT 1 FROM wa_mensagens WHERE conversa_id = $1 AND id <> $2 AND direcao = 'entrada' LIMIT 1", [conv.id, mensagemId]));
@@ -382,25 +484,40 @@ async function assinar(texto, usuarioId) {
   return nome && !texto.startsWith(`*${nome}:*`) ? `*${nome}:* ${texto}` : texto;
 }
 
-// Anexo que o CONTATO mandou (foto ou documento): tipo conferido pelos bytes, guardado como a mídia da equipe, ligado à mensagem e
-// oferecido ao Google Drive (src/google.js: fila de confirmação, ou envio automático se o dono ligou). Áudio e vídeo não vão ao Drive.
-// Número pessoal: só entra na fila se a conversa já virou cartão no CRM (exceção do dono, 22/12/2026); nada é enviado POR esse número.
-async function guardarAnexoRecebido(contaId, conv, mensagemId, anexo, numeroPessoal, legenda) {
-  // sem Google conectado nada é guardado (o comportamento de antes); estranho mandando arquivo sem parar: no máximo 20 por conversa por dia
-  const { estaConectado, lerConfigGoogle, registrarDocumentoRecebido } = await import('./google.js');
-  if (!estaConectado(await lerConfigGoogle())) return;
-  if ((await linha(`SELECT count(*)::int AS n FROM wa_midias WHERE conversa_id = $1 AND criado_por IS NULL AND criado_em > now() - interval '1 day'`, [conv.id])).n >= 20) return;
-  const card = await linha(`SELECT id, cliente_id FROM cards WHERE NOT arquivado AND (conversa_id = $1 OR ($2::int IS NOT NULL AND lead_id = $2)) ORDER BY id DESC LIMIT 1`, [conv.id, conv.lead_id ?? null]);
-  if (numeroPessoal && !card) return; // número pessoal: só depois que a conversa virou cartão no CRM (nada é guardado antes)
+// Arquivo de uma mensagem que passou pelo WhatsApp (do contato, ou da equipe pelo celular): tipo conferido pelos bytes,
+// guardado no Rito como a mídia da equipe e ligado à mensagem, com ou sem Google. Áudio e vídeo: src/wa-transcricao.js.
+// Foto e documento DO CONTATO também são oferecidos ao Google Drive (src/google.js: fila de confirmação, ou envio
+// automático se o dono ligou), quando ele está conectado.
+// Número pessoal: só foto e documento de conversa que já virou cartão no CRM, e só com o Google (exceção do dono,
+// 22/12/2026); nada é enviado POR esse número.
+const LIMITE_ANEXOS_DIA = { arquivos: 100, bytes: 300 * 1024 * 1024 }; // por conversa e por lado: estranho mandando sem parar não enche o disco
+const LIMITE_DRIVE_DIA = 20;                                           // a fila do Drive (e a IA que classifica) continua com o limite dela
+async function guardarAnexo(contaId, conv, mensagemId, anexo, { doCelular = false, numeroPessoal = false, legenda = null, fetchFn } = {}) {
   const { prepararMidia } = await import('./wa-midia.js');
-  const m = prepararMidia(anexo.buf, anexo.nome || 'arquivo');
-  if (!['imagem', 'documento'].includes(m.tipo)) return;
+  const { guardarMidiaDoContato } = await import('./wa-transcricao.js');
+  // chegou como áudio ou vídeo do WhatsApp
+  if (['audio', 'video'].includes(anexo.tipo)) return guardarMidiaDoContato(contaId, conv, mensagemId, anexo, { fetchFn, doCelular });
+  const { estaConectado, lerConfigGoogle, registrarDocumentoRecebido } = await import('./google.js');
+  const card = await linha(`SELECT id, cliente_id FROM cards WHERE NOT arquivado AND (conversa_id = $1 OR ($2::int IS NOT NULL AND lead_id = $2)) ORDER BY id DESC LIMIT 1`, [conv.id, conv.lead_id ?? null]);
+  const hoje = await linha(`SELECT count(*)::int AS n, coalesce(sum(md.tamanho), 0)::bigint AS bytes FROM wa_mensagens m JOIN wa_midias md ON md.id = m.midia_id
+    WHERE m.conversa_id = $1 AND m.direcao = $2 AND md.criado_por IS NULL AND md.criado_em > now() - interval '1 day'`, [conv.id, doCelular ? 'saida' : 'entrada']);
+  if (numeroPessoal && (!card || hoje.n >= LIMITE_DRIVE_DIA || !estaConectado(await lerConfigGoogle()))) return null;
+  if (hoje.n >= LIMITE_ANEXOS_DIA.arquivos || hoje.bytes + anexo.buf.length > LIMITE_ANEXOS_DIA.bytes) {
+    console.warn(`WhatsApp (conversa ${conv.id}): arquivo não guardado, limite de um dia atingido.`);
+    return null;
+  }
+  const m = prepararMidia(anexo.buf, anexo.nome || 'arquivo', { recebida: true });
+  // gravação ou vídeo mandado "como documento": guarda, sem transcrever
+  if (!['imagem', 'documento'].includes(m.tipo)) return numeroPessoal ? null : guardarMidiaDoContato(contaId, conv, mensagemId, anexo, { doCelular, transcrever: false });
   const { sha256, caminho } = await gravarArquivo(contaId, m.buf, m.ext);
   const md = await linha(`INSERT INTO wa_midias (conversa_id, tipo, mime, nome, tamanho, sha256, caminho, voz, criado_por) VALUES ($1,$2,$3,$4,$5,$6,$7,false,NULL) RETURNING id`,
     [conv.id, m.tipo, m.mime, m.nome, m.buf.length, sha256, caminho]);
   await query('UPDATE wa_mensagens SET midia_id = $2 WHERE id = $1', [mensagemId, md.id]);
-  await registrarDocumentoRecebido({ fonte: 'midia', fonteId: md.id, cardId: card?.id ?? null, clienteId: conv.cliente_id ?? card?.cliente_id ?? null, conversaId: conv.id, nome: m.nome, mime: m.mime,
-    tamanho: m.buf.length, legenda: anexo.legenda || (legenda && !/^\(mensagem sem texto/.test(legenda) ? legenda : null), numeroPessoal });
+  if (!doCelular && hoje.n < LIMITE_DRIVE_DIA) {
+    await registrarDocumentoRecebido({ fonte: 'midia', fonteId: md.id, cardId: card?.id ?? null, clienteId: conv.cliente_id ?? card?.cliente_id ?? null, conversaId: conv.id, nome: m.nome, mime: m.mime,
+      tamanho: m.buf.length, legenda: anexo.legenda || (legenda && !/^\(mensagem sem texto/.test(legenda) ? legenda : null), numeroPessoal });
+  }
+  return md;
 }
 
 // Equipe manda mídia (áudio, imagem, vídeo, documento) já conferida por src/wa-midia.js. A legenda vai assinada; o áudio

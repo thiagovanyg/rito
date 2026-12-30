@@ -35,9 +35,9 @@ import { acharFonte, receberPublicacoes, registrarRecusa } from './src/publicaco
 import { rotasPublicacoes } from './src/rotas-publicacoes.js';
 import { iniciarControladoria } from './src/controladoria.js';
 import { rotasWhatsapp } from './src/rotas-whatsapp.js';
-import { iniciarWhatsapp } from './src/whatsapp.js';
+import { iniciarWhatsapp, pausarWhatsapp } from './src/whatsapp.js';
 import { retomarTranscricoes } from './src/wa-transcricao.js';
-import { receber } from './src/atendimento.js';
+import { receber, registrarDoCelular } from './src/atendimento.js';
 import { rotasSecretaria, iniciarSecretaria } from './src/secretaria.js';
 import { rotasIntegracao, rotasIntegracoes } from './src/integracao.js';
 import { rotasConsultas } from './src/rotas-consultas.js';
@@ -504,7 +504,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     saindo = true;
     console.log(`${sinal}: encerrando...`);
     pararMonitor();
-    servidor.close(() => fecharBanco().finally(() => process.exit(0)));
+    const whatsapp = pausarWhatsapp().catch((e) => console.error('WhatsApp (encerrar):', e.message));
+    servidor.close(() => whatsapp.then(fecharBanco).finally(() => process.exit(0)));
     servidor.closeIdleConnections();
     setTimeout(() => { console.error('Encerramento demorou; saindo assim mesmo.'); process.exit(1); }, 10000).unref();
   };
@@ -514,7 +515,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   iniciarMonitor();
   iniciarRotinaDjen();
   iniciarControladoria();
-  iniciarWhatsapp(receber).catch((e) => console.error('WhatsApp:', e.message));
+  iniciarWhatsapp(receber, registrarDoCelular).catch((e) => console.error('WhatsApp:', e.message));
   iniciarSecretaria();
   iniciarWebhooks();
   iniciarAutomacoes();

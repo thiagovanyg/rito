@@ -90,12 +90,16 @@ const simuladorEscaneiaEm = () => Number(process.env.WA_SIMULADOR_MS ?? 3000); /
 // estado em memória, por escritório
 const conexoes = new Map();
 const estado = (contaId) => {
-  if (!conexoes.has(contaId)) conexoes.set(contaId, { situacao: 'desconectado', sock: null, qr: null, qrPng: null, qrExpira: 0, numero: null, nome: null, erro: null, desejada: false, iniciadoEm: 0 });
+  if (!conexoes.has(contaId)) conexoes.set(contaId, { situacao: 'desconectado', sock: null, qr: null, qrPng: null, qrExpira: 0, numero: null, nome: null, erro: null, desejada: false, iniciadoEm: 0,
+    enviados: new Set(), recuperando: Promise.resolve(), porContato: new Map(), baixando: Promise.resolve(), gravando: new Set() });
   return conexoes.get(contaId);
 };
 
+// quem grava o que passa pelo número (src/atendimento.js): o que o contato escreveu e o que a equipe escreveu no celular.
+// Recebem (contaId, mensagem, { aoGravar }); aoGravar é chamado assim que a mensagem está no banco (antes de baixar o arquivo).
 let aoReceber = async () => {};
-export function definirAoReceber(fn) { aoReceber = fn; }
+let aoEscreverNoCelular = async () => {};
+export function definirAoReceber(receber, doCelular) { aoReceber = receber; if (doCelular) aoEscreverNoCelular = doCelular; }
 
 async function gravar(contaId, c) {
   await comConta(contaId, () => query(`INSERT INTO wa_conexoes (provedor, situacao, numero, nome, ultimo_erro, conectado_em)
@@ -120,22 +124,48 @@ export function numeroDoJid(jid) {
   if (!jid || !String(jid).endsWith('@s.whatsapp.net')) return null;
   return String(jid).split('@')[0].split(':')[0];
 }
-const ehConversaIndividual = (jid) => !!jid && !jid.endsWith('@g.us') && jid !== 'status@broadcast' && !jid.endsWith('@newsletter') && !jid.endsWith('@broadcast');
+// só conversa com uma pessoa: grupo, status, canal, lista de transmissão e robô da Meta ficam de fora
+const ehConversaIndividual = (jid) => /@(s\.whatsapp\.net|lid)$/.test(String(jid || ''));
 
-// Foto, documento, áudio (inclusive mensagem de voz) ou vídeo recebido pelo QR (Baileys): baixa para o Rito guardar (Google Drive para foto e
-// documento; player e transcrição para áudio). Se não der (arquivo grande, erro), a mensagem segue sem o anexo: o atendimento nunca fica esperando.
-async function baixarAnexo(m) {
-  let msg = m.message || {};
-  msg = msg.ephemeralMessage?.message || msg; // visualização única NÃO é guardada (o contato mandou para sumir)
-  const doc = msg.documentMessage; const img = msg.imageMessage; const aud = msg.audioMessage; const vid = msg.videoMessage;
-  const alvo = doc || img || aud || vid;
-  if (!alvo || Number(alvo.fileLength || 0) > 16 * 1024 * 1024) return null;
+// O conteúdo de verdade, tirando os "envelopes" do WhatsApp (mensagem temporária, documento com legenda, foto de álbum).
+// unica: visualização única; o texto entra, mas o arquivo NÃO é guardado (o contato mandou para sumir).
+function abrirMensagem(message) {
+  let msg = message || null;
+  let unica = false;
+  for (let i = 0; msg && i < 5; i++) {
+    const visualizacaoUnica = msg.viewOnceMessage || msg.viewOnceMessageV2 || msg.viewOnceMessageV2Extension;
+    const envelope = visualizacaoUnica || msg.ephemeralMessage || msg.documentWithCaptionMessage || msg.associatedChildMessage;
+    if (!envelope?.message) break;
+    if (visualizacaoUnica) unica = true;
+    msg = envelope.message;
+  }
+  return { msg, unica };
+}
+const midiaDe = (msg) => msg.documentMessage || msg.imageMessage || msg.audioMessage || msg.videoMessage || msg.ptvMessage || null;
+
+const TAMANHO_MAX_ANEXO = 16 * 1024 * 1024;
+const PRAZO_ANEXO_MS = 90000; // download preso não pode segurar os arquivos das outras mensagens
+const comPrazo = (promessa, ms) => {
+  let relogio;
+  return Promise.race([promessa, new Promise((_, falhou) => { relogio = setTimeout(() => falhou(new Error('demorou demais')), ms); })])
+    .finally(() => clearTimeout(relogio));
+};
+// Foto, documento, áudio (inclusive mensagem de voz) ou vídeo que passou pelo QR (Baileys): baixa para o Rito guardar.
+// Se não der (arquivo grande, erro), a mensagem fica sem o anexo.
+async function baixarAnexo(m, sock) {
+  const { msg, unica } = abrirMensagem(m.message);
+  const alvo = msg && midiaDe(msg);
+  if (!alvo || unica || alvo.viewOnce || Number(alvo.fileLength || 0) > TAMANHO_MAX_ANEXO) return null;
+  const { documentMessage: doc, imageMessage: img, audioMessage: aud } = msg;
+  const vid = msg.videoMessage || msg.ptvMessage;
   try {
     const b = await import('baileys');
-    const buf = await b.downloadMediaMessage(m, 'buffer', {});
-    if (!buf?.length || buf.length > 16 * 1024 * 1024) return null;
-    return { buf, nome: doc?.fileName || (img ? 'foto.jpg' : aud ? 'audio.ogg' : vid ? 'video.mp4' : 'arquivo'), legenda: doc?.caption || img?.caption || vid?.caption || null,
-      tipo: aud ? 'audio' : vid ? 'video' : null, voz: !!aud?.ptt };
+    // arquivo que já saiu do servidor do WhatsApp (mensagem recuperada): o Baileys pede ao próprio celular do escritório
+    // que o disponibilize de novo. Não é mensagem e não chega ao contato.
+    const buf = await comPrazo(b.downloadMediaMessage(m, 'buffer', {}, { logger: MUDO, reuploadRequest: (x) => sock.updateMediaMessage(x) }), PRAZO_ANEXO_MS);
+    if (!buf?.length || buf.length > TAMANHO_MAX_ANEXO) return null;
+    return { buf, nome: doc?.fileName || (doc ? 'arquivo' : img ? 'foto.jpg' : aud ? 'audio.ogg' : 'video.mp4'), legenda: doc?.caption || img?.caption || vid?.caption || null,
+      tipo: doc ? null : aud ? 'audio' : vid ? 'video' : null, voz: !!aud?.ptt };
   } catch (e) { console.error('WhatsApp (baixar anexo):', e.message); return null; }
 }
 
@@ -151,6 +181,7 @@ async function carregarBaileys() {
       authArquivos: b.useMultiFileAuthState,
       motivos: b.DisconnectReason,
       navegador: b.Browsers,
+      novoId: b.generateMessageIDV2,
       qrPng: (texto) => (qr.toDataURL || qr.default.toDataURL)(texto, { margin: 1, width: 280 }),
     };
     return baileys;
@@ -161,14 +192,92 @@ async function carregarBaileys() {
 // o Baileys pede um logger no formato do pino; este não imprime nada
 const MUDO = { level: 'silent', child() { return MUDO; }, trace() {}, debug() {}, info() {}, warn() {}, error() {}, fatal() {} };
 
-function textoDaMensagem(m) {
-  let msg = m.message;
+const contatoEmTexto = (c) => [c.displayName, c.vcard?.match(/waid=(\d+)/)?.[1]].filter(Boolean).join(', ');
+function textoDaMensagem(msg) {
   if (!msg) return null;
-  msg = msg.ephemeralMessage?.message || msg.viewOnceMessage?.message || msg.viewOnceMessageV2?.message || msg;
   const t = msg.conversation || msg.extendedTextMessage?.text || msg.imageMessage?.caption || msg.videoMessage?.caption || msg.documentMessage?.caption;
   if (t) return t;
-  if (msg.audioMessage || msg.imageMessage || msg.videoMessage || msg.documentMessage || msg.stickerMessage) return '(mensagem sem texto: áudio, foto, vídeo ou arquivo)';
+  if (midiaDe(msg) || msg.stickerMessage) return '(mensagem sem texto: áudio, foto, vídeo ou arquivo)';
+  const contatos = msg.contactMessage ? [msg.contactMessage] : msg.contactsArrayMessage?.contacts;
+  if (contatos?.length) return `(contato enviado: ${contatos.map(contatoEmTexto).join('; ')})`;
+  const local = msg.locationMessage || msg.liveLocationMessage;
+  if (local) return `(localização enviada: https://maps.google.com/?q=${local.degreesLatitude},${local.degreesLongitude})`;
   return null; // reações, confirmações de leitura, mensagens de protocolo
+}
+
+// ---------- o que chega pelo QR ----------
+// O Baileys avisa cada mensagem como 'notify' (ao vivo) ou 'append' (ficou na fila do WhatsApp enquanto o Rito estava fora
+// do ar, ou é o eco do que o próprio Rito enviou). Quando ele junta várias num aviso só, o tipo é o da PRIMEIRA: por isso
+// a hora da mensagem também conta.
+const RECUPERAR_ATE_MS = 30 * 86400000; // o WhatsApp guarda por até 30 dias o que não conseguiu entregar: nada além disso é fila
+const ATRASADA_MS = 60000;              // ao vivo chega em segundos; acima disso, é mensagem recuperada
+const LEMBRAR_ENVIADOS = 5000;
+const lembrarEnviado = (c, id) => {
+  c.enviados.add(id);
+  if (c.enviados.size > LEMBRAR_ENVIADOS) c.enviados.delete(c.enviados.values().next().value);
+};
+
+// é o próprio número do escritório? (telefone ou @lid; o sufixo ":7" é o aparelho)
+const usuarioDoJid = (jid) => String(jid || '').replace(/:\d+@/, '@');
+const ehONossoNumero = (sock, jid) => !!jid && [sock.user?.id, sock.user?.lid].some((x) => x && usuarioDoJid(x) === usuarioDoJid(jid));
+
+// Telefone do contato. Conta nova do WhatsApp vem com endereço "@lid" (sem telefone); o telefone vem no campo alternativo.
+// CUIDADO: em mensagem escrita no celular, o campo alternativo pode trazer o NOSSO número (é o de quem enviou).
+async function telefoneDoContato(sock, key) {
+  const direto = [key.remoteJid, key.remoteJidAlt, key.senderPn].filter((j) => !ehONossoNumero(sock, j)).map(numeroDoJid).find(Boolean);
+  if (direto) return direto;
+  const pn = await sock.signalRepository?.lidMapping?.getPNForLID?.(key.remoteJid).catch(() => null);
+  return pn && !ehONossoNumero(sock, pn) ? numeroDoJid(pn) : null;
+}
+
+// O WhatsApp já deu a mensagem como entregue: se o banco estiver fora por um instante, tenta de novo em vez de perder
+const ESPERAS_GRAVAR_MS = [2000, 10000];
+async function insistir(fn, jaGravou) {
+  for (let n = 0; ; n++) {
+    try { return await fn(); } catch (e) {
+      if (jaGravou() || n >= ESPERAS_GRAVAR_MS.length) throw e;
+      await new Promise((r) => setTimeout(r, ESPERAS_GRAVAR_MS[n]));
+    }
+  }
+}
+
+function tratarMensagem(contaId, c, sock, m, { daFila, chegouEm }) {
+  const { remoteJid: jid, fromMe, id } = m.key || {};
+  if (!ehConversaIndividual(jid)) return;
+  // o que o próprio Rito enviou já está gravado; conversa do número consigo mesmo é anotação, não atendimento
+  if (fromMe && (c.enviados.has(id) || ehONossoNumero(sock, jid))) return;
+  const texto = textoDaMensagem(abrirMensagem(m.message).msg);
+  if (!texto) return;
+  const escritaEm = Number(m.messageTimestamp || 0) * 1000;
+  const idade = escritaEm ? chegouEm - escritaEm : 0;
+  if (idade > RECUPERAR_ATE_MS) { console.warn(`WhatsApp (conta ${contaId}): mensagem com mais de 30 dias ignorada na recuperação.`); return; }
+  const recuperada = daFila || idade > ATRASADA_MS;
+
+  const processar = () => {
+    let gravou = false;
+    let avisar;
+    const gravada = new Promise((r) => { avisar = r; });
+    c.gravando.add(gravada);
+    gravada.then(() => c.gravando.delete(gravada));
+    const aoGravar = () => { gravou = true; avisar(); };
+    // recuperadas: um arquivo por vez (a fila pode ter centenas)
+    const anexo = !midiaDe(abrirMensagem(m.message).msg) ? null
+      : recuperada ? () => (c.baixando = c.baixando.then(() => baixarAnexo(m, sock))) : () => baixarAnexo(m, sock);
+    insistir(async () => (fromMe ? aoEscreverNoCelular : aoReceber)(contaId, {
+      jid, numero: await telefoneDoContato(sock, m.key), nome: fromMe ? null : m.pushName || null, texto: texto.replaceAll('\u0000', '').slice(0, 4000), waId: id,
+      quando: recuperada && escritaEm ? new Date(Math.min(escritaEm, chegouEm)) : new Date(chegouEm), recuperada, unirPeloTelefone: true, anexo,
+    }, { aoGravar }), () => gravou).catch((e) => console.error('WhatsApp (receber):', e.message)).finally(avisar);
+    return gravada;
+  };
+
+  // recuperada: uma de cada vez e na ordem (cem mensagens acumuladas não disputam as conexões do banco).
+  // ao vivo: entra na hora, a não ser que ainda haja mensagem antiga deste contato entrando (senão pareceria o primeiro contato)
+  const antes = recuperada ? c.recuperando : c.porContato.get(jid);
+  if (!antes) { processar(); return; }
+  const vez = antes.then(processar);
+  c.gravando.add(vez);
+  if (recuperada) { c.recuperando = vez; c.porContato.set(jid, vez); }
+  vez.then(() => { c.gravando.delete(vez); if (c.porContato.get(jid) === vez) c.porContato.delete(jid); });
 }
 
 async function conectarQr(contaId) {
@@ -223,18 +332,20 @@ async function conectarQr(contaId) {
     }
   }
   sock.ev.on('messages.upsert', ({ messages, type }) => {
-    if (type !== 'notify') return;
-    for (const m of messages) {
-      const jid = m.key?.remoteJid;
-      if (m.key?.fromMe || !ehConversaIndividual(jid)) continue;
-      const texto = textoDaMensagem(m);
-      if (!texto) continue;
-      // conta nova do WhatsApp pode vir com endereço "@lid" (sem telefone); o telefone vem no campo alternativo
-      const numero = [jid, m.key.remoteJidAlt, m.key.senderPn].map(numeroDoJid).find(Boolean) || null;
-      baixarAnexo(m).then((anexo) => aoReceber(contaId, { jid, numero, nome: m.pushName || null, texto: texto.slice(0, 4000), waId: m.key.id, ...(anexo ? { anexo } : {}) }))
-        .catch((e) => console.error('WhatsApp (receber):', e.message));
+    const chegouEm = Date.now();
+    for (const m of [...messages].sort((a, b) => Number(a.messageTimestamp || 0) - Number(b.messageTimestamp || 0))) {
+      try { tratarMensagem(contaId, c, sock, m, { daFila: type !== 'notify', chegouEm }); } catch (e) { console.error('WhatsApp (receber):', e.message); }
     }
   });
+}
+
+// Envio pelo QR com o id escolhido ANTES: o Baileys devolve o envio como mensagem nova, às vezes antes de sendMessage
+// responder, e o id já anotado é o que impede gravá-lo de novo como "escrito no celular".
+async function enviarPeloQr(c, jid, conteudo) {
+  const id = (await carregarBaileys()).novoId(c.sock.user?.id);
+  lembrarEnviado(c, id);
+  const r = await c.sock.sendMessage(jid, conteudo, { messageId: id });
+  return { wa_id: r?.key?.id || null };
 }
 
 // ---------- operações (login por QR, sessão salva, envio) ----------
@@ -389,8 +500,7 @@ export async function enviarTexto(contaId, jid, texto, { mensagemId = null, nume
   if (modo === 'simulador') return { wa_id: null, simulado: true };
   // o painel busca a fila de saída e envia (src/integracao.js)
   if (modo === 'painel') { await query('INSERT INTO wa_saida (jid, texto, mensagem_id) VALUES ($1, $2, $3)', [jid, texto, mensagemId]); return { wa_id: null, na_fila: true }; }
-  const r = await c.sock.sendMessage(jid, { text: texto });
-  return { wa_id: r?.key?.id || null };
+  return enviarPeloQr(c, jid, { text: texto });
 }
 
 // Envia mídia (src/wa-midia.js já conferiu tipo e tamanho). midia: { tipo, mime, nome, buf, legenda, voz }.
@@ -414,13 +524,12 @@ export async function enviarMidia(contaId, jid, midia, { numeroId = null } = {})
     : midia.tipo === 'video' ? { video: midia.buf, mimetype: midia.mime, caption: legenda }
       : midia.tipo === 'audio' ? { audio: midia.buf, mimetype: midia.mime, ptt: !!midia.voz && midia.mime.startsWith('audio/ogg') }
         : { document: midia.buf, mimetype: midia.mime, fileName: midia.nome, caption: legenda };
-  const r = await c.sock.sendMessage(jid, conteudo);
-  return { wa_id: r?.key?.id || null };
+  return enviarPeloQr(c, jid, conteudo);
 }
 
 // No início do servidor: religa as sessões salvas (o escritório não precisa escanear de novo a cada reinício).
-export async function iniciarWhatsapp(receber) {
-  definirAoReceber(receber);
+export async function iniciarWhatsapp(receber, doCelular) {
+  definirAoReceber(receber, doCelular);
   if (!fs.existsSync(pastaSessoes())) return;
   for (const nome of fs.readdirSync(pastaSessoes())) {
     const id = Number(nome.replace('conta-', ''));
@@ -432,6 +541,16 @@ export async function iniciarWhatsapp(receber) {
   }
 }
 
+// Ao desligar o servidor: fecha a conexão ANTES do banco (o que chegar daqui em diante fica na fila do WhatsApp e é
+// recuperado na volta) e espera gravar o que já foi dado como entregue. Não encerra a sessão: não pede QR de novo.
+export async function pausarWhatsapp({ ms = 5000 } = {}) {
+  const abertas = [...conexoes.values()].filter((c) => c.sock);
+  for (const c of abertas) {
+    c.desejada = false;
+    try { c.sock?.end?.(undefined); } catch { /* já caiu */ }
+  }
+  await Promise.race([Promise.all(abertas.flatMap((c) => [...c.gravando])), new Promise((r) => { setTimeout(r, ms).unref(); })]);
+}
 
 const QR_SIMULADOR = `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="280" height="280" viewBox="0 0 28 28">
 <rect width="28" height="28" fill="#fff"/>${Array.from({ length: 160 }, (_, i) => { const x = (i * 7) % 24 + 2; const y = Math.floor((i * 11) % 24) + 2; return (x * y + i) % 3 ? `<rect x="${x}" y="${y}" width="1" height="1"/>` : ''; }).join('')}
