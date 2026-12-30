@@ -99,16 +99,23 @@ const primeiroNome = (n) => String(n || '').trim().split(/\s+/)[0] || '';
 
 // id do WhatsApp na mensagem já enviada. Se o provedor repetir um id (único por escritório), a mensagem saiu do mesmo
 // jeito: fica sem o id em vez de virar "erro de envio". Devolve true se gravou.
-async function gravarWaId(mensagemId, waId) {
+async function gravarWaId(mensagemId, waId, chave = null) {
   try {
     // transacao(): dentro de outra transação vira SAVEPOINT (a falha aqui não estraga a de fora, ex.: fila da secretaria)
-    await transacao(() => query('UPDATE wa_mensagens SET wa_id = $2 WHERE id = $1', [mensagemId, waId]));
+    await transacao(async () => {
+      await query('UPDATE wa_mensagens SET wa_id = $2 WHERE id = $1', [mensagemId, waId]);
+      await guardarChave(mensagemId, chave);
+    });
     return true;
   } catch (e) {
     if (e.code === '23505') return false;
     throw e;
   }
 }
+
+// a chave que veio na mensagem: sem ela, não dá para abrir a edição feita no celular ou pelo contato (só no QR Code)
+const guardarChave = (mensagemId, chave) => (chave?.length
+  ? query('INSERT INTO wa_mensagens_chaves (mensagem_id, chave) VALUES ($1, $2) ON CONFLICT DO NOTHING', [mensagemId, Buffer.from(chave)]) : null);
 
 // Grava e envia uma mensagem do escritório. autor: ia | modelo | equipe | sistema. resumoProcesso: conteúdo de processo
 // (a caixa de entrada mascara para quem não lê processo)
@@ -122,7 +129,7 @@ export async function responder(contaId, conversa, texto, { autor, usuarioId = n
     [conversa.id, autor, usuarioId, texto, resumoProcesso]);
   try {
     const r = await enviarTexto(contaId, conversa.jid, texto, { mensagemId: m.id, numeroId: conversa.numero_id ?? null, modelo });
-    if (r.wa_id && await gravarWaId(m.id, r.wa_id)) m.wa_id = r.wa_id;
+    if (r.wa_id && await gravarWaId(m.id, r.wa_id, r.chave)) m.wa_id = r.wa_id;
   } catch (e) {
     await query('UPDATE wa_mensagens SET erro = $2 WHERE id = $1', [m.id, e.message]);
     m.erro = e.message;
@@ -213,7 +220,7 @@ export async function receber(contaId, m, { fetchFn, numeroId = null, aoGravar }
   return comConta(contaId, () => atenderEntrada(contaId, m, reg, anexo, { fetchFn, numeroId }));
 }
 
-async function registrarEntrada({ jid, numero = null, nome = null, texto, waId = null, canal = 'whatsapp', quando = null, recuperada = false, unirPeloTelefone = false }, numeroId) {
+async function registrarEntrada({ jid, numero = null, nome = null, texto, waId = null, canal = 'whatsapp', quando = null, recuperada = false, unirPeloTelefone = false, chave = null }, numeroId) {
   if (waId && await linha('SELECT 1 FROM wa_mensagens WHERE wa_id = $1', [waId])) return { saida: { duplicada: true } };
   // número pessoal (E10): só grava conversa de quem já é cliente ou lead; o resto é ignorado (nada é gravado)
   const funcao = numeroId ? (await linha('SELECT funcao FROM wa_numeros WHERE id = $1', [numeroId]))?.funcao : null;
@@ -233,6 +240,7 @@ async function registrarEntrada({ jid, numero = null, nome = null, texto, waId =
     conv = await conferirCliente(conv);
     const recebida = await linha(`INSERT INTO wa_mensagens (conversa_id, direcao, autor, texto, wa_id, criado_em) VALUES ($1, 'entrada', 'contato', $2, $3, ${HORA('$4')}) RETURNING id`,
       [conv.id, texto, waId, quando]);
+    await guardarChave(recebida.id, chave);
     const respondida = await respondidaNoCelular(recebida.id);
     // caixa de entrada: conta como não lida, reabre se estava resolvida e, sem setor, recebe a sugestão da triagem
     let setorId = conv.setor_id;
@@ -264,7 +272,7 @@ async function registrarEntrada({ jid, numero = null, nome = null, texto, waId =
 
 // Mensagem que a equipe escreveu no celular (ou em outro aparelho ligado ao número), não pelo Rito: entra como saída da
 // equipe, sem usuário, e vale como resposta. Nunca envia nada e nunca cria lead (quem cria é a resposta do contato).
-export async function registrarDoCelular(contaId, { jid, numero = null, texto, waId = null, quando = null, unirPeloTelefone = false, anexo: arquivo = null }, { aoGravar } = {}) {
+export async function registrarDoCelular(contaId, { jid, numero = null, texto, waId = null, quando = null, unirPeloTelefone = false, anexo: arquivo = null, chave = null }, { aoGravar } = {}) {
   const reg = await comConta(contaId, () => transacao(async () => {
     let conv = await linha(`INSERT INTO wa_conversas (jid, numero, ultima_saida_em) VALUES ($1, $2, ${HORA('$3')})
       ON CONFLICT (conta_id, jid) DO UPDATE SET numero = COALESCE(EXCLUDED.numero, wa_conversas.numero),
@@ -274,6 +282,7 @@ export async function registrarDoCelular(contaId, { jid, numero = null, texto, w
     conv = await conferirCliente(conv);
     const m = await linha(`INSERT INTO wa_mensagens (conversa_id, direcao, autor, pelo_celular, texto, wa_id, criado_em) VALUES ($1, 'saida', 'equipe', true, $2, $3, ${HORA('$4')}) RETURNING id`,
       [conv.id, texto, waId, quando]);
+    await guardarChave(m.id, chave);
     // só responde o que veio ANTES dela: o que o contato escreveu depois continua não lido e na fila
     const { pausa_horas: horas } = await lerConfig();
     await query(`UPDATE wa_conversas c SET nao_lidas = LEAST(c.nao_lidas, d.n),
@@ -601,7 +610,7 @@ export async function respostaMidiaDaEquipe(contaId, conversaId, midia, usuarioI
     [conv.id, usuarioId, legenda || (midia.tipo === 'documento' ? `${ROTULO_MIDIA.documento} ${midia.nome}` : ROTULO_MIDIA[midia.tipo]), md.id]);
   try {
     const r = await enviarMidia(contaId, conv.jid, { ...midia, legenda }, { numeroId: conv.numero_id ?? null });
-    if (r.wa_id && await gravarWaId(m.id, r.wa_id)) m.wa_id = r.wa_id;
+    if (r.wa_id && await gravarWaId(m.id, r.wa_id, r.chave)) m.wa_id = r.wa_id;
   } catch (e) {
     await query('UPDATE wa_mensagens SET erro = $2 WHERE id = $1', [m.id, e.message]);
     m.erro = e.message;

@@ -2,6 +2,10 @@
 // O teste troca o import('baileys') por este arquivo (module.registerHooks) e controla o que "chega" por `falso`.
 import { EventEmitter } from 'node:events';
 import crypto from 'node:crypto';
+// a cifra das edições é a de verdade (só conta, sem rede): foi o que o teste com edição "aberta" não pegou
+import { decryptMessageAddon, getMessageAddonEnvelope, getMessageSecret } from '../node_modules/baileys/lib/Utils/message-addon.js';
+
+export { decryptMessageAddon, getMessageAddonEnvelope, getMessageSecret };
 
 export const falso = {
   sock: null,             // o último socket criado
@@ -31,6 +35,8 @@ export function makeWASocket() {
       falso.enviados.push({ jid, conteudo, id });
       const m = { key: { remoteJid: jid, fromMe: true, id }, message: conteudo.text ? { extendedTextMessage: { text: conteudo.text } } : { imageMessage: { caption: conteudo.caption } },
         messageTimestamp: Math.floor(Date.now() / 1000) };
+      m.message.messageContextInfo = { messageSecret: crypto.randomBytes(32) };
+      falso.enviados.at(-1).chave = m.message.messageContextInfo.messageSecret;
       // edição: o envelope não é mensagem nova, e a troca do texto volta como 'messages.update' na chave da original
       if (conteudo.edit) m.message = { protocolMessage: { type: 14, key: conteudo.edit, editedMessage: m.message } };
       const eco = () => {

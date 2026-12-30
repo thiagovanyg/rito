@@ -188,6 +188,9 @@ async function carregarBaileys() {
       motivos: b.DisconnectReason,
       navegador: b.Browsers,
       novoId: b.generateMessageIDV2,
+      chaveDaMensagem: b.getMessageSecret,
+      envelopeCifrado: b.getMessageAddonEnvelope,
+      abrirCifrada: b.decryptMessageAddon,
       qrPng: (texto) => (qr.toDataURL || qr.default.toDataURL)(texto, { margin: 1, width: 280 }),
     };
     return baileys;
@@ -252,8 +255,11 @@ function tratarMensagem(contaId, c, sock, m, { daFila, chegouEm }) {
   if (!ehConversaIndividual(jid)) return;
   // o que o próprio Rito enviou já está gravado; conversa do número consigo mesmo é anotação, não atendimento
   if (fromMe && (c.enviados.has(id) || ehONossoNumero(sock, jid))) return;
+  const cifrada = baileys?.envelopeCifrado?.(m.message);
+  if (cifrada?.kind === 'messageEdit') { tratarEdicaoCifrada(contaId, c, sock, m, cifrada.targetKey?.id); return; }
   const texto = textoDaMensagem(abrirMensagem(m.message).msg);
   if (!texto) return;
+  const chave = baileys?.chaveDaMensagem?.(m.message) || null; // abre as edições que vierem depois
   const escritaEm = Number(m.messageTimestamp || 0) * 1000;
   const idade = escritaEm ? chegouEm - escritaEm : 0;
   if (idade > RECUPERAR_ATE_MS) { console.warn(`WhatsApp (conta ${contaId}): mensagem com mais de 30 dias ignorada na recuperação.`); return; }
@@ -271,7 +277,7 @@ function tratarMensagem(contaId, c, sock, m, { daFila, chegouEm }) {
       : recuperada ? () => (c.baixando = c.baixando.then(() => baixarAnexo(m, sock))) : () => baixarAnexo(m, sock);
     insistir(async () => (fromMe ? aoEscreverNoCelular : aoReceber)(contaId, {
       jid, numero: await telefoneDoContato(sock, m.key), nome: fromMe ? null : m.pushName || null, texto: texto.replaceAll('\u0000', '').slice(0, 4000), waId: id,
-      quando: recuperada && escritaEm ? new Date(Math.min(escritaEm, chegouEm)) : new Date(chegouEm), recuperada, unirPeloTelefone: true, anexo,
+      quando: recuperada && escritaEm ? new Date(Math.min(escritaEm, chegouEm)) : new Date(chegouEm), recuperada, unirPeloTelefone: true, anexo, chave,
     }, { aoGravar }), () => gravou).catch((e) => console.error('WhatsApp (receber):', e.message)).finally(avisar);
     return gravada;
   };
@@ -297,10 +303,35 @@ function tratarEdicao(contaId, c, sock, { key, update }) {
   if (fromMe && ehONossoNumero(sock, jid)) return;
   const texto = textoDaMensagem(abrirMensagem(update.message).msg)?.replaceAll('\u0000', '').slice(0, 4000);
   if (!texto || (fromMe && c.edicoes.delete(marcaDaEdicao(id, texto)))) return;
+  depoisDeGravar(c, () => entregarEdicao(contaId, sock, key, id, texto, update.messageTimestamp));
+}
+
+// O celular manda a edição cifrada com a chave que veio na mensagem original. O Baileys só a abre se receber essa mensagem de
+// volta (getMessage) e, sem ela, descarta a edição calado. Abrimos aqui: o getMessage também serve para REENVIAR mensagens,
+// e devolver nele só a chave mandaria mensagem vazia.
+function tratarEdicaoCifrada(contaId, c, sock, m, id) {
+  if (!id) return;
+  depoisDeGravar(c, async () => {
+    const original = await comConta(contaId, () => linha(`SELECT k.chave, floor(extract(epoch FROM w.criado_em))::float8 AS em
+      FROM wa_mensagens w JOIN wa_mensagens_chaves k ON k.mensagem_id = w.id WHERE w.wa_id = $1`, [id]));
+    const r = await baileys.abrirCifrada({ key: m.key, message: m.message, messageTimestamp: m.messageTimestamp }, {
+      me: { id: sock.user?.id, lid: sock.user?.lid }, lidMapping: sock.signalRepository?.lidMapping, logger: MUDO,
+      getParent: async () => original && { messageSecret: original.chave, timestampS: original.em },
+    });
+    const texto = r.ok && textoDaMensagem(abrirMensagem(r.message.protocolMessage?.editedMessage).msg)?.replaceAll('\u0000', '').slice(0, 4000);
+    if (!texto) { console.warn(`WhatsApp (conta ${contaId}): edição de mensagem não aplicada (${r.reason || 'sem texto'}).`); return; }
+    await entregarEdicao(contaId, sock, m.key, id, texto, m.messageTimestamp);
+  });
+}
+
+async function entregarEdicao(contaId, sock, key, waId, texto, segundos) {
   const agora = Date.now();
-  const quando = new Date(Math.min(Number(update.messageTimestamp || 0) * 1000 || agora, agora));
-  const feita = Promise.all([...c.gravando])
-    .then(() => insistir(async () => aoEditar(contaId, { jid, numero: await telefoneDoContato(sock, key), waId: id, doCelular: !!fromMe, texto, quando }), () => false))
+  await aoEditar(contaId, { jid: key.remoteJid, numero: await telefoneDoContato(sock, key), waId, doCelular: !!key.fromMe, texto,
+    quando: new Date(Math.min(Number(segundos || 0) * 1000 || agora, agora)) });
+}
+
+function depoisDeGravar(c, fazer) {
+  const feita = Promise.all([...c.gravando]).then(() => insistir(fazer, () => false))
     .catch((e) => console.error('WhatsApp (mensagem editada):', e.message)).finally(() => c.gravando.delete(feita));
   c.gravando.add(feita);
 }
@@ -329,6 +360,7 @@ async function conectarQr(contaId) {
     }
     if (u.connection === 'open') {
       c.tentativas = 0;
+      comConta(contaId, () => query("DELETE FROM wa_mensagens_chaves WHERE criado_em < now() - interval '31 days'")).catch((e) => console.error('WhatsApp (chaves antigas):', e.message));
       Object.assign(c, { situacao: 'conectado', qr: null, qrPng: null, erro: null, numero: numeroDoJid(sock.user?.id?.replace(/:\d+@/, '@')) || soDigitos(sock.user?.id?.split(':')[0]), nome: sock.user?.name || null });
       gravar(contaId, c);
     }
@@ -375,7 +407,7 @@ async function enviarPeloQr(c, jid, conteudo) {
   const id = (await carregarBaileys()).novoId(c.sock.user?.id);
   lembrarEnviado(c, id);
   const r = await c.sock.sendMessage(jid, conteudo, { messageId: id });
-  return { wa_id: r?.key?.id || null };
+  return { wa_id: r?.key?.id || null, chave: baileys.chaveDaMensagem?.(r?.message) || null };
 }
 
 /** Dá para editar mensagem por esta conexão? Só no QR Code (Baileys) do número principal; o simulador imita. */

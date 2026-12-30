@@ -357,6 +357,9 @@ linha do tempo, prazos, o que pede atenção) com o que cada ato significa e a l
     aparece no Rito. Nos dois casos a conversa mostra o texto novo e guarda os anteriores (`wa_mensagens_edicoes`); a fila,
     as não lidas e o assistente não mudam. A auditoria registra quem editou, sem o texto. A anonimização (LGPD) apaga os
     textos anteriores. Não vale para API oficial, gateways, outros números nem Instagram.
+    O WhatsApp manda a edição cifrada com a chave da mensagem original: o Rito guarda essa chave por 31 dias, em tabela
+    própria (`wa_mensagens_chaves`, migração 834), e ela não sai na API. Mensagem recebida antes da 834 não tem a chave.
+    Edição que não abre fica no registro do servidor com o motivo, sem o texto.
   - Continuam de fora: grupos, status, canais, listas de transmissão e a conversa do número consigo mesmo. Reação e mensagem
     apagada não são registradas.
   - Vale para o QR Code (Baileys). Nos provedores por webhook, o que é enviado pelo próprio número continua ignorado.

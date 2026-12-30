@@ -154,6 +154,7 @@ export async function rotasLgpd(req, caminho, corpo, u) {
         );
         msgsAnon = mUpd.rowCount || 0;
         await query('DELETE FROM wa_mensagens_edicoes WHERE mensagem_id IN (SELECT id FROM wa_mensagens WHERE conversa_id = ANY($1::int[]))', [convIds]); // textos de antes das edições
+        await query('DELETE FROM wa_mensagens_chaves WHERE mensagem_id IN (SELECT id FROM wa_mensagens WHERE conversa_id = ANY($1::int[]))', [convIds]);
         await query(`UPDATE wa_notas_internas SET texto = '[anonimizado LGPD]' WHERE conversa_id = ANY($1::int[])`, [convIds]);
         // fotos, áudios e documentos trocados na conversa: as linhas saem aqui; os arquivos, depois do commit
         midiasApagadas = (await linhas('DELETE FROM wa_midias WHERE conversa_id = ANY($1::int[]) RETURNING caminho', [convIds])).map((x) => x.caminho);

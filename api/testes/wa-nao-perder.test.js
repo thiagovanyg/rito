@@ -13,6 +13,8 @@ import { fileURLToPath } from 'node:url';
 import { PGlite } from '@electric-sql/pglite';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 import { falso } from './baileys-falso.mjs';
+import { messageSecretCrypto } from '../node_modules/baileys/lib/Utils/message-secret-crypto.js';
+import { proto } from '../node_modules/baileys/lib/index.js';
 
 registerHooks({
   resolve(nome, contexto, proximo) {
@@ -626,6 +628,65 @@ test('edição que chega colada na mensagem (ao vivo ou recuperada) não se perd
     chegar(m, tipo); edicaoChega({ fone, id: m.key.id, texto: 'certo' });
     await ate(async () => (await gravada(m.key.id)).texto === 'certo', `edição (${tipo})`);
   }
+});
+
+// Como o celular manda de verdade: a edição vem cifrada com a chave da mensagem original (messageSecret), num envelope que
+// chega em 'messages.upsert'. Sem a chave, o Baileys descarta a edição sem avisar.
+const EU = '777000@lid';
+const comChave = (m, chave = crypto.randomBytes(32)) => { m.message = { ...m.message, messageContextInfo: { messageSecret: chave } }; return { m, chave }; };
+function edicaoCifrada({ jid, id, chave, texto, doCelular = false, autor = doCelular ? EU : jid, em = new Date(), message }) {
+  const iv = crypto.randomBytes(12);
+  const claro = proto.Message.encode({ protocolMessage: { type: 14, key: { remoteJid: jid, fromMe: doCelular, id }, editedMessage: message || { conversation: texto }, timestampMs: em.getTime() } }).finish();
+  const encPayload = messageSecretCrypto.encryptAddon(claro, chave, iv, id, { originalSender: autor, addonSender: autor }, 'Message Edit');
+  return msg({ jid, doCelular, em, message: { secretEncryptedMessage: { targetMessageKey: { remoteJid: jid, fromMe: doCelular, id }, encPayload, encIv: iv, secretEncType: 2 } } });
+}
+
+for (const lid of [false, true]) {
+  test(`edição cifrada, como o celular manda: do celular, do contato e a de uma mensagem do Rito${lid ? ' (endereço @lid)' : ''}`, async () => {
+    const fone = novoFone(); const jid = lid ? `${fone.slice(4)}000@lid` : `${fone}@s.whatsapp.net`;
+    if (lid) falso.telefoneDoLid[jid] = `${fone}@s.whatsapp.net`;
+    const texto = async (id) => (await gravada(id)).texto;
+    // contato
+    const c = comChave(msg({ jid, texto: 'dia 10' })); chegar(c.m); await gravada(c.m.key.id); await respiro();
+    const total = (await mensagens(fone)).length;
+    chegar(edicaoCifrada({ jid, id: c.m.key.id, chave: c.chave, texto: 'dia 20' }));
+    await ate(async () => await texto(c.m.key.id) === 'dia 20', 'edição do contato');
+    // equipe no celular, duas vezes
+    const e = comChave(msg({ jid, texto: 'sala 1', doCelular: true })); chegar(e.m); await gravada(e.m.key.id);
+    for (const t of ['sala 2', 'sala 3']) chegar(edicaoCifrada({ jid, id: e.m.key.id, chave: e.chave, texto: t, doCelular: true }));
+    await ate(async () => await texto(e.m.key.id) === 'sala 3', 'edição do celular');
+    assert.deepEqual((await historico(e.m.key.id)).map((h) => h.texto_anterior), ['sala 1', 'sala 2']);
+    // enviada pelo Rito e editada no celular
+    const conv = await conversa(fone);
+    const { mensagem } = await ok(A, 'POST', `/api/whatsapp/conversas/${conv.id}/responder`, { texto: 'às 9h' });
+    chegar(edicaoCifrada({ jid, id: mensagem.wa_id, chave: falso.enviados.at(-1).chave, texto: '*Ana:* às 10h', doCelular: true }));
+    await ate(async () => await texto(mensagem.wa_id) === '*Ana:* às 10h', 'edição da mensagem do Rito');
+    assert.equal((await mensagens(fone)).length, total + 2, 'nenhuma edição virou mensagem');
+    assert.doesNotMatch(JSON.stringify((await ok(A, 'GET', `/api/whatsapp/inbox/${conv.id}`)).mensagens), /chave|segredo/i, 'a chave não vai para a tela');
+  });
+}
+
+test('edição cifrada: junto da mensagem na recuperação, e mensagem com arquivo', async () => {
+  const fone = novoFone(); const jid = `${fone}@s.whatsapp.net`; const em = ha(HORA);
+  const a = comChave(msg({ jid, texto: 'errado', em }));
+  const f = comChave(msg({ jid, em: ha(HORA - MIN), message: { imageMessage: { caption: 'legenda errada' } } })); falso.arquivos.set(f.m.key.id, JPG(9));
+  chegar([a.m, edicaoCifrada({ jid, id: a.m.key.id, chave: a.chave, texto: 'certo', em: ha(HORA - 2 * MIN) }), f.m,
+    edicaoCifrada({ jid, id: f.m.key.id, chave: f.chave, em: ha(HORA - 3 * MIN), message: { imageMessage: { caption: 'legenda certa' } } })], 'append');
+  await ate(async () => (await gravada(a.m.key.id)).texto === 'certo', 'texto'); await ate(async () => (await gravada(f.m.key.id)).texto === 'legenda certa', 'legenda');
+  await ate(async () => (await gravada(f.m.key.id)).midia_id, 'a foto continua lá');
+});
+
+test('edição cifrada: chave errada, outro autor ou fora do prazo não mudam nada', async () => {
+  const fone = novoFone(); const jid = `${fone}@s.whatsapp.net`;
+  const { m, chave } = comChave(msg({ jid, texto: 'original' })); chegar(m); await gravada(m.key.id);
+  chegar(edicaoCifrada({ jid, id: m.key.id, chave: crypto.randomBytes(32), texto: 'falsa' }));
+  chegar(edicaoCifrada({ jid: `${novoFone()}@s.whatsapp.net`, id: m.key.id, chave, texto: 'falsa' }));
+  const velha = comChave(msg({ jid, texto: 'velha', em: ha(HORA) })); chegar(velha.m, 'append'); await gravada(velha.m.key.id);
+  chegar(edicaoCifrada({ jid, id: velha.m.key.id, chave: velha.chave, texto: 'falsa' }));
+  const semChave = msg({ jid, texto: 'sem chave' }); chegar(semChave); await gravada(semChave.key.id);
+  chegar(edicaoCifrada({ jid, id: semChave.key.id, chave, texto: 'falsa' }));
+  await respiro(); await respiro();
+  assert.equal((await mensagens(fone)).filter((x) => x.editada_em || x.texto === 'falsa').length, 0);
 });
 
 test('LGPD: apagar os dados do cliente apaga também os textos de antes das edições', async () => {
