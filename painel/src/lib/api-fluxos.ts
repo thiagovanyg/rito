@@ -151,7 +151,7 @@ export interface TarefaCard {
   /** o prazo fatal mudou depois de este vencimento ter sido definido */
   conferir_vencimento?: boolean;
 }
-export interface AnexoCard { id: number; titulo: string; nome_arquivo: string; mime: string; tamanho_bytes: number; criado_em: string }
+export interface AnexoCard { id: number; titulo: string; nome_arquivo: string; mime: string; tamanho_bytes: number; criado_em: string; no_drive?: boolean; drive_link?: string | null }
 export interface DetalheCard {
   card: Card;
   eventos: EventoCard[];

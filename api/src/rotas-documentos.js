@@ -96,6 +96,16 @@ async function cartaoDoAnexo(cardId, u) {
   return c && podeVerFluxo(u, c.config) ? c : null;
 }
 
+/**
+ * Quem pode baixar este documento? Devolve null (pode) ou { status, mensagem }. É a regra única: o download e o envio ao Drive usam a mesma.
+ * Anexo de cartão segue o acesso ao quadro; documento de processo não é para cargo sem acesso jurídico.
+ */
+export async function negarAcessoAoDocumento(u, doc) {
+  if (doc.card_id && !(await cartaoDoAnexo(doc.card_id, u))) return { status: 404, mensagem: 'Documento não encontrado.' };
+  if (doc.processo_id && !ehJuridico(u)) return { status: 403, mensagem: 'Seu acesso não inclui documentos de processo.' };
+  return null;
+}
+
 export async function rotasDocumentos(req, caminho, corpo, u, params) {
   const m = req.method;
   let r;
@@ -117,8 +127,10 @@ export async function rotasDocumentos(req, caminho, corpo, u, params) {
     const lista = await linhas(
       `SELECT d.id, d.cliente_id, c.nome AS cliente_nome, d.processo_id, p.numero_cnj,
               d.documento_pai_id, d.titulo, d.nome_arquivo, d.mime, d.tamanho_bytes,
-              d.sha256, d.assinado, d.observacoes, d.card_id, d.criado_em, us.nome AS criado_por_nome
+              d.sha256, d.assinado, d.observacoes, d.card_id, d.criado_em, us.nome AS criado_por_nome,
+              fd.drive_link AS drive_link, (fd.id IS NOT NULL) AS no_drive
        FROM documentos_arquivos d
+       LEFT JOIN drive_fila fd ON fd.fonte = 'arquivo' AND fd.fonte_id = d.id AND fd.situacao = 'enviado'
        LEFT JOIN clientes c ON c.id = d.cliente_id
        LEFT JOIN processos p ON p.id = d.processo_id
        LEFT JOIN usuarios us ON us.id = d.criado_por
@@ -188,8 +200,8 @@ export async function rotasDocumentos(req, caminho, corpo, u, params) {
     const id = Number(r[1]);
     const doc = await linha('SELECT * FROM documentos_arquivos WHERE id = $1', [id]);
     if (!doc) falha(404, 'Documento não encontrado.');
-    if (doc.card_id && !(await cartaoDoAnexo(doc.card_id, u))) falha(404, 'Documento não encontrado.');
-    if (doc.processo_id && !ehJuridico(u)) falha(403, 'Seu acesso não inclui documentos de processo.');
+    const negado = await negarAcessoAoDocumento(u, doc);
+    if (negado) falha(negado.status, negado.mensagem);
     const raiz = pastaDocs();
     const absoluto = path.resolve(raiz, doc.caminho_disco);
     if (!absoluto.startsWith(raiz + path.sep)) falha(403, 'Caminho de arquivo inválido.');

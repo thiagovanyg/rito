@@ -60,3 +60,19 @@ export const googleApi = {
   logs: (integracao?: string, nivel?: string) => api<{ logs: LogIntegracao[]; integracoes: Record<string, string> }>(
     `/api/integracao-logs?limite=150${integracao ? `&integracao=${integracao}` : ''}${nivel ? `&nivel=${nivel}` : ''}`),
 };
+
+// ---------- Botões "Pasta no Drive" e "Enviar ao Drive" ----------
+export interface EstadoDrive { ligado: boolean; simulado: boolean; pode_enviar: boolean; pode_processo: boolean; tipos: string[]; subpastas: string[] }
+export interface AlvoPasta { card_id?: number | null; cliente_id?: number | null; caso_id?: number | null; processo_id?: number | null }
+export interface PastaDrive { pasta_id: string; link: string | null }
+export interface ResultadoEnvio { documento_id: number; ok: boolean; ja_estava?: boolean; drive_link?: string; erro?: string; codigo?: string; alvo?: AlvoPasta }
+export interface PedidoEnvio { documento_id: number; tipo?: string; subpasta?: string; nome_final?: string }
+
+const aQuery = (a: AlvoPasta) => Object.entries(a).filter(([, v]) => v).map(([k, v]) => `${k}=${v}`).join('&');
+export const driveApi = {
+  estado: () => api<EstadoDrive>('/api/drive/estado'),
+  pasta: (alvo: AlvoPasta) => api<{ pasta: PastaDrive | null }>(`/api/drive/pastas?${aQuery(alvo)}`),
+  criarPasta: (alvo: AlvoPasta, refazer = false) => api<{ pasta: PastaDrive }>('/api/drive/pastas', { method: 'POST', body: { ...alvo, ...(refazer ? { refazer: true } : {}) } }),
+  enviar: (itens: PedidoEnvio[]) => api<{ resultado: ResultadoEnvio[] }>('/api/drive/documentos/enviar', { method: 'POST', body: { itens } }),
+  enviarDoCartao: (cardId: number) => api<{ resultado: { enviados: number; ja_enviados: number; sem_acesso: number; erros: string[] } }>(`/api/drive/cartoes/${cardId}/enviar`, { method: 'POST', body: {} }),
+};

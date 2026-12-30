@@ -419,8 +419,9 @@ async function verCard(id, u) {
         AND e.criado_em > t.vencimento_em AND (e.dados->>'conferido' = 'false'
           OR ((e.dados->>'campo' = 'prazo' OR e.dados->>'chave' = $2) AND e.de IS NOT NULL AND e.de IS DISTINCT FROM e.para)))) AS conferir_vencimento
     FROM tarefas t LEFT JOIN usuarios us ON us.id = t.responsavel_id WHERE t.card_id = $1 ORDER BY t.vencimento NULLS LAST, t.id`, [id, CAMPO_FATAL]);
-  const anexos = await linhas(`SELECT id, titulo, nome_arquivo, mime, tamanho_bytes, assinado, criado_em FROM documentos_arquivos
-    WHERE card_id = $1${ehJuridico(u) ? '' : ' AND processo_id IS NULL'} ORDER BY id`, [id]);
+  const anexos = await linhas(`SELECT d.id, d.titulo, d.nome_arquivo, d.mime, d.tamanho_bytes, d.assinado, d.criado_em, fd.drive_link AS drive_link, (fd.id IS NOT NULL) AS no_drive
+    FROM documentos_arquivos d LEFT JOIN drive_fila fd ON fd.fonte = 'arquivo' AND fd.fonte_id = d.id AND fd.situacao = 'enviado'
+    WHERE d.card_id = $1${ehJuridico(u) ? '' : ' AND d.processo_id IS NULL'} ORDER BY d.id`, [id]);
   // o que propor ao criar a tarefa deste prazo
   const fatal = card.prazo_a_conferir ? null : card.prazo_fatal;
   return [200, { card: formatarCard(card, cat, u), eventos, comentarios, tarefas, anexos,

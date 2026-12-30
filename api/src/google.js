@@ -127,7 +127,7 @@ function clienteSimulado(contaId) {
   const s = simDe(contaId);
   const id = (p) => `${p}_${++s.seq}`;
   return {
-    async buscarPasta(nome, pai) { const e = [...s.pastas.entries()].find(([, p]) => p.nome === nome && p.pai === (pai || 'raiz')); return e ? { id: e[0], link: `https://simulado.exemplo.test/drive/folders/${e[0]}` } : null; },
+    async buscarPasta(nome, pai) { const e = [...s.pastas.entries()].find(([, p]) => p.nome === nome && p.pai === (pai || 'raiz') && !p.lixeira); return e ? { id: e[0], link: `https://simulado.exemplo.test/drive/folders/${e[0]}` } : null; },
     async pastaPorId(i) { const p = s.pastas.get(i); return p ? { id: i, trashed: !!p.lixeira } : null; },
     async criarPasta(nome, pai) { const i = id('pasta'); s.pastas.set(i, { nome, pai: pai || 'raiz' }); return { id: i, link: `https://simulado.exemplo.test/drive/folders/${i}` }; },
     async enviar({ nome, mime, buf, pai }) { const i = id('arq'); s.arquivos.set(i, { nome, mime, tamanho: buf.length, pai, sha256: crypto.createHash('sha256').update(buf).digest('hex') }); return { id: i, link: `https://simulado.exemplo.test/drive/files/${i}` }; },
@@ -439,45 +439,104 @@ async function pastaPrincipal(g, cfg) {
   return r.id;
 }
 
-/** Quem é o dono da pasta: cliente, caso, processo ou (sem cliente) o cartão. */
+/**
+ * Quem é o dono da pasta: cliente, caso, processo ou (sem cliente) o cartão. `niveis` é o caminho de pastas, e cada nível sabe de quem é
+ * (para o Rito nunca juntar duas pessoas ou dois casos de mesmo nome na mesma pasta).
+ */
 async function alvoDaPasta({ cardId = null, clienteId = null, casoId = null, processoId = null }) {
   let card = null;
   if (cardId) card = await linha('SELECT id, titulo, cliente_id, caso_id, processo_id FROM cards WHERE id = $1', [cardId]);
-  const cliente = clienteId ?? card?.cliente_id ?? null;
   const caso = casoId ?? card?.caso_id ?? null;
   const processo = processoId ?? card?.processo_id ?? null;
-  const c = cliente ? await linha('SELECT id, nome FROM clientes WHERE id = $1', [cliente]) : null;
-  const cs = caso ? await linha('SELECT id, titulo FROM casos WHERE id = $1', [caso]) : null;
+  let cliente = clienteId ?? card?.cliente_id ?? null;
+  const cs = caso ? await linha('SELECT id, titulo, cliente_id FROM casos WHERE id = $1', [caso]) : null;
   const p = !cs && processo ? await linha('SELECT id, numero_cnj FROM processos WHERE id = $1', [processo]) : null;
-  if (c) {
-    return cs ? { entidade: 'caso', id: cs.id, caminho: [nomeDePasta(c.nome, 'Cliente'), nomeDePasta(cs.titulo, 'Caso')] }
-      : p ? { entidade: 'processo', id: p.id, caminho: [nomeDePasta(c.nome, 'Cliente'), nomeDePasta(p.numero_cnj, 'Processo')] }
-        : { entidade: 'cliente', id: c.id, caminho: [nomeDePasta(c.nome, 'Cliente')] };
+  // documento de processo sem cartão: o cliente é o primeiro ligado ao processo
+  if (!cliente && cs?.cliente_id) cliente = cs.cliente_id;
+  if (!cliente && p) cliente = (await linha('SELECT cliente_id FROM processo_clientes WHERE processo_id = $1 ORDER BY cliente_id LIMIT 1', [p.id]))?.cliente_id ?? null;
+  const c = cliente ? await linha('SELECT id, nome FROM clientes WHERE id = $1', [cliente]) : null;
+  const nivelCliente = c ? { nome: nomeDePasta(c.nome, 'Cliente'), entidade: 'cliente', id: c.id, rotulo: 'cliente' } : null;
+  const SEM = { nome: 'Sem cliente cadastrado', entidade: null, id: null, rotulo: '' };
+  if (cs) {
+    return { entidade: 'caso', id: cs.id, niveis: [nivelCliente || SEM, { nome: nomeDePasta(cs.titulo, 'Caso'), entidade: 'caso', id: cs.id, rotulo: 'caso' }] };
   }
-  if (card) return { entidade: 'card', id: card.id, caminho: ['Sem cliente cadastrado', nomeDePasta(card.titulo, `Cartão ${card.id}`)] };
+  if (p) {
+    return { entidade: 'processo', id: p.id, niveis: [nivelCliente || SEM, { nome: nomeDePasta(p.numero_cnj, 'Processo'), entidade: 'processo', id: p.id, rotulo: 'processo' }] };
+  }
+  if (c) return { entidade: 'cliente', id: c.id, niveis: [nivelCliente] };
+  if (card) return { entidade: 'card', id: card.id, niveis: [SEM, { nome: nomeDePasta(card.titulo, `Cartão ${card.id}`), entidade: 'card', id: card.id, rotulo: 'cartão' }] };
   falha(409, 'Não há cliente, caso ou cartão para saber em que pasta guardar.');
 }
 
-/** Garante a pasta (e as subpastas configuradas) no Drive. Devolve { pasta_id, link, subpastas: {nome: id}, entidade, entidade_id }. */
-export async function garantirPasta(dados, { refazer = false } = {}) {
+/** A pasta existe e não está na lixeira? */
+async function pastaViva(g, id) {
+  const p = await g.pastaPorId(id);
+  return !!p && !p.trashed;
+}
+
+/**
+ * Garante a pasta (e as subpastas configuradas) no Drive. Devolve { pasta_id, link, subpastas: {nome: id}, entidade, entidade_id }.
+ * Se a pasta guardada foi apagada ou está na lixeira, avisa (409, codigo 'pasta_apagada') em vez de usar o endereço antigo: com
+ * `refazer` ela é criada de novo. `conferir` é a subpasta que vai receber um arquivo (também é conferida).
+ */
+export async function garantirPasta(dados, { refazer = false, conferir = null, usuario = null, req = null } = {}) {
   const { cfg, contaId } = await exigirConexao();
   const alvo = await alvoDaPasta(dados);
   return emFila(contaId, () => registrando('google_drive', 'Criar a pasta no Drive', async () => {
     const g = clienteDe(contaId, cfg);
     const existente = await linha('SELECT * FROM drive_pastas WHERE entidade = $1 AND entidade_id = $2', [alvo.entidade, alvo.id]);
     if (existente && !refazer && cfg.subpastas.every((s) => existente.subpastas?.[s])) {
-      return { pasta_id: existente.pasta_id, link: existente.link, subpastas: existente.subpastas, entidade: alvo.entidade, entidade_id: alvo.id, nova: false };
+      const vivas = (await pastaViva(g, existente.pasta_id)) && (!conferir || !existente.subpastas[conferir] || (await pastaViva(g, existente.subpastas[conferir])));
+      if (vivas) return { pasta_id: existente.pasta_id, link: existente.link, subpastas: existente.subpastas, entidade: alvo.entidade, entidade_id: alvo.id, nova: false };
+      falha(409, 'A pasta foi apagada ou está na lixeira do Drive. Crie a pasta de novo para continuar.', { codigo: 'pasta_apagada' });
     }
     let pai = await pastaPrincipal(g, cfg);
     let ultima = null;
-    for (const nome of alvo.caminho) { ultima = await acharOuCriar(g, nome, pai); pai = ultima.id; }
+    for (const n of alvo.niveis) {
+      let f = null;
+      // pasta já registrada para este cliente/caso/processo: vale o código dela (a pessoa pode ter renomeado ou movido no Drive)
+      const reg = n.entidade ? await linha('SELECT pasta_id, link FROM drive_pastas WHERE entidade = $1 AND entidade_id = $2', [n.entidade, n.id]) : null;
+      if (reg && await pastaViva(g, reg.pasta_id)) f = { id: reg.pasta_id, link: reg.link };
+      if (!f) {
+        // sem registro (ou a registrada foi apagada): procura pelo nome
+        let nome = n.nome;
+        f = await g.buscarPasta(nome, pai);
+        // a pasta achada pelo nome já é de outra pessoa ou outro caso: separa pelo código, para nunca misturar documentos
+        if (f && n.entidade && await linha('SELECT 1 FROM drive_pastas WHERE pasta_id = $1 AND NOT (entidade = $2 AND entidade_id = $3)', [f.id, n.entidade, n.id])) {
+          nome = `${n.nome} (${n.rotulo} ${n.id})`;
+          f = await g.buscarPasta(nome, pai);
+        }
+        f = f || await g.criarPasta(nome, pai);
+      }
+      ultima = f;
+      pai = f.id;
+      // a pasta do cliente nasce junto com a do caso/processo: guarda também (e troca o código se o registro era de uma pasta apagada)
+      if (n.entidade && n.entidade !== alvo.entidade) {
+        await query(`INSERT INTO drive_pastas (entidade, entidade_id, pasta_id, link, subpastas) VALUES ($1, $2, $3, $4, '{}'::jsonb)
+          ON CONFLICT (conta_id, entidade, entidade_id) DO UPDATE SET pasta_id = EXCLUDED.pasta_id, link = EXCLUDED.link,
+            subpastas = CASE WHEN drive_pastas.pasta_id = EXCLUDED.pasta_id THEN drive_pastas.subpastas ELSE '{}'::jsonb END`,
+        [n.entidade, n.id, pai, f.link || linkDaPasta(cfg, pai)]);
+      }
+    }
     const subpastas = {};
-    for (const s of cfg.subpastas) subpastas[s] = (await acharOuCriar(g, s, pai)).id;
+    for (const sub of cfg.subpastas) {
+      // subpasta registrada e viva dentro da mesma pasta: continua valendo, mesmo renomeada
+      const velha = existente && existente.pasta_id === pai ? existente.subpastas?.[sub] : null;
+      subpastas[sub] = velha && await pastaViva(g, velha) ? velha : (await acharOuCriar(g, sub, pai)).id;
+    }
     const link = ultima.link || linkDaPasta(cfg, pai);
     await query(`INSERT INTO drive_pastas (entidade, entidade_id, pasta_id, link, subpastas) VALUES ($1, $2, $3, $4, $5::jsonb)
       ON CONFLICT (conta_id, entidade, entidade_id) DO UPDATE SET pasta_id = $3, link = $4, subpastas = $5::jsonb`, [alvo.entidade, alvo.id, pai, link, JSON.stringify(subpastas)]);
+    if (usuario) await registrarAuditoria({ usuario, acao: 'drive.pasta', entidade: 'drive_pasta', entidadeId: alvo.id, depois: { tipo: alvo.entidade, refeita: !!(existente && refazer) }, req });
     return { pasta_id: pai, link, subpastas, entidade: alvo.entidade, entidade_id: alvo.id, nova: !existente };
   }, { detalhe: { entidade: alvo.entidade }, silencioso: false }));
+}
+
+/** A pasta que o botão abriria para este cartão/cliente/caso/processo, se já existir (sem criar nada). */
+export async function pastaExistente(dados) {
+  let alvo;
+  try { alvo = await alvoDaPasta(dados); } catch (e) { if (e.status === 409) return null; throw e; }
+  return (await linha('SELECT entidade, entidade_id, pasta_id, link FROM drive_pastas WHERE entidade = $1 AND entidade_id = $2', [alvo.entidade, alvo.id])) || null;
 }
 
 export async function pastaDe(entidade, id) {
@@ -486,10 +545,10 @@ export async function pastaDe(entidade, id) {
 }
 
 /** Envia bytes para uma subpasta do destino. */
-async function enviarArquivo(dados, { nome, mime, buf, subpasta }) {
+async function enviarArquivo(dados, { nome, mime, buf, subpasta, usuario = null }) {
   const { cfg, contaId } = await exigirConexao();
   if (buf.length > 16 * 1024 * 1024) falha(413, `O arquivo é maior que 16 MB. ${DICAS.arquivo_grande}`);
-  const pasta = await garantirPasta(dados);
+  const pasta = await garantirPasta(dados, { conferir: subpasta || cfg.subpastas[0], usuario });
   const sub = pasta.subpastas[subpasta] || pasta.subpastas[cfg.subpastas[0]] || pasta.pasta_id;
   return emFila(contaId, () => registrando('google_drive', 'Enviar arquivo ao Drive', () => clienteDe(contaId, cfg).enviar({ nome: nomeDePasta(nome, 'documento'), mime, buf, pai: sub }),
     { detalhe: { tamanho: buf.length, subpasta: subpasta || '' } }));
@@ -569,11 +628,23 @@ async function bytesDoItem(item) {
 const extensaoDe = (n) => (String(n).match(/\.[A-Za-z0-9]{1,6}$/) || [''])[0];
 
 /** Envia um item da fila. ajustes: { tipo, nome_final, subpasta }. */
-export async function enviarDaFila(id, { usuario = null, automatico = false, ajustes = {} } = {}) {
-  const item = await linha('SELECT * FROM drive_fila WHERE id = $1', [id]);
+const emEnvio = new Set(); // itens sendo enviados agora (clique duplo ou duas pessoas ao mesmo tempo não duplicam o arquivo)
+export async function enviarDaFila(id, opcoes = {}) {
+  const chave = `${await contaAtual()}:${id}`;
+  if (emEnvio.has(chave)) falha(409, 'Este arquivo já está sendo enviado. Espere um instante.');
+  emEnvio.add(chave);
+  try { return await enviarDaFilaTravado(id, opcoes); } finally { emEnvio.delete(chave); }
+}
+
+async function enviarDaFilaTravado(id, { usuario = null, automatico = false, ajustes = {}, reativar = false, extra = {} } = {}) {
+  let item = await linha('SELECT * FROM drive_fila WHERE id = $1', [id]);
   if (!item) falha(404, 'Documento não encontrado na fila.');
   if (item.situacao === 'enviado') return item;
-  if (item.situacao === 'descartado') falha(409, 'Este documento foi descartado.');
+  if (item.situacao === 'descartado') {
+    // só uma pessoa, pelo botão, pode trazer de volta um documento que foi descartado; a automação nunca
+    if (!reativar || !usuario) falha(409, 'Este documento foi descartado.');
+    item = await linha(`UPDATE drive_fila SET situacao = 'pendente' WHERE id = $1 RETURNING *`, [id]);
+  }
   const tipo = ajustes.tipo !== undefined ? (TIPOS_DOCUMENTO.includes(ajustes.tipo) ? ajustes.tipo : falha(400, 'Tipo de documento inválido.')) : item.tipo || item.tipo_sugerido || 'Outro';
   const { cfg } = await exigirConexao();
   const subpasta = ajustes.subpasta !== undefined ? (cfg.subpastas.includes(ajustes.subpasta) ? ajustes.subpasta : falha(400, 'Subpasta inválida.')) : item.subpasta || cfg.subpastas[0];
@@ -583,11 +654,20 @@ export async function enviarDaFila(id, { usuario = null, automatico = false, aju
   if (ext && !nomeFinal.toLowerCase().endsWith(ext.toLowerCase())) nomeFinal += ext;
   try {
     const buf = await bytesDoItem(item);
-    const r = await enviarArquivo({ cardId: item.card_id, clienteId: item.cliente_id }, { nome: nomeFinal, mime: item.mime, buf, subpasta });
+    // anexo sem cartão (documento do cliente ou do processo): a pasta é a do cliente ou a do processo, não a de outro lugar
+    // Para anexo do Rito vale sempre o que o documento e o cartão dizem AGORA (o cliente pode ter sido corrigido depois de uma falha).
+    let destino = { cardId: item.card_id, clienteId: item.cliente_id };
+    if (item.fonte === 'arquivo') {
+      const doc = await linha('SELECT card_id, cliente_id, processo_id FROM documentos_arquivos WHERE id = $1', [item.fonte_id]);
+      const card = doc?.card_id ? await linha('SELECT cliente_id FROM cards WHERE id = $1', [doc.card_id]) : null;
+      destino = { cardId: doc?.card_id ?? null, clienteId: card?.cliente_id ?? doc?.cliente_id ?? null, processoId: doc?.processo_id ?? null };
+      await query('UPDATE drive_fila SET card_id = $2, cliente_id = $3 WHERE id = $1', [id, destino.cardId, destino.clienteId]);
+    }
+    const r = await enviarArquivo(destino, { nome: nomeFinal, mime: item.mime, buf, subpasta, usuario });
     await query(`UPDATE drive_fila SET situacao = 'enviado', tipo = $2, nome_final = $3, subpasta = $4, automatico = $5, erro = NULL, drive_arquivo_id = $6, drive_link = $7,
       decidido_por = $8, decidido_em = now() WHERE id = $1`, [id, tipo, nomeFinal, subpasta, automatico, r.id, r.link, usuario?.id ?? null]);
     await registrarAuditoria({ usuario: usuario || { id: null, nome: 'Automação' }, acao: automatico ? 'drive.enviar.automatico' : 'drive.enviar', entidade: 'drive_fila', entidadeId: id,
-      depois: { tipo, subpasta, numero_pessoal: item.numero_pessoal } });
+      depois: { tipo, subpasta, numero_pessoal: item.numero_pessoal, ...(item.fonte === 'arquivo' ? { documento_id: item.fonte_id } : {}), card_id: item.card_id, cliente_id: item.cliente_id, ...extra } });
   } catch (e) {
     const msg = String(e.message || e).slice(0, 300);
     await query(`UPDATE drive_fila SET situacao = 'erro', erro = $2, decidido_por = $3, decidido_em = now() WHERE id = $1`, [id, msg, usuario?.id ?? null]);
@@ -611,24 +691,41 @@ export async function listarFila({ situacao = 'abertos', limite = 200 } = {}) {
     ${filtro} ORDER BY f.id DESC LIMIT $1`, [Math.min(Math.max(Number(limite) || 200, 1), 500)]);
 }
 
-/** Envia ao Drive os arquivos anexados a um cartão (ação de automação e botão). Pula os que já foram. */
-export async function enviarArquivosDoCartao(cardId, { usuario = null } = {}) {
-  const { cfg } = await exigirConexao();
-  const arquivos = await linhas('SELECT id, nome_arquivo, mime, tamanho_bytes FROM documentos_arquivos WHERE card_id = $1 ORDER BY id', [cardId]);
-  const card = await linha('SELECT cliente_id FROM cards WHERE id = $1', [cardId]);
-  let enviados = 0; let jaIam = 0; const erros = [];
+/** Põe o documento (anexo) na fila, se ainda não estiver, e devolve o id do item. */
+async function filaDoDocumento(d) {
+  await query(`INSERT INTO drive_fila (fonte, fonte_id, card_id, cliente_id, nome_original, mime, tamanho, tipo_sugerido, sugerido_por) VALUES ('arquivo', $1, $2, $3, $4, $5, $6, $7, 'nome')
+    ON CONFLICT (conta_id, fonte, fonte_id) DO NOTHING`, [d.id, d.card_id, d.cliente_id, d.nome_arquivo, d.mime, d.tamanho_bytes, tipoPeloNome(d.nome_arquivo)]);
+  return (await linha(`SELECT id FROM drive_fila WHERE fonte = 'arquivo' AND fonte_id = $1`, [d.id])).id;
+}
+
+const COLUNAS_DOC = 'id, card_id, cliente_id, processo_id, nome_arquivo, mime, tamanho_bytes';
+
+/**
+ * Botão "Enviar ao Drive": envia um documento do Rito. Quem chama já conferiu se a pessoa pode baixá-lo.
+ * Já enviado: devolve o link sem mandar de novo. Descartado na fila: a pessoa, pelo botão, pode trazer de volta.
+ */
+export async function enviarDocumento(docId, { usuario, ajustes = {}, lote = false } = {}) {
+  const d = await linha(`SELECT ${COLUNAS_DOC} FROM documentos_arquivos WHERE id = $1`, [docId]);
+  if (!d) falha(404, 'Documento não encontrado.');
+  const filaId = await filaDoDocumento(d);
+  const antes = await linha('SELECT situacao FROM drive_fila WHERE id = $1', [filaId]);
+  const feito = await enviarDaFila(filaId, { usuario, ajustes, reativar: true, extra: { lote } });
+  return { ...feito, ja_estava: antes.situacao === 'enviado' };
+}
+
+/** Envia ao Drive os arquivos anexados a um cartão (ação de automação e botão). Pula os que já foram e os que a pessoa não pode baixar. */
+export async function enviarArquivosDoCartao(cardId, { usuario = null, permitir = null } = {}) {
+  await exigirConexao();
+  const arquivos = await linhas(`SELECT ${COLUNAS_DOC} FROM documentos_arquivos WHERE card_id = $1 ORDER BY id`, [cardId]);
+  let enviados = 0; let jaIam = 0; let semAcesso = 0; const erros = [];
   for (const a of arquivos) {
+    if (permitir && !(await permitir(a))) { semAcesso += 1; continue; }
     const ja = await linha(`SELECT situacao FROM drive_fila WHERE fonte = 'arquivo' AND fonte_id = $1`, [a.id]);
     if (ja?.situacao === 'enviado') { jaIam += 1; continue; }
-    if (!ja) {
-      await query(`INSERT INTO drive_fila (fonte, fonte_id, card_id, cliente_id, nome_original, mime, tamanho, tipo_sugerido, sugerido_por) VALUES ('arquivo', $1, $2, $3, $4, $5, $6, $7, 'nome')
-        ON CONFLICT (conta_id, fonte, fonte_id) DO NOTHING`, [a.id, cardId, card?.cliente_id ?? null, a.nome_arquivo, a.mime, a.tamanho_bytes, tipoPeloNome(a.nome_arquivo)]);
-    }
-    const fila = await linha(`SELECT id FROM drive_fila WHERE fonte = 'arquivo' AND fonte_id = $1`, [a.id]);
-    try { await enviarDaFila(fila.id, { usuario, automatico: !usuario }); enviados += 1; } catch (e) { erros.push(String(e.message).slice(0, 100)); }
+    const filaId = await filaDoDocumento(a);
+    try { await enviarDaFila(filaId, { usuario, automatico: !usuario, extra: { lote: true } }); enviados += 1; } catch (e) { erros.push(String(e.message).slice(0, 100)); }
   }
-  void cfg;
-  return { enviados, ja_enviados: jaIam, erros };
+  return { enviados, ja_enviados: jaIam, sem_acesso: semAcesso, erros };
 }
 
 // ---------- Agenda (Rito → Google) ----------
