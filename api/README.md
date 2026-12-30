@@ -134,8 +134,8 @@ cliente, processo, responsavel, acoes }`. O front **não** reordena. A regra est
 | `POST /api/clientes/:id/processos` | `{ processo_ids: [...], whatsapp_consulta? }` liga vários processos ao cliente de uma vez |
 | `GET /api/whatsapp/fila` | lembretes na fila (pendente, enviada, cancelada e por quê) |
 | `GET /api/whatsapp/numeros` | os números do escritório; o primeiro é a "Organização" (`principal: true`), o número principal |
-| `POST /api/whatsapp/numeros` · `PATCH /api/whatsapp/numeros/:id` · `POST .../:id/conectar` | cadastra, altera e conecta os outros números. Na Organização mudam só nome, cor, função (nunca pessoal) e limites |
-| `DELETE /api/whatsapp/numeros/:id` | **desativa** o número (as conversas ficam; `PATCH { ativo: true }` religa). A Organização é recusada (409) |
+| `POST /api/whatsapp/numeros` · `PATCH /api/whatsapp/numeros/:id` · `POST .../:id/conectar` | cadastra, altera e conecta os outros números. Na Organização mudam só nome, cor, função (nunca pessoal) e limites. Com `funcao: "pessoal"`, o número fica no nome de quem cadastra (`pessoa`, `meu`), sem equipe, e não muda mais de função nem de pessoa; só essa pessoa altera e conecta |
+| `DELETE /api/whatsapp/numeros/:id` | **desativa** o número (as conversas ficam; `PATCH { ativo: true }` religa). A Organização é recusada (409). No número pessoal de outra pessoa, é a única coisa que quem cadastra números pode fazer |
 | `POST /api/whatsapp/simulador/mensagem` | `{ numero, nome?, texto }` finge uma mensagem chegando (só no simulador, fora de produção) |
 
 O aceite do cliente fica no cadastro: `PATCH /api/clientes/:id` com `{ "whatsapp_autorizado": true }` (LGPD: só depois de ele
@@ -288,6 +288,20 @@ linha do tempo, prazos, o que pede atenção) com o que cada ato significa e a l
     conversa. Mensagem entre dois números do escritório fica gravada nos dois lados; reenvio não duplica.
   - Lembretes, avisos de processo e o aviso ao lead do anúncio saem **sempre pela Organização**. A saudação e o assistente
     respondem pelo número em que o contato escreveu. Pelo número pessoal nada automático sai.
+  - **Número pessoal** (migração 836, `src/wa-pessoal.js`): as conversas são **só da pessoa que cadastrou o número**
+    (`wa_numeros.usuario_id`). Nem o dono do escritório vê. Quem garante é o banco (RLS): conversa, mensagens, edições,
+    arquivos, notas, triagem e fila do Drive só aparecem para ela e para as rotinas do servidor; para os outros, a API responde
+    404, como se não existisse. Número pessoal sem pessoa definida não aparece para ninguém.
+    - Entra **qualquer contato individual** (grupos, status e canais ficam de fora), com fotos, áudios e documentos, sem virar
+      lead nem cartão, sem equipe, sem acionar automação, assistente ou saudação. A Organização não fica sabendo: o mesmo contato
+      é atendido nela como se nunca tivesse escrito.
+    - Áudio **nunca é transcrito sozinho**, nem ao reiniciar o servidor: só quando a pessoa clica naquele áudio.
+    - Virar cartão é escolha da pessoa. A equipe vê o cartão, não a conversa; os documentos que chegam **depois** disso entram na
+      fila do Drive, que só a pessoa confirma (ou vão sozinhos, se o dono ligou o envio automático).
+    - Auditoria: registra o que a pessoa fez, sem nome nem telefone do contato.
+    - LGPD: a exportação do titular não inclui nem menciona essas conversas (**decisão do escritório em aberto**), e a anonimização
+      não alcança as de outras pessoas. Os cartões ligados a elas entram, porque são do escritório.
+    - A cópia de segurança (`npm run backup`) inclui essas conversas, cifradas, como tudo: quem tem o servidor e a chave as abre.
   - Número não é apagado, é **desativado**: o banco recusa apagar um número com conversas.
   - Instagram não é número de WhatsApp: as conversas dele ficam sem número.
 - `WHATSAPP_PROVEDOR=simulador` (padrão): nada sai do computador; o painel de teste faz o papel do celular.
@@ -714,7 +728,8 @@ Só o dono conecta. O cliente OAuth (ID e segredo) e o token de renovação fica
   `POST /api/google/desconectar` (apaga o token e avisa o Google). Modo `simulado` não sai do servidor (serve para ensaiar).
 - **Drive:** pasta `Clientes/<cliente>/<caso ou processo>/{Documentos, Protocolo, Peças}` (`POST /api/drive/pastas`); documentos recebidos no WhatsApp
   esperam em `GET /api/drive/fila` e uma pessoa confirma em lote (`POST /api/drive/fila/confirmar`). O envio automático vem desligado.
-  Número pessoal: o documento só entra depois que a conversa virou cartão no CRM; nada é enviado por esse número.
+  Número pessoal: o arquivo fica guardado no Rito, e só entra na fila do Drive o que chega depois que a conversa virou cartão no CRM;
+  só a pessoa do número vê e confirma. Nada é enviado por esse número.
 - **Agenda (Rito → Google):** compromissos futuros e prazos em aberto vão para a agenda escolhida (`PUT /api/google/agenda`, `POST /api/google/agenda/enviar-agora`;
   também a cada rodada do monitor). Trazer eventos do Google para o Rito ainda não existe.
 - **Automações:** `drive_pasta`, `drive_enviar` e `google_evento`.
@@ -1036,6 +1051,15 @@ estão no ar.
   e documentos, gera o `.ritobkp`, **apaga o banco e a pasta de documentos**, restaura tudo do zero e verifica RLS,
   triggers de imutabilidade (`auditoria` e `documentos_arquivos`), sequências e SHA-256 — o ciclo completo leva cerca de
   **2 segundos** em base pequena (em produção escala com o tamanho do banco e dos documentos).
+
+## Voltar atrás da etapa 3 (migração 836)
+
+**Basta voltar o código** para a versão anterior e ligar o Rito. O banco fica na 836 e continua escondendo as conversas do número
+pessoal de todos, menos da própria pessoa. Na versão anterior, o número pessoal volta a ignorar quem não é cliente nem lead, e só o
+dono responde por ele; número pessoal cadastrado nela fica sem pessoa (ninguém vê as conversas).
+
+`scripts/voltar-836.sql` só serve para voltar **ainda mais**, antes do `voltar-835.sql`, e se usa do mesmo jeito. Ele se recusa se
+houver conversa em número pessoal, porque ela apareceria para o escritório inteiro. Ensaiado em `testes/voltar-835.test.js`.
 
 ## Voltar atrás da etapa 2 (migração 835)
 
