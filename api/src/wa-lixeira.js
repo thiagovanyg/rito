@@ -102,11 +102,11 @@ export async function lembretesDeVolta(conv) {
 
 // ---------- mandar para a lixeira ----------
 /** Dentro de transacao() e comLixeira(). Devolve false se chegou mensagem enquanto a pessoa confirmava. */
-async function porNaLixeira(id, usuarioId, { ignorarContato = false } = {}) {
+async function porNaLixeira(id, usuarioId, { ignorarContato = false, ateMensagem = null } = {}) {
   const conv = await linha('SELECT * FROM wa_conversas WHERE id = $1 AND excluida_em IS NULL FOR UPDATE', [id]);
   if (!conv) return false;
   // com a conversa travada: o que chegou depois do começo desta transação ninguém viu ainda
-  if (await linha('SELECT 1 FROM wa_mensagens WHERE conversa_id = $1 AND criado_em > now() LIMIT 1', [id])) return false;
+  if (await linha('SELECT 1 FROM wa_mensagens WHERE conversa_id = $1 AND (criado_em > now() OR id > $2::int) LIMIT 1', [id, ateMensagem])) return false;
   const lembretes = await lembretesPendentes(conv);
   if (lembretes.length) await query(`UPDATE wa_fila SET situacao = 'cancelada', erro = $2 WHERE id = ANY($1::int[]) AND situacao = 'pendente'`, [lembretes, LEMBRETE_EXCLUIDO]);
   if (ignorarContato) await ignorar(conv, usuarioId);
@@ -122,16 +122,19 @@ const porNumero = (convs) => convs.reduce((m, c) => m.set(c.numero_id, (m.get(c.
 
 /**
  * Exclui conversas já conferidas (alcance e cargo: src/rotas-lixeira.js). Sem cartão: vai na hora. Com cartão: vira pedido.
+ * ateMensagem: a última mensagem que existia quando a janela de confirmação abriu; conversa com mensagem mais nova não sai.
  * Devolve { excluidas, em_andamento, recusadas: [{ id, motivo }] }.
  */
-export async function excluirConversas(convs, u, { ignorarContato = false, req } = {}) {
+export async function excluirConversas(convs, u, { ignorarContato = false, ateMensagem = null, req } = {}) {
   const foram = []; const recusadas = []; let emAndamento = 0;
+  const CHEGOU = 'Chegou mensagem nova enquanto você confirmava. Confira a conversa antes de excluir.';
   for (const conv of convs) {
+    if (ateMensagem && await linha('SELECT 1 FROM wa_mensagens WHERE conversa_id = $1 AND id > $2 LIMIT 1', [conv.id, ateMensagem])) { recusadas.push({ id: conv.id, motivo: CHEGOU }); continue; }
     const comCartao = (await comoRotina(() => cartoesDaConversa(conv))).length > 0;
     if (!comCartao) {
       const quer = ignorarContato && await podeIgnorar(conv);
-      if (await comLixeira(() => transacao(() => porNaLixeira(conv.id, u.id, { ignorarContato: quer })))) foram.push(conv);
-      else recusadas.push({ id: conv.id, motivo: 'Chegou mensagem nova agora. Confira a conversa antes de excluir.' });
+      if (await comLixeira(() => transacao(() => porNaLixeira(conv.id, u.id, { ignorarContato: quer, ateMensagem })))) foram.push(conv);
+      else recusadas.push({ id: conv.id, motivo: CHEGOU });
     } else if (!historicoDisponivel()) {
       recusadas.push({ id: conv.id, motivo: 'Esta conversa virou cartão e o histórico precisa ser guardado nele antes, em PDF, mas o servidor não está conseguindo gerar PDF. Nada foi excluído.' });
     } else {

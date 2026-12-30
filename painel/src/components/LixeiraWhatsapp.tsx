@@ -26,7 +26,7 @@ export function ConfirmarExclusao({ ids, onFechar, onFeito }: { ids: number[]; o
   async function excluir() {
     setOcupado(true); setErro(null);
     try {
-      const r = await lixeiraApi.excluir(ids, ignorar);
+      const r = await lixeiraApi.excluir(ids, ignorar, conf?.ate_mensagem ?? null);
       if (!r.excluidas && !r.em_andamento) { setErro(r.recusadas[0]?.motivo || 'Nada foi excluído.'); return; }
       onFeito(resultadoDaExclusao(r));
     } catch (e) { setErro(erroMsg(e, 'Não foi possível excluir. Nada foi mudado.')); } finally { setOcupado(false); }

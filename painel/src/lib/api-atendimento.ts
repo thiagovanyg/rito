@@ -152,7 +152,7 @@ export interface DetalheContato {
   ve_processos: boolean;
 }
 
-export interface ConferenciaExclusao extends ResumoExclusao { pode_ignorar: boolean }
+export interface ConferenciaExclusao extends ResumoExclusao { pode_ignorar: boolean; ate_mensagem: number | null }
 export interface ConversaNaLixeira {
   id: number; nome: string | null; numero: string | null; canal: string; numero_id: number | null; numero_nome: string | null; pessoal: boolean; cliente_nome: string | null;
   excluida_em: string; excluida_por_nome: string | null; apagar_em: string; mensagens: number;
@@ -162,7 +162,8 @@ export interface ContatoIgnorado { id: number; nome: string | null; numero: stri
 /** Excluir conversa: sai do Rito, nunca do celular (api/src/rotas-lixeira.js) */
 export const lixeiraApi = {
   conferir: (ids: number[]) => api<ConferenciaExclusao>('/api/whatsapp/lixeira/conferir', { method: 'POST', body: { ids } }),
-  excluir: (ids: number[], ignorar: boolean) => api<ResultadoExclusao>('/api/whatsapp/lixeira', { method: 'POST', body: { ids, ...(ignorar ? { ignorar } : {}) } }),
+  /** ateMensagem: a última que existia ao abrir a janela; conversa com mensagem mais nova não sai */
+  excluir: (ids: number[], ignorar: boolean, ateMensagem: number | null) => api<ResultadoExclusao>('/api/whatsapp/lixeira', { method: 'POST', body: { ids, ate_mensagem: ateMensagem, ...(ignorar ? { ignorar } : {}) } }),
   listar: () => api<{ conversas: ConversaNaLixeira[]; dias: number }>('/api/whatsapp/lixeira'),
   restaurar: (id: number) => api<{ ok: boolean }>(`/api/whatsapp/lixeira/${id}/restaurar`, { method: 'POST', body: {} }),
   apagarAgora: (id: number) => api<{ ok: boolean }>(`/api/whatsapp/lixeira/${id}`, { method: 'DELETE' }),

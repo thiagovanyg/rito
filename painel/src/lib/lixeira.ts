@@ -12,7 +12,7 @@ export function frasesDaExclusao(c: ResumoExclusao): Array<[string, string[]]> {
   if (c.com_cartao) {
     const quem = varias ? (c.com_cartao === 1 ? 'Uma destas conversas tem cartão.' : `${c.com_cartao} destas conversas têm cartão.`) : 'Esta conversa tem cartão.';
     const itens = [`${quem} O cartão continua, e antes de sair a conversa é guardada nele, em PDF, com os áudios transcritos e os arquivos. Pode levar alguns minutos.`];
-    if (c.pessoais_com_cartao) itens.push('Atenção: é conversa do seu número pessoal, e quem vê o quadro do cartão vai poder ler esse histórico.');
+    if (c.pessoais_com_cartao) itens.push(`Atenção: ${varias ? 'há' : 'é'} conversa do seu número pessoal, e quem vê o quadro do cartão vai poder ler esse histórico.`);
     if (!c.historico_disponivel) itens.push('O servidor não está conseguindo gerar PDF agora, então conversa com cartão não será excluída.');
     blocos.push(['No cartão', itens]);
   }

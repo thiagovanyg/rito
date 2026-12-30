@@ -316,6 +316,17 @@ test('contato escreve de novo: a conversa sai da lixeira; mensagem anterior à e
   assert.equal(await excluida(c.id), null);
 });
 
+test('mensagem que chega com a janela de confirmação aberta: aquela conversa não sai, e as outras saem', async () => {
+  const a = await semCartao('5592981110021'); const b = await semCartao('5592981110022');
+  await chegar(null, { fone: '5592981110023', nome: 'Com Cartão' }); const c = await conversa('5592981110023');
+  const { ate_mensagem } = await ok(ANA, 'POST', '/api/whatsapp/lixeira/conferir', { ids: [a.id, b.id, c.id] }, 200);
+  await chegar(null, { fone: '5592981110021', texto: 'é urgente' }); await chegar(null, { fone: '5592981110023', texto: 'também' });
+  const r = await excluir(ANA, [a.id, b.id, c.id], { ate_mensagem });
+  assert.deepEqual([r.excluidas, r.em_andamento, r.recusadas.map((x) => x.id)], [1, 0, [a.id, c.id]]);
+  assert.match(r.recusadas[0].motivo, /mensagem nova/);
+  assert.deepEqual([await excluida(a.id), !!(await excluida(b.id)), await excluida(c.id)], [null, true, null]);
+});
+
 test('quem exclui no escritório: dono, advogado e assistente; estagiário e secretaria não, mesmo com cargo que apaga', async () => {
   const c = await semCartao('5592981110004');
   for (const [quem, pode] of Object.entries({ estagiario: false, secretaria: false, cargo_tudo: false, cargo_sem_apagar: false, rui: false, advogado: true, assistente: true, dona: true })) {

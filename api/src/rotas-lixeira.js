@@ -47,6 +47,7 @@ export async function rotasLixeira(req, caminho, corpo, u) {
   // o que a tela de confirmação precisa dizer
   if (caminho === '/api/whatsapp/lixeira/conferir' && m === 'POST') {
     const { convs, recusadas } = await conferir(lerIds(corpo), u);
+    const ate = convs.length ? (await linha('SELECT max(id) AS id FROM wa_mensagens WHERE conversa_id = ANY($1::int[])', [convs.map((c) => c.id)])).id : null;
     let comCartao = 0; let pessoais = 0; let pessoaisComCartao = 0; let lembretes = 0;
     for (const c of convs) {
       const cartao = (await comoRotina(() => cartoesDaConversa(c))).length > 0;
@@ -55,14 +56,15 @@ export async function rotasLixeira(req, caminho, corpo, u) {
       lembretes += (await lembretesPendentes(c)).length;
     }
     return [200, { conversas: convs.length, com_cartao: comCartao, pessoais, pessoais_com_cartao: pessoaisComCartao, lembretes, dias: DIAS_NA_LIXEIRA,
-      pode_ignorar: convs.length === 1 && await podeIgnorar(convs[0]), historico_disponivel: historicoDisponivel(), recusadas }];
+      pode_ignorar: convs.length === 1 && await podeIgnorar(convs[0]), historico_disponivel: historicoDisponivel(), ate_mensagem: ate, recusadas }];
   }
 
   if (caminho === '/api/whatsapp/lixeira' && m === 'POST') {
     const { convs, recusadas } = await conferir(lerIds(corpo), u);
     const ignorar = booleano(corpo.ignorar, false);
     if (ignorar && (convs.length !== 1 || !(await podeIgnorar(convs[0])))) falha(409, 'Só dá para ignorar um contato por vez, e nunca um cliente, um contato do escritório ou uma conversa com cartão.');
-    const feito = await excluirConversas(convs, u, { ignorarContato: ignorar, req });
+    const ateMensagem = corpo.ate_mensagem ? inteiro(corpo.ate_mensagem, { campo: 'a última mensagem vista', min: 1 }) : null;
+    const feito = await excluirConversas(convs, u, { ignorarContato: ignorar, ateMensagem, req });
     return [200, { ...feito, recusadas: [...recusadas, ...feito.recusadas] }];
   }
 
