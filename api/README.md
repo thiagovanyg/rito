@@ -303,6 +303,23 @@ linha do tempo, prazos, o que pede atenção) com o que cada ato significa e a l
       não alcança as de outras pessoas. Os cartões ligados a elas entram, porque são do escritório.
     - A cópia de segurança (`npm run backup`) inclui essas conversas, cifradas, como tudo: quem tem o servidor e a chave as abre.
   - Número não é apagado, é **desativado**: o banco recusa apagar um número com conversas.
+  - **Excluir conversa** (migração 837, `src/wa-lixeira.js`, `src/rotas-lixeira.js`): tira do Rito, **nunca do celular** (o código
+    da exclusão não conhece nenhuma função de envio). Vale para uma ou até 200 de uma vez.
+    - Vai para a **lixeira por 30 dias** e some para todos: lista, contadores, busca, abertura direta, arquivos, Radar, cartão,
+      números do dia, automações, assistente e transcrição. Quem esconde é o banco (RLS). Lembretes pendentes são cancelados.
+    - Números do escritório: excluem dono, advogado e assistente jurídico; só o dono vê a lixeira, restaura e usa "Apagar agora".
+      Número pessoal: tudo, e só, a própria pessoa.
+    - Contato que **escreve de novo** (ou a equipe que escreve para ele, pelo Rito ou pelo celular) traz a conversa de volta.
+      Mensagem anterior à exclusão, recuperada depois, entra na conversa sem tirá-la da lixeira.
+    - Depois do prazo, uma rotina apaga do banco e do disco (o arquivo que outra conversa usa fica). Sobra só uma marca em
+      `wa_conversas_apagadas`, com códigos no lugar do contato, para mensagem antiga não recriar a conversa nem repetir a saudação.
+    - Conversa que virou cartão: antes de sair, o **histórico vai para os documentos do cartão** (PDF com as transcrições, e os
+      anexos; notas internas e resumos de processo ficam fora). Sem `PDF_NAVEGADOR`, ou se o PDF falhar, nada é excluído e a tela avisa.
+    - **Ignorar contato**: opção à parte, nunca marcada, só para quem não é cliente, contato do escritório nem tem cartão. Vale por
+      número; guarda a contagem e a data da última mensagem, sem texto (`wa_ignorados`).
+    - **Saída da pessoa**: desativar o acesso desliga o número pessoal dela e manda as conversas para a lixeira. Se voltar no
+      prazo, ela mesma restaura.
+    - Não são apagados: arquivos já enviados ao Google Drive, documentos do cartão e as cópias de segurança (até mais 30 dias).
   - Instagram não é número de WhatsApp: as conversas dele ficam sem número.
 - `WHATSAPP_PROVEDOR=simulador` (padrão): nada sai do computador; o painel de teste faz o papel do celular.
   `WHATSAPP_PROVEDOR=qr`: WhatsApp de verdade pelo **Baileys** (`npm install baileys qrcode`). **Não é a API oficial da
@@ -1051,6 +1068,15 @@ estão no ar.
   e documentos, gera o `.ritobkp`, **apaga o banco e a pasta de documentos**, restaura tudo do zero e verifica RLS,
   triggers de imutabilidade (`auditoria` e `documentos_arquivos`), sequências e SHA-256 — o ciclo completo leva cerca de
   **2 segundos** em base pequena (em produção escala com o tamanho do banco e dos documentos).
+
+## Voltar atrás da etapa 4 (migração 837)
+
+**Basta voltar o código** para a versão anterior e ligar o Rito. O banco fica na 837 e continua escondendo as conversas da lixeira;
+quem escrever de novo volta a aparecer. Na versão anterior não há tela da lixeira, nada é apagado aos 30 dias, os contatos ignorados
+voltam a entrar e um envio automático para quem está na lixeira pode dar erro. Ao subir a versão nova de novo, tudo continua de onde parou.
+
+`scripts/voltar-837.sql` só serve para voltar **ainda mais**, antes do `voltar-836.sql`, e se usa do mesmo jeito. Ele se recusa se
+houver conversa na lixeira, porque ela reapareceria. Ensaiado, com o código da versão anterior, em `testes/voltar-837.test.js`.
 
 ## Voltar atrás da etapa 3 (migração 836)
 
