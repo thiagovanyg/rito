@@ -10,6 +10,7 @@ export const falso = {
   baixados: [],           // ids baixados
   antesDeBaixar: null,    // async (id): segura o download, para testar o que acontece no meio
   eco: 'antes',           // o Baileys devolve o envio próprio como 'append': 'antes' ou 'depois' de sendMessage responder, ou 'nao'
+  falhaAoEnviar: null,    // Error: o próximo sendMessage falha
   telefoneDoLid: {},      // '...@lid' → '55...@s.whatsapp.net'
 };
 
@@ -25,11 +26,17 @@ export function makeWASocket() {
     user: { id: '559230001000:7@s.whatsapp.net', lid: '777000:7@lid', name: 'Escritório de Teste' },
     signalRepository: { lidMapping: { getPNForLID: async (lid) => falso.telefoneDoLid[lid] || null } },
     async sendMessage(jid, conteudo, opcoes = {}) {
+      if (falso.falhaAoEnviar) { const e = falso.falhaAoEnviar; falso.falhaAoEnviar = null; throw e; }
       const id = opcoes.messageId || generateMessageIDV2();
       falso.enviados.push({ jid, conteudo, id });
       const m = { key: { remoteJid: jid, fromMe: true, id }, message: conteudo.text ? { extendedTextMessage: { text: conteudo.text } } : { imageMessage: { caption: conteudo.caption } },
         messageTimestamp: Math.floor(Date.now() / 1000) };
-      const eco = () => ev.emit('messages.upsert', { messages: [m], type: 'append' });
+      // edição: o envelope não é mensagem nova, e a troca do texto volta como 'messages.update' na chave da original
+      if (conteudo.edit) m.message = { protocolMessage: { type: 14, key: conteudo.edit, editedMessage: m.message } };
+      const eco = () => {
+        ev.emit('messages.upsert', { messages: [m], type: 'append' });
+        if (conteudo.edit) ev.emit('messages.update', [{ key: { ...m.key, id: conteudo.edit.id }, update: { message: { editedMessage: { message: m.message.protocolMessage.editedMessage } }, messageTimestamp: m.messageTimestamp } }]);
+      };
       if (falso.eco === 'antes') { eco(); await new Promise((r) => setTimeout(r, 60)); }
       if (falso.eco === 'depois') setTimeout(eco, 20);
       return m;

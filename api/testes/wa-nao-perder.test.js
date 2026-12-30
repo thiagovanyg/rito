@@ -114,7 +114,7 @@ test('preparação: escritório com o número ligado por QR', async () => {
   await ok(A, 'POST', '/api/auth/cadastro', { escritorio: 'Alfa', nome: 'Ana Dona', email: 'ana@alfa.test', senha: 'SenhaForte123' });
   await ok(B, 'POST', '/api/auth/cadastro', { escritorio: 'Beta', nome: 'Bia Dona', email: 'bia@beta.test', senha: 'SenhaForte123' });
   ctx.conta = (await db.banco().query("SELECT id FROM contas WHERE nome = 'Alfa'")).rows[0].id;
-  await wa.iniciarWhatsapp(atendimento.receber, atendimento.registrarDoCelular);
+  await wa.iniciarWhatsapp(atendimento.receber, atendimento.registrarDoCelular, atendimento.registrarEdicao);
   await wa.iniciarQr(ctx.conta);
   assert.equal((await wa.status(ctx.conta)).conectado, true);
 });
@@ -491,6 +491,152 @@ test('contato e localização enviados aparecem na conversa', async () => {
   chegar([c, l], 'append');
   assert.equal((await gravada(c.key.id)).texto, '(contato enviado: Testemunha, 5592911112222)');
   assert.match((await gravada(l.key.id)).texto, /q=-3\.1,-60\.02/);
+});
+
+test('mensagem escrita e já corrigida com o Rito fora do ar: entra com o texto corrigido (o Baileys junta as duas)', async () => {
+  const fone = novoFone();
+  const m = msg({ fone, em: ha(HORA), message: { editedMessage: { message: { conversation: 'O número certo é 123' } } } });
+  const foto = msg({ fone, em: ha(HORA - MIN), message: { editedMessage: { message: { imageMessage: { caption: 'legenda corrigida' } } } } });
+  chegar([m, foto], 'append');
+  assert.equal((await gravada(m.key.id)).texto, 'O número certo é 123');
+  assert.equal((await gravada(foto.key.id)).texto, 'legenda corrigida');
+  // o aviso de edição em si não é mensagem nova
+  const aviso = msg({ fone, message: { editedMessage: { message: { protocolMessage: { type: 14, editedMessage: { conversation: 'x' } } } } } });
+  chegar(aviso); await respiro();
+  assert.equal((await mensagens(fone)).length, 2);
+});
+
+// ---------- 5. mensagens editadas ----------
+const edicaoChega = ({ fone, jid = `${fone}@s.whatsapp.net`, id, texto, doCelular = false, message }) => falso.sock.ev.emit('messages.update', [{ key: { remoteJid: jid, fromMe: doCelular, id },
+  update: { message: { editedMessage: { message: message || { conversation: texto } } }, messageTimestamp: Math.floor(Date.now() / 1000) } }]);
+const historico = (id) => sql('SELECT e.* FROM wa_mensagens_edicoes e JOIN wa_mensagens m ON m.id = e.mensagem_id WHERE m.wa_id = $1 ORDER BY e.id', [id]);
+async function conversaRespondida(texto = 'O valor é 100') {
+  const fone = novoFone(); const m = msg({ fone, texto: 'Qual o valor?' });
+  chegar(m); await gravada(m.key.id); await respiro();
+  const conv = await conversa(fone);
+  const { mensagem } = await ok(A, 'POST', `/api/whatsapp/conversas/${conv.id}/responder`, { texto });
+  await respiro();
+  return { fone, conv, mensagem, entrada: m, rota: `/api/whatsapp/conversas/${conv.id}/mensagens/${mensagem.id}/editar` };
+}
+
+for (const eco of ['antes', 'depois']) {
+  test(`editar pelo Rito: sai como edição, guarda o texto anterior uma vez só (eco ${eco})`, async () => {
+    falso.eco = eco;
+    try {
+      const { fone, conv, mensagem, rota } = await conversaRespondida();
+      const tela = async () => (await ok(A, 'GET', `/api/whatsapp/inbox/${conv.id}`)).mensagens;
+      const antes = (await tela()).find((x) => x.id === mensagem.id);
+      assert.equal(antes.edicao.texto, 'O valor é 100', 'o campo abre sem a assinatura'); assert.ok(new Date(antes.edicao.ate) > new Date()); assert.equal(antes.edicoes, null);
+      assert.ok((await tela()).filter((x) => x.id !== mensagem.id).every((x) => x.edicao === null), 'só a própria mensagem');
+      await ok(A, 'POST', rota, { texto: 'O valor é 200' }, 200);
+      const env = falso.enviados.at(-1);
+      assert.deepEqual(env.conteudo, { text: '*Ana:* O valor é 200', edit: { remoteJid: conv.jid, fromMe: true, id: mensagem.wa_id } });
+      await respiro();
+      await ok(A, 'POST', rota, { texto: 'O valor é 300' }, 200);
+      await respiro();
+      const ms = await mensagens(fone);
+      const saidas = ms.filter((x) => x.id === mensagem.id);
+      assert.equal(ms.length, (await tela()).length); assert.equal(ms.filter((x) => /valor é/.test(x.texto)).length, 1, 'não vira mensagem nova');
+      assert.equal(saidas[0].texto, '*Ana:* O valor é 300'); assert.ok(saidas[0].editada_em);
+      assert.deepEqual((await historico(mensagem.wa_id)).map((h) => h.texto_anterior), ['*Ana:* O valor é 100', '*Ana:* O valor é 200']);
+      assert.deepEqual((await tela()).find((x) => x.id === mensagem.id).edicoes.map((e) => [e.texto, e.por]), [['*Ana:* O valor é 100', 'Ana Dona'], ['*Ana:* O valor é 200', 'Ana Dona']]);
+      const aud = await sql("SELECT * FROM auditoria WHERE acao = 'whatsapp.mensagem_editar' AND entidade_id = $1", [String(conv.id)]).catch(() => sql("SELECT * FROM auditoria WHERE acao = 'whatsapp.mensagem_editar'"));
+      assert.ok(aud.length >= 2); assert.doesNotMatch(JSON.stringify(aud), /valor é/, 'a auditoria não guarda o texto');
+      // o mesmo texto de novo: nada sai
+      const n = falso.enviados.length; await ok(A, 'POST', rota, { texto: 'O valor é 300' }, 200); assert.equal(falso.enviados.length, n);
+    } finally { falso.eco = 'antes'; }
+  });
+}
+
+test('editar pelo Rito: negrito no começo do texto não é confundido com a assinatura', async () => {
+  const { mensagem, conv, rota } = await conversaRespondida();
+  await ok(A, 'POST', rota, { texto: '*Valor:* 100 reais' }, 200);
+  assert.equal((await gravada(mensagem.wa_id)).texto, '*Ana:* *Valor:* 100 reais');
+  await sql('UPDATE wa_mensagens SET texto = $2 WHERE id = $1', [mensagem.id, '*Atenção:* sem assinatura']);
+  assert.equal((await ok(A, 'GET', `/api/whatsapp/inbox/${conv.id}`)).mensagens.find((x) => x.id === mensagem.id).edicao.texto, '*Atenção:* sem assinatura');
+  await ok(A, 'POST', rota, { texto: '*Aviso:* corrigido' }, 200);
+  assert.equal((await gravada(mensagem.wa_id)).texto, '*Aviso:* corrigido');
+});
+
+test('editar pelo Rito: recusas (prazo, arquivo, falha, recebida, outro autor, outro escritório, outra conversa)', async () => {
+  const { conv, mensagem, entrada, rota } = await conversaRespondida();
+  const editados = () => falso.enviados.filter((e) => e.conteudo.edit).length; const n = editados();
+  const caminho = (id, c = conv.id) => `/api/whatsapp/conversas/${c}/mensagens/${id}/editar`;
+  assert.equal((await A('POST', rota, { texto: '  ' })).status, 400);
+  assert.equal((await B('POST', rota, { texto: 'x' })).status, 404);
+  assert.equal((await A('POST', caminho((await gravada(entrada.key.id)).id), { texto: 'x' })).status, 403);
+  const outra = await conversaRespondida();
+  assert.equal((await A('POST', caminho(mensagem.id, outra.conv.id), { texto: 'x' })).status, 404);
+  const mudar = async (campos, status, desfazer) => {
+    await sql(`UPDATE wa_mensagens SET ${campos} WHERE id = $1`, [mensagem.id]);
+    const r = await A('POST', rota, { texto: 'x' }); assert.equal(r.status, status, `${campos}: ${JSON.stringify(r.corpo)}`);
+    assert.equal((await ok(A, 'GET', `/api/whatsapp/inbox/${conv.id}`)).mensagens.find((x) => x.id === mensagem.id).edicao, null, campos);
+    await sql(`UPDATE wa_mensagens SET ${desfazer} WHERE id = $1`, [mensagem.id]);
+  };
+  await mudar('usuario_id = NULL', 403, `usuario_id = ${mensagem.usuario_id}`);
+  await mudar("erro = 'não saiu'", 409, 'erro = NULL');
+  await mudar("criado_em = now() - interval '15 minutes'", 409, 'criado_em = now()');
+  // arquivo enviado: só texto se edita
+  const { mensagem: foto } = await ok(A, 'POST', `/api/whatsapp/conversas/${conv.id}/midia`, { arquivo_base64: JPG(7).toString('base64'), nome: 'foto.jpg', legenda: 'veja' });
+  assert.equal((await A('POST', caminho(foto.id), { texto: 'x' })).status, 409);
+  assert.equal(editados(), n, 'nenhuma edição saiu');
+  // o WhatsApp falhou: o texto fica como estava
+  falso.falhaAoEnviar = new Error('Connection Closed');
+  assert.equal((await A('POST', rota, { texto: 'não vai sair' })).status, 502);
+  assert.equal((await gravada(mensagem.wa_id)).texto, '*Ana:* O valor é 100'); assert.equal((await historico(mensagem.wa_id)).length, 0);
+});
+
+test('editada no WhatsApp: pelo contato e pelo celular; fila, não lidas e envios não mudam', async () => {
+  const { fone, conv, mensagem, entrada, rota } = await conversaRespondida();
+  const antes = await conversa(fone); const n = falso.enviados.length;
+  edicaoChega({ fone, id: entrada.key.id, texto: 'Qual o valor da consulta?' });
+  edicaoChega({ fone, id: entrada.key.id, texto: 'Qual o valor da consulta?' }); // entregue de novo
+  await ate(async () => (await gravada(entrada.key.id)).editada_em, 'edição do contato'); await respiro();
+  assert.equal((await gravada(entrada.key.id)).texto, 'Qual o valor da consulta?');
+  assert.deepEqual((await historico(entrada.key.id)).map((h) => [h.texto_anterior, h.editado_por]), [['Qual o valor?', null]]);
+  if (conv.lead_id) assert.equal((await um('SELECT mensagem FROM leads WHERE id = $1', [conv.lead_id])).mensagem, 'Qual o valor da consulta?');
+  // pelo Rito, depois pelo celular, e de volta ao texto do Rito
+  await ok(A, 'POST', rota, { texto: 'O valor é 200' }, 200); await respiro();
+  for (const t of ['O valor é 250', '*Ana:* O valor é 200']) {
+    edicaoChega({ fone, id: mensagem.wa_id, texto: t, doCelular: true });
+    await ate(async () => (await gravada(mensagem.wa_id)).texto === t, `celular: ${t}`);
+  }
+  assert.equal((await historico(mensagem.wa_id)).length, 3);
+  const depois = await conversa(fone);
+  for (const k of ['nao_lidas', 'aguardando_equipe_desde', 'ultima_entrada_em', 'ultima_saida_em', 'status']) assert.deepEqual(depois[k], antes[k], k);
+  assert.equal(falso.enviados.length, n + 1, 'só a edição pedida saiu');
+});
+
+test('editada no WhatsApp: o contato não altera a mensagem da equipe nem a de outra conversa; grupo e desconhecida ficam de fora', async () => {
+  const { fone, mensagem, entrada } = await conversaRespondida(); const outro = novoFone();
+  edicaoChega({ fone, id: mensagem.wa_id, texto: 'O valor é 1' });
+  edicaoChega({ fone: outro, id: entrada.key.id, texto: 'falsa' });
+  edicaoChega({ jid: '123@g.us', id: entrada.key.id, texto: 'falsa' });
+  edicaoChega({ fone, id: 'NAOEXISTE', texto: 'falsa' });
+  edicaoChega({ fone, id: entrada.key.id, message: { reactionMessage: { text: '👍' } } });
+  falso.sock.ev.emit('messages.update', [{ key: { remoteJid: `${fone}@s.whatsapp.net`, fromMe: true, id: mensagem.wa_id }, update: { status: 4 } }, {}, null]);
+  await respiro();
+  assert.equal((await gravada(mensagem.wa_id)).texto, '*Ana:* O valor é 100'); assert.equal((await gravada(entrada.key.id)).texto, 'Qual o valor?');
+  assert.equal((await historico(mensagem.wa_id)).length + (await historico(entrada.key.id)).length, 0);
+});
+
+test('edição que chega colada na mensagem (ao vivo ou recuperada) não se perde', async () => {
+  for (const tipo of ['notify', 'append']) {
+    const fone = novoFone(); const m = msg({ fone, texto: 'errado' });
+    chegar(m, tipo); edicaoChega({ fone, id: m.key.id, texto: 'certo' });
+    await ate(async () => (await gravada(m.key.id)).texto === 'certo', `edição (${tipo})`);
+  }
+});
+
+test('LGPD: apagar os dados do cliente apaga também os textos de antes das edições', async () => {
+  const { fone, conv, entrada } = await conversaRespondida();
+  edicaoChega({ fone, id: entrada.key.id, texto: 'corrigida' });
+  await ate(async () => (await historico(entrada.key.id)).length === 1, 'histórico');
+  const { cliente } = await ok(A, 'POST', '/api/clientes', { nome: 'Cliente Fictício da Edição' });
+  await sql('UPDATE wa_conversas SET cliente_id = $2 WHERE id = $1', [conv.id, cliente.id]);
+  const r = await A('POST', `/api/clientes/${cliente.id}/anonimizar`, { confirmacao: 'ANONIMIZAR', confirmar: true });
+  assert.ok(r.status < 300, JSON.stringify(r.corpo));
+  assert.equal((await historico(entrada.key.id)).length, 0);
 });
 
 test('banco fora do ar por um instante: a mensagem não se perde', async () => {

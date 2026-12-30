@@ -9,7 +9,7 @@ import { semAcento, semAcentoSql } from './busca.js';
 import { falha, texto, inteiro, opcao, booleano } from './http.js';
 import { ehJuridico, exigirDono, exigirAdvogado } from './auth.js';
 import * as wa from './whatsapp.js';
-import { receber, garantirSetoresPadrao, chaveTelefone, respostaMidiaDaEquipe, apresentarMensagem, ultimaMensagemVisivel, avisoDeFalha, falhaDaUltima } from './atendimento.js';
+import { receber, garantirSetoresPadrao, chaveTelefone, respostaMidiaDaEquipe, apresentarMensagem, ultimaMensagemVisivel, avisoDeFalha, falhaDaUltima, edicaoPossivel, editarDaEquipe } from './atendimento.js';
 import { prepararMidia, caminhoArquivo } from './wa-midia.js';
 import { registrarAuditoria } from './auditoria.js';
 import { situacaoDaTranscricao, salvarConfigTranscricao, repetirTranscricao } from './wa-transcricao.js';
@@ -54,7 +54,7 @@ async function comNomeLivre(gravar) {
 
 export async function rotasAtendimentoWhatsapp(req, caminho, corpo, u) {
   if (!['/api/whatsapp/setores', '/api/whatsapp/inbox', '/api/whatsapp/respostas', '/api/whatsapp/equipe', '/api/whatsapp/midias', '/api/whatsapp/transcricao'].some((x) => caminho.startsWith(x))
-    && !/^\/api\/whatsapp\/conversas\/\d+\/midia$/.test(caminho)) return null;
+    && !/^\/api\/whatsapp\/conversas\/\d+\/(midia|mensagens\/\d+\/editar)$/.test(caminho)) return null;
   const m = req.method;
   let r;
 
@@ -214,7 +214,9 @@ export async function rotasAtendimentoWhatsapp(req, caminho, corpo, u) {
     const msgs = await linhas(
       `SELECT w.*, us.nome AS usuario_nome,
          CASE WHEN md.id IS NOT NULL THEN json_build_object('id', md.id, 'tipo', md.tipo, 'mime', md.mime, 'nome', md.nome, 'tamanho', md.tamanho, 'voz', md.voz,
-           'transcricao', CASE WHEN md.transcricao_situacao IS NOT NULL THEN json_build_object('situacao', md.transcricao_situacao, 'texto', md.transcricao_texto, 'aviso', md.transcricao_aviso) END) END AS midia
+           'transcricao', CASE WHEN md.transcricao_situacao IS NOT NULL THEN json_build_object('situacao', md.transcricao_situacao, 'texto', md.transcricao_texto, 'aviso', md.transcricao_aviso) END) END AS midia,
+         CASE WHEN w.editada_em IS NOT NULL THEN (SELECT json_agg(json_build_object('texto', e.texto_anterior, 'trocado_em', e.criado_em, 'por', ue.nome) ORDER BY e.id)
+           FROM wa_mensagens_edicoes e LEFT JOIN usuarios ue ON ue.id = e.editado_por WHERE e.mensagem_id = w.id) END AS edicoes
        FROM (SELECT * FROM wa_mensagens WHERE conversa_id = $1 ORDER BY criado_em DESC, id DESC LIMIT 200) w
        LEFT JOIN usuarios us ON us.id = w.usuario_id
        LEFT JOIN wa_midias md ON md.id = w.midia_id
@@ -236,7 +238,8 @@ export async function rotasAtendimentoWhatsapp(req, caminho, corpo, u) {
         [c.cliente_id],
       );
     }
-    return [200, { conversa: c, mensagens: msgs.map((x) => apresentarMensagem(x, u)), notas, processos }];
+    const edicao = await edicaoPossivel(u.conta_id, c, u);
+    return [200, { conversa: c, mensagens: msgs.map((x) => ({ ...apresentarMensagem(x, u), edicao: edicao(x) })), notas, processos }];
   }
 
   if ((r = caminho.match(/^\/api\/whatsapp\/inbox\/(\d+)$/)) && m === 'PATCH') {
@@ -408,6 +411,14 @@ export async function rotasAtendimentoWhatsapp(req, caminho, corpo, u) {
       depois: { midia_id: msg.midia.id, tipo: msg.midia.tipo, tamanho: msg.midia.tamanho, erro: !!msg.erro }, req });
     if (msg.erro) falha(409, avisoDeFalha(msg.erro), { mensagem: msg });
     return [201, { mensagem: msg }];
+  }
+  // POST /api/whatsapp/conversas/:id/mensagens/:mensagem/editar { texto }: quem escreveu corrige, no prazo do WhatsApp
+  if ((r = caminho.match(/^\/api\/whatsapp\/conversas\/(\d+)\/mensagens\/(\d+)\/editar$/)) && m === 'POST') {
+    const t = texto(corpo.texto, { campo: 'a mensagem', max: 4000, obrigatorio: true });
+    const feita = await editarDaEquipe(u.conta_id, Number(r[1]), Number(r[2]), t, u);
+    if (!feita) falha(404, 'Mensagem não encontrada.');
+    if (feita.mudou) await registrarAuditoria({ usuario: u, acao: 'whatsapp.mensagem_editar', entidade: 'wa_conversa', entidadeId: Number(r[1]), depois: { mensagem_id: feita.mensagem.id }, req });
+    return [200, { mensagem: apresentarMensagem(feita.mensagem, u) }];
   }
   // transcrição dos áudios recebidos (OpenAI): ver a situação (equipe) · ligar/desligar e escolher o modelo (só o dono) · repetir uma transcrição
   if (caminho === '/api/whatsapp/transcricao' && m === 'GET') return [200, { transcricao: await situacaoDaTranscricao() }];

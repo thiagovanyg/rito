@@ -37,7 +37,7 @@ import { iniciarControladoria } from './src/controladoria.js';
 import { rotasWhatsapp } from './src/rotas-whatsapp.js';
 import { iniciarWhatsapp, pausarWhatsapp } from './src/whatsapp.js';
 import { retomarTranscricoes } from './src/wa-transcricao.js';
-import { receber, registrarDoCelular } from './src/atendimento.js';
+import { receber, registrarDoCelular, registrarEdicao } from './src/atendimento.js';
 import { rotasSecretaria, iniciarSecretaria } from './src/secretaria.js';
 import { rotasIntegracao, rotasIntegracoes } from './src/integracao.js';
 import { rotasConsultas } from './src/rotas-consultas.js';
@@ -515,7 +515,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   iniciarMonitor();
   iniciarRotinaDjen();
   iniciarControladoria();
-  iniciarWhatsapp(receber, registrarDoCelular).catch((e) => console.error('WhatsApp:', e.message));
+  iniciarWhatsapp(receber, registrarDoCelular, registrarEdicao).catch((e) => console.error('WhatsApp:', e.message));
   iniciarSecretaria();
   iniciarWebhooks();
   iniciarAutomacoes();

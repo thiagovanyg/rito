@@ -20,8 +20,10 @@
 //     assistente, nem mensagem de automação (src/automacoes.js pula o passo de WhatsApp).
 //   • Mensagem escrita pela equipe NO CELULAR entra como saída da equipe e vale como resposta: tira da fila e deixa o
 //     assistente quieto. Não cria lead e nunca envia nada.
+//   • Mensagem EDITADA mostra o texto novo e guarda o anterior (wa_mensagens_edicoes). Pelo Rito, só quem escreveu edita, no
+//     prazo do WhatsApp. Edição que chega do WhatsApp só troca o texto: não mexe na fila nem aciona o assistente ou automação.
 import { comConta, linha, linhas, query, transacao } from './db.js';
-import { enviarTexto, enviarMidia, jidDoTelefone, soDigitos, status as statusWhatsapp } from './whatsapp.js';
+import { enviarTexto, enviarMidia, editarTexto, editaMensagens, jidDoTelefone, soDigitos, status as statusWhatsapp } from './whatsapp.js';
 import { gravarArquivo } from './wa-midia.js';
 import { falha } from './http.js';
 import { lerConfig, tratarRespostaLembrete, processosConsultaveis, agendaDoCliente, foraDoExpediente, expedienteTexto, preencher, textoSaudacao, definirEnvio } from './secretaria.js';
@@ -44,7 +46,7 @@ export const falhaDaUltima = (erro) => (!erro ? null : envioIncerto(erro) ? 'inc
 const comFalha = (m) => (m.erro ? { ...m, envio_incerto: envioIncerto(m.erro) } : m);
 export const apresentarMensagem = (m, u) => comFalha(mascararMensagem(m, u));
 const mascararMensagem = (m, u) => (podeLerResumo(u) || m.direcao === 'entrada' || !ehResumo(m.autor, m.resumo_processo)
-  ? m : { ...m, texto: '[resumo do processo enviado ao cliente]' });
+  ? m : { ...m, texto: '[resumo do processo enviado ao cliente]', ...(m.edicoes ? { edicoes: null } : {}) });
 // última mensagem na lista de conversas (ultimo_autor + ultimo_resumo vêm da consulta)
 export const ultimaMensagemVisivel = (c, u) => (podeLerResumo(u) || !ehResumo(c.ultimo_autor, c.ultimo_resumo) ? c.ultima_mensagem : '[resumo do processo]');
 
@@ -474,14 +476,74 @@ async function registrarLead(conv, texto, mensagemId, { recuperada = false } = {
   return { lead_id: conv.lead_id, avisar };
 }
 
+// ---------- editar mensagem ----------
+// O WhatsApp aceita editar até 15 minutos depois do envio. A folga evita o caso em que o Rito mostra "editada" e o aparelho
+// do contato já recusa a troca.
+const EDITAR_ATE_MS = 14.5 * 60000;
+
+async function gravarEdicao(m, texto, { usuarioId = null, quando = null } = {}) {
+  await query(`INSERT INTO wa_mensagens_edicoes (mensagem_id, texto_anterior, editado_por, criado_em) VALUES ($1, $2, $3, ${HORA('$4')})`, [m.id, m.texto, usuarioId, quando]);
+  const nova = await linha(`UPDATE wa_mensagens SET texto = $2, editada_em = ${HORA('$3')} WHERE id = $1 RETURNING *`, [m.id, texto, quando]);
+  // o lead mostra a última mensagem do contato: se era esta, acompanha
+  if (m.direcao === 'entrada') {
+    await query(`UPDATE leads SET mensagem = $2 WHERE id = (SELECT lead_id FROM wa_conversas WHERE id = $1) AND mensagem = $3`, [m.conversa_id, texto.slice(0, 5000), m.texto.slice(0, 5000)]);
+  }
+  return nova;
+}
+
+// Chegou do WhatsApp (src/whatsapp.js). A mensagem tem de ser da mesma conversa e do mesmo lado: ninguém edita a do outro.
+export async function registrarEdicao(contaId, { jid, numero = null, waId, doCelular = false, texto, quando = null }) {
+  return comConta(contaId, () => transacao(async () => {
+    const m = await linha(`SELECT w.* FROM wa_mensagens w JOIN wa_conversas c ON c.id = w.conversa_id
+      WHERE w.wa_id = $1 AND w.direcao = $2 AND c.numero_id IS NULL AND (c.jid = $3 OR ($4::text IS NOT NULL AND c.numero = $4)) FOR UPDATE OF w`,
+    [waId, doCelular ? 'saida' : 'entrada', jid, numero]);
+    return m && m.texto !== texto ? gravarEdicao(m, texto, { quando }) : null;
+  }));
+}
+
+// O que a tela precisa para oferecer "Editar": até quando, e o texto sem a assinatura. null = não dá para editar.
+export async function edicaoPossivel(contaId, conv, u) {
+  if (conv.numero_id || (conv.canal && conv.canal !== 'whatsapp')) return () => null;
+  const conexao = await editaMensagens(contaId).catch(() => false);
+  const assinatura = await assinaturaDe(u.id);
+  return (m) => {
+    const ate = new Date(m.criado_em).getTime() + EDITAR_ATE_MS;
+    if (!conexao || m.direcao !== 'saida' || m.autor !== 'equipe' || m.usuario_id !== u.id || m.midia_id || m.erro || ate <= Date.now()) return null;
+    return { ate: new Date(ate).toISOString(), texto: assinatura && m.texto.startsWith(assinatura) ? m.texto.slice(assinatura.length) : m.texto };
+  };
+}
+
+export async function editarDaEquipe(contaId, conversaId, mensagemId, texto, u) {
+  const conv = await linha('SELECT * FROM wa_conversas WHERE id = $1', [conversaId]);
+  const m = conv && await linha('SELECT * FROM wa_mensagens WHERE id = $1 AND conversa_id = $2', [mensagemId, conversaId]);
+  if (!m) return null;
+  if (m.direcao !== 'saida' || m.autor !== 'equipe' || m.usuario_id !== u.id) falha(403, 'Só quem escreveu a mensagem pelo Rito pode editá-la aqui.');
+  if (m.midia_id) falha(409, 'Só mensagens de texto podem ser editadas.');
+  if (m.erro) falha(409, 'Esta mensagem não foi enviada: não há o que editar.');
+  if (conv.numero_id || (conv.canal && conv.canal !== 'whatsapp')) falha(409, 'Só dá para editar mensagens no número conectado por QR Code.');
+  if (new Date(m.criado_em).getTime() + EDITAR_ATE_MS <= Date.now()) falha(409, 'O prazo do WhatsApp para editar (15 minutos) já passou. Mande uma nova mensagem com a correção.');
+  // mantém a assinatura como saiu: com o nome, se tinha
+  const assinatura = await assinaturaDe(u.id);
+  const novo = assinatura && m.texto.startsWith(assinatura) && !texto.startsWith(assinatura) ? assinatura + texto : texto;
+  if (novo === m.texto) return { mensagem: m, mudou: false };
+  try { await editarTexto(contaId, conv.jid, m.wa_id, novo); } catch (e) { falha(e.status || 502, e.status ? e.message : 'O WhatsApp não confirmou a edição. Confira no celular antes de tentar de novo.'); }
+  const nova = await transacao(async () => gravarEdicao(await linha('SELECT * FROM wa_mensagens WHERE id = $1 FOR UPDATE', [m.id]), novo, { usuarioId: u.id }));
+  return { mensagem: nova, mudou: true };
+}
+
+// "*Ana:* ": primeiro nome sem o tratamento ("Dra. Ana Souza" assina "Ana")
+async function assinaturaDe(usuarioId) {
+  const semTitulo = (n) => String(n || '').trim().replace(/^((dr|dra|sr|sra|srta)\.?\s+)+/i, '');
+  const nome = usuarioId ? primeiroNome(semTitulo((await linha('SELECT nome FROM usuarios WHERE id = $1', [usuarioId]))?.nome)) : '';
+  return nome ? `*${nome}:* ` : '';
+}
+
 // Equipe responde pelo painel: tira do Radar e marca o lead como respondido.
 // um número para a equipe toda (como na GPI): o cliente vê quem respondeu ("*Ana:* ...")
 async function assinar(texto, usuarioId) {
   const ligado = (await linha('SELECT assinar_equipe FROM wa_conexoes'))?.assinar_equipe !== false;
-  // primeiro nome sem o tratamento ("Dra. Ana Souza" assina "Ana")
-  const semTitulo = (n) => String(n || '').trim().replace(/^((dr|dra|sr|sra|srta)\.?\s+)+/i, '');
-  const nome = ligado && usuarioId ? primeiroNome(semTitulo((await linha('SELECT nome FROM usuarios WHERE id = $1', [usuarioId]))?.nome)) : '';
-  return nome && !texto.startsWith(`*${nome}:*`) ? `*${nome}:* ${texto}` : texto;
+  const assinatura = ligado ? await assinaturaDe(usuarioId) : '';
+  return assinatura && !texto.startsWith(assinatura.trim()) ? assinatura + texto : texto;
 }
 
 // Arquivo de uma mensagem que passou pelo WhatsApp (do contato, ou da equipe pelo celular): tipo conferido pelos bytes,

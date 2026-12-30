@@ -91,7 +91,7 @@ const simuladorEscaneiaEm = () => Number(process.env.WA_SIMULADOR_MS ?? 3000); /
 const conexoes = new Map();
 const estado = (contaId) => {
   if (!conexoes.has(contaId)) conexoes.set(contaId, { situacao: 'desconectado', sock: null, qr: null, qrPng: null, qrExpira: 0, numero: null, nome: null, erro: null, desejada: false, iniciadoEm: 0,
-    enviados: new Set(), recuperando: Promise.resolve(), porContato: new Map(), baixando: Promise.resolve(), gravando: new Set() });
+    enviados: new Set(), edicoes: new Set(), recuperando: Promise.resolve(), porContato: new Map(), baixando: Promise.resolve(), gravando: new Set() });
   return conexoes.get(contaId);
 };
 
@@ -99,7 +99,12 @@ const estado = (contaId) => {
 // Recebem (contaId, mensagem, { aoGravar }); aoGravar é chamado assim que a mensagem está no banco (antes de baixar o arquivo).
 let aoReceber = async () => {};
 let aoEscreverNoCelular = async () => {};
-export function definirAoReceber(receber, doCelular) { aoReceber = receber; if (doCelular) aoEscreverNoCelular = doCelular; }
+let aoEditar = async () => {}; // (contaId, { jid, numero, waId, doCelular, texto, quando }): alguém editou uma mensagem no WhatsApp
+export function definirAoReceber(receber, doCelular, editada) {
+  aoReceber = receber;
+  if (doCelular) aoEscreverNoCelular = doCelular;
+  if (editada) aoEditar = editada;
+}
 
 async function gravar(contaId, c) {
   await comConta(contaId, () => query(`INSERT INTO wa_conexoes (provedor, situacao, numero, nome, ultimo_erro, conectado_em)
@@ -128,13 +133,14 @@ export function numeroDoJid(jid) {
 const ehConversaIndividual = (jid) => /@(s\.whatsapp\.net|lid)$/.test(String(jid || ''));
 
 // O conteúdo de verdade, tirando os "envelopes" do WhatsApp (mensagem temporária, documento com legenda, foto de álbum).
+// editedMessage: escrita E corrigida com o Rito fora do ar; o Baileys junta as duas e entrega só o texto corrigido.
 // unica: visualização única; o texto entra, mas o arquivo NÃO é guardado (o contato mandou para sumir).
 function abrirMensagem(message) {
   let msg = message || null;
   let unica = false;
   for (let i = 0; msg && i < 5; i++) {
     const visualizacaoUnica = msg.viewOnceMessage || msg.viewOnceMessageV2 || msg.viewOnceMessageV2Extension;
-    const envelope = visualizacaoUnica || msg.ephemeralMessage || msg.documentWithCaptionMessage || msg.associatedChildMessage;
+    const envelope = visualizacaoUnica || msg.ephemeralMessage || msg.documentWithCaptionMessage || msg.associatedChildMessage || msg.editedMessage;
     if (!envelope?.message) break;
     if (visualizacaoUnica) unica = true;
     msg = envelope.message;
@@ -280,6 +286,25 @@ function tratarMensagem(contaId, c, sock, m, { daFila, chegouEm }) {
   vez.then(() => { c.gravando.delete(vez); if (c.porContato.get(jid) === vez) c.porContato.delete(jid); });
 }
 
+// edição feita pelo Rito, à espera do eco (cada uma volta uma vez)
+const marcaDaEdicao = (id, texto) => `${id} ${texto.trim().slice(0, 4000)}`;
+
+// Mensagem editada no WhatsApp: pelo contato, ou pela equipe no celular. A que o próprio Rito editou volta como eco e é
+// reconhecida pelo texto. Espera o que ainda está sendo gravado: a edição pode chegar logo atrás da mensagem.
+function tratarEdicao(contaId, c, sock, { key, update }) {
+  if (!update?.message?.editedMessage || !ehConversaIndividual(key?.remoteJid)) return;
+  const { remoteJid: jid, fromMe, id } = key;
+  if (fromMe && ehONossoNumero(sock, jid)) return;
+  const texto = textoDaMensagem(abrirMensagem(update.message).msg)?.replaceAll('\u0000', '').slice(0, 4000);
+  if (!texto || (fromMe && c.edicoes.delete(marcaDaEdicao(id, texto)))) return;
+  const agora = Date.now();
+  const quando = new Date(Math.min(Number(update.messageTimestamp || 0) * 1000 || agora, agora));
+  const feita = Promise.all([...c.gravando])
+    .then(() => insistir(async () => aoEditar(contaId, { jid, numero: await telefoneDoContato(sock, key), waId: id, doCelular: !!fromMe, texto, quando }), () => false))
+    .catch((e) => console.error('WhatsApp (mensagem editada):', e.message)).finally(() => c.gravando.delete(feita));
+  c.gravando.add(feita);
+}
+
 async function conectarQr(contaId) {
   const B = await carregarBaileys();
   const c = estado(contaId);
@@ -337,6 +362,11 @@ async function conectarQr(contaId) {
       try { tratarMensagem(contaId, c, sock, m, { daFila: type !== 'notify', chegouEm }); } catch (e) { console.error('WhatsApp (receber):', e.message); }
     }
   });
+  sock.ev.on('messages.update', (lista) => {
+    for (const m of lista || []) {
+      try { tratarEdicao(contaId, c, sock, m); } catch (e) { console.error('WhatsApp (mensagem editada):', e.message); }
+    }
+  });
 }
 
 // Envio pelo QR com o id escolhido ANTES: o Baileys devolve o envio como mensagem nova, às vezes antes de sendMessage
@@ -346,6 +376,28 @@ async function enviarPeloQr(c, jid, conteudo) {
   lembrarEnviado(c, id);
   const r = await c.sock.sendMessage(jid, conteudo, { messageId: id });
   return { wa_id: r?.key?.id || null };
+}
+
+/** Dá para editar mensagem por esta conexão? Só no QR Code (Baileys) do número principal; o simulador imita. */
+export const editaMensagens = async (contaId) => ['qr', 'simulador'].includes((await provedorDaConta(contaId)).modo);
+
+// Troca o texto de uma mensagem que o Rito já enviou (o contato vê "editada"). Quem chama confere o prazo do WhatsApp.
+export async function editarTexto(contaId, jid, waId, texto) {
+  const { modo } = await provedorDaConta(contaId);
+  const c = estado(contaId);
+  if (!['qr', 'simulador'].includes(modo)) throw Object.assign(new Error('Só dá para editar mensagens no número conectado por QR Code.'), { status: 409 });
+  if (c.situacao !== 'conectado') throw Object.assign(new Error('WhatsApp do escritório desconectado. Conecte pelo QR code.'), { status: 409 });
+  if (modo === 'simulador') return;
+  if (!waId) throw Object.assign(new Error('Esta mensagem não tem a confirmação do WhatsApp e não pode ser editada.'), { status: 409 });
+  const marca = marcaDaEdicao(waId, texto);
+  c.edicoes.add(marca); // antes de enviar: o eco pode voltar primeiro que a resposta
+  if (c.edicoes.size > 500) c.edicoes.delete(c.edicoes.values().next().value);
+  try {
+    await enviarPeloQr(c, jid, { text: texto, edit: { remoteJid: jid, fromMe: true, id: waId } });
+  } catch (e) {
+    c.edicoes.delete(marca);
+    throw e;
+  }
 }
 
 // ---------- operações (login por QR, sessão salva, envio) ----------
@@ -528,8 +580,8 @@ export async function enviarMidia(contaId, jid, midia, { numeroId = null } = {})
 }
 
 // No início do servidor: religa as sessões salvas (o escritório não precisa escanear de novo a cada reinício).
-export async function iniciarWhatsapp(receber, doCelular) {
-  definirAoReceber(receber, doCelular);
+export async function iniciarWhatsapp(receber, doCelular, editada) {
+  definirAoReceber(receber, doCelular, editada);
   if (!fs.existsSync(pastaSessoes())) return;
   for (const nome of fs.readdirSync(pastaSessoes())) {
     const id = Number(nome.replace('conta-', ''));
