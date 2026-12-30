@@ -28,8 +28,9 @@
 //   • NÚMERO PESSOAL (src/wa-pessoal.js): guarda a conversa de qualquer contato, visível só para a pessoa do número. Fica fora da
 //     esteira do escritório: não cria nem atualiza lead, não entra em equipe, não aciona automação, assistente nem transcrição, e
 //     não influi no que a Organização faz com o mesmo contato. Só a própria pessoa responde por ele.
-//   • CONVERSA EXCLUÍDA (src/wa-lixeira.js): mensagem nova, do contato ou escrita no celular, tira a conversa da lixeira. Mensagem de
-//     antes da exclusão entra nela e a deixa lá, sem lead, automação nem resposta; se a conversa já foi apagada de vez, é descartada.
+//   • CONVERSA EXCLUÍDA (src/wa-lixeira.js): mensagem do contato que o Rito não tinha tira a conversa da lixeira, mesmo escrita antes
+//     da exclusão. A escrita no celular só tira se for de depois; a de antes entra na conversa e a deixa lá. Se a conversa já foi
+//     apagada de vez, mensagem de antes da exclusão é descartada.
 //     Contato ignorado: nada é guardado, só a contagem.
 import { comConta, comLixeira, linha, linhas, query, transacao } from './db.js';
 import { enviarTexto, enviarMidia, editarTexto, editaMensagens, jidDoTelefone, soDigitos, status as statusWhatsapp } from './whatsapp.js';
@@ -263,9 +264,8 @@ async function registrarEntrada({ jid, numero = null, nome = null, texto, waId =
       [conv.id, texto, waId, quando]);
     await guardarChave(recebida.id, chave);
     if (conv.excluida_em) {
-      // o banco tira da lixeira se a mensagem é de depois da exclusão (migração 837)
+      // o banco já a tirou da lixeira ao gravar a mensagem (migração 837)
       conv = await linha('SELECT * FROM wa_conversas WHERE id = $1', [conv.id]);
-      if (conv.excluida_em) return { conv, mensagemId: recebida.id, pessoal, naLixeira: true };
       await lembretesDeVolta(conv);
     }
     const respondida = await respondidaNoCelular(recebida.id);
@@ -337,7 +337,7 @@ export async function registrarDoCelular(contaId, { jid, numero = null, texto, w
   if (reg.fora) return { acao: reg.fora };
   const anexo = await abrirAnexo(arquivo);
   if (anexo?.buf) {
-    await comConta(contaId, () => guardarAnexo(contaId, reg.conv, reg.mensagemId, anexo, { doCelular: true, naLixeira: reg.naLixeira }))
+    await comConta(contaId, () => guardarAnexo(contaId, reg.conv, reg.mensagemId, anexo, { doCelular: true }))
       .catch((e) => console.error('WhatsApp (arquivo enviado pelo celular):', e.message));
   }
   return { acao: reg.naLixeira ? 'lixeira' : 'celular', conversa_id: reg.conv.id, mensagem_id: reg.mensagemId };
@@ -350,14 +350,12 @@ async function atenderEntrada(contaId, { texto, canal = 'whatsapp', recuperada =
   let { conv } = reg;
   // arquivo que o contato mandou (foto, documento, áudio, vídeo): uma falha aqui nunca derruba o atendimento
   if (anexo?.buf) {
-    await guardarAnexo(contaId, conv, reg.mensagemId, anexo, { pessoal, legenda: texto, fetchFn, naLixeira: reg.naLixeira })
+    await guardarAnexo(contaId, conv, reg.mensagemId, anexo, { pessoal, legenda: texto, fetchFn })
       .catch((e) => console.error('WhatsApp (arquivo recebido):', e.message));
     // enquanto o arquivo baixava, a equipe pode ter respondido ou assumido a conversa
     conv = await linha('SELECT * FROM wa_conversas WHERE id = $1', [conv.id]);
     if (!conv) return { acao: 'conversa apagada' };
   }
-  // mensagem de antes da exclusão: guardada com a conversa, na lixeira, e nada mais acontece
-  if (reg.naLixeira) return { acao: 'lixeira' };
   // número pessoal: a conversa fica guardada e só. Sem automação, sem assistente, sem resposta automática, sem lead.
   if (pessoal) return { acao: 'pessoal' };
   // automações dos quadros (src/automacoes.js): só enfileira; uma falha aqui não derruba o atendimento
@@ -607,12 +605,12 @@ async function assinar(texto, usuarioId) {
 // pessoa ter transformado ESTA conversa em cartão. Áudio nunca é transcrito sozinho: só se a pessoa pedir, um por um.
 const LIMITE_ANEXOS_DIA = { arquivos: 100, bytes: 300 * 1024 * 1024 }; // por conversa e por lado: estranho mandando sem parar não enche o disco
 const LIMITE_DRIVE_DIA = 20;                                           // a fila do Drive (e a IA que classifica) continua com o limite dela
-async function guardarAnexo(contaId, conv, mensagemId, anexo, { doCelular = false, pessoal = false, legenda = null, fetchFn, naLixeira = false } = {}) {
+async function guardarAnexo(contaId, conv, mensagemId, anexo, { doCelular = false, pessoal = false, legenda = null, fetchFn } = {}) {
   const { prepararMidia } = await import('./wa-midia.js');
   const { guardarMidiaDoContato } = await import('./wa-transcricao.js');
   // chegou como áudio ou vídeo do WhatsApp
   if (['audio', 'video'].includes(anexo.tipo)) {
-    const md = await guardarMidiaDoContato(contaId, conv, mensagemId, anexo, { fetchFn, doCelular, pessoal, naLixeira });
+    const md = await guardarMidiaDoContato(contaId, conv, mensagemId, anexo, { fetchFn, doCelular, pessoal });
     if (md) return md; // formato que não toca no navegador: segue abaixo, como documento para baixar
   }
   const { registrarDocumentoRecebido } = await import('./google.js');
@@ -630,7 +628,7 @@ async function guardarAnexo(contaId, conv, mensagemId, anexo, { doCelular = fals
   const md = await linha(`INSERT INTO wa_midias (conversa_id, tipo, mime, nome, tamanho, sha256, caminho, voz, criado_por) VALUES ($1,$2,$3,$4,$5,$6,$7,false,NULL) RETURNING id`,
     [conv.id, m.tipo, m.mime, m.nome, m.buf.length, sha256, caminho]);
   await query('UPDATE wa_mensagens SET midia_id = $2 WHERE id = $1', [mensagemId, md.id]);
-  if (!doCelular && !naLixeira && hoje.n < LIMITE_DRIVE_DIA && (card || !pessoal)) {
+  if (!doCelular && hoje.n < LIMITE_DRIVE_DIA && (card || !pessoal)) {
     await registrarDocumentoRecebido({ fonte: 'midia', fonteId: md.id, cardId: card?.id ?? null, clienteId: conv.cliente_id ?? card?.cliente_id ?? null, conversaId: conv.id, nome: m.nome, mime: m.mime,
       tamanho: m.buf.length, legenda: anexo.legenda || (legenda && !/^\(mensagem sem texto/.test(legenda) ? legenda : null), numeroPessoal: pessoal });
   }

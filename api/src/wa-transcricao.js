@@ -174,10 +174,9 @@ const AVISO_PESSOAL = 'Áudio do número pessoal: só é transcrito se você ped
 /**
  * Guarda o áudio ou vídeo recebido, liga à mensagem e (áudio) agenda a transcrição. Devolve a mídia ou null. Falha aqui nunca derruba o atendimento.
  * doCelular: foi a EQUIPE que mandou, pelo celular: guarda do mesmo jeito, mas não transcreve (nada vai à OpenAI).
- * naLixeira: a conversa foi excluída e a mensagem é de antes disso: idem.
  * pessoal: chegou no número pessoal: guarda e não transcreve sozinho; o botão "Transcrever" fica para a pessoa pedir.
  */
-export async function guardarMidiaDoContato(contaId, conv, mensagemId, anexo, { fetchFn, doCelular = false, pessoal = false, naLixeira = false, transcrever = !doCelular } = {}) {
+export async function guardarMidiaDoContato(contaId, conv, mensagemId, anexo, { fetchFn, doCelular = false, pessoal = false, transcrever = !doCelular } = {}) {
   let m;
   try { m = prepararMidia(anexo.buf, anexo.nome || 'arquivo', { recebida: true }); } catch (e) { console.error('WhatsApp (mídia recebida):', e.message); return null; }
   if (!['audio', 'video'].includes(m.tipo)) return null;
@@ -186,8 +185,8 @@ export async function guardarMidiaDoContato(contaId, conv, mensagemId, anexo, { 
     AND md.criado_por IS NULL AND md.tipo IN ('audio','video') AND md.criado_em > now() - interval '1 day'`, [conv.id, doCelular ? 'saida' : 'entrada'])).n >= 60) return null;
   const { sha256, caminho } = await gravarArquivo(contaId, m.buf, m.ext);
   let situacao = null; let aviso = null;
-  if (m.tipo === 'audio' && transcrever && (pessoal || naLixeira)) {
-    situacao = 'indisponivel'; aviso = pessoal ? AVISO_PESSOAL : AVISO_LIXEIRA;
+  if (m.tipo === 'audio' && transcrever && pessoal) {
+    situacao = 'indisponivel'; aviso = AVISO_PESSOAL;
   } else if (m.tipo === 'audio' && transcrever) {
     const s = await situacaoDaTranscricao();
     situacao = s.pronta ? 'pendente' : 'indisponivel'; aviso = s.pronta ? null : s.motivo;

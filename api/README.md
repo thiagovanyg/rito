@@ -312,7 +312,9 @@ linha do tempo, prazos, o que pede atenção) com o que cada ato significa e a l
     - Números do escritório: excluem dono, advogado e assistente jurídico; só o dono vê a lixeira, restaura e usa "Apagar agora".
       Número pessoal: tudo, e só, a própria pessoa.
     - Contato que **escreve de novo** (ou a equipe que escreve para ele, pelo Rito ou pelo celular) traz a conversa de volta.
-      Mensagem anterior à exclusão, recuperada depois, entra na conversa sem tirá-la da lixeira.
+      Vale também para mensagem do contato **escrita antes da exclusão que o Rito ainda não tinha** (conexão caída): quem excluiu não
+      a viu. Ela volta não lida e nada é enviado sozinho. A repetida não muda nada, e a escrita pela equipe no celular antes da
+      exclusão entra na conversa sem tirá-la da lixeira. Conversa já apagada de vez não é recriada por mensagem antiga.
     - Depois do prazo, uma rotina apaga do banco e do disco (o arquivo que outra conversa usa fica). Sobra só uma marca em
       `wa_conversas_apagadas`, com códigos no lugar do contato, para mensagem antiga não recriar a conversa nem repetir a saudação.
     - Conversa que virou cartão: antes de sair, o **histórico vai para os documentos do cartão** (PDF com as transcrições, e os

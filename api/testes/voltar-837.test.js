@@ -144,11 +144,11 @@ test('etapa 4 num PostgreSQL de verdade', { skip: !temFerramentas && 'ferramenta
       const lista = async () => (await eu('GET', '/api/whatsapp/inbox')).corpo.conversas.map((x) => x.id).sort();
       const antes = await lista();
       const abrir = [(await eu('GET', '/api/whatsapp/inbox/${a}')).status, (await eu('GET', '/api/whatsapp/midias/${foto.id}')).status];
-      await chegar('5592981110001', 'escrita antes', { quando: new Date(Date.now() - 3600000), recuperada: true });
+      await chegar('5592981110003', 'escrita antes', { quando: new Date(Date.now() - 3600000), recuperada: true });
       const comAntiga = await lista();
       await chegar('5592981110003', 'voltei');
       return { antes, abrir, comAntiga, depois: await lista(), saidas: (await db.comConta(1, () => db.linha('SELECT count(*)::int AS n FROM wa_saida'))).n };`);
-    assert.deepEqual(r, { antes: [b], abrir: [404, 404], comAntiga: [b], depois: [b, c], saidas: 0 });
+    assert.deepEqual(r, { antes: [b], abrir: [404, 404], comAntiga: [b, c], depois: [b, c], saidas: 0 });
     // e de novo a versão nova: tudo continua no lugar, e a excluída pode ser restaurada
     const n = comCodigo(API, 'rito', `await migrar(); ${ENTRAR}
       const lixeira = (await eu('GET', '/api/whatsapp/lixeira')).corpo.conversas.map((x) => x.id);

@@ -4,8 +4,9 @@
 --    só aparece quando o código diz que está mexendo na lixeira (app.lixeira, src/db.js comLixeira), e mesmo assim cada um só
 --    alcança o que já podia ver (a de número pessoal continua sendo só da pessoa dele).
 --  • A versão anterior do Rito não conhece app.lixeira: com ela no ar, as excluídas continuam escondidas (api/README.md, "Voltar atrás").
---  • Mensagem nova (escrita depois da exclusão) tira a conversa da lixeira. É um gatilho, para valer também na versão anterior.
---    Mensagem de ANTES da exclusão (recuperada pelo WhatsApp) entra na conversa e não a tira de lá.
+--  • Mensagem do contato que o Rito ainda não tinha tira a conversa da lixeira, mesmo escrita ANTES da exclusão (a conexão tinha
+--    caído, e quem excluiu não a viu): decisão do escritório, para nenhum recado se perder. É um gatilho, para valer também na
+--    versão anterior. A da equipe (celular) só tira se foi escrita depois da exclusão.
 --  • exclusao_*: exclusão pedida, esperando o histórico ser gravado no cartão. Até lá a conversa continua na lista.
 --    exclusao_ate_mensagem: a última que existia no pedido; se entrar outra, com qualquer hora, a pessoa ainda não a viu e nada é excluído.
 --  • wa_conversas_apagadas: sobra da conversa apagada de vez, sem nome, telefone nem conteúdo (só códigos para comparar).
@@ -63,11 +64,13 @@ BEGIN
   RETURN NEW;
 END $$;
 
--- A hora que vem do WhatsApp não tem fração de segundo: a do mesmo segundo da exclusão conta como nova
+-- A repetida não chega aqui: o código a recusa pelo wa_id antes de gravar. A hora que vem do WhatsApp não tem fração de segundo:
+-- a da equipe no mesmo segundo da exclusão conta como nova.
 CREATE FUNCTION wa_mensagem_tira_da_lixeira() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   UPDATE wa_conversas SET excluida_em = NULL, excluida_por = NULL
-    WHERE conta_id = NEW.conta_id AND id = NEW.conversa_id AND excluida_em IS NOT NULL AND NEW.criado_em >= date_trunc('second', excluida_em);
+    WHERE conta_id = NEW.conta_id AND id = NEW.conversa_id AND excluida_em IS NOT NULL
+      AND (NEW.direcao = 'entrada' OR NEW.criado_em >= date_trunc('second', excluida_em));
   RETURN NULL;
 END $$;
 CREATE TRIGGER wa_mensagem_tira_da_lixeira AFTER INSERT ON wa_mensagens FOR EACH ROW EXECUTE FUNCTION wa_mensagem_tira_da_lixeira();

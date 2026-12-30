@@ -5,7 +5,8 @@
 //     a própria pessoa, qualquer que seja o cargo.
 //   • Conversa que virou cartão só vai para a lixeira depois que o histórico foi gravado no cartão (src/wa-historico.js). Isso demora
 //     (PDF), então vira um pedido (exclusao_pedida_em) que a rotina atende, um por vez, e que sobrevive a um reinício do servidor.
-//   • Contato que escreve de novo: a conversa volta (gatilho da migração 837). Mensagem de ANTES da exclusão não a traz de volta.
+//   • Contato que escreve de novo: a conversa volta (gatilho da migração 837), até com mensagem escrita ANTES da exclusão que o Rito
+//     ainda não tinha. A conversa já apagada de vez não é recriada por mensagem antiga.
 //   • Ignorar contato: por número do escritório; guarda só quantas mensagens chegaram e quando foi a última.
 //   • Quem sai do escritório: o número pessoal dela é desligado e as conversas vão para a lixeira; se voltar no prazo, ela restaura.
 import crypto from 'node:crypto';
@@ -198,7 +199,7 @@ async function atenderPedido(contaId, id) {
       if (!agora?.exclusao_pedida_em || agora.excluida_em) return { motivo: 'cancelado' }; // a pessoa voltou, ou outra rodada já fez
       if ((await lerHistorico(agora)).codigo !== antes.codigo) return { motivo: 'mudou' };
       const sobraram = await anexarAosCartoes(docs, agora.exclusao_pedida_por);
-      if (!(await porNaLixeira(id, agora.exclusao_pedida_por))) throw Object.assign(new Error('mudou'), { mudou: true });
+      if (!(await porNaLixeira(id, agora.exclusao_pedida_por, { ateMensagem: agora.exclusao_ate_mensagem }))) throw Object.assign(new Error('mudou'), { mudou: true });
       return { ok: true, sobraram, por: agora.exclusao_pedida_por };
     }));
   } catch (e) {

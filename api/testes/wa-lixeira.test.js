@@ -291,24 +291,30 @@ test('mensagem de antes da exclusão não recria a conversa apagada; a nova recr
   assert.equal((await um('SELECT situacao FROM leads WHERE id = $1', [nova.lead_id])).situacao, 'novo');
 });
 
-test('contato escreve de novo: a conversa sai da lixeira; mensagem anterior à exclusão entra nela e a deixa lá', async () => {
+test('contato escreve de novo: a conversa sai da lixeira, até com mensagem escrita antes da exclusão que o Rito ainda não tinha', async () => {
   const fone = '5592981110003';
-  const c = await semCartao(fone, { texto: 'primeira' });
+  const c = await semCartao(fone, { texto: 'primeira', waId: 'REPETIDA' });
   assert.deepEqual(await excluir(EQUIPE.advogado, [c.id]), { excluidas: 1, em_andamento: 0, recusadas: [] });
-  const antes = await saidas(); const execucoes = await quantos('automacao_execucoes');
-  const r = await chegar(null, { fone, texto: 'escrita antes', quando: new Date(Date.now() - 3600000), recuperada: true, anexo: { buf: OGG(3), nome: 'v.ogg', tipo: 'audio', voz: true } });
-  assert.equal(r.acao, 'lixeira');
+  const antes = await saidas();
+  // repetição da que o Rito já tinha: nada muda
+  assert.deepEqual(await chegar(null, { fone, texto: 'primeira', waId: 'REPETIDA', recuperada: true }), { duplicada: true });
   assert.ok(await excluida(c.id));
-  assert.equal(await quantos('wa_mensagens WHERE conversa_id = $1', [c.id]) >= 2, true, 'não se perde: volta junto se restaurar');
-  assert.equal((await um('SELECT transcricao_situacao FROM wa_midias WHERE conversa_id = $1', [c.id])).transcricao_situacao, 'indisponivel');
-  assert.deepEqual([await saidas(), await quantos('automacao_execucoes')], [antes, execucoes]);
-  await chegar(null, { fone, texto: 'escrita depois' });
+  // o que a equipe escreveu no celular antes da exclusão, e só chegou agora, fica guardado lá: não é recado de cliente
+  const velha = await atendimento.registrarDoCelular(ctx.conta, { jid: c.jid, numero: fone, texto: 'da equipe, antes', waId: 'C0', quando: new Date(Date.now() - 7200000) });
+  assert.equal(velha.acao, 'lixeira');
+  assert.ok(await excluida(c.id));
+  // a conexão tinha caído, o contato escreveu, alguém excluiu sem ver, e a mensagem chegou depois: volta, não lida e na fila, sem enviar nada
+  const naoLidas = (await conversa(fone)).nao_lidas;
+  const r = await chegar(null, { fone, texto: 'escrita antes', quando: new Date(Date.now() - 3600000), recuperada: true });
+  assert.equal(r.acao, 'recuperada');
   assert.equal(await excluida(c.id), null);
-  assert.equal((await ok(ANA, 'GET', '/api/whatsapp/inbox')).conversas.some((x) => x.id === c.id), true);
-  // recuperada, mas escrita depois da exclusão: também volta
+  const naLista = (await ok(ANA, 'GET', '/api/whatsapp/inbox')).conversas.find((x) => x.id === c.id);
+  assert.ok(naLista);
+  const depois = await conversa(fone);
+  assert.deepEqual([depois.nao_lidas, !!depois.aguardando_equipe_desde], [naoLidas + 1, true]);
+  assert.deepEqual(await saidas(), antes);
   await excluir(ANA, [c.id]);
-  await new Promise((x) => setTimeout(x, 1100));
-  await chegar(null, { fone, texto: 'com o Rito fora do ar', quando: new Date(Math.floor(Date.now() / 1000) * 1000), recuperada: true });
+  await chegar(null, { fone, texto: 'escrita depois' });
   assert.equal(await excluida(c.id), null);
   // a equipe escreve pelo celular: volta
   await excluir(ANA, [c.id]);
@@ -464,6 +470,18 @@ test('número pessoal: só a própria pessoa exclui, vê a lixeira e restaura, m
   assert.doesNotMatch(JSON.stringify(trilha), /Amigo|81110008|recado/);
   await ok(RUI, 'POST', `/api/whatsapp/lixeira/${c.id}/restaurar`, {}, 200);
   ctx.doRui = c.id;
+});
+
+test('número pessoal: mensagem atrasada que o Rito não tinha também traz a conversa de volta, e só para a pessoa', async () => {
+  const fone = '5592981110041';
+  await chegar(ctx.pessoal, { fone, nome: 'Pessoal Atrasado', texto: 'oi' });
+  const c = await conversa(fone, ctx.pessoal);
+  await excluir(RUI, [c.id]);
+  assert.ok(await excluida(c.id));
+  await chegar(ctx.pessoal, { fone, texto: 'escrita antes', quando: new Date(Date.now() - 3600000), recuperada: true });
+  assert.equal(await excluida(c.id), null);
+  assert.ok((await ok(RUI, 'GET', '/api/whatsapp/inbox')).conversas.some((x) => x.id === c.id));
+  assert.ok(!(await ok(ANA, 'GET', '/api/whatsapp/inbox')).conversas.some((x) => x.id === c.id));
 });
 
 test('ignorar: opção à parte, nunca para cliente ou lead; guarda só a contagem; desfazer; virou cliente, deixa de ser', async () => {
