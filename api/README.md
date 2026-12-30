@@ -350,7 +350,8 @@ linha do tempo, prazos, o que pede atenção) com o que cada ato significa e a l
     do envio, aceita ZIP, RAR, 7Z, DOC, XLS, PPT, MSG, RTF, ODT/ODS/ODP, XML, JSON, EML, ICS, VCF, OFX, P7S, GIF, HEIC, TIFF,
     WAV e vídeo WebM, AVI, MKV, WMV e MPEG (o que o navegador não abre fica para baixar; executável, HTML e SVG não). Passou do
     limite, tipo não aceito ou falhou o download: a mensagem fica, sem o arquivo. Foto de visualização única não é guardada.
-    Áudio da equipe pelo celular é guardado, sem transcrição. **Esta pasta não entra no `npm run backup`.**
+    Áudio da equipe pelo celular é guardado, sem transcrição. O `npm run backup` guarda uma cópia cifrada de cada arquivo
+    (ver "Arquivos do WhatsApp" em "Backup e restauração").
   - **Mensagens editadas** (migração 833): `POST /api/whatsapp/conversas/:id/mensagens/:mensagem/editar { texto }` troca o
     texto de uma mensagem já enviada, e o contato vê "editada". Só quem escreveu a mensagem pelo Rito, só texto, e até 14
     minutos e meio depois do envio (o WhatsApp aceita até 15). O que o contato edita, ou a equipe edita no celular, também
@@ -926,8 +927,8 @@ Só a equipe jurídica (advogados e estagiários).
 
 ## Backup e restauração
 
-O Rito guarda dados em dois lugares: no **PostgreSQL** e na pasta de **documentos privados** (`DOCS_PASTA`, padrão
-`api/.documentos-privados`). O backup automático de bancos gerenciados (Supabase, Neon, RDS) costuma cobrir só o
+O Rito guarda dados em três lugares: no **PostgreSQL**, na pasta de **documentos privados** (`DOCS_PASTA`, padrão
+`api/.documentos-privados`) e na pasta de **arquivos do WhatsApp** (`WA_MIDIA_PASTA`, padrão `api/.whatsapp-midias`). O backup automático de bancos gerenciados (Supabase, Neon, RDS) costuma cobrir só o
 banco e por uma janela limitada (em geral 7 a 30 dias, conforme o plano) — **ele não copia os arquivos em disco**.
 
 Por isso a API traz dois comandos que juntam o dump completo do banco (`pg_dump --format=custom`) e a pasta
@@ -967,6 +968,21 @@ npm run backup -- /mnt/cofre/rito-hoje.ritobkp   # ou num caminho escolhido
 - Em produção, agende `npm run backup` todo dia (cron ou timer do systemd), envie o `.ritobkp` para armazenamento fora
   do servidor (outro provedor/bucket) e mantenha pelo menos 30 cópias diárias.
 
+### Arquivos do WhatsApp (cópia única)
+
+Fotos, áudios, vídeos e documentos das conversas **não** vão dentro do `.ritobkp`: repetir tudo em cada cópia diária
+encheria o disco. O `npm run backup` cifra cada arquivo **uma vez só** (mesmo formato e mesma `RITO_CHAVE_BACKUP`) em
+`whatsapp/`, ao lado do `.ritobkp` (padrão: `api/backups/whatsapp/conta-N/<sha256>.<ext>.ritomid`).
+
+- **Leve a pasta `whatsapp/` para fora do servidor junto com o `.ritobkp`.** Sem ela, o banco volta, mas sem os arquivos.
+- Só entra o que está registrado no banco, com o SHA-256 conferido antes de copiar. Arquivo que sumiu ou mudou vira
+  `ATENÇÃO` e saída `1`; o `.ritobkp` e os outros arquivos são gravados mesmo assim. Por isso, o agendador deve enviar o
+  `.ritobkp` para fora **mesmo com saída `1`**, desde que ele tenha sido criado.
+- **Exclusão (LGPD):** a cópia do que saiu do Rito é apagada depois de 31 dias, e o nome entra em
+  `whatsapp/apagar-fora.txt`. Quem envia as cópias deve apagar de fora **só o que está nessa lista** e depois esvaziá-la.
+  Não use espelhamento (`rclone sync`, `rsync --delete`): uma pasta vazia no servidor apagaria todas as cópias.
+- Trocou a `RITO_CHAVE_BACKUP`? O backup seguinte refaz todas as cópias com a chave nova.
+
 ### Restaurar do zero (testado apagando banco e documentos)
 
 A restauração **sempre** exige um banco vazio e uma pasta `DOCS_PASTA` vazia: ela nunca apaga nem mistura dados que já
@@ -988,13 +1004,16 @@ estão no ar.
    cd api
    BACKUP_DATABASE_URL="postgres://postgres@127.0.0.1:5432/rito_restaurado?sslmode=disable" \
    DOCS_PASTA="/caminho/documentos-restaurados" \
+   WA_MIDIA_PASTA="/caminho/whatsapp-restaurado" \
    RITO_CHAVE_BACKUP="sua-chave-do-cofre" \
    npm run restaurar -- backups/rito-2026-12-07-18-00-00.ritobkp
    ```
+   Os arquivos do WhatsApp vêm da pasta `whatsapp/` ao lado do `.ritobkp`; se ela estiver em outro lugar, informe o
+   caminho depois do nome do arquivo. Volta só o que o banco restaurado usa, conferido pelo SHA-256.
 3. **Confira o resultado:** o script decifra e valida a integridade (tag GCM) antes de tocar no banco, executa
    `pg_restore --single-transaction --exit-on-error`, copia os documentos e confere o `sha256` de cada arquivo
    registrado em `documentos_arquivos`.
-4. **Vire a aplicação** para o banco e a pasta restaurados (`DATABASE_URL` e `DOCS_PASTA`) e suba `npm start`.
+4. **Vire a aplicação** para o banco e a pasta restaurados (`DATABASE_URL`, `DOCS_PASTA` e `WA_MIDIA_PASTA`) e suba `npm start`.
 
 ### Quem consegue restaurar e quanto tempo leva
 
