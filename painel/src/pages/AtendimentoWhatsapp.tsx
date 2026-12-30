@@ -40,14 +40,19 @@ import {
   SquareCheck,
   Trash2,
   Phone,
+  Lock,
 } from 'lucide-react';
+import { SeletorNumeros } from '../components/SeletorNumeros';
+import { JanelaQr, LigarMeuWhatsapp } from '../components/LigarWhatsapp';
+import { ListaVazia } from '../components/ListaVaziaWhatsapp';
+import { chaveDaEscolha, criarSequencia, escolhaValida, itensDoSeletor, meuPessoal, mostrarSeletor, type EscolhaNumero } from '../lib/numeros-whatsapp';
 import { GerenciarRespostas, SeletorRespostas, filtrarRespostas } from '../components/RespostasRapidas';
 import { AvisosClientes } from '../components/AvisosClientes';
 import { DetalheContato } from '../components/DetalheContato';
 import { FalhaDeEnvio, MidiaNaMensagem, ehRotuloDeMidia, paraBase64, relogioTexto, useGravadorAudio } from '../components/MidiaWhatsapp';
 import { EditarMensagem, MarcaEditada } from '../components/EdicaoWhatsapp';
 import { TextoWhatsapp } from '../components/TextoWhatsapp';
-import { ErroApi, cargoPode, numerosApi, type NumeroWhatsapp, type SessaoRito } from '../lib/api';
+import { ErroApi, cargoPode, meuNumeroApi, numerosApi, type MeuNumero, type NumeroWhatsapp, type SessaoRito } from '../lib/api';
 import { NumerosWhatsapp } from '../components/NumerosWhatsapp';
 import { ConfirmarExclusao, LixeiraWhatsapp } from '../components/LixeiraWhatsapp';
 import { CartaoDaConversa } from '../components/fluxos/CartaoDaConversa';
@@ -101,6 +106,10 @@ function textoEspera(iso: string | null | undefined): string {
   return `${Math.floor(h / 24)} d`;
 }
 
+// navegador sem armazenamento (modo privado) só perde a lembrança do número escolhido
+const lerEscolha = (usuarioId: number) => { try { return localStorage.getItem(chaveDaEscolha(usuarioId)); } catch { return null; } };
+const guardarEscolha = (usuarioId: number, id: EscolhaNumero) => { try { localStorage.setItem(chaveDaEscolha(usuarioId), String(id)); } catch { /* sem lembrança */ } };
+
 export function PaginaAtendimentoWhatsapp({
   sessao,
   onAtualizarResumo,
@@ -124,10 +133,24 @@ export function PaginaAtendimentoWhatsapp({
   const [numeros, setNumeros] = useState<NumeroWhatsapp[]>([]);
   const [numerosVieram, setNumerosVieram] = useState(false);
   const [assistenteVeio, setAssistenteVeio] = useState(false);
-  const [numeroFiltro, setNumeroFiltro] = useState<number | 'todos'>('todos');
+  // qual número está à vista; a escolha fica guardada no navegador, por pessoa
+  const [numeroFiltro, setNumeroFiltro] = useState<EscolhaNumero>(() => {
+    const g = lerEscolha(sessao.usuario.id);
+    return g === 'meu' ? 'meu' : Number(g) > 0 ? Number(g) : 'todos';
+  });
+  const numeroRef = useRef(numeroFiltro);
+  numeroRef.current = numeroFiltro;
+  const [porNumero, setPorNumero] = useState<Array<{ numero_id: number | null; aguardando: number }>>([]);
+  const [meu, setMeu] = useState<MeuNumero | null>(null);
+  const [ligandoMeu, setLigandoMeu] = useState(false);
+  const [qrDoMeu, setQrDoMeu] = useState<{ id: number; nome: string } | null>(null);
+  const [sequencia] = useState(criarSequencia);
   const [numerosAberto, setNumerosAberto] = useState(false);
   const [simNumeroId, setSimNumeroId] = useState<number | ''>('');
-  const carregarNumeros = useCallback(() => { numerosApi.listar().then((r) => setNumeros(r.numeros.filter((n) => n.meu !== false))).catch(() => setNumeros([])).finally(() => setNumerosVieram(true)); }, []);
+  const carregarNumeros = useCallback(() => {
+    numerosApi.listar().then((r) => setNumeros(r.numeros.filter((n) => n.meu !== false))).catch(() => undefined).finally(() => setNumerosVieram(true));
+    meuNumeroApi.ver().then(setMeu).catch(() => undefined);
+  }, []);
   useEffect(() => { carregarNumeros(); }, [carregarNumeros]);
   const [busca, setBusca] = useState('');
   // vinda de uma notificação: abre exatamente essa conversa
@@ -232,8 +255,12 @@ export function PaginaAtendimentoWhatsapp({
   const fimMensagensRef = useRef<HTMLDivElement>(null);
 
   const carregarInbox = useCallback(async () => {
+    const vez = sequencia.proxima();
+    const numero = numeroRef.current;
     try {
-      const r = await atendimentoWhatsappApi.inbox();
+      const r = await atendimentoWhatsappApi.inbox(typeof numero === 'number' ? { numero } : {});
+      if (!sequencia.atual(vez)) return; // a pessoa trocou de número: resposta antiga não vale
+      setPorNumero(r.por_numero ?? []);
       setConversas(r.conversas);
       setContadores(r.contadores);
       setSetores(r.setores);
@@ -243,10 +270,11 @@ export function PaginaAtendimentoWhatsapp({
       setEu(r.eu);
       setAssinarEquipe(r.assinar_equipe);
       // no celular nenhuma abre sozinha (abrir marca as mensagens como lidas)
-      setSelecionadaId((atual) => atual ?? (eCelular() ? null : r.conversas[0]?.id ?? null));
+      setSelecionadaId((atual) => atual ?? (eCelular() || numero === 'meu' ? null : r.conversas[0]?.id ?? null));
       setListaVeio(true);
       setFalhaLista(null);
     } catch (err) {
+      if (!sequencia.atual(vez)) return;
       setFalhaLista({ motivo: err instanceof ErroApi && err.status === 403 ? err.message : null });
     } finally {
       setCarregando(false);
@@ -281,14 +309,42 @@ export function PaginaAtendimentoWhatsapp({
     // a cada 6 s: a lista e as mensagens da conversa aberta. Aba escondida não consulta; e uma consulta não começa
     // antes da anterior acabar (servidor lento não empilha pedidos)
     let emCurso = false;
+    let voltas = 0;
     const timer = window.setInterval(() => {
       if (document.hidden || emCurso) return;
       emCurso = true;
+      if (++voltas % 5 === 0) carregarNumeros(); // a cada 30 s, a situação dos números
       const aberta = selecionadaRef.current;
       void Promise.all([carregarInbox(), aberta ? carregarDetalhe(aberta, true) : null]).finally(() => { emCurso = false; });
     }, 6000);
     return () => window.clearInterval(timer);
-  }, [carregarInbox, carregarDetalhe]);
+  }, [carregarInbox, carregarDetalhe, carregarNumeros]);
+
+  // ---------- o seletor de número ----------
+  const convite = !!meu?.liberado && meu.pode;
+  const itensNumero = itensDoSeletor(numeros, porNumero, convite);
+  const comSeletor = mostrarSeletor(numeros, convite && !numeros.some(meuPessoal));
+  const numeroEscolhido = typeof numeroFiltro === 'number' ? numeros.find((n) => n.id === numeroFiltro) : undefined;
+  const vendoPessoal = numeroFiltro === 'meu' || numeroEscolhido?.funcao === 'pessoal';
+  // a escolha guardada de um número que não existe mais volta para "Todos"; "Meu WhatsApp" recém-criado passa a ser o número
+  useEffect(() => {
+    if (!numerosVieram || (numeroFiltro === 'meu' && !meu)) return;
+    const meuNovo = numeroFiltro === 'meu' ? numeros.find(meuPessoal) : undefined;
+    const valida = meuNovo ? meuNovo.id : comSeletor ? escolhaValida(String(numeroFiltro), itensNumero) : 'todos';
+    if (valida !== numeroFiltro) setNumeroFiltro(valida);
+  }, [numerosVieram, numeros, meu, numeroFiltro]);
+  const trocouNumero = useRef(false);
+  useEffect(() => {
+    if (!trocouNumero.current) { trocouNumero.current = true; return; }
+    void carregarInbox();
+  }, [numeroFiltro, carregarInbox]);
+  function escolherNumero(id: EscolhaNumero) {
+    setNumeroFiltro(id);
+    setSetorFiltro('todos');
+    setEscolhidas(null);
+    guardarEscolha(sessao.usuario.id, id);
+  }
+  const conectouMeu = () => { setLigandoMeu(false); setQrDoMeu(null); setAviso('Conectado'); carregarNumeros(); void carregarInbox(); };
 
   useEffect(() => {
     setNaoAbriu(null);
@@ -329,7 +385,7 @@ export function PaginaAtendimentoWhatsapp({
         if (vista === 'minhas' && c.responsavel_id !== sessao.usuario.id) return false;
       }
       if (setorFiltro !== 'todos' && c.setor_id !== setorFiltro) return false;
-      if (numeroFiltro !== 'todos' && c.numero_id !== numeroFiltro) return false;
+      if (numeroFiltro !== 'todos' && c.numero_id !== numeroFiltro) return false; // 'meu' ainda sem número: nada
       if (q) {
         if (!contem(q, `${c.cliente_nome || ''} ${c.nome || ''} ${c.numero || ''} ${c.ultima_mensagem || ''}`)) return false;
       }
@@ -602,7 +658,7 @@ export function PaginaAtendimentoWhatsapp({
         <SlidersHorizontal className="w-4 h-4 shrink-0" />
         <span className="truncate">Filtros e ações
           {setorFiltro !== 'todos' && ` · ${setores.find((s) => s.id === setorFiltro)?.nome || 'setor'}`}
-          {numeroFiltro !== 'todos' && ` · ${numeros.find((n) => n.id === numeroFiltro)?.nome || 'número'}`}
+          {numeroFiltro !== 'todos' && ` · ${itensNumero.find((i) => i.id === numeroFiltro)?.rotulo || 'número'}`}
         </span>
         <ChevronDown className={`w-4 h-4 shrink-0 ${filtrosAbertos ? 'rotate-180' : ''}`} />
       </button>
@@ -614,15 +670,16 @@ export function PaginaAtendimentoWhatsapp({
 
       {/* Barra de setores */}
       <div className="flex flex-wrap items-center gap-2">
-        <button
+        {/* no número pessoal não há setor */}
+        {!vendoPessoal && <button
           type="button"
           onClick={() => setSetorFiltro('todos')}
           className="k-chip"
           data-ativo={setorFiltro === 'todos'}
         >
           Todos os setores ({contagem(contadores.abertas)})
-        </button>
-        {setores.map((s) => {
+        </button>}
+        {!vendoPessoal && setores.map((s) => {
           const qtd = conversas.filter((c) => c.status !== 'resolvida' && !c.com_assistente && c.setor_id === s.id).length;
           const ativo = setorFiltro === s.id;
           return (
@@ -639,7 +696,7 @@ export function PaginaAtendimentoWhatsapp({
             </button>
           );
         })}
-        {sessao.permissoes.admin && (
+        {!vendoPessoal && sessao.permissoes.admin && (
           <button
             type="button"
             onClick={() => setModalSetor((v) => !v)}
@@ -734,19 +791,10 @@ export function PaginaAtendimentoWhatsapp({
         </form>
       )}
 
-      {numeros.length > 1 && (
-        <div className="k-numeros-filtro" role="tablist" aria-label="Número do escritório">
-          <Phone className="w-3.5 h-3.5" />
-          <button type="button" data-ativo={numeroFiltro === 'todos'} onClick={() => setNumeroFiltro('todos')}>Todos os números</button>
-          {numeros.map((n) => (
-            <button key={n.id} type="button" data-ativo={numeroFiltro === n.id} onClick={() => setNumeroFiltro(n.id)}>
-              <i style={{ background: n.conectado ? 'var(--sem-verde)' : 'var(--sem-vermelho)' }} />{n.nome}
-              <span>{conversas.filter((c) => c.numero_id === n.id && c.status !== 'resolvida').length}</span>
-            </button>
-          ))}
-        </div>
-      )}
+      {comSeletor && <SeletorNumeros itens={itensNumero} escolhido={numeroFiltro} onEscolher={escolherNumero} />}
       </div>
+      {ligandoMeu && <LigarMeuWhatsapp nomeSugerido={`WhatsApp de ${sessao.usuario.nome.split(' ')[0]}`} onMudou={carregarNumeros} onConectado={conectouMeu} onFechar={() => { setLigandoMeu(false); carregarNumeros(); }} />}
+      {qrDoMeu && <JanelaQr numeroId={qrDoMeu.id} nome={qrDoMeu.nome} conectar={() => meuNumeroApi.conectar(qrDoMeu.id)} onConectado={conectouMeu} onFechar={() => { setQrDoMeu(null); carregarNumeros(); }} />}
       {numerosAberto && <NumerosWhatsapp sessao={sessao} onFechar={() => setNumerosAberto(false)} onMudou={() => { carregarNumeros(); void carregarInbox(); }} />}
 
       {/* Split-View Inbox */}
@@ -806,8 +854,9 @@ export function PaginaAtendimentoWhatsapp({
             ) : filtradas.length === 0 ? (
               <div className="p-8 text-center space-y-3">
                 <Inbox className="w-7 h-7 text-apoio mx-auto" />
-                <div className="text-[13px] text-apoio">Nenhuma conversa nesta fila.</div>
-                {conexao?.provedor === 'simulador' && (
+                <ListaVazia numero={numeroEscolhido} convite={numeroFiltro === 'meu'} meu={meu} onLigar={() => setLigandoMeu(true)}
+                  onConectar={(n) => setQrDoMeu({ id: n.id, nome: n.nome })} onNumeros={() => setNumerosAberto(true)} />
+                {conexao?.provedor === 'simulador' && numeroFiltro !== 'meu' && (
                   <button
                     type="button"
                     onClick={() => setSimuladorAberto(true)}
@@ -855,13 +904,18 @@ export function PaginaAtendimentoWhatsapp({
                         {c.ultima_mensagem || 'Sem mensagens'}
                       </p>
                       <div className="flex flex-wrap items-center gap-1.5 mt-2">
-                        {numeros.length > 1 && c.numero_nome && (
+                        {c.pessoal && (
+                          <span className="inline-flex items-center gap-1 rounded-[var(--rito-canto-etiqueta)] bg-recuo text-tinta px-2 py-0.5 text-[13px] font-medium">
+                            <Lock className="w-2.5 h-2.5" aria-hidden /> Só você vê
+                          </span>
+                        )}
+                        {numeroFiltro === 'todos' && numeros.length > 1 && c.numero_nome && (
                           <span className="inline-flex items-center gap-1 rounded-[var(--rito-canto-etiqueta)] bg-botao text-botao-letra px-2 py-0.5 text-[13px] font-medium" title="Número do escritório em que o cliente escreveu">
                             <Phone className="w-2.5 h-2.5" />
                             {c.numero_nome}
                           </span>
                         )}
-                        {c.setor_nome && (
+                        {!c.pessoal && c.setor_nome && (
                           <span className="inline-flex items-center gap-1 rounded-[var(--rito-canto-etiqueta)] bg-solido border border-linha px-2 py-0.5 text-[13px] font-medium text-apoio">
                             <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: c.setor_cor || '#5d6068' }} />
                             {c.setor_nome}
@@ -889,7 +943,7 @@ export function PaginaAtendimentoWhatsapp({
                             {c.ultima_falha === 'falhou' ? 'Não enviada' : 'Envio não confirmado'}
                           </span>
                         )}
-                        {c.com_assistente ? (
+                        {c.pessoal ? null : c.com_assistente ? (
                           <span className="inline-flex items-center gap-0.5 rounded-[var(--rito-canto-etiqueta)] bg-azul/10 text-azul px-2 py-0.5 text-[13px]">
                             <Bot className="w-2.5 h-2.5" /> Assistente
                           </span>
@@ -972,6 +1026,11 @@ export function PaginaAtendimentoWhatsapp({
                           <Instagram className="h-3 w-3" /> Instagram
                         </span>
                       )}
+                      {pessoal && (
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded-[var(--rito-canto-etiqueta)] bg-recuo text-tinta px-2 py-0.5 text-[13px] font-semibold">
+                          <Lock className="h-3 w-3" aria-hidden /> Só você vê
+                        </span>
+                      )}
                       {conv.cliente_id && (
                         <span className="rounded-[var(--rito-canto-etiqueta)] bg-verde/10 text-verde px-2 py-0.5 text-[13px] font-semibold">
                           Cliente vinculado
@@ -980,7 +1039,7 @@ export function PaginaAtendimentoWhatsapp({
                     </span>
                     <span className="block text-[13px] text-apoio">
                       {formatarTelefoneBr(conv.numero)}
-                      {conv.responsavel_nome ? ` · Responsável: ${conv.responsavel_nome}` : ' · Sem responsável'}
+                      {!pessoal && (conv.responsavel_nome ? ` · Responsável: ${conv.responsavel_nome}` : ' · Sem responsável')}
                     </span>
                   </span>
                 </button>
@@ -990,7 +1049,7 @@ export function PaginaAtendimentoWhatsapp({
                 </button>
 
                 <div className={`k-wa-acoes flex flex-wrap items-center gap-1.5 max-md:basis-full ${acoesAbertas ? '' : 'max-md:hidden'}`}>
-                  <select
+                  {!pessoal && <select
                     aria-label="Setor da conversa"
                     value={conv.setor_id ?? ''}
                     onChange={(e) =>
@@ -1007,9 +1066,10 @@ export function PaginaAtendimentoWhatsapp({
                         Setor: {s.nome}
                       </option>
                     ))}
-                  </select>
+                  </select>}
 
-                  {conv.responsavel_id === eu?.id ? (
+                  {/* número pessoal: não há equipe para passar nem assistente para ligar */}
+                  {pessoal ? null : conv.responsavel_id === eu?.id ? (
                     <button
                       type="button"
                       onClick={() => void puxarOuSoltar('soltar')}
@@ -1028,7 +1088,7 @@ export function PaginaAtendimentoWhatsapp({
                     </button>
                   )}
 
-                  {eu?.dono && (
+                  {!pessoal && eu?.dono && (
                   <select
                     aria-label="Responsável pela conversa"
                     value={conv.responsavel_id ?? ''}
@@ -1053,14 +1113,14 @@ export function PaginaAtendimentoWhatsapp({
                     <CartaoDaConversa conversaId={conv.id} sessao={sessao} pessoas={equipe.map((m) => ({ id: m.id, nome: m.nome }))} />
                   )}
 
-                  <button
+                  {!pessoal && <button
                     type="button"
                     onClick={() => void alternarIaConversa(conv.ia_pausada)}
                     className={`k-botao k-botao-mini ${conv.ia_pausada ? 'text-azul!' : ''}`}
                   >
                     {conv.ia_pausada ? <Bot className="w-3.5 h-3.5" /> : <Hand className="w-3.5 h-3.5" />}
                     {conv.ia_pausada ? 'Religar IA' : 'Assumir (pausar IA)'}
-                  </button>
+                  </button>}
 
                   <button
                     type="button"

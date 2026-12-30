@@ -247,6 +247,15 @@ export async function conversaNoAlcance(u, conv) {
   return naFila && temEspecial(p, 'atender_fila');
 }
 
+/** Quantas conversas esperam resposta em cada número (a mesma regra do contador "Fila"). alcanca: o filtro do cargo. */
+export async function esperandoPorNumero(alcanca = null) {
+  const lista = await linhas(`SELECT id, numero_id, responsavel_id, setor_id FROM wa_conversas
+    WHERE status <> 'resolvida' AND NOT com_assistente AND (aguardando_equipe_desde IS NOT NULL OR ultima_entrada_em > COALESCE(ultima_saida_em, '-infinity'::timestamptz))`);
+  const soma = new Map();
+  for (const c of lista) if (!alcanca || await alcanca(c)) soma.set(c.numero_id, (soma.get(c.numero_id) || 0) + 1);
+  return [...soma].map(([numero_id, aguardando]) => ({ numero_id, aguardando }));
+}
+
 const ROTA_CONVERSA = /^\/api\/whatsapp\/(?:inbox|conversas)\/(\d+)(\/|$)/;
 const ROTA_MIDIA = /^\/api\/whatsapp\/midias\/(\d+)(?:\/transcrever)?$/;
 
@@ -318,14 +327,18 @@ export async function filtrarResposta(u, caminho, metodo, resposta) {
     for (const c of corpo.conversas) if (await conversaNoAlcance(u, c)) ok.push(c);
     corpo = { ...corpo, conversas: ok };
     if (corpo.contadores) {
-      const abertas = ok.filter((c) => c.status !== 'resolvida');
+      // a mesma regra da API: conversa com o assistente tem contador próprio e fica fora das filas da equipe
+      const naoResolvidas = ok.filter((c) => c.status !== 'resolvida');
+      const abertas = naoResolvidas.filter((c) => !c.com_assistente);
       corpo.contadores = {
         abertas: abertas.length,
         aguardando: abertas.filter((c) => c.vez === 'escritorio' || c.aguardando_equipe_desde).length,
         minhas: abertas.filter((c) => c.responsavel_id === u.id).length,
-        resolvidas: ok.length - abertas.length,
+        assistente: naoResolvidas.length - abertas.length,
+        resolvidas: ok.length - naoResolvidas.length,
       };
     }
+    if (corpo.por_numero) corpo.por_numero = await esperandoPorNumero((c) => conversaNoAlcance(u, c));
   }
   // busca global: só os grupos dos módulos que o cargo vê
   if (caminho === '/api/busca' && Array.isArray(corpo.grupos)) {

@@ -15,6 +15,7 @@ import { prepararMidia, caminhoArquivo } from './wa-midia.js';
 import { registrarAuditoria } from './auditoria.js';
 import { numeroPessoal } from './wa-pessoal.js';
 import { excluiDoEscritorio } from './rotas-lixeira.js';
+import { esperandoPorNumero } from './cargos.js';
 import { situacaoDaTranscricao, salvarConfigTranscricao, repetirTranscricao } from './wa-transcricao.js';
 
 const RESPOSTAS_PADRAO = [
@@ -55,7 +56,7 @@ async function comNomeLivre(gravar) {
   }
 }
 
-export async function rotasAtendimentoWhatsapp(req, caminho, corpo, u) {
+export async function rotasAtendimentoWhatsapp(req, caminho, corpo, u, params) {
   if (!['/api/whatsapp/setores', '/api/whatsapp/inbox', '/api/whatsapp/respostas', '/api/whatsapp/equipe', '/api/whatsapp/midias', '/api/whatsapp/transcricao'].some((x) => caminho.startsWith(x))
     && !/^\/api\/whatsapp\/conversas\/\d+\/(midia|mensagens\/\d+\/editar)$/.test(caminho)) return null;
   const m = req.method;
@@ -133,6 +134,8 @@ export async function rotasAtendimentoWhatsapp(req, caminho, corpo, u) {
 
   // ---------- inbox multiequipe ----------
   if (caminho === '/api/whatsapp/inbox' && m === 'GET') {
+    // um número só (seletor da tela): a lista e os contadores passam a ser dele
+    const numero = params?.get('numero') ? inteiro(params.get('numero'), { campo: 'o número', min: 1 }) : null;
     await garantirSetoresPadrao();
     const setores = await linhas('SELECT * FROM wa_setores WHERE ativo ORDER BY ordem, id');
     const equipe = await linhas(
@@ -143,7 +146,8 @@ export async function rotasAtendimentoWhatsapp(req, caminho, corpo, u) {
       // primeiro as 200 conversas mais recentes (índice wa_conversas_recentes, migração 039), depois a última mensagem de
       // cada uma numa busca só (LATERAL), em vez de três subconsultas por linha sobre todas as conversas
       `WITH recentes AS (
-         SELECT * FROM wa_conversas c ORDER BY GREATEST(c.ultima_entrada_em, c.ultima_saida_em, c.criado_em) DESC NULLS LAST LIMIT 200)
+         SELECT * FROM wa_conversas c WHERE ($1::int IS NULL OR c.numero_id = $1)
+           ORDER BY GREATEST(c.ultima_entrada_em, c.ultima_saida_em, c.criado_em) DESC NULLS LAST LIMIT 200)
        SELECT c.id, c.jid, c.canal, c.numero, c.nome, c.cliente_id, cl.nome AS cliente_nome, cl.whatsapp_autorizado, c.lead_id,
           c.ia_pausada, c.com_assistente, c.aguardando_equipe_desde, c.ultima_entrada_em, c.ultima_saida_em,
           c.status, c.resolvida_em, c.setor_id, s.nome AS setor_nome, s.cor AS setor_cor,
@@ -162,6 +166,7 @@ export async function rotasAtendimentoWhatsapp(req, caminho, corpo, u) {
        LEFT JOIN usuarios resp ON resp.id = c.responsavel_id
        LEFT JOIN wa_numeros num ON num.id = c.numero_id
        ORDER BY GREATEST(c.ultima_entrada_em, c.ultima_saida_em, c.criado_em) DESC NULLS LAST`,
+      [numero],
     );
 
     const conversas = lista.map(({ ultimo_erro: erro, ultima_direcao_valida: direcao, ...c }) => ({
@@ -181,13 +186,14 @@ export async function rotasAtendimentoWhatsapp(req, caminho, corpo, u) {
         count(*) FILTER (WHERE c.status <> 'resolvida' AND NOT c.com_assistente AND c.responsavel_id = $1)::int AS minhas,
         count(*) FILTER (WHERE c.status <> 'resolvida' AND c.com_assistente)::int AS assistente,
         count(*) FILTER (WHERE c.status = 'resolvida')::int AS resolvidas
-      FROM wa_conversas c`, [u.id]);
+      FROM wa_conversas c WHERE ($2::int IS NULL OR c.numero_id = $2)`, [u.id, numero]);
 
     const conexao = await wa.status(u.conta_id);
     const cfg = await linha('SELECT ia_ligada, assinar_equipe FROM wa_conexoes');
     return [200, {
       conversas,
       contadores,
+      por_numero: await esperandoPorNumero(),
       setores,
       equipe,
       conexao,

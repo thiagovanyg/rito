@@ -193,9 +193,10 @@ export const atendimentoWhatsappApi = {
   soltar: (id: number) => api<{ conversa: WaConversaInbox }>(`/api/whatsapp/inbox/${id}/soltar`, { method: 'POST', body: {} }),
   assinatura: (assinar_equipe: boolean) =>
     api<{ assinar_equipe: boolean }>('/api/whatsapp/equipe', { method: 'PATCH', body: { assinar_equipe } }),
-  inbox: () =>
+  inbox: (filtro: { numero?: number } = {}) =>
     api<{
       conversas: WaConversaInbox[];
+      por_numero?: Array<{ numero_id: number | null; aguardando: number }>;
       contadores: { abertas: number; aguardando: number; minhas: number; resolvidas: number; assistente?: number };
       setores: WaSetor[];
       equipe: Array<{ id: number; nome: string; papel: string }>;
@@ -203,7 +204,7 @@ export const atendimentoWhatsappApi = {
       ia_ligada: boolean;
       assinar_equipe: boolean;
       eu: { id: number; nome: string; dono: boolean; exclui?: boolean };
-    }>('/api/whatsapp/inbox'),
+    }>(`/api/whatsapp/inbox${filtro.numero ? `?numero=${filtro.numero}` : ''}`),
   detalhe: (id: number) =>
     api<{
       conversa: WaConversaInbox & { cliente_email?: string | null; cliente_telefone?: string | null };
