@@ -182,6 +182,7 @@ const FRASES: Record<string, string> = {
   'whatsapp.conversa_puxar': 'Assumiu a conversa com',
   'whatsapp.conversa_soltar': 'Devolveu à fila a conversa com',
   'whatsapp.nota_interna': 'Anotou na conversa com',
+  'whatsapp.mensagem_editar': 'Editou uma mensagem na conversa com',
   'whatsapp.midia_enviar': 'Enviou um arquivo na conversa com',
   'whatsapp.avisar_cliente': 'Avisou o cliente pelo WhatsApp sobre o processo',
   'whatsapp.aviso_aprovar': 'Aprovou um aviso ao cliente',

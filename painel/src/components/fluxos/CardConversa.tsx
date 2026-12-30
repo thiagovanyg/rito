@@ -45,7 +45,7 @@ export function CardConversa({ cardId, podeResponder, ehDono }: { cardId: number
         {dados.mensagens.map((m: MensagemCard) => (
           <div key={m.id} style={{ alignSelf: m.direcao === 'entrada' ? 'flex-start' : 'flex-end', maxWidth: '78%', background: m.direcao === 'entrada' ? 'var(--rito-recuo)' : 'var(--rito-recuo-forte)', borderRadius: 12, padding: '6px 10px' }}>
             <div style={{ whiteSpace: 'pre-wrap', fontSize: 13.5 }}>{m.texto}</div>
-            <small className="k-campo-dica">{m.direcao === 'entrada' ? 'Contato' : (m.usuario_nome || AUTOR[m.autor] || m.autor)}{m.pelo_celular ? ' · pelo celular' : ''} · {quando(m.criado_em)}</small>
+            <small className="k-campo-dica">{m.direcao === 'entrada' ? 'Contato' : (m.usuario_nome || AUTOR[m.autor] || m.autor)}{m.pelo_celular ? ' · pelo celular' : ''} · {quando(m.criado_em)}{m.editada_em ? ' · editada' : ''}</small>
             {m.erro && <FalhaDeEnvio motivo={m.erro} incerto={m.envio_incerto} />}
           </div>
         ))}

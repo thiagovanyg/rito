@@ -70,6 +70,12 @@ export interface WaMensagem {
   criado_em: string;
   /** áudio, imagem, vídeo ou documento enviado na mensagem (o texto é a legenda ou "[áudio]"...) */
   midia?: WaMidia | null;
+  /** o texto foi trocado depois de enviado (pelo Rito ou no WhatsApp) */
+  editada_em?: string | null;
+  /** os textos de antes, do mais antigo ao mais novo; por = quem editou pelo Rito (vazio: editada no WhatsApp) */
+  edicoes?: Array<{ texto: string; trocado_em: string; por: string | null }> | null;
+  /** só na mensagem que quem está vendo ainda pode editar: até quando, e o texto sem a assinatura */
+  edicao?: { ate: string; texto: string } | null;
 }
 
 export interface WaMidia {
@@ -197,6 +203,8 @@ export const atendimentoWhatsappApi = {
       method: 'POST',
       body: { texto },
     }),
+  editarMensagem: (id: number, mensagemId: number, texto: string) =>
+    api<{ mensagem: WaMensagem }>(`/api/whatsapp/conversas/${id}/mensagens/${mensagemId}/editar`, { method: 'POST', body: { texto } }),
   alternarIaConversa: (id: number, ligado: boolean) =>
     api<{ conversa: { id: number; ia_pausada: boolean } }>(`/api/whatsapp/conversas/${id}/assistente`, {
       method: 'POST',

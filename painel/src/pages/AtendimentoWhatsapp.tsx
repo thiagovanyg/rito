@@ -35,6 +35,7 @@ import {
   Instagram,
   Mic,
   Paperclip,
+  Pencil,
   Square,
   Trash2,
   Phone,
@@ -43,6 +44,8 @@ import { GerenciarRespostas, SeletorRespostas, filtrarRespostas } from '../compo
 import { AvisosClientes } from '../components/AvisosClientes';
 import { DetalheContato } from '../components/DetalheContato';
 import { FalhaDeEnvio, MidiaNaMensagem, ehRotuloDeMidia, paraBase64, relogioTexto, useGravadorAudio } from '../components/MidiaWhatsapp';
+import { EditarMensagem, MarcaEditada } from '../components/EdicaoWhatsapp';
+import { TextoWhatsapp } from '../components/TextoWhatsapp';
 import { ErroApi, cargoPode, numerosApi, type NumeroWhatsapp, type SessaoRito } from '../lib/api';
 import { NumerosWhatsapp } from '../components/NumerosWhatsapp';
 import { CartaoDaConversa } from '../components/fluxos/CartaoDaConversa';
@@ -93,29 +96,6 @@ function textoEspera(iso: string | null | undefined): string {
   const h = Math.floor(min / 60);
   if (h < 24) return `${h} h`;
   return `${Math.floor(h / 24)} d`;
-}
-
-/** Formatação *negrito*, _itálico_ e ~riscado~ do WhatsApp sem HTML injetado. */
-function TextoWhatsapp({ texto }: { texto: string }) {
-  const partes = useMemo(() => {
-    const out: React.ReactNode[] = [];
-    const re = /(\*[^*\n]+\*|_[^_\n]+_|~[^~\n]+~)/g;
-    let last = 0;
-    let m: RegExpExecArray | null;
-    let i = 0;
-    while ((m = re.exec(texto))) {
-      if (m.index > last) out.push(texto.slice(last, m.index));
-      const inner = m[0].slice(1, -1);
-      const k = `w${i++}`;
-      if (m[0][0] === '*') out.push(<strong key={k}>{inner}</strong>);
-      else if (m[0][0] === '_') out.push(<em key={k}>{inner}</em>);
-      else out.push(<s key={k}>{inner}</s>);
-      last = m.index + m[0].length;
-    }
-    if (last < texto.length) out.push(texto.slice(last));
-    return out;
-  }, [texto]);
-  return <span className="whitespace-pre-wrap break-words">{partes}</span>;
 }
 
 export function PaginaAtendimentoWhatsapp({
@@ -222,6 +202,7 @@ export function PaginaAtendimentoWhatsapp({
   const [gerenciarAberto, setGerenciarAberto] = useState(false);
   const [avisosAberto, setAvisosAberto] = useState(false);
   const [contatoAberto, setContatoAberto] = useState(false);
+  const [editandoMsg, setEditandoMsg] = useState<WaMensagem | null>(null);
   const caixaTextoRef = useRef<HTMLTextAreaElement>(null);
   const [anexo, setAnexo] = usePorConversa<File | null>(selecionadaId, null);
   const seletorArquivoRef = useRef<HTMLInputElement>(null);
@@ -1153,10 +1134,16 @@ export function PaginaAtendimentoWhatsapp({
                           {m.midia && <MidiaNaMensagem midia={m.midia} clara={entrada || ehIa} />}
                           {!(m.midia && ehRotuloDeMidia(m.texto)) && <TextoWhatsapp texto={m.texto} />}
                           <div
-                            className={`mt-1 flex items-center justify-end gap-1 text-[13px] ${
+                            className={`mt-1 flex flex-wrap items-center justify-end gap-1 text-[13px] ${
                               entrada ? 'text-apoio' : ehIa ? 'text-azul' : 'text-botao-letra/70'
                             }`}
                           >
+                            {m.edicao && (
+                              <button type="button" className="inline-flex items-center gap-1 mr-1 py-0.5 cursor-pointer hover:underline" onClick={() => setEditandoMsg(m)}>
+                                <Pencil className="w-3 h-3" /> Editar
+                              </button>
+                            )}
+                            <MarcaEditada m={m} />
                             <span>{horaCurta(m.criado_em)}</span>
                             {!entrada && !m.erro && <CheckCheck className="w-3 h-3" />}
                           </div>
@@ -1379,6 +1366,14 @@ export function PaginaAtendimentoWhatsapp({
       </div>
 
       {avisosAberto && <AvisosClientes podeMudarModo={!!eu?.dono} onFechar={() => setAvisosAberto(false)} />}
+
+      {editandoMsg && (
+        <EditarMensagem
+          m={editandoMsg}
+          onFechar={() => setEditandoMsg(null)}
+          onEditada={() => { setEditandoMsg(null); void carregarDetalhe(editandoMsg.conversa_id); void carregarInbox(); }}
+        />
+      )}
 
       {contatoAberto && selecionadaId && (
         <DetalheContato
