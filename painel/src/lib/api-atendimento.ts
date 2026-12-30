@@ -61,6 +61,8 @@ export interface WaMensagem {
   autor: 'contato' | 'ia' | 'modelo' | 'equipe' | 'sistema';
   usuario_id: number | null;
   usuario_nome?: string | null;
+  /** saída escrita no celular (ou em outro aparelho ligado ao número), fora do Rito: sem autor conhecido */
+  pelo_celular?: boolean;
   texto: string;
   erro: string | null;
   /** com erro: true = o WhatsApp não confirmou, a mensagem pode ter chegado */

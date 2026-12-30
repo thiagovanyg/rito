@@ -1141,6 +1141,11 @@ export function PaginaAtendimentoWhatsapp({
                               ) : (
                                 <>
                                   <UserRound className="w-3 h-3" /> {m.usuario_nome || 'Equipe'}
+                                  {m.pelo_celular && (
+                                    <span className="font-normal" title="Escrita no celular (ou em outro aparelho ligado a este número), fora do Rito">
+                                      · pelo celular
+                                    </span>
+                                  )}
                                 </>
                               )}
                             </div>
