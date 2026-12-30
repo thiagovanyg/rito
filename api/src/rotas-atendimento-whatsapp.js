@@ -4,7 +4,7 @@
 //   - Notas internas privadas da equipe (nunca enviadas ao WhatsApp do cliente)
 //   - Simulador de teste de atendimento (restrito ao modo simulador fora de produção)
 // Toda leitura e escrita respeita o isolamento por escritório (RLS) e a máscara de privacidade da secretaria.
-import { linha, linhas, query } from './db.js';
+import { linha, linhas, query, transacao } from './db.js';
 import { semAcento, semAcentoSql } from './busca.js';
 import { falha, texto, inteiro, opcao, booleano } from './http.js';
 import { ehJuridico, exigirDono, exigirAdvogado } from './auth.js';
@@ -15,8 +15,10 @@ import { prepararMidia, caminhoArquivo } from './wa-midia.js';
 import { registrarAuditoria } from './auditoria.js';
 import { numeroPessoal } from './wa-pessoal.js';
 import { excluiDoEscritorio } from './rotas-lixeira.js';
-import { esperandoPorNumero } from './cargos.js';
+import { comCargo, conversaNoAlcance, esperandoPorNumero } from './cargos.js';
 import { situacaoDaTranscricao, salvarConfigTranscricao, repetirTranscricao } from './wa-transcricao.js';
+
+const MAX_FIXADAS = 10;
 
 const RESPOSTAS_PADRAO = [
   { titulo: 'Confirmar recebimento', categoria: 'Atendimento', atalho: 'recebi',
@@ -145,10 +147,13 @@ export async function rotasAtendimentoWhatsapp(req, caminho, corpo, u, params) {
     const lista = await linhas(
       // primeiro as 200 conversas mais recentes (índice wa_conversas_recentes, migração 039), depois a última mensagem de
       // cada uma numa busca só (LATERAL), em vez de três subconsultas por linha sobre todas as conversas
+      // as fixadas por quem pede vêm junto, mesmo fora das 200 mais recentes, e no alto
       `WITH recentes AS (
-         SELECT * FROM wa_conversas c WHERE ($1::int IS NULL OR c.numero_id = $1)
-           ORDER BY GREATEST(c.ultima_entrada_em, c.ultima_saida_em, c.criado_em) DESC NULLS LAST LIMIT 200)
-       SELECT c.id, c.jid, c.canal, c.numero, c.nome, c.cliente_id, cl.nome AS cliente_nome, cl.whatsapp_autorizado, c.lead_id,
+         SELECT * FROM wa_conversas c WHERE ($1::int IS NULL OR c.numero_id = $1) AND c.id IN (
+           (SELECT r.id FROM wa_conversas r WHERE ($1::int IS NULL OR r.numero_id = $1)
+              ORDER BY GREATEST(r.ultima_entrada_em, r.ultima_saida_em, r.criado_em) DESC NULLS LAST LIMIT 200)
+           UNION SELECT f.conversa_id FROM wa_fixadas f WHERE f.usuario_id = $2))
+       SELECT c.id, fx.conversa_id IS NOT NULL AS fixada, c.jid, c.canal, c.numero, c.nome, c.cliente_id, cl.nome AS cliente_nome, cl.whatsapp_autorizado, c.lead_id,
           c.ia_pausada, c.com_assistente, c.aguardando_equipe_desde, c.ultima_entrada_em, c.ultima_saida_em,
           c.status, c.resolvida_em, c.setor_id, s.nome AS setor_nome, s.cor AS setor_cor,
           c.responsavel_id, resp.nome AS responsavel_nome, c.nao_lidas,
@@ -165,8 +170,9 @@ export async function rotasAtendimentoWhatsapp(req, caminho, corpo, u, params) {
        LEFT JOIN wa_setores s ON s.id = c.setor_id
        LEFT JOIN usuarios resp ON resp.id = c.responsavel_id
        LEFT JOIN wa_numeros num ON num.id = c.numero_id
-       ORDER BY GREATEST(c.ultima_entrada_em, c.ultima_saida_em, c.criado_em) DESC NULLS LAST`,
-      [numero],
+       LEFT JOIN wa_fixadas fx ON fx.conversa_id = c.id AND fx.usuario_id = $2
+       ORDER BY fixada DESC, GREATEST(c.ultima_entrada_em, c.ultima_saida_em, c.criado_em) DESC NULLS LAST`,
+      [numero, u.id],
     );
 
     const conversas = lista.map(({ ultimo_erro: erro, ultima_direcao_valida: direcao, ...c }) => ({
@@ -201,6 +207,29 @@ export async function rotasAtendimentoWhatsapp(req, caminho, corpo, u, params) {
       assinar_equipe: cfg?.assinar_equipe !== false,
       eu: { id: u.id, nome: u.nome, dono: u.papel === 'dono', exclui: excluiDoEscritorio(u) },
     }];
+  }
+
+  // fixar é de cada pessoa: não muda a conversa, não conta para os outros e não vai para a auditoria
+  if ((r = caminho.match(/^\/api\/whatsapp\/inbox\/(\d+)\/fixar$/)) && m === 'PUT') {
+    const id = Number(r[1]);
+    const fixada = booleano(corpo.fixada, false);
+    if (!(await linha('SELECT 1 FROM wa_conversas WHERE id = $1', [id]))) falha(404, 'Conversa não encontrada.');
+    if (!fixada) {
+      await query('DELETE FROM wa_fixadas WHERE conversa_id = $1 AND usuario_id = $2', [id, u.id]);
+      return [200, { fixada: false }];
+    }
+    await transacao(async () => {
+      // duas telas fixando ao mesmo tempo não passam do limite
+      await query("SELECT pg_advisory_xact_lock(hashtext('wa_fixadas'), $1)", [u.id]);
+      const outras = await linhas(`SELECT c.id, c.responsavel_id, c.setor_id, c.numero_id FROM wa_fixadas f
+        JOIN wa_conversas c ON c.id = f.conversa_id WHERE f.usuario_id = $1 AND f.conversa_id <> $2`, [u.id, id]);
+      // só conta o que a pessoa ainda alcança: o que saiu do alcance não pode prender o limite
+      let quantas = 0;
+      for (const c of outras) if (!comCargo(u) || await conversaNoAlcance(u, c)) quantas++;
+      if (quantas >= MAX_FIXADAS) falha(409, `Você já tem ${MAX_FIXADAS} conversas fixadas. Desafixe uma para fixar outra.`);
+      await query('INSERT INTO wa_fixadas (conversa_id, usuario_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [id, u.id]);
+    });
+    return [200, { fixada: true }];
   }
 
   if ((r = caminho.match(/^\/api\/whatsapp\/inbox\/(\d+)$/)) && m === 'GET') {

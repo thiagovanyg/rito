@@ -184,11 +184,15 @@ export function moduloDaRota(caminho, metodo) {
   return null;
 }
 
+// fixar conversa é preferência de quem vê: não muda nada da conversa
+const FIXAR_CONVERSA = /^\/api\/whatsapp\/inbox\/\d+\/fixar$/;
+
 export function acaoDoMetodo(caminho, metodo) {
   if (metodo === 'GET' || metodo === 'HEAD' || LIXEIRA_WA.test(caminho)) return 'ver';
   // apagar a própria mensagem do chat ou a própria despesa (a rota confere que é de quem pede): conta como escrever, não como apagar
   if (metodo === 'DELETE') return DELETE_DA_PROPRIA_AUTORIA.some((re) => re.test(caminho)) ? 'criar' : 'apagar';
   if (metodo === 'PATCH' && DESPESA.test(caminho)) return 'criar';
+  if (metodo === 'PUT' && FIXAR_CONVERSA.test(caminho)) return 'ver';
   if (metodo === 'PATCH' || metodo === 'PUT') return 'editar';
   if (POST_DE_LEITURA.some((re) => re.test(caminho))) return 'ver';
   if (POST_DE_EDICAO.some((re) => re.test(caminho))) return 'editar';

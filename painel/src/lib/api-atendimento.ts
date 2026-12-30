@@ -53,6 +53,8 @@ export interface WaConversaInbox {
   /** a última mensagem é nossa e não saiu ('falhou') ou o WhatsApp não confirmou ('incerta') */
   ultima_falha?: 'falhou' | 'incerta' | null;
   notas_qtd?: number;
+  /** fixada no alto por quem está vendo */
+  fixada?: boolean;
   /** conversa do número pessoal de quem está vendo */
   pessoal?: boolean;
   /** exclusão pedida, esperando o histórico ser guardado no cartão; e o motivo, quando não deu certo */
@@ -189,6 +191,7 @@ export const atendimentoWhatsappApi = {
   /** texto com {nome}, {cliente}, {atendente} e {escritorio} preenchidos para a conversa */
   usarResposta: (id: number, conversaId: number | null) =>
     api<{ texto: string }>(`/api/whatsapp/respostas/${id}/usar`, { method: 'POST', body: { conversa_id: conversaId } }),
+  fixar: (id: number, fixada: boolean) => api<{ fixada: boolean }>(`/api/whatsapp/inbox/${id}/fixar`, { method: 'PUT', body: { fixada } }),
   puxar: (id: number) => api<{ conversa: WaConversaInbox }>(`/api/whatsapp/inbox/${id}/puxar`, { method: 'POST', body: {} }),
   soltar: (id: number) => api<{ conversa: WaConversaInbox }>(`/api/whatsapp/inbox/${id}/soltar`, { method: 'POST', body: {} }),
   assinatura: (assinar_equipe: boolean) =>

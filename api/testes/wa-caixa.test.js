@@ -167,3 +167,63 @@ test('privacidade: o pessoal não aparece na lista, nos contadores nem em por_nu
   }
   assert.deepEqual((await ok(BIA, 'GET', IN)).por_numero, [], 'outro escritório não conta nada daqui');
 });
+
+const fixar = (s, id, fixada = true) => ok(s, 'PUT', `${IN}/${id}/fixar`, { fixada });
+const fixadas = (r) => r.conversas.filter((c) => c.fixada).map((c) => c.nome);
+const idDe = async (nome) => (await sql('SELECT id FROM wa_conversas WHERE nome = $1', [nome]))[0].id;
+
+test('fixar: vale só para quem fixou, vem no alto, até 10, e quem só vê também fixa', async () => {
+  const resp = await idDe('Org respondida');
+  await fixar(ANA, resp);
+  await fixar(ANA, resp); // de novo não duplica
+  const r = await ok(ANA, 'GET', IN);
+  assert.equal(r.conversas[0].nome, 'Org respondida');
+  assert.deepEqual(fixadas(r), ['Org respondida']);
+  assert.equal(r.conversas.filter((c) => c.id === resp).length, 1);
+  for (const s of [...Object.values(P), BIA]) assert.deepEqual(fixadas(await ok(s, 'GET', IN)), []);
+  // cargo que só vê: fixa (é preferência), mas continua sem poder mudar a conversa
+  await fixar(P.so_ver, resp);
+  assert.deepEqual(fixadas(await ok(P.so_ver, 'GET', IN)), ['Org respondida']);
+  await recusa(P.so_ver, 'PATCH', `${IN}/${resp}`, { status: 'resolvida' }, 403);
+  await fixar(P.so_ver, resp, false);
+  assert.deepEqual(fixadas(await ok(ANA, 'GET', IN)), ['Org respondida'], 'desafixar o de um não mexe no do outro');
+  // fora do alcance do cargo, do pessoal de outra pessoa ou de outro escritório: não existe
+  await recusa(P.so_meus, 'PUT', `${IN}/${await idDe('Org de outra pessoa')}/fixar`, { fixada: true }, 404);
+  for (const s of [...Object.values(P), BIA]) await recusa(s, 'PUT', `${IN}/${await idDe('Ana particular')}/fixar`, { fixada: true }, 404);
+  // direto no banco: ninguém lê nem grava a fixada de outra pessoa
+  const comoAdvogado = (t, v) => db.comConta(ctx.conta, () => db.linhas(t, v), { usuarioId: ctx.ids.advogado, veTodos: false });
+  assert.deepEqual(await comoAdvogado('SELECT * FROM wa_fixadas'), []);
+  await assert.rejects(comoAdvogado('INSERT INTO wa_fixadas (conversa_id, usuario_id) VALUES ($1, $2)', [resp, ctx.ids.ana]), /row-level security/);
+  const semAuditoria = await sql("SELECT count(*)::int AS n FROM auditoria WHERE acao ILIKE '%fix%'");
+  assert.equal(semAuditoria[0].n, 0);
+});
+
+test('fixar: a 11ª é recusada; fixada antiga aparece mesmo fora das 200 mais recentes, no número e na aba dela', async () => {
+  const antiga = await conversa({ nome: 'Antiga', minutos: 100000 });
+  for (let i = 0; i < 201; i++) await conversa({ nome: `Volume ${i}`, numero: ctx.recepcao, minutos: 500 + i, direcao: 'saida' });
+  assert.ok(!nomes(await ok(ANA, 'GET', IN)).includes('Antiga'));
+  await fixar(ANA, antiga);
+  const r = await ok(ANA, 'GET', IN);
+  assert.equal(r.conversas.filter((c) => c.nome === 'Antiga').length, 1);
+  assert.equal(r.conversas.length, 201, 'as 200 mais a fixada');
+  assert.ok(nomes(await ok(ANA, 'GET', `${IN}?numero=${ctx.org}`)).includes('Antiga'));
+  assert.ok(!nomes(await ok(ANA, 'GET', `${IN}?numero=${ctx.recepcao}`)).includes('Antiga'), 'fixada de outro número não entra');
+  const volume = (await sql("SELECT id FROM wa_conversas WHERE nome LIKE 'Volume %' ORDER BY id LIMIT 9"));
+  for (const { id } of volume.slice(0, 8)) await fixar(ANA, id);
+  await recusa(ANA, 'PUT', `${IN}/${volume[8].id}/fixar`, { fixada: true }, 409, /10 conversas fixadas/);
+  await fixar(ANA, antiga); // fixar de novo a que já está não conta duas vezes
+  await fixar(ANA, antiga, false);
+  await fixar(ANA, volume[8].id);
+});
+
+test('fixar e excluir: a excluída some das fixadas e não conta no limite; restaurada, volta fixada', async () => {
+  const resp = await idDe('Org respondida');
+  await ok(ANA, 'POST', '/api/whatsapp/lixeira', { ids: [resp] });
+  assert.ok(!nomes(await ok(ANA, 'GET', IN)).includes('Org respondida'));
+  const outra = await idDe('Org espera');
+  await fixar(ANA, outra); // eram 10 com a excluída
+  await fixar(ANA, outra, false);
+  const na = (await ok(ANA, 'GET', '/api/whatsapp/lixeira')).conversas.find((c) => c.id === resp);
+  await ok(ANA, 'POST', `/api/whatsapp/lixeira/${na.id}/restaurar`);
+  assert.ok(fixadas(await ok(ANA, 'GET', IN)).includes('Org respondida'));
+});

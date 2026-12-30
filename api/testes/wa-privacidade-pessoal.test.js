@@ -243,7 +243,8 @@ test('o banco sozinho recusa, mesmo que uma rota esqueça de conferir', async ()
   await sql(`INSERT INTO wa_mensagens_edicoes (mensagem_id, texto_anterior) VALUES ($1, 'recado reservado')`, [msg]);
   await sql('INSERT INTO wa_mensagens_chaves (mensagem_id, chave) VALUES ($1, $2)', [msg, crypto.randomBytes(32)]);
   await sql(`INSERT INTO wa_ignorados (numero_id, jid, nome) VALUES ($1, 'x@s.whatsapp.net', 'Zuleica Desconhecida')`, [ctx.pessoal]);
-  const tabelas = { wa_ignorados: `numero_id = ${ctx.pessoal}`, wa_conversas: `id = ${ctx.conv}`, wa_mensagens: `conversa_id = ${ctx.conv}`, wa_midias: `conversa_id = ${ctx.conv}`, wa_notas_internas: `conversa_id = ${ctx.conv}`, triagens: `conversa_id = ${ctx.conv}`,
+  await sql('INSERT INTO wa_fixadas (conversa_id, usuario_id) VALUES ($1, $2)', [ctx.conv, ctx.ids.rui]);
+  const tabelas = { wa_fixadas: `conversa_id = ${ctx.conv}`, wa_ignorados: `numero_id = ${ctx.pessoal}`, wa_conversas: `id = ${ctx.conv}`, wa_mensagens: `conversa_id = ${ctx.conv}`, wa_midias: `conversa_id = ${ctx.conv}`, wa_notas_internas: `conversa_id = ${ctx.conv}`, triagens: `conversa_id = ${ctx.conv}`,
     drive_fila: `conversa_id = ${ctx.conv}`, wa_mensagens_edicoes: `mensagem_id = ${msg}`, wa_mensagens_chaves: `mensagem_id = ${msg}` };
   // toda tabela que aponta para conversa ou mensagem está nesta lista (tabela nova sem proteção faz o teste falhar)
   const apontam = (await sql(`SELECT DISTINCT c.table_name AS t FROM information_schema.columns c JOIN information_schema.tables x USING (table_schema, table_name)
@@ -272,7 +273,7 @@ test('o banco sozinho recusa, mesmo que uma rota esqueça de conferir', async ()
   await sql(`INSERT INTO wa_conversas_apagadas (numero_id, contato_jid, excluida_em) VALUES ($1, 'codigo', now())`, [ctx.pessoal]);
   for (const id of Object.values(ctx.ids)) assert.equal((await comoPessoa(id, 'SELECT count(*)::int AS n FROM wa_conversas_apagadas'))[0].n, 0);
   await sql('DELETE FROM wa_conversas_apagadas'); await sql('DELETE FROM wa_ignorados');
-  await sql('DELETE FROM triagens'); await sql('DELETE FROM drive_fila WHERE conversa_id = $1', [ctx.conv]);
+  await sql('DELETE FROM triagens'); await sql('DELETE FROM drive_fila WHERE conversa_id = $1', [ctx.conv]); await sql('DELETE FROM wa_fixadas');
 });
 
 test('o código também recusa: automação, assistente e outra pessoa não enviam pelo número pessoal', async () => {

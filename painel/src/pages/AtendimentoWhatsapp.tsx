@@ -41,11 +41,13 @@ import {
   Trash2,
   Phone,
   Lock,
+  Pin,
 } from 'lucide-react';
+import { MenuDaConversa } from '../components/MenuDaConversa';
 import { SeletorNumeros } from '../components/SeletorNumeros';
 import { JanelaQr, LigarMeuWhatsapp } from '../components/LigarWhatsapp';
 import { ListaVazia } from '../components/ListaVaziaWhatsapp';
-import { chaveDaEscolha, criarSequencia, escolhaValida, itensDoSeletor, meuPessoal, mostrarSeletor, type EscolhaNumero } from '../lib/numeros-whatsapp';
+import { chaveDaEscolha, criarSequencia, escolhaValida, itensDoSeletor, meuPessoal, mostrarSeletor, ordenarComFixadas, type EscolhaNumero } from '../lib/numeros-whatsapp';
 import { GerenciarRespostas, SeletorRespostas, filtrarRespostas } from '../components/RespostasRapidas';
 import { AvisosClientes } from '../components/AvisosClientes';
 import { DetalheContato } from '../components/DetalheContato';
@@ -372,7 +374,7 @@ export function PaginaAtendimentoWhatsapp({
 
   const filtradas = useMemo(() => {
     const q = busca.trim();
-    return conversas.filter((c) => {
+    return ordenarComFixadas(conversas.filter((c) => {
       if (vista === 'resolvidas') {
         if (c.status !== 'resolvida') return false;
       } else if (vista === 'assistente') {
@@ -390,8 +392,21 @@ export function PaginaAtendimentoWhatsapp({
         if (!contem(q, `${c.cliente_nome || ''} ${c.nome || ''} ${c.numero || ''} ${c.ultima_mensagem || ''}`)) return false;
       }
       return true;
-    });
+    }));
   }, [conversas, vista, setorFiltro, numeroFiltro, busca, sessao.usuario.id]);
+
+  async function fixar(c: WaConversaInbox) {
+    const fixada = !c.fixada;
+    setErro(null);
+    // a tela muda na hora; se o servidor recusar (limite de 10), volta com o motivo
+    setConversas((l) => l.map((x) => (x.id === c.id ? { ...x, fixada } : x)));
+    try {
+      await atendimentoWhatsappApi.fixar(c.id, fixada);
+    } catch (e) {
+      setErro(e instanceof ErroApi ? e.message : 'Não foi possível fixar a conversa.');
+    }
+    await carregarInbox();
+  }
 
   const timeline = useMemo(() => {
     if (!detalhe) return [];
@@ -872,8 +887,8 @@ export function PaginaAtendimentoWhatsapp({
                 const sel = c.id === selecionadaId;
                 const esperando = c.status !== 'resolvida' && (c.aguardando_equipe_desde || c.vez === 'escritorio');
                 return (
+                  <div key={c.id} className={`group flex items-start transition ${(escolhidas ? escolhidas.has(c.id) : sel) ? 'bg-recuo-forte' : 'hover:bg-recuo'}`}>
                   <button
-                    key={c.id}
                     type="button"
                     role={escolhidas ? 'checkbox' : undefined}
                     aria-checked={escolhidas ? escolhidas.has(c.id) : undefined}
@@ -882,9 +897,7 @@ export function PaginaAtendimentoWhatsapp({
                       if (!escolhidas) { abrirConversa(c.id); return; }
                       const n = new Set(escolhidas); if (!n.delete(c.id) && n.size < 200) n.add(c.id); setEscolhidas(n);
                     }}
-                    className={`w-full text-left px-4 py-3.5 flex items-start gap-3 transition cursor-pointer ${
-                      (escolhidas ? escolhidas.has(c.id) : sel) ? 'bg-recuo-forte' : 'hover:bg-recuo'
-                    } disabled:opacity-50 disabled:cursor-default`}
+                    className={`min-w-0 flex-1 text-left pl-4 py-3.5 flex items-start gap-3 cursor-pointer disabled:opacity-50 disabled:cursor-default ${escolhidas ? 'pr-4' : 'pr-1'}`}
                   >
                     {escolhidas && (escolhidas.has(c.id) ? <SquareCheck className="w-4 h-4 mt-3 shrink-0" /> : <Square className="w-4 h-4 mt-3 shrink-0 text-apoio" />)}
                     <span className={`w-10 h-10 rounded-full text-[13px] font-semibold flex items-center justify-center shrink-0 ${tomAvatar(titulo)}`}>
@@ -895,6 +908,7 @@ export function PaginaAtendimentoWhatsapp({
                         <span className="flex min-w-0 items-center gap-1">
                           {c.canal === 'instagram' && <Instagram className="h-3 w-3 shrink-0 text-current opacity-70" aria-label="Instagram" />}
                           <span className="text-[13px] font-semibold text-tinta truncate">{titulo}</span>
+                          {c.fixada && <span className="shrink-0 text-apoio" title="Fixada"><Pin className="h-3 w-3" aria-hidden /><em className="sr-only">fixada</em></span>}
                         </span>
                         <span className="text-[13px] text-apoio shrink-0">
                           {horaCurta(c.ultima_entrada_em || c.ultima_saida_em)}
@@ -964,6 +978,8 @@ export function PaginaAtendimentoWhatsapp({
                       </div>
                     </div>
                   </button>
+                  {!escolhidas && <MenuDaConversa nome={titulo} fixada={!!c.fixada} podeExcluir={podeExcluir(c)} onFixar={() => void fixar(c)} onExcluir={() => setExcluindo([c.id])} />}
+                  </div>
                 );
               })
             )}
