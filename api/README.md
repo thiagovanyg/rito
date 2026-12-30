@@ -331,7 +331,27 @@ linha do tempo, prazos, o que pede atenção) com o que cada ato significa e a l
   Arquivos em `WA_MIDIA_PASTA` (padrão `api/.whatsapp-midias`, fora do Git, permissão 600); `GET
   /api/whatsapp/midias/:id` devolve só para a equipe do escritório (RLS), com `nosniff` e CSP — imagem, áudio e vídeo
   abrem no navegador, documento baixa. `POST /api/whatsapp/conversas/:id/midia { arquivo_base64, nome, legenda?, voz? }`.
-  Ainda não: guardar a mídia que o **cliente** manda (chega como "(mensagem sem texto: áudio, foto...)").
+- **Tudo o que passa pelo número do QR Code fica no Rito** (migração 832; `src/whatsapp.js`, `src/atendimento.js`; testes em
+  `testes/wa-nao-perder.test.js`):
+  - **Mensagens que chegaram com o Rito fora do ar**: o WhatsApp as entrega na reconexão e o Rito guarda as dos últimos
+    **30 dias** (o prazo em que o próprio WhatsApp segura mensagem não entregue; mais antiga que isso é histórico e fica de
+    fora). Entram uma vez só (pelo id da mensagem), com a **hora em que foram escritas** e no lugar certo da conversa, como
+    não lidas e na fila da equipe. Número que não é de cliente vira lead e, com o CRM ligado, cartão, como sempre. **Nada é
+    enviado por causa delas**: nem saudação, nem assistente, nem o passo de WhatsApp das automações (o histórico da automação
+    diz por que não enviou; os outros passos rodam). O webhook de saída leva `mensagem_recuperada: true`. SAIR e a resposta a
+    um lembrete valem, sem mensagem de volta. Vale o mesmo para mensagem que chegue com mais de 60 segundos de atraso.
+  - **Mensagens escritas no celular** (ou em outro aparelho ligado ao número, como o WhatsApp Web): entram como saída da
+    equipe, sem autor, com o aviso "pelo celular" (`wa_mensagens.pelo_celular`). Contam como resposta: tiram a conversa da
+    fila, param o assistente por 12 h e seguram a saudação. Escrever a um contato novo cria a conversa, não o lead (o lead
+    nasce quando ele responder). O que o próprio Rito enviou não se repete: o id é escolhido antes do envio.
+  - **Fotos, vídeos, áudios e documentos**, dos dois lados, ficam em `WA_MIDIA_PASTA`, com ou sem Google Drive (a fila de
+    classificação do Drive continua à parte, com 20 arquivos por dia por conversa, só do contato). Limites: 16 MB por
+    arquivo e, por conversa, de cada lado, 100 fotos e documentos (até 300 MB) e 60 áudios e vídeos em 24 h; os tipos aceitos são os mesmos do envio. Passou do
+    limite, tipo não aceito ou falhou o download: a mensagem fica, sem o arquivo. Foto de visualização única não é guardada.
+    Áudio da equipe pelo celular é guardado, sem transcrição. **Esta pasta não entra no `npm run backup`.**
+  - Continuam de fora: grupos, status, canais, listas de transmissão e a conversa do número consigo mesmo. Edição, reação e
+    mensagem apagada não são registradas.
+  - Vale para o QR Code (Baileys). Nos provedores por webhook, o que é enviado pelo próprio número continua ignorado.
 - **Equipe no mesmo número** (como na GPI; migração 036):
   - Um número do escritório para todos. A mensagem da equipe sai assinada com o primeiro nome de quem respondeu
     (`*Ana:* ...`, sem "Dr./Dra."); o responsável pode desligar (`PATCH /api/whatsapp/equipe { assinar_equipe }`).
