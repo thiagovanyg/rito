@@ -139,6 +139,12 @@ cliente, processo, responsavel, acoes }`. O front **não** reordena. A regra est
 | `POST /api/whatsapp/numeros/:id/conectar` no pessoal por QR | devolve `situacao` (`aguardando_qr`, `conectando`, `conectado`, `desconectado`), `qr_png`, `qr_expira_em` e `erro`. Só a própria pessoa |
 | `POST /api/whatsapp/numeros/:id/qr/consultar` · `POST .../:id/sair` | situação e QR do momento · desconecta, tira o Rito dos aparelhos do celular e apaga a sessão (`aparelho_encerrado: false` = o WhatsApp não confirmou; tirar pelo celular). Só a própria pessoa, com qualquer cargo |
 | `PUT /api/whatsapp/numeros/limite` | `{ limite_pessoais_qr }` (0 a 30; padrão 3). Só o dono. Baixar não desconecta ninguém |
+| `GET /api/whatsapp/meu-numero` · `POST` | o próprio WhatsApp: se o servidor liberou (`liberado`), se o cargo pode (`pode`) e os números da pessoa · cria o número pessoal por QR (`{ nome, cor? }`; o telefone vem do celular) |
+| `PATCH /api/whatsapp/meu-numero/:id` · `POST .../:id/conectar` · `DELETE .../:id` | renomeia ou religa · conecta e devolve o QR · desativa. Desativar vale mesmo para quem perdeu a permissão |
+| `GET /api/whatsapp/inbox?numero=<id>` | só as conversas de um número; a resposta traz `por_numero` (quantas esperam em cada número que a pessoa vê) |
+| `GET /api/whatsapp/inbox?busca=<texto>[&numero=<id>]` | procura no texto das mensagens e dos áudios transcritos, no nome e no telefone (3 a 100 letras, sem ligar para acento). Devolve até 200 conversas com o `trecho` e `mais: true` se houver outras. O termo não vai para registro de erro nem auditoria |
+| `PUT /api/whatsapp/inbox/:id/fixar` | `{ fixada }` fixa a conversa no alto **só para quem pediu** (até 10) |
+| `GET /api/whatsapp/inbox/:id/foto` | a foto de perfil do contato (404 sem foto). A lista e a conversa só levam `foto_versao`. Buscadas devagar pelo servidor, só nos números por QR; `WA_FOTOS=0` desliga tudo |
 | `POST /api/whatsapp/simulador/mensagem` | `{ numero, nome?, texto }` finge uma mensagem chegando (só no simulador, fora de produção) |
 
 O aceite do cliente fica no cadastro: `PATCH /api/clientes/:id` com `{ "whatsapp_autorizado": true }` (LGPD: só depois de ele
@@ -1088,6 +1094,15 @@ estão no ar.
   e documentos, gera o `.ritobkp`, **apaga o banco e a pasta de documentos**, restaura tudo do zero e verifica RLS,
   triggers de imutabilidade (`auditoria` e `documentos_arquivos`), sequências e SHA-256 — o ciclo completo leva cerca de
   **2 segundos** em base pequena (em produção escala com o tamanho do banco e dos documentos).
+
+## Voltar atrás da etapa 6 (migrações 839 e 840)
+
+Volte o código para a versão anterior (`5ec22c4`) e, **com o Rito parado e o backup feito**, rode `scripts/voltar-840.sql`. O
+sistema anterior funciona mesmo sem o roteiro (ele ignora as duas tabelas novas), mas não conhece a das fotos e não apagaria a foto
+de quem pedisse a exclusão dos dados (LGPD): por isso, rode. Perde-se só quem tinha fixado cada conversa e as fotos guardadas; na
+volta para a versão nova, as fotos são buscadas de novo. Ensaiado, com o código anterior, em `testes/voltar-840.test.js`.
+
+Para só parar as fotos, não é preciso voltar nada: `WA_FOTOS=0` no `.env` e reiniciar.
 
 ## Voltar atrás da etapa 5 (migração 838)
 
