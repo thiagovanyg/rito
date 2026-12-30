@@ -391,6 +391,40 @@ test('PDF falhou, está desligado ou chegou mensagem no meio: avisa e nada se pe
   assert.equal(await docs(), 1);
 });
 
+test('com cartão: mensagem recuperada, escrita antes do pedido mas que chegou depois dele, também cancela a exclusão', async () => {
+  const fone = '5592981110031';
+  await chegar(null, { fone, nome: 'Contato Trinta e Um', texto: 'com cartão' });
+  const c = await conversa(fone);
+  pdf.erro = Object.assign(new Error('cheia'), { status: 503 }); // o pedido fica esperando a vez
+  await excluir(ANA, [c.id]);
+  pdf.erro = null;
+  await chegar(null, { fone, texto: 'escrita com a conexão caída', quando: new Date(Date.now() - 3600000), recuperada: true });
+  await sql('UPDATE wa_conversas SET exclusao_tentar_em = NULL WHERE id = $1', [c.id]);
+  await lixeira.rodadaLixeira();
+  assert.equal(await excluida(c.id), null);
+  assert.match((await ok(ANA, 'GET', '/api/whatsapp/inbox')).conversas.find((x) => x.id === c.id).exclusao_aviso, /mensagem nova/);
+  await excluir(ANA, [c.id]); // a pessoa viu e pediu de novo
+  assert.ok(await excluida(c.id));
+});
+
+test('contato com a conversa na lixeira: assumir, marcar respondido e virar cliente não mostram nem copiam o que ele escreveu', async () => {
+  const novo = async (fone, texto) => { await chegar(null, { fone, nome: 'Contato Lead', texto }); const c = await conversa(fone); assert.ok(c.lead_id); return c; };
+  const c = await novo('5592981110032', 'segredo do contato');
+  await sql("UPDATE leads SET resumo = 'segredo resumido' WHERE id = $1", [c.lead_id]);
+  assert.match((await ok(EQUIPE.secretaria, 'POST', `/api/leads/${c.lead_id}/assumir`, {}, 200)).lead.mensagem, /segredo/, 'fora da lixeira, como sempre');
+  await excluir(ANA, [c.id]);
+  assert.ok(await excluida(c.id));
+  for (const acao of ['assumir', 'respondido']) {
+    const { lead } = await ok(EQUIPE.secretaria, 'POST', `/api/leads/${c.lead_id}/${acao}`, {}, 200);
+    assert.deepEqual([lead.id, lead.mensagem, lead.resumo, lead.wa_contato_id], [c.lead_id, null, null, null], acao);
+  }
+  const { cliente } = await ok(ANA, 'POST', `/api/leads/${c.lead_id}/cliente`, {}, 201);
+  assert.equal(cliente.observacoes, null);
+  // com a conversa na lista, o primeiro contato continua indo para a ficha
+  const d = await novo('5592981110033', 'primeiro recado');
+  assert.match((await ok(ANA, 'POST', `/api/leads/${d.lead_id}/cliente`, {}, 201)).cliente.observacoes, /primeiro recado/);
+});
+
 test('lembretes pendentes da conversa são cancelados, não voltam sozinhos, e voltam se a conversa voltar', async () => {
   const fone = '5592981110007';
   const c = await semCartao(fone);

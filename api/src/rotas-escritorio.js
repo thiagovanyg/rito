@@ -1,6 +1,6 @@
 // Rotas do dia a dia do escritório: clientes, prazos, tarefas, leads e documentos pendentes.
 // Toda rota roda dentro da conta do escritório (RLS). Prazos são conteúdo jurídico: a secretaria não mexe neles.
-import { conversaVisivel } from './leads-visiveis.js';
+import { conversaVisivel, semOQueEscreveu } from './leads-visiveis.js';
 import { linha, linhas, query, transacao, comConta, banco } from './db.js';
 import { contendo, semAcentoSql } from './busca.js';
 import { podeVerFluxo } from './fluxos.js';
@@ -395,7 +395,7 @@ export async function rotasEscritorio(req, caminho, corpo, u, params) {
     const where = situacao === 'todos' ? 'TRUE' : situacao === 'abertos' ? `l.situacao IN ('novo', 'em_atendimento')` : 'l.situacao = $1';
     const leads = await linhas(`SELECT l.*, r.nome AS responsavel_nome, ${conversaVisivel('l')} AS conversa_visivel FROM leads l LEFT JOIN usuarios r ON r.id = l.responsavel_id
       WHERE ${where} ORDER BY l.ultima_entrada_em DESC LIMIT 500`, where.includes('$1') ? [situacao] : []);
-    return [200, { leads: leads.map(({ conversa_visivel: visivel, ...l }) => (visivel ? l : { ...l, mensagem: null, resumo: null, wa_contato_id: null })) }];
+    return [200, { leads: leads.map(({ conversa_visivel: visivel, ...l }) => (visivel ? l : semOQueEscreveu(l))) }];
   }
   if (caminho === '/api/leads' && m === 'POST') {
     const l = {
@@ -411,11 +411,12 @@ export async function rotasEscritorio(req, caminho, corpo, u, params) {
   }
   if ((r = caminho.match(/^\/api\/leads\/(\d+)\/(assumir|arquivar|respondido|cliente)$/)) && m === 'POST') {
     const id = Number(r[1]);
-    const l = await linha('SELECT * FROM leads WHERE id = $1', [id]);
-    if (!l) falha(404, 'Lead não encontrado.');
+    const { conversa_visivel: visivel, ...l } = await linha(`SELECT l.*, ${conversaVisivel('l')} AS conversa_visivel FROM leads l WHERE id = $1`, [id]) || {};
+    if (!l.id) falha(404, 'Lead não encontrado.');
+    const mostrar = (lead) => (visivel ? lead : semOQueEscreveu(lead)); // conversa na lixeira: o que ele escreveu não aparece nem é copiado
     if (r[2] === 'assumir') {
-      return [200, { lead: await linha(`UPDATE leads SET responsavel_id = $2, situacao = CASE WHEN situacao = 'novo' THEN 'em_atendimento' ELSE situacao END
-        WHERE id = $1 RETURNING *`, [id, u.id]) }];
+      return [200, { lead: mostrar(await linha(`UPDATE leads SET responsavel_id = $2, situacao = CASE WHEN situacao = 'novo' THEN 'em_atendimento' ELSE situacao END
+        WHERE id = $1 RETURNING *`, [id, u.id])) }];
     }
     if (r[2] === 'arquivar') {
       await query(`UPDATE leads SET situacao = 'arquivado', funil = 'perdido' WHERE id = $1`, [id]);
@@ -423,15 +424,15 @@ export async function rotasEscritorio(req, caminho, corpo, u, params) {
     }
     if (r[2] === 'respondido') {
       // a resposta foi dada fora do Rito (telefone, e-mail): registra para o lead sair do Radar
-      return [200, { lead: await linha(`UPDATE leads SET ultima_resposta_em = now(), responsavel_id = COALESCE(responsavel_id, $2),
-        situacao = CASE WHEN situacao = 'novo' THEN 'em_atendimento' ELSE situacao END WHERE id = $1 RETURNING *`, [id, u.id]), saiu_do_radar: true }];
+      return [200, { lead: mostrar(await linha(`UPDATE leads SET ultima_resposta_em = now(), responsavel_id = COALESCE(responsavel_id, $2),
+        situacao = CASE WHEN situacao = 'novo' THEN 'em_atendimento' ELSE situacao END WHERE id = $1 RETURNING *`, [id, u.id])), saiu_do_radar: true }];
     }
     if (r[2] === 'cliente') {
       if (l.cliente_id) falha(409, 'Este lead já virou cliente.', { cliente_id: l.cliente_id });
       const resultado = await transacao(async () => {
         const c = await linha(`INSERT INTO clientes (nome, telefone, email, observacoes, responsavel_id) VALUES ($1, $2, $3, $4, $5) RETURNING *`,
           [texto(corpo.nome, { campo: 'o nome', max: 200 }) || l.nome || 'Cliente sem nome', l.telefone, l.email,
-            l.mensagem ? `Primeiro contato (${l.origem}): ${l.mensagem}`.slice(0, 5000) : null, l.responsavel_id || u.id]);
+            visivel && l.mensagem ? `Primeiro contato (${l.origem}): ${l.mensagem}`.slice(0, 5000) : null, l.responsavel_id || u.id]);
         await query(`UPDATE leads SET situacao = 'virou_cliente', funil = 'cliente', cliente_id = $2, ultima_resposta_em = COALESCE(ultima_resposta_em, now()) WHERE id = $1`, [id, c.id]);
         return c;
       });

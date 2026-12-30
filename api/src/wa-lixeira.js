@@ -110,7 +110,7 @@ async function porNaLixeira(id, usuarioId, { ignorarContato = false, ateMensagem
   const lembretes = await lembretesPendentes(conv);
   if (lembretes.length) await query(`UPDATE wa_fila SET situacao = 'cancelada', erro = $2 WHERE id = ANY($1::int[]) AND situacao = 'pendente'`, [lembretes, LEMBRETE_EXCLUIDO]);
   if (ignorarContato) await ignorar(conv, usuarioId);
-  await query(`UPDATE wa_conversas SET excluida_em = clock_timestamp(), excluida_por = $2, exclusao_pedida_em = NULL, exclusao_pedida_por = NULL, exclusao_tentar_em = NULL, exclusao_aviso = NULL
+  await query(`UPDATE wa_conversas SET excluida_em = clock_timestamp(), excluida_por = $2, exclusao_pedida_em = NULL, exclusao_pedida_por = NULL, exclusao_ate_mensagem = NULL, exclusao_tentar_em = NULL, exclusao_aviso = NULL
     WHERE id = $1`, [id, usuarioId]);
   return true;
 }
@@ -138,7 +138,8 @@ export async function excluirConversas(convs, u, { ignorarContato = false, ateMe
     } else if (!historicoDisponivel()) {
       recusadas.push({ id: conv.id, motivo: 'Esta conversa virou cartão e o histórico precisa ser guardado nele antes, em PDF, mas o servidor não está conseguindo gerar PDF. Nada foi excluído.' });
     } else {
-      await query('UPDATE wa_conversas SET exclusao_pedida_em = now(), exclusao_pedida_por = $2, exclusao_tentar_em = NULL, exclusao_aviso = NULL WHERE id = $1', [conv.id, u.id]);
+      await query(`UPDATE wa_conversas SET exclusao_pedida_em = now(), exclusao_pedida_por = $2, exclusao_tentar_em = NULL, exclusao_aviso = NULL,
+        exclusao_ate_mensagem = COALESCE($3::int, (SELECT max(id) FROM wa_mensagens WHERE conversa_id = $1), 0) WHERE id = $1`, [conv.id, u.id, ateMensagem]);
       emAndamento++;
     }
   }
@@ -171,7 +172,7 @@ const AVISO_FALHOU = 'Não foi possível guardar o histórico desta conversa no 
 // quem pediu fica sabendo e decide; na saída de uma pessoa (sem quem pediu), a rotina insiste
 async function adiarOuDesistir(contaId, conv, aviso, esperaMin) {
   await comConta(contaId, () => query(conv.exclusao_pedida_por
-    ? `UPDATE wa_conversas SET exclusao_pedida_em = NULL, exclusao_pedida_por = NULL, exclusao_tentar_em = NULL, exclusao_aviso = $2 WHERE id = $1 AND exclusao_pedida_em IS NOT NULL AND $3::int IS NOT NULL`
+    ? `UPDATE wa_conversas SET exclusao_pedida_em = NULL, exclusao_pedida_por = NULL, exclusao_ate_mensagem = NULL, exclusao_tentar_em = NULL, exclusao_aviso = $2 WHERE id = $1 AND exclusao_pedida_em IS NOT NULL AND $3::int IS NOT NULL`
     : `UPDATE wa_conversas SET exclusao_tentar_em = now() + make_interval(mins => $3), exclusao_aviso = $2 WHERE id = $1 AND exclusao_pedida_em IS NOT NULL`,
   [conv.id, aviso, esperaMin]));
 }
@@ -179,8 +180,8 @@ async function adiarOuDesistir(contaId, conv, aviso, esperaMin) {
 async function atenderPedido(contaId, id) {
   const conv = await comConta(contaId, () => linha('SELECT * FROM wa_conversas WHERE id = $1 AND exclusao_pedida_em IS NOT NULL AND excluida_em IS NULL', [id]));
   if (!conv) return;
-  // o que chegou depois do pedido a pessoa ainda não viu
-  if (conv.exclusao_pedida_por && await comConta(contaId, () => linha('SELECT 1 FROM wa_mensagens WHERE conversa_id = $1 AND criado_em > $2 LIMIT 1', [id, conv.exclusao_pedida_em]))) {
+  // o que entrou depois do pedido a pessoa ainda não viu, mesmo que tenha sido escrito antes (recuperado pelo WhatsApp): vale a ordem de chegada
+  if (conv.exclusao_pedida_por && await comConta(contaId, () => linha('SELECT 1 FROM wa_mensagens WHERE conversa_id = $1 AND id > $2 LIMIT 1', [id, conv.exclusao_ate_mensagem]))) {
     return adiarOuDesistir(contaId, conv, AVISO_NOVA, 5);
   }
   const escritos = [];
@@ -314,7 +315,7 @@ export async function recolherDeQuemSaiu(quem = null) {
     const foram = []; let comHistorico = 0;
     for (const c of convs) {
       if ((await cartoesDaConversa(c)).length) {
-        await query('UPDATE wa_conversas SET exclusao_pedida_em = now(), exclusao_pedida_por = NULL, exclusao_tentar_em = NULL, exclusao_aviso = NULL WHERE id = $1', [c.id]);
+        await query('UPDATE wa_conversas SET exclusao_pedida_em = now(), exclusao_pedida_por = NULL, exclusao_ate_mensagem = NULL, exclusao_tentar_em = NULL, exclusao_aviso = NULL WHERE id = $1', [c.id]);
         comHistorico++;
       } else if (await transacao(() => porNaLixeira(c.id, null))) foram.push(c);
     }

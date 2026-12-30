@@ -40,7 +40,7 @@ DROP FUNCTION lixeira_aberta();
 ALTER TABLE wa_conversas DROP CONSTRAINT wa_conversas_excluida_por_fk;
 ALTER TABLE wa_conversas DROP CONSTRAINT wa_conversas_exclusao_pedida_por_fk;
 ALTER TABLE wa_conversas DROP COLUMN excluida_em, DROP COLUMN excluida_por, DROP COLUMN exclusao_pedida_em, DROP COLUMN exclusao_pedida_por,
-  DROP COLUMN exclusao_tentar_em, DROP COLUMN exclusao_aviso;
+  DROP COLUMN exclusao_ate_mensagem, DROP COLUMN exclusao_tentar_em, DROP COLUMN exclusao_aviso;
 
 -- a função de antes (836)
 CREATE OR REPLACE FUNCTION wa_numero_pessoal_travas() RETURNS trigger LANGUAGE plpgsql AS $$

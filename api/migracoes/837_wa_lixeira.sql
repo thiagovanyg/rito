@@ -7,6 +7,7 @@
 --  • Mensagem nova (escrita depois da exclusão) tira a conversa da lixeira. É um gatilho, para valer também na versão anterior.
 --    Mensagem de ANTES da exclusão (recuperada pelo WhatsApp) entra na conversa e não a tira de lá.
 --  • exclusao_*: exclusão pedida, esperando o histórico ser gravado no cartão. Até lá a conversa continua na lista.
+--    exclusao_ate_mensagem: a última que existia no pedido; se entrar outra, com qualquer hora, a pessoa ainda não a viu e nada é excluído.
 --  • wa_conversas_apagadas: sobra da conversa apagada de vez, sem nome, telefone nem conteúdo (só códigos para comparar).
 --    Impede que mensagem antiga recrie a conversa, que o contato vire outro lead e que receba a saudação de novo.
 --  • wa_ignorados: contatos que a pessoa mandou ignorar, por número. Guarda quantas mensagens chegaram e a data da última, sem texto.
@@ -15,6 +16,7 @@ ALTER TABLE wa_conversas ADD COLUMN excluida_em timestamptz;
 ALTER TABLE wa_conversas ADD COLUMN excluida_por integer;
 ALTER TABLE wa_conversas ADD COLUMN exclusao_pedida_em timestamptz;
 ALTER TABLE wa_conversas ADD COLUMN exclusao_pedida_por integer;
+ALTER TABLE wa_conversas ADD COLUMN exclusao_ate_mensagem integer;
 ALTER TABLE wa_conversas ADD COLUMN exclusao_tentar_em timestamptz;
 ALTER TABLE wa_conversas ADD COLUMN exclusao_aviso text;
 ALTER TABLE wa_conversas ADD CONSTRAINT wa_conversas_excluida_por_fk FOREIGN KEY (conta_id, excluida_por) REFERENCES usuarios (conta_id, id) ON DELETE SET NULL (excluida_por);
