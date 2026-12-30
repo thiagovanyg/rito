@@ -133,6 +133,9 @@ cliente, processo, responsavel, acoes }`. O front **não** reordena. A regra est
 | `POST /api/processos/:id/clientes` | `{ cliente_id, polo?, whatsapp_consulta? }` liga um cliente ao processo |
 | `POST /api/clientes/:id/processos` | `{ processo_ids: [...], whatsapp_consulta? }` liga vários processos ao cliente de uma vez |
 | `GET /api/whatsapp/fila` | lembretes na fila (pendente, enviada, cancelada e por quê) |
+| `GET /api/whatsapp/numeros` | os números do escritório; o primeiro é a "Organização" (`principal: true`), o número principal |
+| `POST /api/whatsapp/numeros` · `PATCH /api/whatsapp/numeros/:id` · `POST .../:id/conectar` | cadastra, altera e conecta os outros números. Na Organização mudam só nome, cor, função (nunca pessoal) e limites |
+| `DELETE /api/whatsapp/numeros/:id` | **desativa** o número (as conversas ficam; `PATCH { ativo: true }` religa). A Organização é recusada (409) |
 | `POST /api/whatsapp/simulador/mensagem` | `{ numero, nome?, texto }` finge uma mensagem chegando (só no simulador, fora de produção) |
 
 O aceite do cliente fica no cadastro: `PATCH /api/clientes/:id` com `{ "whatsapp_autorizado": true }` (LGPD: só depois de ele
@@ -277,6 +280,16 @@ linha do tempo, prazos, o que pede atenção) com o que cada ato significa e a l
 
 - **Login por QR code**, com a sessão salva em disco (`WA_PASTA`, fora do Git): reiniciar o servidor não pede QR de novo.
   Se alguém sair pelo celular, a sessão é apagada e o painel pede um QR novo.
+- **Cada conversa pertence a um número do escritório** (migração 835, `src/wa-principal.js`, `src/wa-numeros.js`):
+  - O número principal aparece na lista como **"Organização"**. A linha dele em `wa_numeros` (`principal`, provedor
+    `conexao`) só aponta para a conexão de sempre (`wa_conexoes` e a pasta `conta-<id>` do QR): não guarda credencial. É
+    criada pela migração ou no primeiro uso. As permissões dela são as de antes: vale para todas as equipes.
+  - Contato que escreve para dois números tem **duas conversas** (e um lead só), e cada resposta sai pelo número da
+    conversa. Mensagem entre dois números do escritório fica gravada nos dois lados; reenvio não duplica.
+  - Lembretes, avisos de processo e o aviso ao lead do anúncio saem **sempre pela Organização**. A saudação e o assistente
+    respondem pelo número em que o contato escreveu. Pelo número pessoal nada automático sai.
+  - Número não é apagado, é **desativado**: o banco recusa apagar um número com conversas.
+  - Instagram não é número de WhatsApp: as conversas dele ficam sem número.
 - `WHATSAPP_PROVEDOR=simulador` (padrão): nada sai do computador; o painel de teste faz o papel do celular.
   `WHATSAPP_PROVEDOR=qr`: WhatsApp de verdade pelo **Baileys** (`npm install baileys qrcode`). **Não é a API oficial da
   Meta**: os termos do WhatsApp não permitem cliente não oficial e o número pode ser bloqueado. Bom para teste com número
@@ -1023,6 +1036,26 @@ estão no ar.
   e documentos, gera o `.ritobkp`, **apaga o banco e a pasta de documentos**, restaura tudo do zero e verifica RLS,
   triggers de imutabilidade (`auditoria` e `documentos_arquivos`), sequências e SHA-256 — o ciclo completo leva cerca de
   **2 segundos** em base pequena (em produção escala com o tamanho do banco e dos documentos).
+
+## Voltar atrás da etapa 2 (migração 835)
+
+A versão anterior do Rito **não funciona** com o banco já na 835. Para voltar:
+
+1. Pare o Rito e faça um backup.
+2. Na pasta `api/`, com o `.env` carregado (o usuário do `DATABASE_URL` é o das migrações):
+
+   ```bash
+   set -a && . ./.env && set +a && psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/voltar-835.sql
+   ```
+
+3. Volte o código para a versão anterior e ligue o Rito. Não pede QR de novo.
+
+- **O que se perde:** o nome, a cor, os limites e a liberação para automações da Organização. Automação ou agente apontado
+  para ela fica sem número. Nenhuma conversa, mensagem ou arquivo se perde.
+- **Quando o script se recusa:** se algum contato já tem conversa em dois números, ou uma mensagem está gravada nos dois
+  lados. A versão anterior não guarda isso; o script para sem mudar nada, e a volta é restaurar o backup de antes da
+  atualização, perdendo o que entrou depois dele. Enquanto só a Organização estiver em uso, isso não acontece.
+- Ensaiado em `testes/voltar-835.test.js` (PostgreSQL de verdade): estrutura e dados voltam iguais.
 
 ## DataJud: termos de uso
 
