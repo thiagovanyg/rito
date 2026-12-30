@@ -81,7 +81,8 @@ test('etapa 4 num PostgreSQL de verdade', { skip: !temFerramentas && 'ferramenta
 
   await t.test('a 837 aplica, desfaz igual, e se recusa com conversa na lixeira ou arquivo por apagar', () => {
     const antigas = path.join(raiz, 'antigas'); fs.mkdirSync(antigas);
-    for (const f of fs.readdirSync(path.join(API, 'migracoes'))) if (f < ATUAL) fs.copyFileSync(path.join(API, 'migracoes', f), path.join(antigas, f));
+    const ate837 = path.join(raiz, 'ate837'); fs.mkdirSync(ate837); // o roteiro da 837 se recusa se houver migração mais nova
+    for (const f of fs.readdirSync(path.join(API, 'migracoes'))) for (const [pasta, vai] of [[antigas, f < ATUAL], [ate837, f <= ATUAL]]) if (vai) fs.copyFileSync(path.join(API, 'migracoes', f), path.join(pasta, f));
     comCodigo(API, 'passo', `await migrar(${JSON.stringify(antigas)});`);
     sql('passo', `INSERT INTO contas (nome) VALUES ('Fictício A');
       INSERT INTO wa_numeros (conta_id, nome, provedor, principal) VALUES (1, 'Organização', 'conexao', true);
@@ -90,7 +91,7 @@ test('etapa 4 num PostgreSQL de verdade', { skip: !temFerramentas && 'ferramenta
     const antes = copia('passo');
     assert.throws(() => voltar('passo'), /não está aplicada/);
     const inicio = Date.now();
-    comCodigo(API, 'passo', 'await migrar();');
+    comCodigo(API, 'passo', `await migrar(${JSON.stringify(ate837)});`);
     t.diagnostic(`a 837 levou ${Date.now() - inicio} ms com 2 mil conversas e 20 mil mensagens`);
     sql('passo', 'UPDATE wa_conversas SET excluida_em = now() WHERE id = 1');
     const com = copia('passo');
@@ -99,7 +100,7 @@ test('etapa 4 num PostgreSQL de verdade', { skip: !temFerramentas && 'ferramenta
     assert.throws(() => voltar('passo'), /ainda têm arquivo/);
     sql('passo', 'DELETE FROM wa_conversas_apagadas');
     voltar('passo'); igual(copia('passo'), antes);
-    comCodigo(API, 'passo', 'await migrar();');
+    comCodigo(API, 'passo', `await migrar(${JSON.stringify(ate837)});`);
   });
 
   // A: fica na lixeira. B: nunca excluída. C: na lixeira, e o contato volta a escrever

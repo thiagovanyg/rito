@@ -122,10 +122,10 @@ const peloNumero = (numeroId, { fone, texto = 'Olá', id = novoId(), nome = 'Con
 const fotografia = async (conta) => {
   const l = naConta(conta);
   const tabela = async (t, ordem = 'id') => (await l(`SELECT to_jsonb(x) - 'numero_id' AS j FROM ${t} x ORDER BY ${ordem}`)).map((x) => x.j);
-  // colunas da lixeira (837) nascem vazias: sem valor, não contam como mudança
+  // o limite de pessoais por QR (838) nasce com o padrão, igual para todos; as colunas da lixeira (837) nascem vazias: sem valor, não contam como mudança
   const semLixeira = (c) => Object.fromEntries(Object.entries(c).filter(([k, v]) => !(v === null && /^(excluida|exclusao)_/.test(k))));
   return { conversas: (await tabela('wa_conversas')).map(semLixeira), mensagens: await tabela('wa_mensagens'), midias: await tabela('wa_midias'), edicoes: await tabela('wa_mensagens_edicoes'),
-    chaves: await tabela('wa_mensagens_chaves', 'mensagem_id'), conexoes: await tabela('wa_conexoes', 'conta_id'), notas: await tabela('wa_notas_internas'), leads: await tabela('leads') };
+    chaves: await tabela('wa_mensagens_chaves', 'mensagem_id'), conexoes: (await tabela('wa_conexoes', 'conta_id')).map(({ max_pessoais_qr, ...c }) => c), notas: await tabela('wa_notas_internas'), leads: await tabela('leads') };
 };
 // antes da 835 todo número era de equipe (não havia a coluna "principal"): é a regra antiga, e ninguém tinha número pessoal
 const acesso = async ({ antes = false } = {}) => {
