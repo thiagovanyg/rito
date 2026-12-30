@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { Check, Copy, Plus, Shield, UserCheck, UserX, X } from 'lucide-react';
 import { cargosApi, equipeApi, ErroApi, type Cargo, type MembroEquipe } from '../lib/api';
 import { iniciais, tomAvatar } from '../lib/format';
+import { avisar, confirmar } from '../ui/perguntas';
 
 import { AvisoErro, Botao, Busca, Campo, Modal, Paginado, Blocos, Salvo, useSalvo } from '../ui/kit';
 export function PaginaEquipe({ alvoAcoes, alvoMeio }: { alvoAcoes?: HTMLElement | null; alvoMeio?: HTMLElement | null } = {}) {
@@ -78,9 +79,12 @@ export function PaginaEquipe({ alvoAcoes, alvoMeio }: { alvoAcoes?: HTMLElement 
   }
 
   async function alternarAtivo(m: MembroEquipe) {
+    if (m.ativo && !await confirmar({ titulo: `Desativar o acesso de ${m.nome}?`, texto: 'A pessoa não entra mais no Rito. Se ela usa um número pessoal de WhatsApp aqui, ele é desligado e as conversas dele vão para a lixeira dela, onde ninguém mais vê, e são apagadas em 30 dias. As que viraram cartão deixam o histórico no cartão. Se o acesso for reativado antes, ela mesma pode restaurar. O celular não é tocado.', botao: 'Desativar', cancelar: 'Cancelar' })) return;
     try {
-      await equipeApi.atualizar(m.id, { ativo: !m.ativo });
+      const r = await equipeApi.atualizar(m.id, { ativo: !m.ativo });
       await carregar();
+      const n = r.numero_pessoal?.com_historico;
+      if (n) await avisar({ titulo: 'Acesso desativado', texto: `${n === 1 ? 'Uma conversa' : `${n} conversas`} do número pessoal ${n === 1 ? 'tem' : 'têm'} cartão: o histórico está sendo guardado no cartão, em segundo plano, antes de ${n === 1 ? 'ela ir' : 'elas irem'} para a lixeira.` });
     } catch (err) {
       setErro(err instanceof ErroApi ? err.message : 'Erro ao atualizar acesso.');
     }

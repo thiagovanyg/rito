@@ -21,9 +21,10 @@ export function CartaoDaConversa({ conversaId, sessao, pessoas }: { conversaId: 
   const [criando, setCriando] = useState(false);
   const [escolha, setEscolha] = useState({ fluxo: 0, fase: 0 });
   const [erro, setErro] = useState('');
+  const [pessoal, setPessoal] = useState(false);
 
   const carregar = useCallback(async () => {
-    try { setCards((await crmApi.cardsDaConversa(conversaId)).cards); } catch { setCards([]); }
+    try { const r = await crmApi.cardsDaConversa(conversaId); setCards(r.cards); setPessoal(!!r.pessoal); } catch { setCards([]); }
   }, [conversaId]);
   useEffect(() => { setCards([]); void carregar(); }, [carregar]);
   useEffect(() => adiados.aoGravar(carregar), [carregar]);
@@ -60,6 +61,7 @@ export function CartaoDaConversa({ conversaId, sessao, pessoas }: { conversaId: 
           rodape={<><Botao onClick={() => setCriando(false)}>Cancelar</Botao><Botao escuro disabled={!escolha.fluxo} onClick={() => void criar()}>Criar cartão</Botao></>}>
           <div className="k-form">
             {erro && <div className="k-modal-erro" role="alert">{erro}</div>}
+            {pessoal && <p className="k-campo-dica">Esta conversa é do seu número pessoal. A equipe verá o cartão, não a conversa. Se um dia você excluir a conversa do Rito, o histórico dela é guardado no cartão, e quem vê este quadro poderá ler.</p>}
             <Campo rotulo="Quadro">
               <select value={escolha.fluxo} onChange={(e) => setEscolha({ fluxo: Number(e.target.value), fase: 0 })}>
                 {fluxos.map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}

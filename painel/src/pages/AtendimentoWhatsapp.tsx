@@ -37,6 +37,7 @@ import {
   Paperclip,
   Pencil,
   Square,
+  SquareCheck,
   Trash2,
   Phone,
 } from 'lucide-react';
@@ -48,12 +49,14 @@ import { EditarMensagem, MarcaEditada } from '../components/EdicaoWhatsapp';
 import { TextoWhatsapp } from '../components/TextoWhatsapp';
 import { ErroApi, cargoPode, numerosApi, type NumeroWhatsapp, type SessaoRito } from '../lib/api';
 import { NumerosWhatsapp } from '../components/NumerosWhatsapp';
+import { ConfirmarExclusao, LixeiraWhatsapp } from '../components/LixeiraWhatsapp';
 import { CartaoDaConversa } from '../components/fluxos/CartaoDaConversa';
 import { BotaoAssistente } from '../components/BotaoAssistente';
 import { FalhaAoCarregar, Modal, Blocos } from '../ui/kit';
 import { useAlturaLembrada } from '../lib/altura';
 import {
   atendimentoWhatsappApi,
+  lixeiraApi,
   type WaConexaoResumo,
   type WaConversaInbox,
   type WaMensagem,
@@ -193,7 +196,13 @@ export function PaginaAtendimentoWhatsapp({
   const [simConversaId, setSimConversaId] = useState<number | null>(null);
 
   // equipe no mesmo número (como na GPI): assinatura, puxar a conversa e respostas rápidas
-  const [eu, setEu] = useState<{ id: number; nome: string; dono: boolean } | null>(null);
+  const [eu, setEu] = useState<{ id: number; nome: string; dono: boolean; exclui?: boolean } | null>(null);
+  // excluir conversa: a janela de confirmação, a lixeira e a escolha de várias (null = não está escolhendo)
+  const [excluindo, setExcluindo] = useState<number[] | null>(null);
+  const [lixeiraAberta, setLixeiraAberta] = useState(false);
+  const [escolhidas, setEscolhidas] = useState<Set<number> | null>(null);
+  const podeExcluir = (c: WaConversaInbox) => !c.exclusao_pedida_em && (c.pessoal || !!eu?.exclui);
+  const temLixeira = !!eu?.dono || numeros.some((n) => n.funcao === 'pessoal' && n.meu);
   const [assinarEquipe, setAssinarEquipe] = useState(true);
   const [respostas, setRespostas] = useState<WaRespostaRapida[]>([]);
   const [respostasCarregadas, setRespostasCarregadas] = useState(false);
@@ -542,6 +551,7 @@ export function PaginaAtendimentoWhatsapp({
   // só a conversa escolhida: enquanto a nova não abre, a anterior não fica na tela (senão o texto escrito olhando para
   // uma pessoa iria para outra)
   const conv = detalhe && detalhe.conversa.id === selecionadaId ? detalhe.conversa : null;
+  const naLista = conv ? conversas.find((c) => c.id === conv.id) : undefined;
   const vendo = celular && selecionadaId !== null;
   // número pessoal: a API só entrega a conversa para a pessoa dele; a tela avisa que ninguém mais vê
   const pessoal = !!conv?.numero_id && numeros.find((n) => n.id === conv.numero_id)?.funcao === 'pessoal';
@@ -647,6 +657,12 @@ export function PaginaAtendimentoWhatsapp({
             <Phone className="w-3.5 h-3.5" />
             Números{numeros.length > 1 ? ` (${numeros.length})` : ''}
           </button>
+          {temLixeira && (
+            <button type="button" onClick={() => setLixeiraAberta(true)} className="k-botao k-botao-mini">
+              <Trash2 className="w-3.5 h-3.5" />
+              Lixeira
+            </button>
+          )}
           {conexao?.provedor === 'simulador' && (
             <button
               type="button"
@@ -768,6 +784,15 @@ export function PaginaAtendimentoWhatsapp({
                 className="k-input k-input-mini pl-9!"
               />
             </div>
+            {escolhidas ? (
+              <div className="flex flex-wrap items-center gap-2 text-[13px]">
+                <span className="mr-auto" role="status">{escolhidas.size === 1 ? '1 escolhida' : `${escolhidas.size} escolhidas`}</span>
+                <button type="button" className="k-botao k-botao-mini" onClick={() => setEscolhidas(null)}>Cancelar</button>
+                <button type="button" className="k-botao k-botao-escuro k-botao-mini" disabled={!escolhidas.size} onClick={() => setExcluindo([...escolhidas])}><Trash2 className="w-3.5 h-3.5" /> Excluir</button>
+              </div>
+            ) : filtradas.some(podeExcluir) && (
+              <button type="button" className="text-[13px] text-apoio hover:text-tinta hover:underline cursor-pointer" onClick={() => setEscolhidas(new Set())}>Escolher várias para excluir</button>
+            )}
           </div>
 
           <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-linha">
@@ -801,11 +826,18 @@ export function PaginaAtendimentoWhatsapp({
                   <button
                     key={c.id}
                     type="button"
-                    onClick={() => abrirConversa(c.id)}
+                    role={escolhidas ? 'checkbox' : undefined}
+                    aria-checked={escolhidas ? escolhidas.has(c.id) : undefined}
+                    disabled={!!escolhidas && !podeExcluir(c)}
+                    onClick={() => {
+                      if (!escolhidas) { abrirConversa(c.id); return; }
+                      const n = new Set(escolhidas); if (!n.delete(c.id) && n.size < 200) n.add(c.id); setEscolhidas(n);
+                    }}
                     className={`w-full text-left px-4 py-3.5 flex items-start gap-3 transition cursor-pointer ${
-                      sel ? 'bg-recuo-forte' : 'hover:bg-recuo'
-                    }`}
+                      (escolhidas ? escolhidas.has(c.id) : sel) ? 'bg-recuo-forte' : 'hover:bg-recuo'
+                    } disabled:opacity-50 disabled:cursor-default`}
                   >
+                    {escolhidas && (escolhidas.has(c.id) ? <SquareCheck className="w-4 h-4 mt-3 shrink-0" /> : <Square className="w-4 h-4 mt-3 shrink-0 text-apoio" />)}
                     <span className={`w-10 h-10 rounded-full text-[13px] font-semibold flex items-center justify-center shrink-0 ${tomAvatar(titulo)}`}>
                       {iniciais(titulo)}
                     </span>
@@ -839,6 +871,12 @@ export function PaginaAtendimentoWhatsapp({
                           <span className="inline-flex items-center gap-1 rounded-[var(--rito-canto-etiqueta)] bg-amarelo/10 text-amarelo px-2 py-0.5 text-[13px] font-semibold">
                             <Clock className="w-2.5 h-2.5" />
                             Sua vez · {textoEspera(c.aguardando_equipe_desde || c.ultima_entrada_em)}
+                          </span>
+                        )}
+                        {(c.exclusao_pedida_em || c.exclusao_aviso) && (
+                          <span className={`inline-flex items-center gap-1 rounded-[var(--rito-canto-etiqueta)] px-2 py-0.5 text-[13px] font-semibold ${c.exclusao_pedida_em ? 'bg-recuo text-apoio' : 'bg-amarelo/10 text-amarelo'}`}>
+                            <Trash2 className="w-2.5 h-2.5" />
+                            {c.exclusao_pedida_em ? 'Excluindo…' : 'Não foi excluída'}
                           </span>
                         )}
                         {c.ultima_falha && (
@@ -1044,8 +1082,20 @@ export function PaginaAtendimentoWhatsapp({
                       </>
                     )}
                   </button>
+                  {podeExcluir({ ...conv, exclusao_pedida_em: naLista?.exclusao_pedida_em }) && (
+                    <button type="button" onClick={() => setExcluindo([conv.id])} className="k-botao k-botao-mini" title="Tira a conversa do Rito. O celular não é tocado">
+                      <Trash2 className="w-3.5 h-3.5" /> Excluir conversa
+                    </button>
+                  )}
                 </div>
               </div>
+
+              {(naLista?.exclusao_pedida_em || naLista?.exclusao_aviso) && (
+                <div className={`px-5 py-2 max-md:px-3 border-b border-linha flex flex-wrap items-center justify-between gap-2 text-[13px] ${naLista.exclusao_pedida_em ? 'bg-recuo text-apoio' : 'bg-amarelo/10 text-amarelo'}`} role="status">
+                  <span>{naLista.exclusao_pedida_em ? 'Excluindo: o histórico está sendo guardado no cartão. A conversa sai da lista quando terminar.' : naLista.exclusao_aviso}</span>
+                  {!naLista.exclusao_pedida_em && podeExcluir(naLista) && <button type="button" className="k-botao k-botao-mini" onClick={() => void lixeiraApi.fecharAviso(conv.id).catch(() => null).then(carregarInbox)}>Entendi</button>}
+                </div>
+              )}
 
               {detalhe && detalhe.processos.length > 0 && (
                 <div className={`k-wa-resumo px-5 py-2 max-md:px-3 bg-recuo border-b border-linha flex flex-wrap items-center gap-2 text-[13px] ${acoesAbertas ? '' : 'max-md:hidden'}`}>
@@ -1361,6 +1411,17 @@ export function PaginaAtendimentoWhatsapp({
           )}
         </section>
       </div>
+
+      {excluindo && (
+        <ConfirmarExclusao ids={excluindo} onFechar={() => setExcluindo(null)}
+          onFeito={(texto) => {
+            const aberta = selecionadaId !== null && excluindo.includes(selecionadaId);
+            setExcluindo(null); setEscolhidas(null); setAviso(texto);
+            if (aberta) { if (vendo) fecharItem('conversa'); else setSelecionadaId(null); }
+            void carregarInbox();
+          }} />
+      )}
+      {lixeiraAberta && <LixeiraWhatsapp onFechar={() => setLixeiraAberta(false)} onMudou={() => void carregarInbox()} />}
 
       {avisosAberto && <AvisosClientes podeMudarModo={!!eu?.dono} onFechar={() => setAvisosAberto(false)} />}
 

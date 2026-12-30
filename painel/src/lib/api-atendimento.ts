@@ -1,3 +1,4 @@
+import type { ResultadoExclusao, ResumoExclusao } from './lixeira';
 import { api } from './api';
 
 export interface WaSetor {
@@ -52,6 +53,11 @@ export interface WaConversaInbox {
   /** a última mensagem é nossa e não saiu ('falhou') ou o WhatsApp não confirmou ('incerta') */
   ultima_falha?: 'falhou' | 'incerta' | null;
   notas_qtd?: number;
+  /** conversa do número pessoal de quem está vendo */
+  pessoal?: boolean;
+  /** exclusão pedida, esperando o histórico ser guardado no cartão; e o motivo, quando não deu certo */
+  exclusao_pedida_em?: string | null;
+  exclusao_aviso?: string | null;
 }
 
 export interface WaMensagem {
@@ -146,6 +152,25 @@ export interface DetalheContato {
   ve_processos: boolean;
 }
 
+export interface ConferenciaExclusao extends ResumoExclusao { pode_ignorar: boolean }
+export interface ConversaNaLixeira {
+  id: number; nome: string | null; numero: string | null; canal: string; numero_id: number | null; numero_nome: string | null; pessoal: boolean; cliente_nome: string | null;
+  excluida_em: string; excluida_por_nome: string | null; apagar_em: string; mensagens: number;
+}
+export interface ContatoIgnorado { id: number; nome: string | null; numero: string | null; numero_nome: string; pessoal: boolean; mensagens: number; ultima_em: string | null; criado_em: string }
+
+/** Excluir conversa: sai do Rito, nunca do celular (api/src/rotas-lixeira.js) */
+export const lixeiraApi = {
+  conferir: (ids: number[]) => api<ConferenciaExclusao>('/api/whatsapp/lixeira/conferir', { method: 'POST', body: { ids } }),
+  excluir: (ids: number[], ignorar: boolean) => api<ResultadoExclusao>('/api/whatsapp/lixeira', { method: 'POST', body: { ids, ...(ignorar ? { ignorar } : {}) } }),
+  listar: () => api<{ conversas: ConversaNaLixeira[]; dias: number }>('/api/whatsapp/lixeira'),
+  restaurar: (id: number) => api<{ ok: boolean }>(`/api/whatsapp/lixeira/${id}/restaurar`, { method: 'POST', body: {} }),
+  apagarAgora: (id: number) => api<{ ok: boolean }>(`/api/whatsapp/lixeira/${id}`, { method: 'DELETE' }),
+  fecharAviso: (id: number) => api<{ ok: boolean }>(`/api/whatsapp/lixeira/${id}/aviso`, { method: 'DELETE' }),
+  ignorados: () => api<{ ignorados: ContatoIgnorado[] }>('/api/whatsapp/ignorados'),
+  desfazerIgnorado: (id: number) => api<{ ok: boolean }>(`/api/whatsapp/ignorados/${id}`, { method: 'DELETE' }),
+};
+
 export const atendimentoWhatsappApi = {
   contato: (conversaId: number) => api<DetalheContato>(`/api/whatsapp/inbox/${conversaId}/contato`),
   /** liga processos achados por correlação ao cliente (POST /api/clientes/:id/processos) */
@@ -176,7 +201,7 @@ export const atendimentoWhatsappApi = {
       conexao: WaConexaoResumo;
       ia_ligada: boolean;
       assinar_equipe: boolean;
-      eu: { id: number; nome: string; dono: boolean };
+      eu: { id: number; nome: string; dono: boolean; exclui?: boolean };
     }>('/api/whatsapp/inbox'),
   detalhe: (id: number) =>
     api<{

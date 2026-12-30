@@ -27,7 +27,7 @@ export const crmApi = {
   simularContrato: (card: number, acao: 'assinar' | 'recusar') => api<unknown>(`/api/cards/${card}/contrato/simular`, { method: 'POST', body: { acao } }),
   conversaDoCard: (card: number) => api<{ conversa: { id: number; nome: string | null; numero: string | null; numero_wa: { nome: string; funcao: string } | null } | null; mensagens: MensagemCard[] }>(`/api/cards/${card}/conversa`),
   enviarNoCard: (card: number, texto: string) => api<{ mensagem: MensagemCard }>(`/api/cards/${card}/conversa/mensagens`, { method: 'POST', body: { texto } }),
-  cardsDaConversa: (conversa: number) => api<{ cards: CardDaConversa[] }>(`/api/whatsapp/inbox/${conversa}/card`),
+  cardsDaConversa: (conversa: number) => api<{ cards: CardDaConversa[]; pessoal?: boolean }>(`/api/whatsapp/inbox/${conversa}/card`),
   criarCardDaConversa: (conversa: number, d: { fluxo_id?: number; fase_id?: number }) => api<{ card_id: number; criado: boolean }>(`/api/whatsapp/inbox/${conversa}/card`, { method: 'POST', body: d }),
 };
 

@@ -886,7 +886,7 @@ export const equipeApi = {
       ativo?: boolean;
       ver_tarefas_equipe?: boolean;
     },
-  ) => api<{ usuario: MembroEquipe }>(`/api/equipe/${id}`, { method: 'PATCH', body: dados }),
+  ) => api<{ usuario: MembroEquipe; numero_pessoal?: { com_historico: number } }>(`/api/equipe/${id}`, { method: 'PATCH', body: dados }),
 };
 
 export const honorariosApi = {
