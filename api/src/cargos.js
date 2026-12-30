@@ -155,6 +155,8 @@ const REGRAS = [
   [/^\/api\/(ajustes|identidade|conexoes|integracoes|webhooks|tokens|meta|crm|zapsign|ativacao)(\/|$)/, 'configuracoes'],
 ];
 // POST que só lê (perguntar aos autos, consultar a lei) e POST que é edição (puxar/soltar conversa, concluir)
+// excluir conversa: a própria rota decide (src/rotas-lixeira.js), porque no número pessoal vale para a pessoa dele com qualquer cargo
+const LIXEIRA_WA = /^\/api\/whatsapp\/(lixeira|ignorados)(\/|$)/;
 const POST_DE_LEITURA = [/^\/api\/bases\/(importar-infinitum\/previa|oab\/buscar)$/, /^\/api\/whatsapp\/assistente\/simular$/, /^\/api\/processos\/\d+\/(perguntar|autos\/perguntar|sincronizar|mni)$/, /^\/api\/legislacao\//, /^\/api\/consultas$/];
 const POST_DE_EDICAO = [/^\/api\/whatsapp\/inbox\/\d+\/(puxar|soltar)$/, /^\/api\/cards\/\d+\/(mover|enviar|arquivar|desarquivar|conferir-prazo|desfazer-cumprir)$/, /\/concluir$/, /\/reabrir$/, /\/desfazer-reabertura$/, /\/(ler|lida|vista|vistas|cumprir|adiar)$/,
   /^\/api\/honorarios\/\d+\/(parcelas|encerrar)$/,
@@ -178,7 +180,7 @@ export function moduloDaRota(caminho, metodo) {
 }
 
 export function acaoDoMetodo(caminho, metodo) {
-  if (metodo === 'GET' || metodo === 'HEAD') return 'ver';
+  if (metodo === 'GET' || metodo === 'HEAD' || LIXEIRA_WA.test(caminho)) return 'ver';
   // apagar a própria mensagem do chat ou a própria despesa (a rota confere que é de quem pede): conta como escrever, não como apagar
   if (metodo === 'DELETE') return DELETE_DA_PROPRIA_AUTORIA.some((re) => re.test(caminho)) ? 'criar' : 'apagar';
   if (metodo === 'PATCH' && DESPESA.test(caminho)) return 'criar';

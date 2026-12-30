@@ -379,7 +379,21 @@ export async function rotasConta(req, caminho, corpo, u) {
       await query('DELETE FROM sessoes WHERE usuario_id = $1', [alvo.id]);
       await query('UPDATE tokens_api SET revogado_em = now() WHERE usuario_id = $1 AND revogado_em IS NULL', [alvo.id]);
     }
-    return [200, { usuario: { ...novo, papel_rotulo: PAPEIS[novo.papel].rotulo } }];
+    // número pessoal (src/wa-lixeira.js): saiu, as conversas vão para a lixeira dela por 30 dias; voltou, ela mesma restaura.
+    // Uma falha aqui não segura a saída: a rotina do servidor faz de novo.
+    let numeroPessoal = null;
+    if (ativo !== alvo.ativo) {
+      const lixeira = await import('./wa-lixeira.js');
+      try {
+        if (ativo) await lixeira.pessoaVoltou(alvo.id);
+        else {
+          const r = await lixeira.recolherDeQuemSaiu(alvo.id);
+          if (r.com_historico) lixeira.despertarLixeira(u.conta_id);
+          if (r.conversas || r.com_historico) numeroPessoal = { com_historico: r.com_historico };
+        }
+      } catch (e) { console.error('WhatsApp (saída da pessoa):', e.message); }
+    }
+    return [200, { usuario: { ...novo, papel_rotulo: PAPEIS[novo.papel].rotulo }, ...(numeroPessoal ? { numero_pessoal: numeroPessoal } : {}) }];
   }
   // processos que uma pessoa da equipe vê no modo "selecionados" (o responsável marca)
   if ((r = caminho.match(/^\/api\/equipe\/(\d+)\/processos$/))) {

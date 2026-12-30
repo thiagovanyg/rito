@@ -640,6 +640,7 @@ async function enviarDaFilaTravado(id, { usuario = null, automatico = false, aju
   let item = await linha('SELECT * FROM drive_fila WHERE id = $1', [id]);
   if (!item) falha(404, 'Documento não encontrado na fila.');
   if (item.situacao === 'enviado') return item;
+  if (item.conversa_id && await linha('SELECT 1 FROM wa_conversas WHERE id = $1 AND excluida_em IS NOT NULL', [item.conversa_id])) falha(409, 'A conversa deste documento foi excluída.');
   if (item.situacao === 'descartado') {
     // só uma pessoa, pelo botão, pode trazer de volta um documento que foi descartado; a automação nunca
     if (!reativar || !usuario) falha(409, 'Este documento foi descartado.');

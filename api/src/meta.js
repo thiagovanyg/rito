@@ -15,7 +15,7 @@
 // cabeçalho, nunca na URL. O webhook tem token próprio por escritório na URL, a verificação pede o verify token e o
 // POST precisa da assinatura X-Hub-Signature-256 com o App Secret.
 import crypto from 'node:crypto';
-import { banco, comConta, linha, linhas, query } from './db.js';
+import { banco, comConta, comLixeira, linha, linhas, query } from './db.js';
 import { falha } from './http.js';
 import { exigirDono, exigirJuridico } from './auth.js';
 import { cifrar, decifrar, CONTEXTO, podeGuardarSegredos } from './segredos.js';
@@ -142,11 +142,12 @@ async function avisarLeadNoWhatsapp(contaId, lead) {
   const { jidDoTelefone, status } = await import('./whatsapp.js');
   const { responder } = await import('./atendimento.js');
   const { garantirPrincipal } = await import('./wa-principal.js');
+  const { voltarParaEscrever } = await import('./wa-lixeira.js');
   const jid = jidDoTelefone(lead.telefone);
   if (!jid || !(await status(contaId)).conectado) return;
-  const conv = await linha(`INSERT INTO wa_conversas (jid, numero, nome, lead_id, numero_id) VALUES ($1, $2, $3, $4, $5)
+  const conv = await comLixeira(async () => voltarParaEscrever(await linha(`INSERT INTO wa_conversas (jid, numero, nome, lead_id, numero_id) VALUES ($1, $2, $3, $4, $5)
     ON CONFLICT (conta_id, jid, numero_id) DO UPDATE SET lead_id = COALESCE(wa_conversas.lead_id, EXCLUDED.lead_id), nome = COALESCE(wa_conversas.nome, EXCLUDED.nome)
-    RETURNING *`, [jid, jid.split('@')[0], lead.nome, lead.id, await garantirPrincipal()]);
+    RETURNING *`, [jid, jid.split('@')[0], lead.nome, lead.id, await garantirPrincipal()])));
   await query('UPDATE leads SET wa_contato_id = $2 WHERE id = $1', [lead.id, conv.id]);
   const escritorio = (await linha('SELECT nome FROM contas WHERE id = conta_atual()'))?.nome || 'escritório';
   const primeiro = String(lead.nome || '').trim().split(/\s+/)[0];

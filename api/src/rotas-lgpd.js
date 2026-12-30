@@ -1,7 +1,7 @@
 // LGPD (Issue #30): exportar dados completos de um cliente e anonimizar/excluir a pedido, com auditoria.
 // Em escritórios de advocacia há dever legal de guarda de autos e registros fiscais, então a exclusão
 // anonimiza os dados pessoais de identificação/contato e desativa o cadastro, preservando a integridade processual.
-import { comoRotina, linha, linhas, query, transacao } from './db.js';
+import { comLixeira, comoRotina, linha, linhas, query, transacao } from './db.js';
 import { booleano, falha } from './http.js';
 import { exigirDono } from './auth.js';
 import { registrarAuditoria } from './auditoria.js';
@@ -113,7 +113,8 @@ export async function rotasLgpd(req, caminho, corpo, u) {
     const antes = await linha('SELECT id, nome, tipo_pessoa, cpf_cnpj, telefone, email, endereco, ativo FROM clientes WHERE id = $1', [id]);
     if (!antes) falha(404, 'Cliente não encontrado.');
     const novoNome = `Titular anonimizado #${id}`;
-    const { depois, resumo, midias } = await transacao(async () => {
+    // comLixeira: a conversa excluída que ainda não saiu de vez também é do titular
+    const { depois, resumo, midias } = await comLixeira(() => transacao(async () => {
       const cli = await linha(
         `UPDATE clientes
          SET nome = $2, cpf_cnpj = NULL, telefone = NULL, email = NULL, endereco = NULL,
@@ -165,6 +166,8 @@ export async function rotasLgpd(req, caminho, corpo, u) {
         // fotos, áudios e documentos trocados na conversa: as linhas saem aqui; os arquivos, depois do commit
         midiasApagadas = (await linhas('DELETE FROM wa_midias WHERE conversa_id = ANY($1::int[]) RETURNING caminho', [convIds])).map((x) => x.caminho);
       }
+      // códigos das conversas dele já apagadas
+      await comoRotina(() => query('DELETE FROM wa_conversas_apagadas WHERE lead_id IN (SELECT id FROM leads WHERE cliente_id = $1 OR nome = $2)', [id, novoNome]));
       const termosUpd = await query(
         `UPDATE termos_monitorados SET termo = '[anonimizado LGPD #' || id || ']', ativo = false WHERE cliente_id = $1`,
         [id],
@@ -207,7 +210,7 @@ export async function rotasLgpd(req, caminho, corpo, u) {
           cartoes: cartoesIds.length,
         },
       };
-    });
+    }));
     // arquivo da mídia é por conteúdo (sha256): só apaga do disco se nenhuma outra conversa do escritório usa o mesmo
     for (const c of new Set(midias)) {
       if (await comoRotina(() => linha('SELECT 1 FROM wa_midias WHERE caminho = $1 LIMIT 1', [c]))) continue; // inclusive as que quem pede não vê

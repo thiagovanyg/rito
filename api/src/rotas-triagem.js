@@ -1,6 +1,7 @@
 // Tela do assistente de atendimento (src/triagem.js): configuração (só o dono muda), funil dos novos contatos e
 // conversa de teste, que usa o mesmo motor e a mesma IA, mas não grava nada nem envia mensagem.
 // Cargos (src/cargos.js): /api/whatsapp/assistente é do módulo WhatsApp; mover lead no funil é de Clientes e contatos.
+import { conversaVisivel } from './leads-visiveis.js';
 import { linha, linhas, query } from './db.js';
 import { falha } from './http.js';
 import { exigirDono } from './auth.js';
@@ -33,8 +34,8 @@ export async function rotasTriagem(req, caminho, corpo, u) {
       ia: { provedor: ia.provedor, nome: PROVEDORES[ia.provedor]?.nome || ia.provedor, nuvem: !!PROVEDORES[ia.provedor]?.nuvem, aceite_nuvem: !!ia.aceite_nuvem },
       equipe: await linhas(`SELECT id, nome FROM usuarios WHERE ativo AND papel IN ('dono', 'advogado') ORDER BY nome`),
       contagem, metricas, temperaturas,
-      leads: await linhas(`SELECT l.id, l.nome, l.telefone, l.origem, l.funil, l.area, l.urgente, l.resumo, l.criado_em, l.ultima_entrada_em,
-          l.temperatura, l.temperatura_motivos, l.documentos_recebidos, l.wa_contato_id AS conversa_id,
+      leads: await linhas(`SELECT l.id, l.nome, l.telefone, l.origem, l.funil, l.area, l.urgente, CASE WHEN ${conversaVisivel('l')} THEN l.resumo END AS resumo, l.criado_em, l.ultima_entrada_em,
+          l.temperatura, l.temperatura_motivos, l.documentos_recebidos, CASE WHEN ${conversaVisivel('l')} THEN l.wa_contato_id END AS conversa_id,
           r.nome AS responsavel_nome, c.inicio AS reuniao_em, c.id AS compromisso_id
         FROM leads l LEFT JOIN usuarios r ON r.id = l.responsavel_id
         LEFT JOIN LATERAL (SELECT id, inicio FROM compromissos WHERE lead_id = l.id AND situacao <> 'cancelado' ORDER BY inicio DESC LIMIT 1) c ON true

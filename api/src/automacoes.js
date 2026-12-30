@@ -198,7 +198,7 @@ export async function lerCard(id, { travar = false } = {}) {
     FROM cards c JOIN fluxos f ON f.id = c.fluxo_id JOIN fluxo_fases fa ON fa.id = c.fase_id
     LEFT JOIN usuarios r ON r.id = c.responsavel_id LEFT JOIN clientes cl ON cl.id = c.cliente_id
     -- conversa de número pessoal: a automação sabe só o que está no próprio cartão
-    LEFT JOIN wa_conversas cv ON cv.id = c.conversa_id AND ${naoPessoal('cv')}
+    LEFT JOIN wa_conversas cv ON cv.id = c.conversa_id AND cv.excluida_em IS NULL AND ${naoPessoal('cv')}
     WHERE c.id = $1${travar ? ' FOR UPDATE OF c' : ''}`, [id]);
 }
 
@@ -208,7 +208,7 @@ export async function ambiente(evento, card) {
   const extra = {};
   if (evento?.mensagem_id) {
     Object.assign(extra, await linha(`SELECT m.texto, cv.nome AS contato_nome, cv.numero AS contato_telefone, cv.cliente_id, cv.lead_id, cl.nome AS cliente_nome
-      FROM wa_mensagens m JOIN wa_conversas cv ON cv.id = m.conversa_id LEFT JOIN clientes cl ON cl.id = cv.cliente_id WHERE m.id = $1`, [evento.mensagem_id]));
+      FROM wa_mensagens m JOIN wa_conversas cv ON cv.id = m.conversa_id LEFT JOIN clientes cl ON cl.id = cv.cliente_id WHERE m.id = $1 AND cv.excluida_em IS NULL`, [evento.mensagem_id]));
     extra.conversa_id = evento.conversa_id;
   }
   if (evento?.intimacao_id) {
@@ -574,7 +574,7 @@ const PASSOS = {
     return { texto: `Esperando ${a.quantidade} ${rotulo}.`, esperarSegundos: (a.quantidade * UNIDADES[a.unidade]) / 1000 };
   },
 
-  // só pelos números liberados e só para quem já escreveu para aquele número
+  // só pelos números liberados e só para quem já escreveu para aquele número (conversa na lixeira não conta)
   async whatsapp(a, amb, au, contaId, { e, i }) {
     if (e.evento.recuperada) return { texto: 'Não enviou: a mensagem do contato chegou com o Rito fora do ar, e uma resposta automática sairia atrasada. A conversa está na fila da equipe.' };
     const numero = await linha('SELECT id, nome, principal, provedor, ativo, envia_automacao, funcao, limite_hora, max_textos_iguais FROM wa_numeros WHERE id = $1', [a.numero_id]);
@@ -587,15 +587,15 @@ const PASSOS = {
       const tel = amb.card?.valores?.[a.telefone_campo];
       if (!tel) falha(409, 'O cartão não tem telefone no campo escolhido.');
       const chave = chaveTelefone(tel);
-      conversa = (await linhas(`SELECT * FROM wa_conversas WHERE numero_id = $1 AND canal = 'whatsapp' AND numero IS NOT NULL
+      conversa = (await linhas(`SELECT * FROM wa_conversas WHERE numero_id = $1 AND canal = 'whatsapp' AND excluida_em IS NULL AND numero IS NOT NULL
         AND right(numero, 8) = right($2, 8) ORDER BY ultima_entrada_em DESC NULLS LAST`, [numero.id, String(tel)]))
         .find((c) => chaveTelefone(c.numero) === chave);
     } else {
       const id = amb.card?.conversa_id || amb.extra.conversa_id;
-      conversa = id ? await linha(`SELECT * FROM wa_conversas WHERE id = $1 AND numero_id = $2 AND canal = 'whatsapp'`, [id, numero.id]) : null;
+      conversa = id ? await linha(`SELECT * FROM wa_conversas WHERE id = $1 AND numero_id = $2 AND canal = 'whatsapp' AND excluida_em IS NULL`, [id, numero.id]) : null;
       // a conversa do cartão é de outro número: a do mesmo cliente (ou lead) neste
       if (!conversa && (amb.card?.cliente_id || amb.card?.lead_id)) {
-        conversa = await linha(`SELECT * FROM wa_conversas WHERE (cliente_id = $1 OR lead_id = $3) AND numero_id = $2 AND canal = 'whatsapp' ORDER BY ultima_entrada_em DESC NULLS LAST LIMIT 1`,
+        conversa = await linha(`SELECT * FROM wa_conversas WHERE (cliente_id = $1 OR lead_id = $3) AND numero_id = $2 AND canal = 'whatsapp' AND excluida_em IS NULL ORDER BY ultima_entrada_em DESC NULLS LAST LIMIT 1`,
           [amb.card.cliente_id, numero.id, amb.card.lead_id]);
       }
     }

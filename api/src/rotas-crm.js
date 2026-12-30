@@ -199,12 +199,12 @@ export async function rotasCrm(req, caminho, corpo, u) {
 
   // ---------- "Criar cartão" / "Ver cartão" na conversa ----------
   if ((r = caminho.match(/^\/api\/whatsapp\/inbox\/(\d+)\/card$/)) && m === 'GET') {
-    const conv = await linha('SELECT id, lead_id FROM wa_conversas WHERE id = $1', [Number(r[1])]);
+    const conv = await linha('SELECT id, lead_id, numero_id FROM wa_conversas WHERE id = $1', [Number(r[1])]);
     if (!conv) falha(404, 'Conversa não encontrada.');
     const cards = await linhas(`SELECT c.id, c.titulo, c.fluxo_id, f.nome AS fluxo_nome, fa.nome AS fase_nome, f.config AS fluxo_config
       FROM cards c JOIN fluxos f ON f.id = c.fluxo_id JOIN fluxo_fases fa ON fa.id = c.fase_id
       WHERE NOT c.arquivado AND (c.conversa_id = $1 OR ($2::int IS NOT NULL AND c.lead_id = $2)) ORDER BY c.id DESC LIMIT 5`, [conv.id, conv.lead_id]);
-    return [200, { cards: cards.filter((c) => podeVerFluxo(u, c.fluxo_config)).map(({ fluxo_config: _c, ...c }) => c) }];
+    return [200, { cards: cards.filter((c) => podeVerFluxo(u, c.fluxo_config)).map(({ fluxo_config: _c, ...c }) => c), pessoal: !!(await numeroPessoal(conv.numero_id)) }];
   }
   if ((r = caminho.match(/^\/api\/whatsapp\/inbox\/(\d+)\/card$/)) && m === 'POST') {
     const conv = await linha('SELECT * FROM wa_conversas WHERE id = $1', [Number(r[1])]);

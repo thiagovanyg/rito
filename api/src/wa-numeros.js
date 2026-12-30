@@ -12,7 +12,7 @@
 // Cada conversa é de um número só (o mesmo contato em dois números são duas conversas), e a resposta sai por ele. Número não é
 // apagado: é desativado, e as conversas dele continuam dele.
 import crypto from 'node:crypto';
-import { banco, comConta, linha, linhas, query, transacao } from './db.js';
+import { banco, comConta, comLixeira, linha, linhas, query, transacao } from './db.js';
 import { falha, texto, inteiro, opcao, booleano } from './http.js';
 import { exigirDono } from './auth.js';
 import { cifrar, podeGuardarSegredos } from './segredos.js';
@@ -134,7 +134,7 @@ async function conferirPessoal(corpo, funcao, atual, u) {
   if (atual && atual.funcao === 'pessoal' && funcao !== 'pessoal') falha(409, 'Número pessoal não muda de função: as conversas dele apareceriam para a equipe. Desative este e cadastre outro.');
   if (funcao !== 'pessoal') return;
   if (corpo.usuario_id !== undefined && corpo.usuario_id !== null && Number(corpo.usuario_id) !== u.id) falha(403, 'O número pessoal é cadastrado pela própria pessoa, no acesso dela.');
-  if (atual && atual.funcao !== 'pessoal' && await linha('SELECT 1 FROM wa_conversas WHERE numero_id = $1 LIMIT 1', [atual.id])) {
+  if (atual && atual.funcao !== 'pessoal' && await comLixeira(() => linha('SELECT 1 FROM wa_conversas WHERE numero_id = $1 LIMIT 1', [atual.id]))) { // conta também as da lixeira
     falha(409, 'Este número já tem conversas da equipe e não pode virar pessoal: elas sumiriam para todos. Cadastre o pessoal como outro número.');
   }
 }

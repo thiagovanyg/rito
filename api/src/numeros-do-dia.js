@@ -1,6 +1,7 @@
 // Os números da Home (E14c, passo 4), contados no servidor e só do que a pessoa pode ver. "Hoje" é o dia do escritório.
 // Cada número que o cargo não alcança vem como null: a tela não mostra, em vez de mostrar zero.
 //   GET /api/afazeres/numeros
+import { conversaVisivel } from './leads-visiveis.js';
 import { linha, linhas } from './db.js';
 import { ehJuridico } from './auth.js';
 import { comCargo, conversaNoAlcance, pode } from './cargos.js';
@@ -88,7 +89,7 @@ export async function numerosDoDia(u, { equipe = null } = {}) {
         ? await um('SELECT count(*)::int AS n FROM intimacoes WHERE lida_em IS NULL AND principal_id IS NULL AND card_id IS NULL') : null,
       andamentos: juridico && ve('processos') ? await um(`SELECT count(*)::int AS n FROM movimentacoes m JOIN processos p ON p.id = m.processo_id
         WHERE m.vista_em IS NULL AND p.arquivado_em IS NULL`) : null,
-      contatos: ve('clientes') ? await um("SELECT count(*)::int AS n FROM leads WHERE situacao = 'novo'") : null,
+      contatos: ve('clientes') ? await um(`SELECT count(*)::int AS n FROM leads l WHERE situacao = 'novo' AND ${conversaVisivel('l')}`) : null,
     },
   };
 }

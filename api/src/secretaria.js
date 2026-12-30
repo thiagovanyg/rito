@@ -191,6 +191,7 @@ export async function textoDoLembrete(c, cfg) {
 const SELECT_COMP = `SELECT c.*, cl.nome AS cliente_nome, cl.telefone, cl.whatsapp_autorizado, cl.ativo AS cliente_ativo
   FROM compromissos c JOIN clientes cl ON cl.id = c.cliente_id`;
 
+export const LEMBRETE_EXCLUIDO = 'Conversa excluída.'; // motivo gravado no lembrete quando a conversa vai para a lixeira
 // coloca na fila os lembretes que chegaram na hora (dentro da conta)
 export async function enfileirarLembretes({ agora = new Date() } = {}) {
   const cfg = await lerConfig();
@@ -198,8 +199,9 @@ export async function enfileirarLembretes({ agora = new Date() } = {}) {
     WHERE c.situacao = 'agendado' AND cl.ativo AND cl.whatsapp_autorizado AND c.inicio > $1
       AND ((c.tipo IN ('audiencia', 'pericia') AND $4 AND c.inicio <= $1::timestamptz + make_interval(hours => $3))
         OR (c.tipo IN ('atendimento', 'outro') AND $5 AND c.inicio <= $1::timestamptz + make_interval(hours => $2)))
-      AND NOT EXISTS (SELECT 1 FROM wa_fila f WHERE f.compromisso_id = c.id AND f.tipo IN ('confirmacao', 'instrucoes') AND f.situacao <> 'cancelada')`,
-  [agora.toISOString(), cfg.confirmar_atendimento.horas, cfg.instrucoes_audiencia.horas, cfg.instrucoes_audiencia.ativo, cfg.confirmar_atendimento.ativo]);
+      AND NOT EXISTS (SELECT 1 FROM wa_fila f WHERE f.compromisso_id = c.id AND f.tipo IN ('confirmacao', 'instrucoes')
+        AND (f.situacao <> 'cancelada' OR f.erro = $6))`, // cancelado porque a conversa foi excluída: não volta sozinho (src/wa-lixeira.js)
+  [agora.toISOString(), cfg.confirmar_atendimento.horas, cfg.instrucoes_audiencia.horas, cfg.instrucoes_audiencia.ativo, cfg.confirmar_atendimento.ativo, LEMBRETE_EXCLUIDO]);
   let n = 0;
   for (const c of devidos) if (await enfileirar(c, cfg)) n++;
   return n;

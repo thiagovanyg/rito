@@ -14,6 +14,7 @@ import { garantirPrincipal } from './wa-principal.js';
 import { prepararMidia, caminhoArquivo } from './wa-midia.js';
 import { registrarAuditoria } from './auditoria.js';
 import { numeroPessoal } from './wa-pessoal.js';
+import { excluiDoEscritorio } from './rotas-lixeira.js';
 import { situacaoDaTranscricao, salvarConfigTranscricao, repetirTranscricao } from './wa-transcricao.js';
 
 const RESPOSTAS_PADRAO = [
@@ -147,7 +148,8 @@ export async function rotasAtendimentoWhatsapp(req, caminho, corpo, u) {
           c.ia_pausada, c.com_assistente, c.aguardando_equipe_desde, c.ultima_entrada_em, c.ultima_saida_em,
           c.status, c.resolvida_em, c.setor_id, s.nome AS setor_nome, s.cor AS setor_cor,
           c.responsavel_id, resp.nome AS responsavel_nome, c.nao_lidas,
-          c.numero_id, num.nome AS numero_nome, num.cor AS numero_cor,
+          c.numero_id, num.nome AS numero_nome, num.cor AS numero_cor, coalesce(num.funcao = 'pessoal', false) AS pessoal,
+          c.exclusao_pedida_em, c.exclusao_aviso,
           ult.texto AS ultima_mensagem, ult.autor AS ultimo_autor, ult.direcao AS ultima_direcao, ult.resumo_processo AS ultimo_resumo, ult.erro AS ultimo_erro,
           valeu.direcao AS ultima_direcao_valida,
           (SELECT count(*)::int FROM wa_notas_internas n WHERE n.conversa_id = c.id) AS notas_qtd
@@ -191,7 +193,7 @@ export async function rotasAtendimentoWhatsapp(req, caminho, corpo, u) {
       conexao,
       ia_ligada: cfg?.ia_ligada !== false,
       assinar_equipe: cfg?.assinar_equipe !== false,
-      eu: { id: u.id, nome: u.nome, dono: u.papel === 'dono' },
+      eu: { id: u.id, nome: u.nome, dono: u.papel === 'dono', exclui: excluiDoEscritorio(u) },
     }];
   }
 
@@ -199,7 +201,7 @@ export async function rotasAtendimentoWhatsapp(req, caminho, corpo, u) {
     const id = Number(r[1]);
     const c = await linha(
       `SELECT c.*, cl.nome AS cliente_nome, cl.whatsapp_autorizado, cl.email AS cliente_email, cl.telefone AS cliente_telefone,
-          s.nome AS setor_nome, s.cor AS setor_cor, resp.nome AS responsavel_nome, num.nome AS numero_nome, num.cor AS numero_cor
+          s.nome AS setor_nome, s.cor AS setor_cor, resp.nome AS responsavel_nome, num.nome AS numero_nome, num.cor AS numero_cor, coalesce(num.funcao = 'pessoal', false) AS pessoal
        FROM wa_conversas c
        LEFT JOIN wa_numeros num ON num.id = c.numero_id
        LEFT JOIN clientes cl ON cl.id = c.cliente_id

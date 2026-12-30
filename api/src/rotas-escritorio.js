@@ -1,5 +1,6 @@
 // Rotas do dia a dia do escritório: clientes, prazos, tarefas, leads e documentos pendentes.
 // Toda rota roda dentro da conta do escritório (RLS). Prazos são conteúdo jurídico: a secretaria não mexe neles.
+import { conversaVisivel } from './leads-visiveis.js';
 import { linha, linhas, query, transacao, comConta, banco } from './db.js';
 import { contendo, semAcentoSql } from './busca.js';
 import { podeVerFluxo } from './fluxos.js';
@@ -392,8 +393,9 @@ export async function rotasEscritorio(req, caminho, corpo, u, params) {
   if (caminho === '/api/leads' && m === 'GET') {
     const situacao = opcao(params.get('situacao'), ['novo', 'em_atendimento', 'virou_cliente', 'arquivado', 'abertos', 'todos'], { campo: 'situação', padrao: 'abertos' });
     const where = situacao === 'todos' ? 'TRUE' : situacao === 'abertos' ? `l.situacao IN ('novo', 'em_atendimento')` : 'l.situacao = $1';
-    return [200, { leads: await linhas(`SELECT l.*, r.nome AS responsavel_nome FROM leads l LEFT JOIN usuarios r ON r.id = l.responsavel_id
-      WHERE ${where} ORDER BY l.ultima_entrada_em DESC LIMIT 500`, where.includes('$1') ? [situacao] : []) }];
+    const leads = await linhas(`SELECT l.*, r.nome AS responsavel_nome, ${conversaVisivel('l')} AS conversa_visivel FROM leads l LEFT JOIN usuarios r ON r.id = l.responsavel_id
+      WHERE ${where} ORDER BY l.ultima_entrada_em DESC LIMIT 500`, where.includes('$1') ? [situacao] : []);
+    return [200, { leads: leads.map(({ conversa_visivel: visivel, ...l }) => (visivel ? l : { ...l, mensagem: null, resumo: null, wa_contato_id: null })) }];
   }
   if (caminho === '/api/leads' && m === 'POST') {
     const l = {

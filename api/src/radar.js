@@ -5,6 +5,7 @@
 //                todos = o escritório inteiro (dono e advogado)
 // Secretaria: vê prazos e movimentações SEM o conteúdo (só que existem, de qual processo e cliente), as tarefas dela
 // e as sem responsável, e todos os leads e documentos (é o trabalho dela).
+import { conversaVisivel } from './leads-visiveis.js';
 import { filtrarRadar } from './cargos.js';
 import { linhas } from './db.js';
 import { falha, inteiro } from './http.js';
@@ -209,7 +210,7 @@ export async function montarRadar(u, { de = 'eu', dias = 7, tipos = TIPOS, agora
     const rs = await linhas(`SELECT l.id, l.nome, l.telefone, l.origem, l.mensagem, l.ultima_entrada_em, l.responsavel_id, r.nome AS responsavel_nome
       FROM leads l LEFT JOIN usuarios r ON r.id = l.responsavel_id
       WHERE l.situacao IN ('novo', 'em_atendimento') AND (l.ultima_resposta_em IS NULL OR l.ultima_resposta_em < l.ultima_entrada_em)
-        AND ($1::int IS NOT NULL) ${filtro}
+        AND ${conversaVisivel('l')} AND ($1::int IS NOT NULL) ${filtro}
       ORDER BY l.ultima_entrada_em LIMIT ${limite}`, [u.id]);
     for (const l of rs) {
       itens.push({ id: `lead:${l.id}`, tipo: 'lead', titulo: l.nome || l.telefone || 'Contato sem nome', origem: l.origem,
