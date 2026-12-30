@@ -136,6 +136,9 @@ cliente, processo, responsavel, acoes }`. O front **não** reordena. A regra est
 | `GET /api/whatsapp/numeros` | os números do escritório; o primeiro é a "Organização" (`principal: true`), o número principal |
 | `POST /api/whatsapp/numeros` · `PATCH /api/whatsapp/numeros/:id` · `POST .../:id/conectar` | cadastra, altera e conecta os outros números. Na Organização mudam só nome, cor, função (nunca pessoal) e limites. Com `funcao: "pessoal"`, o número fica no nome de quem cadastra (`pessoa`, `meu`), sem equipe, e não muda mais de função nem de pessoa; só essa pessoa altera e conecta |
 | `DELETE /api/whatsapp/numeros/:id` | **desativa** o número (as conversas ficam; `PATCH { ativo: true }` religa). A Organização é recusada (409). No número pessoal de outra pessoa, é a única coisa que quem cadastra números pode fazer |
+| `POST /api/whatsapp/numeros/:id/conectar` no pessoal por QR | devolve `situacao` (`aguardando_qr`, `conectando`, `conectado`, `desconectado`), `qr_png`, `qr_expira_em` e `erro`. Só a própria pessoa |
+| `POST /api/whatsapp/numeros/:id/qr/consultar` · `POST .../:id/sair` | situação e QR do momento · desconecta, tira o Rito dos aparelhos do celular e apaga a sessão (`aparelho_encerrado: false` = o WhatsApp não confirmou; tirar pelo celular). Só a própria pessoa, com qualquer cargo |
+| `PUT /api/whatsapp/numeros/limite` | `{ limite_pessoais_qr }` (0 a 30; padrão 3). Só o dono. Baixar não desconecta ninguém |
 | `POST /api/whatsapp/simulador/mensagem` | `{ numero, nome?, texto }` finge uma mensagem chegando (só no simulador, fora de produção) |
 
 O aceite do cliente fica no cadastro: `PATCH /api/clientes/:id` com `{ "whatsapp_autorizado": true }` (LGPD: só depois de ele
@@ -304,6 +307,19 @@ linha do tempo, prazos, o que pede atenção) com o que cada ato significa e a l
       arquivo (`painel/src/lib/aviso-lgpd.ts`). A anonimização alcança a lixeira do escritório, mas não
       as conversas de outras pessoas. Os cartões ligados a elas entram, porque são do escritório.
     - A cópia de segurança (`npm run backup`) inclui essas conversas, cifradas, como tudo: quem tem o servidor e a chave as abre.
+  - **Várias conexões por QR Code** (migração 838, `src/whatsapp.js`): a Organização e cada número **pessoal** por QR têm conexão,
+    pasta, fila e religamento próprios. A queda de uma não mexe nas outras.
+    - Ligado por `WA_QR_PESSOAL=1` no `.env` (**desligado por padrão**). A Organização não depende disso. Desligar de novo só
+      deixa os pessoais desconectados, com a sessão guardada; desconectar e desativar continuam funcionando.
+    - Pastas: `conta-<id>` (Organização, a de sempre) e `conta-<id>-n<numero>`. Contêm as credenciais: nunca copiar, abrir em dois
+      lugares nem pôr no Git. O backup não as leva: depois de restaurar em outro servidor, cada um lê o QR de novo.
+    - O QR só vai para a própria pessoa, em resposta a POST (não fica em cache, em registro nem ao alcance de token de API).
+    - Ao ler o QR, o Rito confere o telefone: o mesmo celular em dois números do escritório é recusado (a conexão nova sai), e o
+      pessoal não troca de telefone (cadastre outro número). O que chegar antes da conferência espera por ela.
+    - Na subida, as sessões religam uma de cada vez, a Organização primeiro. Ao desligar, todas fecham antes do banco, e o que
+      já foi entregue é gravado, dentro do mesmo prazo de 5 segundos.
+    - Desativar o número, trocar o provedor dele ou desativar a pessoa encerra a conexão na hora, tira o Rito dos aparelhos do
+      celular e apaga a pasta. Um conferente a cada minuto pega o que mudar por outro caminho.
   - Número não é apagado, é **desativado**: o banco recusa apagar um número com conversas.
   - **Excluir conversa** (migração 837, `src/wa-lixeira.js`, `src/rotas-lixeira.js`): tira do Rito, **nunca do celular** (o código
     da exclusão não conhece nenhuma função de envio). Vale para uma ou até 200 de uma vez.
@@ -1072,6 +1088,17 @@ estão no ar.
   e documentos, gera o `.ritobkp`, **apaga o banco e a pasta de documentos**, restaura tudo do zero e verifica RLS,
   triggers de imutabilidade (`auditoria` e `documentos_arquivos`), sequências e SHA-256 — o ciclo completo leva cerca de
   **2 segundos** em base pequena (em produção escala com o tamanho do banco e dos documentos).
+
+## Voltar atrás da etapa 5 (migração 838)
+
+**Basta voltar o código** para a versão anterior e ligar o Rito. O banco fica na 838. A Organização religa sem QR. Os números pessoais
+por QR ficam desconectados, com a sessão guardada na pasta deles; as conversas continuam só da pessoa, e responder por eles dá erro.
+Na versão anterior, desativar um deles **não** tira o Rito do celular: a pessoa tira em Aparelhos conectados. Ao subir a versão nova de
+novo, eles religam sem QR (o que foi desativado tem a sessão apagada).
+
+`scripts/voltar-838.sql` só serve para voltar **ainda mais**, antes do `voltar-837.sql`, e se usa do mesmo jeito. Ele se recusa se
+houver número por QR ativo. As pastas `conta-<id>-n<numero>` que sobrarem no disco podem ser apagadas. Ensaiado, com o código da
+versão anterior, em `testes/voltar-838.test.js`.
 
 ## Voltar atrás da etapa 4 (migração 837)
 
