@@ -140,7 +140,7 @@ export async function comConta(contaId, fn, extra = {}) {
   } finally {
     store.liberado = true;
     // a conexão volta ao pool sem conta nem usuário definidos; se não der para limpar, é descartada
-    try { await cliente.query('RESET app.conta_id; RESET app.usuario_id; RESET app.ve_todos; RESET app.so_lista; RESET TimeZone'); cliente.release(); } catch (e) { cliente.release(e); }
+    try { await cliente.query('RESET app.conta_id; RESET app.usuario_id; RESET app.ve_todos; RESET app.so_lista; RESET app.lixeira; RESET TimeZone'); cliente.release(); } catch (e) { cliente.release(e); }
   }
 }
 
@@ -169,6 +169,19 @@ export async function comoRotina(fn) {
   await definir('', 'on');
   try { return await fn(); } finally {
     try { await definir(antes.usuario, antes.todos); } catch (e) { if (!c.emTransacao) throw e; }
+  }
+}
+
+// Roda fn enxergando também as conversas do WhatsApp que estão na lixeira (migração 837). Não dá acesso a mais nada: cada pessoa
+// continua alcançando só o que já podia ver. Quem chama confere antes se ela pode mexer na lixeira (src/wa-lixeira.js).
+export async function comLixeira(fn) {
+  const c = ctx();
+  if (!c) throw new Error('comLixeira() precisa rodar dentro de comConta().');
+  const { rows: [{ antes }] } = await c.cliente.query("SELECT coalesce(current_setting('app.lixeira', true), '') AS antes");
+  const definir = (v) => c.cliente.query("SELECT set_config('app.lixeira', $1, false)", [v]);
+  await definir('on');
+  try { return await fn(); } finally {
+    try { await definir(antes); } catch (e) { if (!c.emTransacao) throw e; }
   }
 }
 
