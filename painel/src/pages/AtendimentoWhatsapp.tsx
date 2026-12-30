@@ -44,6 +44,7 @@ import {
   Pin,
 } from 'lucide-react';
 import { MenuDaConversa } from '../components/MenuDaConversa';
+import { TrechoAchado, useBuscaNoTexto } from '../components/BuscaWhatsapp';
 import { SeletorNumeros } from '../components/SeletorNumeros';
 import { JanelaQr, LigarMeuWhatsapp } from '../components/LigarWhatsapp';
 import { ListaVazia } from '../components/ListaVaziaWhatsapp';
@@ -372,6 +373,27 @@ export function PaginaAtendimentoWhatsapp({
     }
   }, [detalhe?.conversa.id, detalhe?.mensagens.length, detalhe?.notas.length]);
 
+  // com 3 letras ou mais, a busca é no servidor, em todas as abas; a lista de sempre continua atualizando por baixo
+  const [rodadaBusca, setRodadaBusca] = useState(0);
+  const achados = useBuscaNoTexto(busca, numeroFiltro, rodadaBusca);
+  // a mensagem a mostrar quando a conversa de um resultado abrir
+  const [alvo, setAlvo] = useState<{ conversaId: number; mensagemId: number } | null>(null);
+  const [destaque, setDestaque] = useState<number | null>(null);
+  useEffect(() => {
+    if (!alvo || detalhe?.conversa.id !== alvo.conversaId) return;
+    setAlvo(null);
+    const el = listaMensagensRef.current?.querySelector(`[data-mensagem="${alvo.mensagemId}"]`);
+    if (!el) { setAviso('A mensagem é mais antiga que as mostradas aqui.'); return; }
+    pertoDoFim.current = false; // a atualização automática não puxa de volta para o fim
+    el.scrollIntoView({ block: 'center' });
+    setDestaque(alvo.mensagemId);
+  }, [alvo, detalhe]);
+  useEffect(() => {
+    if (destaque === null) return;
+    const t = window.setTimeout(() => setDestaque(null), 5000);
+    return () => window.clearTimeout(t);
+  }, [destaque]);
+
   const filtradas = useMemo(() => {
     const q = busca.trim();
     return ordenarComFixadas(conversas.filter((c) => {
@@ -395,6 +417,10 @@ export function PaginaAtendimentoWhatsapp({
     }));
   }, [conversas, vista, setorFiltro, numeroFiltro, busca, sessao.usuario.id]);
 
+  const listaVisivel = useMemo(() => (achados.ligada
+    ? ordenarComFixadas((achados.resultado?.conversas ?? []).filter((c) => setorFiltro === 'todos' || c.setor_id === setorFiltro))
+    : filtradas), [achados.ligada, achados.resultado, filtradas, setorFiltro]);
+
   async function fixar(c: WaConversaInbox) {
     const fixada = !c.fixada;
     setErro(null);
@@ -405,6 +431,7 @@ export function PaginaAtendimentoWhatsapp({
     } catch (e) {
       setErro(e instanceof ErroApi ? e.message : 'Não foi possível fixar a conversa.');
     }
+    setRodadaBusca((n) => n + 1);
     await carregarInbox();
   }
 
@@ -853,12 +880,20 @@ export function PaginaAtendimentoWhatsapp({
                 <button type="button" className="k-botao k-botao-mini" onClick={() => setEscolhidas(null)}>Cancelar</button>
                 <button type="button" className="k-botao k-botao-escuro k-botao-mini" disabled={!escolhidas.size} onClick={() => setExcluindo([...escolhidas])}><Trash2 className="w-3.5 h-3.5" /> Excluir</button>
               </div>
-            ) : filtradas.some(podeExcluir) && (
+            ) : listaVisivel.some(podeExcluir) && (
               <button type="button" className="text-[13px] text-apoio hover:text-tinta hover:underline cursor-pointer" onClick={() => setEscolhidas(new Set())}>Escolher várias para excluir</button>
             )}
           </div>
 
           <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-linha">
+            {achados.ligada && (
+              <div className="px-4 py-2 text-[13px] text-apoio bg-recuo" role="status">
+                {achados.erro ? <span className="text-vermelho">{achados.erro}</span>
+                  : !achados.resultado ? 'Procurando em todas as abas…'
+                  : achados.resultado.mais ? 'Procurando em todas as abas. Há mais de 200 conversas: escreva mais para afinar.'
+                  : `Procurando em todas as abas: ${listaVisivel.length === 1 ? '1 conversa' : `${listaVisivel.length} conversas`}.`}
+              </div>
+            )}
             {falhaLista && (
               <div className="p-3">
                 <FalhaAoCarregar oQue={listaVeio ? 'as conversas novas. A lista abaixo pode estar desatualizada' : 'as conversas'} motivo={falhaLista.motivo} onTentar={() => void carregarInbox()} />
@@ -866,7 +901,9 @@ export function PaginaAtendimentoWhatsapp({
             )}
             {falhaLista && !listaVeio ? null : carregando ? (
               <div className="p-3"><Blocos linhas={5} /></div>
-            ) : filtradas.length === 0 ? (
+            ) : achados.ligada && listaVisivel.length === 0 ? (
+              achados.resultado && <div className="p-8 text-center text-[13px] text-apoio">Nada encontrado.</div>
+            ) : listaVisivel.length === 0 ? (
               <div className="p-8 text-center space-y-3">
                 <Inbox className="w-7 h-7 text-apoio mx-auto" />
                 <ListaVazia numero={numeroEscolhido} convite={numeroFiltro === 'meu'} meu={meu} onLigar={() => setLigandoMeu(true)}
@@ -882,7 +919,7 @@ export function PaginaAtendimentoWhatsapp({
                 )}
               </div>
             ) : (
-              filtradas.map((c) => {
+              listaVisivel.map((c) => {
                 const titulo = c.cliente_nome || c.nome || formatarTelefoneBr(c.numero);
                 const sel = c.id === selecionadaId;
                 const esperando = c.status !== 'resolvida' && (c.aguardando_equipe_desde || c.vez === 'escritorio');
@@ -894,7 +931,11 @@ export function PaginaAtendimentoWhatsapp({
                     aria-checked={escolhidas ? escolhidas.has(c.id) : undefined}
                     disabled={!!escolhidas && !podeExcluir(c)}
                     onClick={() => {
-                      if (!escolhidas) { abrirConversa(c.id); return; }
+                      if (!escolhidas) {
+                        abrirConversa(c.id);
+                        setAlvo(achados.ligada && c.trecho_mensagem_id ? { conversaId: c.id, mensagemId: c.trecho_mensagem_id } : null);
+                        return;
+                      }
                       const n = new Set(escolhidas); if (!n.delete(c.id) && n.size < 200) n.add(c.id); setEscolhidas(n);
                     }}
                     className={`min-w-0 flex-1 text-left pl-4 py-3.5 flex items-start gap-3 cursor-pointer disabled:opacity-50 disabled:cursor-default ${escolhidas ? 'pr-4' : 'pr-1'}`}
@@ -911,12 +952,16 @@ export function PaginaAtendimentoWhatsapp({
                           {c.fixada && <span className="shrink-0 text-apoio" title="Fixada"><Pin className="h-3 w-3" aria-hidden /><em className="sr-only">fixada</em></span>}
                         </span>
                         <span className="text-[13px] text-apoio shrink-0">
-                          {horaCurta(c.ultima_entrada_em || c.ultima_saida_em)}
+                          {horaCurta((achados.ligada && c.trecho_em) || c.ultima_entrada_em || c.ultima_saida_em)}
                         </span>
                       </div>
-                      <p className="text-[13px] text-apoio truncate mt-0.5">
-                        {c.ultima_mensagem || 'Sem mensagens'}
-                      </p>
+                      {achados.ligada && c.trecho ? (
+                        <p className="text-[13px] text-apoio mt-0.5 line-clamp-2 break-words"><TrechoAchado trecho={c.trecho} termo={busca} /></p>
+                      ) : (
+                        <p className="text-[13px] text-apoio truncate mt-0.5">
+                          {c.ultima_mensagem || 'Sem mensagens'}
+                        </p>
+                      )}
                       <div className="flex flex-wrap items-center gap-1.5 mt-2">
                         {c.pessoal && (
                           <span className="inline-flex items-center gap-1 rounded-[var(--rito-canto-etiqueta)] bg-recuo text-tinta px-2 py-0.5 text-[13px] font-medium">
@@ -1222,7 +1267,7 @@ export function PaginaAtendimentoWhatsapp({
                     const entrada = m.direcao === 'entrada';
                     const ehIa = m.autor === 'ia' || m.autor === 'modelo';
                     return (
-                      <div key={item.id} className={`flex ${entrada ? 'justify-start' : 'justify-end'}`}>
+                      <div key={item.id} data-mensagem={m.id} className={`flex ${entrada ? 'justify-start' : 'justify-end'} ${destaque === m.id ? 'rounded-[var(--rito-canto)] bg-[var(--sem-amarelo-vivo)]/25 py-1' : ''}`}>
                         <div
                           className={`max-w-[78%] rounded-[var(--rito-canto)] px-4 py-2.5 text-[13px] leading-relaxed shadow-2xs ${
                             entrada
@@ -1492,7 +1537,7 @@ export function PaginaAtendimentoWhatsapp({
         <ConfirmarExclusao ids={excluindo} onFechar={() => setExcluindo(null)}
           onFeito={(texto) => {
             const aberta = selecionadaId !== null && excluindo.includes(selecionadaId);
-            setExcluindo(null); setEscolhidas(null); setAviso(texto);
+            setExcluindo(null); setEscolhidas(null); setAviso(texto); setRodadaBusca((n) => n + 1);
             if (aberta) { if (vendo) fecharItem('conversa'); else setSelecionadaId(null); }
             void carregarInbox();
           }} />

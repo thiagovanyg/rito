@@ -16,6 +16,7 @@ import { registrarAuditoria } from './auditoria.js';
 import { numeroPessoal } from './wa-pessoal.js';
 import { excluiDoEscritorio } from './rotas-lixeira.js';
 import { comCargo, conversaNoAlcance, esperandoPorNumero } from './cargos.js';
+import { buscarConversas, termoDaBusca } from './wa-busca.js';
 import { situacaoDaTranscricao, salvarConfigTranscricao, repetirTranscricao } from './wa-transcricao.js';
 
 const MAX_FIXADAS = 10;
@@ -56,6 +57,41 @@ async function comNomeLivre(gravar) {
     if (e.code === '23505') falha(409, 'Já existe uma equipe com esse nome (confira também as desativadas).');
     throw e;
   }
+}
+
+// As linhas da lista de conversas, na caixa e na busca. quais: o SELECT das conversas ($1 é dele; $2 é sempre quem pede).
+async function linhasDaLista(u, quais, primeiro) {
+  const lista = await linhas(
+    // depois de escolhidas as conversas, a última mensagem de cada uma numa busca só (LATERAL), em vez de três subconsultas
+    // por linha sobre todas as conversas. Fixadas por quem pede ficam no alto.
+    `WITH recentes AS (${quais})
+       SELECT c.id, fx.conversa_id IS NOT NULL AS fixada, c.jid, c.canal, c.numero, c.nome, c.cliente_id, cl.nome AS cliente_nome, cl.whatsapp_autorizado, c.lead_id,
+          c.ia_pausada, c.com_assistente, c.aguardando_equipe_desde, c.ultima_entrada_em, c.ultima_saida_em,
+          c.status, c.resolvida_em, c.setor_id, s.nome AS setor_nome, s.cor AS setor_cor,
+          c.responsavel_id, resp.nome AS responsavel_nome, c.nao_lidas,
+          c.numero_id, num.nome AS numero_nome, num.cor AS numero_cor, coalesce(num.funcao = 'pessoal', false) AS pessoal,
+          c.exclusao_pedida_em, c.exclusao_aviso,
+          ult.texto AS ultima_mensagem, ult.autor AS ultimo_autor, ult.direcao AS ultima_direcao, ult.resumo_processo AS ultimo_resumo, ult.erro AS ultimo_erro,
+          valeu.direcao AS ultima_direcao_valida,
+          (SELECT count(*)::int FROM wa_notas_internas n WHERE n.conversa_id = c.id) AS notas_qtd
+       FROM recentes c
+       LEFT JOIN LATERAL (SELECT w.texto, w.autor, w.direcao, w.resumo_processo, w.erro FROM wa_mensagens w WHERE w.conversa_id = c.id ORDER BY w.criado_em DESC, w.id DESC LIMIT 1) ult ON true
+       -- de quem é a vez: a resposta que falhou no envio não conta (o cliente continua esperando)
+       LEFT JOIN LATERAL (SELECT w.direcao FROM wa_mensagens w WHERE w.conversa_id = c.id AND (w.direcao = 'entrada' OR w.erro IS NULL) ORDER BY w.criado_em DESC, w.id DESC LIMIT 1) valeu ON true
+       LEFT JOIN clientes cl ON cl.id = c.cliente_id
+       LEFT JOIN wa_setores s ON s.id = c.setor_id
+       LEFT JOIN usuarios resp ON resp.id = c.responsavel_id
+       LEFT JOIN wa_numeros num ON num.id = c.numero_id
+       LEFT JOIN wa_fixadas fx ON fx.conversa_id = c.id AND fx.usuario_id = $2
+       ORDER BY fixada DESC, GREATEST(c.ultima_entrada_em, c.ultima_saida_em, c.criado_em) DESC NULLS LAST`,
+    [primeiro, u.id],
+  );
+  return lista.map(({ ultimo_erro: erro, ultima_direcao_valida: direcao, ...c }) => ({
+    ...c,
+    ultima_mensagem: ultimaMensagemVisivel(c, u),
+    vez: direcao === 'entrada' ? 'escritorio' : direcao === 'saida' ? 'cliente' : null,
+    ultima_falha: c.ultima_direcao === 'saida' ? falhaDaUltima(erro) : null,
+  }));
 }
 
 export async function rotasAtendimentoWhatsapp(req, caminho, corpo, u, params) {
@@ -138,49 +174,25 @@ export async function rotasAtendimentoWhatsapp(req, caminho, corpo, u, params) {
   if (caminho === '/api/whatsapp/inbox' && m === 'GET') {
     // um número só (seletor da tela): a lista e os contadores passam a ser dele
     const numero = params?.get('numero') ? inteiro(params.get('numero'), { campo: 'o número', min: 1 }) : null;
+    // busca no texto: a mesma rota da lista (o alcance do cargo vale aqui), sem contadores
+    if (params?.has('busca')) {
+      const { achadas, mais } = await buscarConversas(u, termoDaBusca(params.get('busca')), numero);
+      const porId = new Map(achadas.map((a) => [a.id, a]));
+      const conversas = await linhasDaLista(u, 'SELECT * FROM wa_conversas WHERE id = ANY($1::int[])', [...porId.keys()]);
+      return [200, { conversas: conversas.map((c) => ({ ...c, ...porId.get(c.id) })), mais }];
+    }
     await garantirSetoresPadrao();
     const setores = await linhas('SELECT * FROM wa_setores WHERE ativo ORDER BY ordem, id');
     const equipe = await linhas(
       'SELECT id, nome, papel FROM usuarios WHERE conta_id = $1 AND ativo ORDER BY nome',
       [u.conta_id],
     );
-    const lista = await linhas(
-      // primeiro as 200 conversas mais recentes (índice wa_conversas_recentes, migração 039), depois a última mensagem de
-      // cada uma numa busca só (LATERAL), em vez de três subconsultas por linha sobre todas as conversas
-      // as fixadas por quem pede vêm junto, mesmo fora das 200 mais recentes, e no alto
-      `WITH recentes AS (
-         SELECT * FROM wa_conversas c WHERE ($1::int IS NULL OR c.numero_id = $1) AND c.id IN (
-           (SELECT r.id FROM wa_conversas r WHERE ($1::int IS NULL OR r.numero_id = $1)
-              ORDER BY GREATEST(r.ultima_entrada_em, r.ultima_saida_em, r.criado_em) DESC NULLS LAST LIMIT 200)
-           UNION SELECT f.conversa_id FROM wa_fixadas f WHERE f.usuario_id = $2))
-       SELECT c.id, fx.conversa_id IS NOT NULL AS fixada, c.jid, c.canal, c.numero, c.nome, c.cliente_id, cl.nome AS cliente_nome, cl.whatsapp_autorizado, c.lead_id,
-          c.ia_pausada, c.com_assistente, c.aguardando_equipe_desde, c.ultima_entrada_em, c.ultima_saida_em,
-          c.status, c.resolvida_em, c.setor_id, s.nome AS setor_nome, s.cor AS setor_cor,
-          c.responsavel_id, resp.nome AS responsavel_nome, c.nao_lidas,
-          c.numero_id, num.nome AS numero_nome, num.cor AS numero_cor, coalesce(num.funcao = 'pessoal', false) AS pessoal,
-          c.exclusao_pedida_em, c.exclusao_aviso,
-          ult.texto AS ultima_mensagem, ult.autor AS ultimo_autor, ult.direcao AS ultima_direcao, ult.resumo_processo AS ultimo_resumo, ult.erro AS ultimo_erro,
-          valeu.direcao AS ultima_direcao_valida,
-          (SELECT count(*)::int FROM wa_notas_internas n WHERE n.conversa_id = c.id) AS notas_qtd
-       FROM recentes c
-       LEFT JOIN LATERAL (SELECT w.texto, w.autor, w.direcao, w.resumo_processo, w.erro FROM wa_mensagens w WHERE w.conversa_id = c.id ORDER BY w.criado_em DESC, w.id DESC LIMIT 1) ult ON true
-       -- de quem é a vez: a resposta que falhou no envio não conta (o cliente continua esperando)
-       LEFT JOIN LATERAL (SELECT w.direcao FROM wa_mensagens w WHERE w.conversa_id = c.id AND (w.direcao = 'entrada' OR w.erro IS NULL) ORDER BY w.criado_em DESC, w.id DESC LIMIT 1) valeu ON true
-       LEFT JOIN clientes cl ON cl.id = c.cliente_id
-       LEFT JOIN wa_setores s ON s.id = c.setor_id
-       LEFT JOIN usuarios resp ON resp.id = c.responsavel_id
-       LEFT JOIN wa_numeros num ON num.id = c.numero_id
-       LEFT JOIN wa_fixadas fx ON fx.conversa_id = c.id AND fx.usuario_id = $2
-       ORDER BY fixada DESC, GREATEST(c.ultima_entrada_em, c.ultima_saida_em, c.criado_em) DESC NULLS LAST`,
-      [numero, u.id],
-    );
-
-    const conversas = lista.map(({ ultimo_erro: erro, ultima_direcao_valida: direcao, ...c }) => ({
-      ...c,
-      ultima_mensagem: ultimaMensagemVisivel(c, u),
-      vez: direcao === 'entrada' ? 'escritorio' : direcao === 'saida' ? 'cliente' : null,
-      ultima_falha: c.ultima_direcao === 'saida' ? falhaDaUltima(erro) : null,
-    }));
+    // primeiro as 200 conversas mais recentes (índice wa_conversas_recentes, migração 039); as fixadas por quem pede vêm
+    // junto, mesmo fora das 200
+    const conversas = await linhasDaLista(u, `SELECT * FROM wa_conversas c WHERE ($1::int IS NULL OR c.numero_id = $1) AND c.id IN (
+        (SELECT r.id FROM wa_conversas r WHERE ($1::int IS NULL OR r.numero_id = $1)
+           ORDER BY GREATEST(r.ultima_entrada_em, r.ultima_saida_em, r.criado_em) DESC NULLS LAST LIMIT 200)
+        UNION SELECT f.conversa_id FROM wa_fixadas f WHERE f.usuario_id = $2)`, numero);
 
     // contadores sobre TODAS as conversas (a lista acima para em 200)
     const contadores = await linha(`SELECT

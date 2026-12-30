@@ -227,3 +227,79 @@ test('fixar e excluir: a excluída some das fixadas e não conta no limite; rest
   await ok(ANA, 'POST', `/api/whatsapp/lixeira/${na.id}/restaurar`);
   assert.ok(fixadas(await ok(ANA, 'GET', IN)).includes('Org respondida'));
 });
+
+const buscar = (s, t, numero) => ok(s, 'GET', `${IN}?busca=${encodeURIComponent(t)}${numero ? `&numero=${numero}` : ''}`);
+
+test('trecho: ~120 letras em volta do achado, sem partir emoji nem perder a posição por causa de acento', async () => {
+  const { trechoDe } = await import('../src/wa-busca.js');
+  assert.equal(trechoDe('A certidão\nchegou', 'CERTIDAO'), 'A certidão chegou');
+  const longo = `${'é '.repeat(100)}procuração assinada ${'ó '.repeat(100)}`;
+  const t = trechoDe(longo, 'procuracao');
+  assert.ok(t.startsWith('…') && t.endsWith('…') && t.includes('procuração assinada') && t.length <= 123, t);
+  for (let n = 30; n < 50; n++) assert.doesNotMatch(trechoDe(`${'😀'.repeat(n)}x alvará ${'😀'.repeat(100)}`, 'alvara'), /\p{Surrogate}/u);
+});
+
+test('busca: acento, maiúscula, % e _ como letras, telefone, nome e áudio transcrito; sem contadores', async () => {
+  const a = await conversa({ nome: 'Célia Ficticia', fone: '5592981112222', texto: 'Segue a CERTIDÃO de óbito' });
+  await conversa({ nome: 'Desconto', texto: 'desconto de 50% no sinal_1' });
+  await conversa({ nome: 'Sem desconto', texto: 'desconto de 500 no sinal 1' });
+  const audio = await conversa({ nome: 'Audio', texto: '🎤 Áudio', numero: ctx.recepcao });
+  const [md] = await sql(`INSERT INTO wa_midias (conversa_id, tipo, mime, nome, tamanho, caminho, sha256, transcricao_situacao, transcricao_texto)
+    VALUES ($1, 'audio', 'audio/ogg', 'a.ogg', 10, 'x/a.ogg', 'h', 'pronta', 'preciso da averbação do imóvel') RETURNING id`, [audio]);
+  await sql('UPDATE wa_mensagens SET midia_id = $2 WHERE conversa_id = $1', [audio, md.id]);
+  const r = await buscar(ANA, 'certidao de obito');
+  assert.deepEqual([nomes(r), r.mais], [['Célia Ficticia'], false]);
+  assert.equal(r.conversas[0].trecho, 'Segue a CERTIDÃO de óbito');
+  assert.ok(r.conversas[0].trecho_em && r.conversas[0].trecho_mensagem_id);
+  assert.deepEqual(Object.keys(r).sort(), ['conversas', 'mais'], 'sem contadores nem por_numero');
+  assert.deepEqual(nomes(await buscar(ANA, 'celia')), ['Célia Ficticia']);
+  assert.deepEqual(nomes(await buscar(ANA, '(92) 98111-2222')), ['Célia Ficticia']);
+  assert.deepEqual(nomes(await buscar(ANA, '92 98111')), ['Célia Ficticia']);
+  assert.deepEqual(nomes(await buscar(ANA, '50%')), ['Desconto']);
+  assert.deepEqual(nomes(await buscar(ANA, 'sinal_1')), ['Desconto']);
+  assert.deepEqual(nomes(await buscar(ANA, 'AVERBACAO')), ['Audio']);
+  assert.match((await buscar(ANA, 'averbacao')).conversas[0].trecho, /averbação do imóvel/);
+  assert.deepEqual(nomes(await buscar(ANA, 'averbacao', ctx.org)), []);
+  assert.deepEqual(nomes(await buscar(ANA, 'averbacao', ctx.recepcao)), ['Audio']);
+  // o que é comando num padrão vale como letra
+  await conversa({ nome: 'Sinais', texto: 'total (R$ 10,00) [ok] a+b? c*d ^e$ {f}|g\\h .i' });
+  for (const t of ['(r$ 10', '[ok]', 'a+b?', 'c*d', '^e$', '{f}|g\\h', 'h .i']) assert.deepEqual(nomes(await buscar(ANA, t)), ['Sinais'], t);
+  for (const t of ['.*.', 'a.b', '[a-z]', 'x|total', '(?i)']) assert.deepEqual(nomes(await buscar(ANA, t)), [], t);
+  await recusa(ANA, 'GET', `${IN}?busca=ab`, undefined, 400);
+  await recusa(ANA, 'GET', `${IN}?busca=`, undefined, 400);
+  await recusa(ANA, 'GET', `${IN}?busca=${'a'.repeat(101)}`, undefined, 400);
+  // excluída: fora da busca
+  await ok(ANA, 'POST', '/api/whatsapp/lixeira', { ids: [a] });
+  assert.deepEqual(nomes(await buscar(ANA, 'certidao')), []);
+  const tudo = JSON.stringify(await sql('SELECT * FROM auditoria'));
+  assert.doesNotMatch(tudo, /certidao|averbacao/i, 'o que foi digitado não vai para a auditoria');
+});
+
+test('busca: o pessoal é só da pessoa; o cargo só acha no alcance dele', async () => {
+  await conversa({ nome: 'Sigilo pessoal', numero: ctx.pessoal, texto: 'palavra girassol no pessoal' });
+  await conversa({ nome: 'Girassol da fila', texto: 'girassol na organização' });
+  await conversa({ nome: 'Girassol de outra pessoa', texto: 'girassol', responsavel: ctx.ids.advogado });
+  assert.deepEqual(nomes(await buscar(ANA, 'girassol')), ['Girassol da fila', 'Girassol de outra pessoa', 'Sigilo pessoal']);
+  assert.deepEqual(nomes(await buscar(P.so_meus, 'girassol')), ['Girassol da fila']);
+  for (const [quem, s] of Object.entries(P)) {
+    assert.ok(!nomes(await buscar(s, 'girassol')).includes('Sigilo pessoal'), quem);
+    assert.deepEqual(nomes(await buscar(s, 'girassol', ctx.pessoal)), [], quem);
+  }
+  assert.deepEqual(nomes(await buscar(BIA, 'girassol')), [], 'outro escritório');
+});
+
+test('busca: quem não lê resumo de processo não acha a conversa pelo texto do resumo', async () => {
+  await conversa({ nome: 'Resumo pela IA', direcao: 'saida', autor: 'ia', texto: 'No processo houve sentença homologatória' });
+  await conversa({ nome: 'Resumo marcado', direcao: 'saida', autor: 'equipe', resumo: true, texto: 'sentença homologatória no seu caso' });
+  await conversa({ nome: 'Contato falou', texto: 'saiu a sentença homologatória?' });
+  assert.deepEqual(nomes(await buscar(ANA, 'homologatoria')), ['Contato falou', 'Resumo marcado', 'Resumo pela IA']);
+  assert.deepEqual(nomes(await buscar(P.secretaria, 'homologatoria')), ['Contato falou']);
+  // pelo nome ela continua achando, com a prévia escondida e sem trecho
+  const r = await buscar(P.secretaria, 'resumo pela');
+  assert.deepEqual([r.conversas[0].ultima_mensagem, r.conversas[0].trecho], ['[resumo do processo]', null]);
+});
+
+test('busca: passa das 200 e avisa que há mais', async () => {
+  const r = await buscar(ANA, 'volume');
+  assert.deepEqual([r.conversas.length, r.mais], [200, true]);
+});

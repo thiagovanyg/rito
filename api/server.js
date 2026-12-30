@@ -195,7 +195,8 @@ function cors(req, res) {
 }
 
 // o token do webhook de entrada vai no endereço: nunca para o registro
-const semToken = (c) => c.replace(/\b(ent|pub|zap)_[\w-]+/g, '$1_…');
+// no registro de erros não vão chaves de acesso nem o que a pessoa digitou na busca
+const semToken = (c) => c.replace(/\b(ent|pub|zap)_[\w-]+/g, '$1_…').replace(/([?&](?:busca|q)=)[^&]*/g, '$1…');
 
 // Leitura feita pelo MCP (src/mcp.js): o MESMO caminho de uma requisição GET do painel, com a identidade de quem criou o
 // acesso: confere o cargo, roda a rota dentro de comConta (RLS) e passa pelo filtro de "ver valores". Só GET; `__mcp`
