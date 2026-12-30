@@ -1,3 +1,4 @@
+import type { RespostaQr, SituacaoQr } from './numeros-whatsapp';
 import type { ConfigPecas, Documento, Timbrado } from './pecas/documento';
 import { definirFusoEscritorio } from './format';
 import { urlArtigo, urlBusca, type ArtigoLei, type BuscaLeis, type Conferencia, type EscopoBusca, type Tribunal } from './pecas/legislacao';
@@ -79,6 +80,10 @@ export interface NumeroWhatsapp {
   setores: number[];
   conversas_abertas: number | null; // null: a pessoa não vê todas
   funcao?: 'geral' | 'pessoal' | 'campanhas' | 'posvenda';
+  /** só por QR Code, para a própria pessoa: situação da conexão agora e o motivo da última queda */
+  situacao?: SituacaoQr;
+  motivo?: string | null;
+  conectado_em?: string | null;
   /** só no número pessoal: de quem é, e se é de quem está vendo */
   pessoa?: string | null;
   meu?: boolean;
@@ -89,6 +94,17 @@ export interface NumeroWhatsapp {
   campos?: Record<string, string | { definido: boolean; fim?: string }>;
   webhook?: string | null;
 }
+export interface ListaNumeros {
+  numeros: NumeroWhatsapp[]; provedores: ProvedorNumero[]; pode_cadastrar: boolean;
+  /** só com o QR Code liberado no servidor, para quem cadastra números */
+  limite_pessoais_qr?: number; pessoais_qr_em_uso?: number;
+}
+/** o próprio número pessoal por QR Code. liberado: o servidor permite; pode: a pessoa tem a permissão */
+export interface MeuNumero { liberado: boolean; pode: boolean; limite_atingido: boolean; numeros: NumeroWhatsapp[] }
+/** o que sobrou a fazer no celular depois de desconectar, desativar ou trocar de provedor */
+export interface SaidaNumero { aparelho_encerrado?: boolean | null; aviso?: string | null }
+export type RespostaConectar = Partial<RespostaQr> & { conectado: boolean; detalhe: string | null };
+
 export interface ProvedorNumero {
   id: string;
   nome: string;
@@ -886,7 +902,7 @@ export const equipeApi = {
       ativo?: boolean;
       ver_tarefas_equipe?: boolean;
     },
-  ) => api<{ usuario: MembroEquipe; numero_pessoal?: { com_historico: number } }>(`/api/equipe/${id}`, { method: 'PATCH', body: dados }),
+  ) => api<{ usuario: MembroEquipe; numero_pessoal?: { com_historico: number; aparelho_encerrado?: boolean } }>(`/api/equipe/${id}`, { method: 'PATCH', body: dados }),
 };
 
 export const honorariosApi = {
@@ -1053,11 +1069,24 @@ export const cargosApi = {
 };
 
 export const numerosApi = {
-  listar: () => api<{ numeros: NumeroWhatsapp[]; provedores: ProvedorNumero[]; pode_cadastrar: boolean }>('/api/whatsapp/numeros'),
+  listar: () => api<ListaNumeros>('/api/whatsapp/numeros'),
   criar: (dados: Record<string, unknown>) => api<{ numero: NumeroWhatsapp }>('/api/whatsapp/numeros', { method: 'POST', body: dados }),
-  atualizar: (id: number, dados: Record<string, unknown>) => api<{ numero: NumeroWhatsapp }>(`/api/whatsapp/numeros/${id}`, { method: 'PATCH', body: dados }),
-  desativar: (id: number) => api<{ ok: boolean }>(`/api/whatsapp/numeros/${id}`, { method: 'DELETE' }), // as conversas ficam
-  conectar: (id: number) => api<{ conectado: boolean; detalhe: string | null }>(`/api/whatsapp/numeros/${id}/conectar`, { method: 'POST' }),
+  atualizar: (id: number, dados: Record<string, unknown>) => api<{ numero: NumeroWhatsapp } & SaidaNumero>(`/api/whatsapp/numeros/${id}`, { method: 'PATCH', body: dados }),
+  desativar: (id: number) => api<{ ok: boolean } & SaidaNumero>(`/api/whatsapp/numeros/${id}`, { method: 'DELETE' }), // as conversas ficam
+  conectar: (id: number) => api<RespostaConectar>(`/api/whatsapp/numeros/${id}/conectar`, { method: 'POST' }),
+  limite: (limite_pessoais_qr: number) => api<{ limite_pessoais_qr: number; pessoais_qr_em_uso: number }>('/api/whatsapp/numeros/limite', { method: 'PUT', body: { limite_pessoais_qr } }),
+  // POST também para consultar: a resposta traz o QR Code, que não pode ficar guardado em lugar nenhum
+  consultarQr: (id: number) => api<RespostaQr>(`/api/whatsapp/numeros/${id}/qr/consultar`, { method: 'POST' }),
+  sair: (id: number) => api<RespostaQr & SaidaNumero>(`/api/whatsapp/numeros/${id}/sair`, { method: 'POST' }),
+};
+
+/** o próprio número: não precisa de "Cadastrar números" */
+export const meuNumeroApi = {
+  ver: () => api<MeuNumero>('/api/whatsapp/meu-numero'),
+  criar: (dados: { nome: string; cor: string }) => api<{ numero: NumeroWhatsapp }>('/api/whatsapp/meu-numero', { method: 'POST', body: dados }),
+  atualizar: (id: number, dados: { nome?: string; cor?: string; ativo?: true }) => api<{ numero: NumeroWhatsapp }>(`/api/whatsapp/meu-numero/${id}`, { method: 'PATCH', body: dados }),
+  conectar: (id: number) => api<RespostaConectar>(`/api/whatsapp/meu-numero/${id}/conectar`, { method: 'POST' }),
+  desativar: (id: number) => api<{ ok: boolean } & SaidaNumero>(`/api/whatsapp/meu-numero/${id}`, { method: 'DELETE' }),
 };
 
 export const chatApi = {

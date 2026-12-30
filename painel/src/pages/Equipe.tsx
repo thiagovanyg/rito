@@ -84,7 +84,11 @@ export function PaginaEquipe({ alvoAcoes, alvoMeio }: { alvoAcoes?: HTMLElement 
       const r = await equipeApi.atualizar(m.id, { ativo: !m.ativo });
       await carregar();
       const n = r.numero_pessoal?.com_historico;
-      if (n) await avisar({ titulo: 'Acesso desativado', texto: `${n === 1 ? 'Uma conversa' : `${n} conversas`} do número pessoal ${n === 1 ? 'tem' : 'têm'} cartão: o histórico está sendo guardado no cartão, em segundo plano, antes de ${n === 1 ? 'ela ir' : 'elas irem'} para a lixeira.` });
+      const avisos = [
+        r.numero_pessoal?.aparelho_encerrado === false ? 'O WhatsApp não confirmou a saída. Peça para a pessoa abrir Aparelhos conectados, no celular, e remover o Rito.' : null,
+        n ? `${n === 1 ? 'Uma conversa' : `${n} conversas`} do número pessoal ${n === 1 ? 'tem' : 'têm'} cartão: o histórico está sendo guardado no cartão, em segundo plano, antes de ${n === 1 ? 'ela ir' : 'elas irem'} para a lixeira.` : null,
+      ].filter(Boolean);
+      if (avisos.length) await avisar({ titulo: 'Acesso desativado', texto: avisos.join('\n\n') });
     } catch (err) {
       setErro(err instanceof ErroApi ? err.message : 'Erro ao atualizar acesso.');
     }

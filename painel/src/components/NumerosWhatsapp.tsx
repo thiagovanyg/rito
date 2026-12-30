@@ -2,18 +2,24 @@
 // Integrações; aqui mudam só o nome e a cor) e cada equipe pode ter o seu. Número não é apagado, é desativado: as conversas ficam. Cada número tem provedor, credenciais (guardadas cifradas, nunca voltam para a tela)
 // e as equipes que o atendem: quem tem cargo com alcance "equipe" só vê as conversas dos números dele.
 // O número pessoal é de quem o cadastrou: só essa pessoa muda, conecta e vê as conversas. Os outros só podem desativar.
+// Cada número mostra a situação (ponto e texto) e o botão certo (lib/numeros-whatsapp.ts). Por QR Code: components/LigarWhatsapp.tsx.
 import { useEffect, useState } from 'react';
-import { Check, Copy, Phone, Plug, Plus, PowerOff } from 'lucide-react';
+import { Check, Copy, Phone, Plug, Plus, PowerOff, QrCode, RotateCcw } from 'lucide-react';
 import { equipesApi } from '../lib/api-equipes';
-import { ErroApi, numerosApi, type NumeroWhatsapp, type ProvedorNumero } from '../lib/api';
+import { ErroApi, meuNumeroApi, numerosApi, type MeuNumero, type NumeroWhatsapp, type ProvedorNumero, type SaidaNumero, type SessaoRito } from '../lib/api';
+import { situacaoDoCartao } from '../lib/numeros-whatsapp';
+import { avisar, confirmar } from '../ui/perguntas';
 import { Botao, Campo, Modal, Pilula, Vazio } from '../ui/kit';
-
-const CORES = ['#27272a', '#3f3f46', '#52525b', '#71717a', '#3f6212', '#1f3b57'];
+import { CORES_NUMERO as CORES, JanelaQr, LigarMeuWhatsapp } from './LigarWhatsapp';
 type Equipe = { id: number; nome: string; cor: string };
 type Funcao = 'geral' | 'pessoal' | 'campanhas' | 'posvenda';
 type Form = { id?: number; principal?: boolean; nome: string; cor: string; telefone: string; provedor: string; setores: number[]; campos: Record<string, string>; ativo: boolean; funcao: Funcao; limite: string; iguais: string };
 
-const novo = (): Form => ({ nome: '', cor: '#3f3f46', telefone: '', provedor: 'simulador', setores: [], campos: {}, ativo: true, funcao: 'geral', limite: '', iguais: '' });
+// o primeiro provedor de verdade: o simulador não existe em produção, e o QR Code é só do número pessoal
+const provedorPadrao = (provedores: ProvedorNumero[]) => provedores.find((p) => p.id !== 'simulador' && p.id !== 'baileys')?.id ?? 'simulador';
+const novo = (provedor: string): Form => ({ nome: '', cor: '#3f3f46', telefone: '', provedor, setores: [], campos: {}, ativo: true, funcao: 'geral', limite: '', iguais: '' });
+// o que sobrou a fazer no celular depois de desconectar: numa janela que a pessoa fecha
+const mostrarSaida = (r: SaidaNumero) => (r.aviso ? avisar({ titulo: 'Confira no celular', texto: r.aviso }) : Promise.resolve());
 
 // o que cada função faz, em palavras simples (as regras são aplicadas na API, não só aqui)
 const FUNCOES: Array<{ id: Funcao; nome: string; texto: string }> = [
@@ -24,90 +30,180 @@ const FUNCOES: Array<{ id: Funcao; nome: string; texto: string }> = [
 ];
 const NOME_FUNCAO: Record<string, string> = { pessoal: 'pessoal', campanhas: 'campanhas', posvenda: 'pós-venda' };
 
-export function NumerosWhatsapp({ onFechar, onMudou }: { onFechar: () => void; onMudou?: () => void }) {
+export function NumerosWhatsapp({ sessao, onFechar, onMudou }: { sessao: SessaoRito; onFechar: () => void; onMudou?: () => void }) {
   const [numeros, setNumeros] = useState<NumeroWhatsapp[]>([]);
   const [provedores, setProvedores] = useState<ProvedorNumero[]>([]);
   const [podeCadastrar, setPodeCadastrar] = useState(false);
+  const [limite, setLimite] = useState<{ total: number; emUso: number } | null>(null);
+  const [limiteNovo, setLimiteNovo] = useState('');
+  const [meu, setMeu] = useState<MeuNumero | null>(null);
   const [equipes, setEquipes] = useState<Equipe[]>([]);
   const [form, setForm] = useState<Form | null>(null);
+  const [meuForm, setMeuForm] = useState<{ id: number; nome: string; cor: string } | null>(null);
+  const [ligando, setLigando] = useState(false);
+  const [qr, setQr] = useState<{ id: number; nome: string; pelaPropria: boolean } | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+  const [ok, setOk] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [copiado, setCopiado] = useState<number | null>(null);
+  const dono = sessao.usuario.papel === 'dono';
 
   async function carregar() {
     try {
-      const r = await numerosApi.listar();
+      const [r, m] = await Promise.all([numerosApi.listar(), meuNumeroApi.ver()]);
       setNumeros(r.numeros);
       setProvedores(r.provedores);
       setPodeCadastrar(r.pode_cadastrar);
+      setMeu(m);
+      setLimite(r.limite_pessoais_qr === undefined ? null : { total: r.limite_pessoais_qr, emUso: r.pessoais_qr_em_uso ?? 0 });
+      setLimiteNovo(r.limite_pessoais_qr === undefined ? '' : String(r.limite_pessoais_qr));
     } catch (e) {
       setErro(e instanceof ErroApi ? e.message : 'Não foi possível carregar os números.');
     }
   }
+  const atualizarTudo = async () => { await carregar(); onMudou?.(); };
   useEffect(() => {
     void carregar();
     equipesApi.listar().then((r) => setEquipes(r.equipes.filter((e) => e.ativo !== false))).catch(() => setEquipes([]));
   }, []);
 
-  async function salvar() {
-    if (!form) return;
-    setOcupado(true);
+  /** faz uma ação de um botão; o erro aparece no alto da janela */
+  async function fazer(acao: () => Promise<unknown>, falha: string) {
     setErro(null);
+    setOk(null);
+    setOcupado(true);
     try {
-      const campos = Object.fromEntries(Object.entries(form.campos).filter(([, v]) => v !== ''));
-      const dados = form.principal ? { nome: form.nome, cor: form.cor } : { nome: form.nome, cor: form.cor, telefone: form.telefone || null, provedor: form.provedor, setores: form.funcao === 'pessoal' ? [] : form.setores, campos, ativo: form.ativo,
-        funcao: form.funcao, limite_hora: form.limite ? Number(form.limite) : null, max_textos_iguais: form.iguais ? Number(form.iguais) : null };
-      const r = form.id ? await numerosApi.atualizar(form.id, dados) : await numerosApi.criar(dados);
-      if (r.numero.ativo && !r.numero.conectado && !r.numero.principal) await numerosApi.conectar(r.numero.id).catch(() => null);
-      setForm(null);
-      await carregar();
-      onMudou?.();
+      await acao();
     } catch (e) {
-      setErro(e instanceof ErroApi ? e.message : 'Não foi possível salvar o número.');
+      setErro(e instanceof ErroApi ? e.message : falha);
     } finally {
       setOcupado(false);
     }
+  }
+
+  async function salvar() {
+    if (!form) return;
+    await fazer(async () => {
+      const campos = Object.fromEntries(Object.entries(form.campos).filter(([, v]) => v !== ''));
+      const porQr = form.provedor === 'baileys';
+      const dados = form.principal ? { nome: form.nome, cor: form.cor } : { nome: form.nome, cor: form.cor, telefone: porQr ? null : form.telefone || null, provedor: form.provedor, setores: form.funcao === 'pessoal' ? [] : form.setores, campos, ativo: form.ativo,
+        funcao: form.funcao, limite_hora: form.limite ? Number(form.limite) : null, max_textos_iguais: form.iguais ? Number(form.iguais) : null };
+      const r: { numero: NumeroWhatsapp } & SaidaNumero = form.id ? await numerosApi.atualizar(form.id, dados) : await numerosApi.criar(dados);
+      setForm(null);
+      await atualizarTudo();
+      await mostrarSaida(r);
+      const n = r.numero;
+      if (!n.ativo || n.conectado || n.principal) return;
+      if (n.provedor === 'baileys') {
+        // o QR Code abre na própria janela; com o interruptor desligado não há o que ligar
+        if (meu?.liberado && n.meu) setQr({ id: n.id, nome: n.nome, pelaPropria: false });
+        return;
+      }
+      const c = await numerosApi.conectar(n.id);
+      await atualizarTudo();
+      if (!c.conectado) setErro(`Salvo, mas "${n.nome}" não conectou${c.detalhe ? `: ${c.detalhe}` : '.'}`);
+    }, 'Não foi possível salvar o número.');
   }
   async function desativar() {
     if (!form?.id) return;
-    setOcupado(true);
-    try {
-      await numerosApi.desativar(form.id);
+    const id = form.id;
+    await fazer(async () => {
+      const r = await numerosApi.desativar(id);
       setForm(null);
-      await carregar();
-      onMudou?.();
-    } catch (e) {
-      setErro(e instanceof ErroApi ? e.message : 'Não foi possível desativar.');
-    } finally {
-      setOcupado(false);
-    }
+      await atualizarTudo();
+      await mostrarSaida(r);
+    }, 'Não foi possível desativar.');
   }
   // número pessoal de outra pessoa: a única coisa que quem cadastra números pode fazer
   async function desativarDeOutro(n: NumeroWhatsapp) {
-    if (!window.confirm(`Desativar "${n.nome}"? Só a pessoa dele pode ligar de novo.`)) return;
-    setErro(null);
-    try {
-      await numerosApi.desativar(n.id);
-      await carregar();
-      onMudou?.();
-    } catch (e) {
-      setErro(e instanceof ErroApi ? e.message : 'Não foi possível desativar.');
-    }
+    if (!await confirmar({ titulo: `Desativar "${n.nome}"?`, texto: 'Só a pessoa dele pode ligar de novo.', botao: 'Desativar' })) return;
+    await fazer(async () => {
+      const r = await numerosApi.desativar(n.id);
+      await atualizarTudo();
+      await mostrarSaida(r);
+    }, 'Não foi possível desativar.');
+  }
+  async function desativarMeu(n: NumeroWhatsapp) {
+    if (!await confirmar({ titulo: `Desativar "${n.nome}"?`, texto: 'O WhatsApp sai do Rito (o celular não é tocado). As conversas continuam guardadas.', botao: 'Desativar' })) return;
+    await fazer(async () => {
+      const r = await meuNumeroApi.desativar(n.id);
+      await atualizarTudo();
+      await mostrarSaida(r);
+    }, 'Não foi possível desativar.');
+  }
+  async function desconectar(n: NumeroWhatsapp) {
+    await fazer(async () => {
+      const r = await numerosApi.sair(n.id);
+      await atualizarTudo();
+      setOk(`"${n.nome}" desconectado.`);
+      await mostrarSaida({ aviso: r.aparelho_encerrado === false ? r.aviso : null });
+    }, 'Não foi possível desconectar.');
+  }
+  async function reativar(n: NumeroWhatsapp) {
+    await fazer(async () => {
+      if (n.meu && meu?.pode && n.provedor === 'baileys') await meuNumeroApi.atualizar(n.id, { ativo: true });
+      else await numerosApi.atualizar(n.id, { ativo: true });
+      await atualizarTudo();
+    }, 'Não foi possível reativar.');
   }
   async function conectar(n: NumeroWhatsapp) {
-    setErro(null);
-    try {
+    await fazer(async () => {
       const r = await numerosApi.conectar(n.id);
       if (!r.conectado) setErro(`"${n.nome}" não conectou${r.detalhe ? `: ${r.detalhe}` : '.'}`);
-      await carregar();
-    } catch (e) {
-      setErro(e instanceof ErroApi ? e.message : 'Não foi possível conectar.');
-    }
+      await atualizarTudo();
+    }, 'Não foi possível conectar.');
   }
+  async function salvarMeu() {
+    if (!meuForm) return;
+    await fazer(async () => {
+      await meuNumeroApi.atualizar(meuForm.id, { nome: meuForm.nome.trim(), cor: meuForm.cor });
+      setMeuForm(null);
+      await atualizarTudo();
+    }, 'Não foi possível salvar.');
+  }
+  async function mudarLimite() {
+    await fazer(async () => {
+      await numerosApi.limite(Number(limiteNovo));
+      await atualizarTudo();
+      setOk('Limite atualizado.');
+    }, 'Não foi possível mudar o limite.');
+  }
+
+  const conectouPorQr = () => { setQr(null); setLigando(false); setOk('Conectado'); void atualizarTudo(); };
 
   const prov = provedores.find((p) => p.id === form?.provedor);
   const pessoalSalvo = form?.id ? numeros.find((n) => n.id === form.id)?.funcao === 'pessoal' : false; // não muda mais de função
   const nomeEquipe = (id: number) => equipes.find((e) => e.id === id);
+  const liberado = !!meu?.liberado;
+  const temMeuQr = !!meu?.numeros.some((n) => n.provedor === 'baileys' && n.ativo);
+  const podeLigar = !!meu && meu.liberado && meu.pode && !temMeuQr;
+
+  if (ligando) {
+    return <LigarMeuWhatsapp nomeSugerido={`WhatsApp de ${sessao.usuario.nome.split(' ')[0]}`} onFechar={() => { setLigando(false); void atualizarTudo(); }} onMudou={() => void atualizarTudo()} onConectado={conectouPorQr} />;
+  }
+  if (qr) {
+    return <JanelaQr numeroId={qr.id} nome={qr.nome} conectar={() => (qr.pelaPropria ? meuNumeroApi.conectar(qr.id) : numerosApi.conectar(qr.id))} onConectado={conectouPorQr} onFechar={() => { setQr(null); void atualizarTudo(); }} />;
+  }
+  if (meuForm) {
+    return (
+      <Modal titulo="Meu WhatsApp" onFechar={() => setMeuForm(null)} largura={480}
+        rodape={<>
+          <Botao onClick={() => setMeuForm(null)}>Voltar</Botao>
+          <Botao escuro icone={Check} disabled={ocupado || !meuForm.nome.trim()} onClick={() => void salvarMeu()}>Salvar</Botao>
+        </>}>
+        <div className="space-y-4">
+          {erro && <div className="k-aviso-linha" data-tom="urgente">{erro}</div>}
+          <Campo rotulo="Nome"><input className="k-input" value={meuForm.nome} maxLength={60} onChange={(e) => setMeuForm({ ...meuForm, nome: e.target.value })} autoFocus /></Campo>
+          <div className="k-campo">
+            <span>Cor</span>
+            <div className="k-cores">
+              {CORES.map((c) => <button key={c} type="button" data-ativo={meuForm.cor === c} style={{ background: c }} aria-label={`Cor ${c}`} onClick={() => setMeuForm({ ...meuForm, cor: c })} />)}
+            </div>
+          </div>
+        </div>
+      </Modal>
+    );
+  }
 
   if (form) {
     return (
@@ -121,7 +217,7 @@ export function NumerosWhatsapp({ onFechar, onMudou }: { onFechar: () => void; o
           {erro && <div className="k-aviso-linha" data-tom="urgente">{erro}</div>}
           <div className="grid grid-cols-2 gap-3">
             <Campo rotulo="Nome"><input className="k-input" value={form.nome} maxLength={60} onChange={(e) => setForm({ ...form, nome: e.target.value })} placeholder="Ex.: Trabalhista" autoFocus /></Campo>
-            {!form.principal && <Campo rotulo="Telefone (opcional)"><input className="k-input" value={form.telefone} onChange={(e) => setForm({ ...form, telefone: e.target.value.replace(/\D/g, '') })} placeholder="5511999990000" /></Campo>}
+            {!form.principal && form.provedor !== 'baileys' && <Campo rotulo="Telefone (opcional)"><input className="k-input" value={form.telefone} onChange={(e) => setForm({ ...form, telefone: e.target.value.replace(/\D/g, '') })} placeholder="5511999990000" /></Campo>}
           </div>
           <div className="k-campo">
             <span>Cor</span>
@@ -133,7 +229,7 @@ export function NumerosWhatsapp({ onFechar, onMudou }: { onFechar: () => void; o
           <div className="k-campo">
             <span>Para que serve este número</span>
             <div className="k-abas">
-              {FUNCOES.filter((f) => !pessoalSalvo || f.id === 'pessoal').map((f) => <button key={f.id} type="button" data-ativo={form.funcao === f.id} onClick={() => setForm({ ...form, funcao: f.id })}>{f.nome}</button>)}
+              {FUNCOES.filter((f) => !pessoalSalvo || f.id === 'pessoal').map((f) => <button key={f.id} type="button" data-ativo={form.funcao === f.id} onClick={() => setForm({ ...form, funcao: f.id, provedor: f.id !== 'pessoal' && form.provedor === 'baileys' ? provedorPadrao(provedores) : form.provedor })}>{f.nome}</button>)}
             </div>
             <small className="k-campo-dica">{FUNCOES.find((f) => f.id === form.funcao)?.texto}</small>
             {form.funcao === 'campanhas' && form.provedor !== 'meta' && <small className="k-campo-dica">Atenção: para campanhas, a decisão do escritório é usar a API oficial da Meta.</small>}
@@ -161,7 +257,7 @@ export function NumerosWhatsapp({ onFechar, onMudou }: { onFechar: () => void; o
           <div className="k-campo">
             <span>Como conecta</span>
             <div className="k-abas">
-              {provedores.map((p) => <button key={p.id} type="button" data-ativo={form.provedor === p.id} onClick={() => setForm({ ...form, provedor: p.id, campos: {} })}>{p.nome}</button>)}
+              {provedores.filter((p) => p.id !== 'baileys' || form.funcao === 'pessoal').map((p) => <button key={p.id} type="button" data-ativo={form.provedor === p.id} onClick={() => setForm({ ...form, provedor: p.id, campos: {} })}>{p.nome}</button>)}
             </div>
             {prov && <small className="k-campo-dica">{prov.dica}</small>}
           </div>
@@ -199,48 +295,89 @@ export function NumerosWhatsapp({ onFechar, onMudou }: { onFechar: () => void; o
 
   return (
     <Modal titulo="Números do escritório" sub="A Organização é o número principal e conecta em Integrações › WhatsApp. Os outros são os números de cada equipe." onFechar={onFechar} largura={720}
-      rodape={podeCadastrar ? <Botao escuro icone={Plus} onClick={() => { setErro(null); setForm(novo()); }}>Novo número</Botao> : undefined}>
+      rodape={podeCadastrar || podeLigar ? <>
+        {podeLigar && <Botao icone={QrCode} disabled={meu!.limite_atingido} title={meu!.limite_atingido ? 'O escritório já usa todos os números pessoais' : undefined} onClick={() => { setErro(null); setOk(null); setLigando(true); }}>Ligar meu WhatsApp</Botao>}
+        {podeCadastrar && <Botao escuro icone={Plus} onClick={() => { setErro(null); setOk(null); setForm(novo(provedorPadrao(provedores))); }}>Novo número</Botao>}
+      </> : undefined}>
       {erro && <div className="k-aviso-linha mb-3" data-tom="urgente">{erro}</div>}
+      {ok && <div className="k-aviso-linha mb-3" role="status">{ok}</div>}
+      {liberado && limite && (
+        <div className="mb-3 flex flex-wrap items-center gap-2 text-[13px] text-apoio">
+          <span className="mr-auto">{limite.emUso} de {limite.total} números pessoais em uso</span>
+          {dono && <>
+            <label className="flex items-center gap-2">Limite
+              <input type="number" min={0} max={30} className="k-input k-input-mini w-[80px]!" value={limiteNovo} onChange={(e) => setLimiteNovo(e.target.value)} />
+            </label>
+            <button type="button" className="k-botao k-botao-mini" disabled={ocupado || limiteNovo === '' || Number(limiteNovo) === limite.total} onClick={() => void mudarLimite()}>Mudar</button>
+          </>}
+        </div>
+      )}
+      {podeLigar && meu!.limite_atingido && <p className="mb-3 text-[13px] text-apoio">O escritório já usa todos os números pessoais. O responsável pode aumentar o limite ou desativar um deles.</p>}
       {numeros.length === 0 ? (
         <Vazio icone={Phone} titulo="Só o número principal por enquanto">
           Cadastre um número por equipe: cada equipe vê só as conversas do número dela.
         </Vazio>
       ) : (
         <div className="k-numeros">
-          {numeros.map((n) => (
-            <div key={n.id} className="k-numero" data-ativo={n.ativo}>
-              <span className="k-numero-icone" style={{ background: n.cor }}><Phone className="w-4 h-4" /></span>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <b>{n.nome}</b>
-                  {n.funcao && n.funcao !== 'geral' && <Pilula tom="suave">{NOME_FUNCAO[n.funcao]}</Pilula>}
-                  {!n.ativo ? <Pilula tom="suave">desligado</Pilula> : n.conectado === null ? null : n.conectado ? <Pilula tom="ok">conectado</Pilula> : <Pilula tom="urgente">desconectado</Pilula>}
+          {numeros.map((n) => {
+            const deOutro = n.meu === false;
+            const meuQr = !!n.meu && n.provedor === 'baileys';
+            const c = situacaoDoCartao(n, liberado);
+            // quem não pode ligar o próprio nem cadastra números não tem o que fazer com "Conectar" e "Reativar"
+            const podeMexer = meuQr ? !!meu?.pode || podeCadastrar : podeCadastrar;
+            const pelaPropria = !!meu?.pode;
+            return (
+              <div key={n.id} className="k-numero flex-wrap" data-ativo={n.ativo}>
+                <span className="k-numero-icone" style={{ background: n.cor }}><Phone className="w-4 h-4" /></span>
+                <div className="min-w-0 flex-1 basis-[200px]">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <b>{n.nome}</b>
+                    {n.funcao && n.funcao !== 'geral' && <Pilula tom="suave" semPonto>{NOME_FUNCAO[n.funcao]}</Pilula>}
+                    {c.texto && <Pilula tom={c.tom}>{c.texto}</Pilula>}
+                  </div>
+                  {deOutro ? (
+                    <small>{n.pessoa ? `de ${n.pessoa}: só essa pessoa vê as conversas` : 'sem pessoa definida: ninguém vê as conversas. Desative e cadastre de novo'}</small>
+                  ) : <>
+                    <small>
+                      {n.provedor_nome}{n.telefone ? ` · +${n.telefone}` : ''}{n.conversas_abertas !== null && ` · ${n.conversas_abertas} conversa${n.conversas_abertas === 1 ? '' : 's'} aberta${n.conversas_abertas === 1 ? '' : 's'}`}
+                    </small>
+                    {c.motivo && <small className="text-vermelho!">{c.motivo}</small>}
+                    {c.nota && <small>{c.nota}{n.principal && dono && <> · <button type="button" className="underline cursor-pointer" onClick={() => { onFechar(); window.location.hash = 'integracoes'; }}>Abrir Integrações</button></>}</small>}
+                    <div className="k-numero-equipes">
+                      {n.principal ? <span>número principal: todas as equipes</span> : n.funcao === 'pessoal' ? <span>🔒 só você vê as conversas</span> : n.setores.length === 0 ? <span>sem equipe: entra na fila geral</span> : n.setores.map((id) => {
+                        const e = nomeEquipe(id);
+                        return <span key={id}><i style={{ background: e?.cor || '#71717a' }} />{e?.nome || 'Equipe'}</span>;
+                      })}
+                    </div>
+                    {n.webhook && (
+                      <button type="button" className="k-numero-webhook" onClick={() => { void navigator.clipboard.writeText(n.webhook as string); setCopiado(n.id); }}>
+                        {copiado === n.id ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />} {copiado === n.id ? 'Endereço copiado' : 'Copiar endereço do webhook'}
+                      </button>
+                    )}
+                  </>}
                 </div>
-                <small>
-                  {n.provedor_nome}{n.telefone ? ` · +${n.telefone}` : ''}{n.conversas_abertas !== null && ` · ${n.conversas_abertas} conversa${n.conversas_abertas === 1 ? '' : 's'} aberta${n.conversas_abertas === 1 ? '' : 's'}`}
-                </small>
-                <div className="k-numero-equipes">
-                  {n.principal ? <span>número principal: todas as equipes</span> : n.funcao === 'pessoal' ? <span>{n.meu ? 'só você vê as conversas' : n.pessoa ? `de ${n.pessoa}: só essa pessoa vê as conversas` : 'sem pessoa definida: ninguém vê as conversas. Desative e cadastre de novo'}</span> : n.setores.length === 0 ? <span>sem equipe: entra na fila geral</span> : n.setores.map((id) => {
-                    const e = nomeEquipe(id);
-                    return <span key={id}><i style={{ background: e?.cor || '#71717a' }} />{e?.nome || 'Equipe'}</span>;
-                  })}
+                <div className="flex flex-wrap items-center gap-1.5 max-md:basis-full max-md:justify-end">
+                  {podeCadastrar && deOutro && n.ativo && <Botao icone={PowerOff} disabled={ocupado} onClick={() => void desativarDeOutro(n)}>Desativar</Botao>}
+                  {!deOutro && <>
+                    {/* sair por QR é só da própria pessoa (a API recusa os outros) */}
+                    {c.acao === 'desconectar' && meuQr && <Botao icone={PowerOff} disabled={ocupado} onClick={() => void desconectar(n)}>Desconectar</Botao>}
+                    {c.acao === 'mostrar-qr' && podeMexer && <Botao escuro icone={QrCode} onClick={() => setQr({ id: n.id, nome: n.nome, pelaPropria })}>Mostrar QR Code</Botao>}
+                    {c.acao === 'conectar' && podeMexer && (meuQr
+                      ? <Botao icone={Plug} disabled={ocupado} onClick={() => setQr({ id: n.id, nome: n.nome, pelaPropria })}>Conectar</Botao>
+                      : <Botao icone={Plug} disabled={ocupado} onClick={() => void conectar(n)}>Conectar</Botao>)}
+                    {c.acao === 'reativar' && podeMexer && <Botao icone={RotateCcw} disabled={ocupado} onClick={() => void reativar(n)}>Reativar</Botao>}
+                    {podeCadastrar ? (
+                      <Botao onClick={() => { setErro(null); setForm({ id: n.id, principal: n.principal, nome: n.nome, cor: n.cor, telefone: n.telefone || '', provedor: n.provedor, setores: n.setores, campos: {}, ativo: n.ativo,
+                        funcao: n.funcao || 'geral', limite: n.limite_hora ? String(n.limite_hora) : '', iguais: n.max_textos_iguais ? String(n.max_textos_iguais) : '' }); }}>Editar</Botao>
+                    ) : meuQr && <>
+                      {meu?.pode && <Botao onClick={() => { setErro(null); setMeuForm({ id: n.id, nome: n.nome, cor: n.cor }); }}>Editar</Botao>}
+                      {n.ativo && <Botao disabled={ocupado} onClick={() => void desativarMeu(n)}>Desativar</Botao>}
+                    </>}
+                  </>}
                 </div>
-                {n.webhook && (
-                  <button type="button" className="k-numero-webhook" onClick={() => { void navigator.clipboard.writeText(n.webhook as string); setCopiado(n.id); }}>
-                    {copiado === n.id ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />} {copiado === n.id ? 'Endereço copiado' : 'Copiar endereço do webhook'}
-                  </button>
-                )}
               </div>
-              {podeCadastrar && n.meu === false && n.ativo && <Botao icone={PowerOff} onClick={() => void desativarDeOutro(n)}>Desativar</Botao>}
-              {podeCadastrar && n.meu !== false && (
-                <div className="flex items-center gap-1.5">
-                  {n.ativo && !n.conectado && !n.principal && <Botao icone={Plug} onClick={() => void conectar(n)}>Conectar</Botao>}
-                  <Botao onClick={() => { setErro(null); setForm({ id: n.id, principal: n.principal, nome: n.nome, cor: n.cor, telefone: n.telefone || '', provedor: n.provedor, setores: n.setores, campos: {}, ativo: n.ativo,
-                    funcao: n.funcao || 'geral', limite: n.limite_hora ? String(n.limite_hora) : '', iguais: n.max_textos_iguais ? String(n.max_textos_iguais) : '' }); }}>Editar</Botao>
-                </div>
-              )}
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </Modal>

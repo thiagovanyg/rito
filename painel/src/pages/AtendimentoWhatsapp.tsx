@@ -747,7 +747,7 @@ export function PaginaAtendimentoWhatsapp({
         </div>
       )}
       </div>
-      {numerosAberto && <NumerosWhatsapp onFechar={() => setNumerosAberto(false)} onMudou={() => { carregarNumeros(); void carregarInbox(); }} />}
+      {numerosAberto && <NumerosWhatsapp sessao={sessao} onFechar={() => setNumerosAberto(false)} onMudou={() => { carregarNumeros(); void carregarInbox(); }} />}
 
       {/* Split-View Inbox */}
       <div className="grid grid-cols-1 lg:grid-cols-[360px_minmax(0,1fr)] gap-4 lg:h-[calc(100vh-286px)] min-h-[560px] max-md:min-h-0">
