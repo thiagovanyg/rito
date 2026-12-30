@@ -124,7 +124,7 @@ export function PaginaAtendimentoWhatsapp({
   const [numeroFiltro, setNumeroFiltro] = useState<number | 'todos'>('todos');
   const [numerosAberto, setNumerosAberto] = useState(false);
   const [simNumeroId, setSimNumeroId] = useState<number | ''>('');
-  const carregarNumeros = useCallback(() => { numerosApi.listar().then((r) => setNumeros(r.numeros)).catch(() => setNumeros([])).finally(() => setNumerosVieram(true)); }, []);
+  const carregarNumeros = useCallback(() => { numerosApi.listar().then((r) => setNumeros(r.numeros.filter((n) => n.meu !== false))).catch(() => setNumeros([])).finally(() => setNumerosVieram(true)); }, []);
   useEffect(() => { carregarNumeros(); }, [carregarNumeros]);
   const [busca, setBusca] = useState('');
   // vinda de uma notificação: abre exatamente essa conversa
@@ -543,8 +543,8 @@ export function PaginaAtendimentoWhatsapp({
   // uma pessoa iria para outra)
   const conv = detalhe && detalhe.conversa.id === selecionadaId ? detalhe.conversa : null;
   const vendo = celular && selecionadaId !== null;
-  // número pessoal: pela tela, só o dono escreve (a API também recusa)
-  const soDonoNoPessoal = !!conv?.numero_id && sessao.usuario.papel !== 'dono' && numeros.find((n) => n.id === conv.numero_id)?.funcao === 'pessoal';
+  // número pessoal: a API só entrega a conversa para a pessoa dele; a tela avisa que ninguém mais vê
+  const pessoal = !!conv?.numero_id && numeros.find((n) => n.id === conv.numero_id)?.funcao === 'pessoal';
 
   return (
     <div className="space-y-4">
@@ -1190,12 +1190,12 @@ export function PaginaAtendimentoWhatsapp({
                   )}
                 </div>
 
-                {soDonoNoPessoal && (
+                {pessoal && (
                   <div className="rounded-[var(--rito-canto)] bg-recuo border border-linha px-4 py-3 text-[13px] text-apoio" role="status">
-                    Só o dono responde pelo número pessoal. Você pode ler a conversa, mas não escrever por ele.
+                    Conversa do seu número pessoal: só você vê e só você responde.
                   </div>
                 )}
-                <form onSubmit={(e) => void enviar(e)} className={`relative flex items-end gap-2 max-md:flex-wrap ${soDonoNoPessoal ? 'hidden' : ''}`}>
+                <form onSubmit={(e) => void enviar(e)} className={`relative flex items-end gap-2 max-md:flex-wrap`}>
                   {seletorAberto && modoComposer === 'mensagem' && (
                     <SeletorRespostas
                       respostas={respostas}

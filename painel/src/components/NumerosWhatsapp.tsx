@@ -1,6 +1,7 @@
 // Números de WhatsApp do escritório (modelo do Zapflow, NumerosWhatsApp): o principal aparece como "Organização" (conecta em
 // Integrações; aqui mudam só o nome e a cor) e cada equipe pode ter o seu. Número não é apagado, é desativado: as conversas ficam. Cada número tem provedor, credenciais (guardadas cifradas, nunca voltam para a tela)
 // e as equipes que o atendem: quem tem cargo com alcance "equipe" só vê as conversas dos números dele.
+// O número pessoal é de quem o cadastrou: só essa pessoa muda, conecta e vê as conversas. Os outros só podem desativar.
 import { useEffect, useState } from 'react';
 import { Check, Copy, Phone, Plug, Plus, PowerOff } from 'lucide-react';
 import { equipesApi } from '../lib/api-equipes';
@@ -17,7 +18,7 @@ const novo = (): Form => ({ nome: '', cor: '#3f3f46', telefone: '', provedor: 's
 // o que cada função faz, em palavras simples (as regras são aplicadas na API, não só aqui)
 const FUNCOES: Array<{ id: Funcao; nome: string; texto: string }> = [
   { id: 'geral', nome: 'Geral', texto: 'Sem regra especial.' },
-  { id: 'pessoal', nome: 'Pessoal', texto: 'Só registra conversa de quem já é cliente ou lead. Nenhuma automação nem IA envia mensagem por ele: só você ou a equipe, digitando.' },
+  { id: 'pessoal', nome: 'Pessoal', texto: 'As conversas são só suas: ninguém mais do escritório vê nem responde, nem o dono. Entra todo contato que escrever, sem virar lead nem cartão sozinho. Nenhuma automação nem IA envia mensagem por ele. Fica no seu nome e não muda depois.' },
   { id: 'campanhas', nome: 'Campanhas (anúncios)', texto: 'Recebe os contatos dos anúncios e vira lead no CRM. Use a API oficial da Meta; depois de 24 horas só vai modelo aprovado pela Meta.' },
   { id: 'posvenda', nome: 'Pós-venda', texto: 'Acompanhamento de quem já é cliente. Envios espaçados, limite por hora e nada de texto igual para muita gente. Se for por QR Code, o número pode ser bloqueado: tenha um plano B.' },
 ];
@@ -54,7 +55,7 @@ export function NumerosWhatsapp({ onFechar, onMudou }: { onFechar: () => void; o
     setErro(null);
     try {
       const campos = Object.fromEntries(Object.entries(form.campos).filter(([, v]) => v !== ''));
-      const dados = form.principal ? { nome: form.nome, cor: form.cor } : { nome: form.nome, cor: form.cor, telefone: form.telefone || null, provedor: form.provedor, setores: form.setores, campos, ativo: form.ativo,
+      const dados = form.principal ? { nome: form.nome, cor: form.cor } : { nome: form.nome, cor: form.cor, telefone: form.telefone || null, provedor: form.provedor, setores: form.funcao === 'pessoal' ? [] : form.setores, campos, ativo: form.ativo,
         funcao: form.funcao, limite_hora: form.limite ? Number(form.limite) : null, max_textos_iguais: form.iguais ? Number(form.iguais) : null };
       const r = form.id ? await numerosApi.atualizar(form.id, dados) : await numerosApi.criar(dados);
       if (r.numero.ativo && !r.numero.conectado && !r.numero.principal) await numerosApi.conectar(r.numero.id).catch(() => null);
@@ -81,6 +82,18 @@ export function NumerosWhatsapp({ onFechar, onMudou }: { onFechar: () => void; o
       setOcupado(false);
     }
   }
+  // número pessoal de outra pessoa: a única coisa que quem cadastra números pode fazer
+  async function desativarDeOutro(n: NumeroWhatsapp) {
+    if (!window.confirm(`Desativar "${n.nome}"? Só a pessoa dele pode ligar de novo.`)) return;
+    setErro(null);
+    try {
+      await numerosApi.desativar(n.id);
+      await carregar();
+      onMudou?.();
+    } catch (e) {
+      setErro(e instanceof ErroApi ? e.message : 'Não foi possível desativar.');
+    }
+  }
   async function conectar(n: NumeroWhatsapp) {
     setErro(null);
     try {
@@ -93,11 +106,12 @@ export function NumerosWhatsapp({ onFechar, onMudou }: { onFechar: () => void; o
   }
 
   const prov = provedores.find((p) => p.id === form?.provedor);
+  const pessoalSalvo = form?.id ? numeros.find((n) => n.id === form.id)?.funcao === 'pessoal' : false; // não muda mais de função
   const nomeEquipe = (id: number) => equipes.find((e) => e.id === id);
 
   if (form) {
     return (
-      <Modal titulo={form.id ? form.nome || 'Número' : 'Novo número'} sub={form.principal ? 'O número principal do escritório: atende todas as equipes e conecta em Integrações › WhatsApp.' : 'Cada número atende as equipes marcadas; a resposta sai sempre pelo número em que o cliente escreveu.'} onFechar={() => setForm(null)} largura={620}
+      <Modal titulo={form.id ? form.nome || 'Número' : 'Novo número'} sub={form.funcao === 'pessoal' ? 'Número pessoal: só você vê as conversas e só você responde por ele.' : form.principal ? 'O número principal do escritório: atende todas as equipes e conecta em Integrações › WhatsApp.' : 'Cada número atende as equipes marcadas; a resposta sai sempre pelo número em que o cliente escreveu.'} onFechar={() => setForm(null)} largura={620}
         rodape={<>
           {form.id && form.ativo && !form.principal && <Botao icone={PowerOff} className="mr-auto" title="As conversas dele continuam guardadas" disabled={ocupado} onClick={() => void desativar()}>Desativar número</Botao>}
           <Botao onClick={() => setForm(null)}>Voltar</Botao>
@@ -119,7 +133,7 @@ export function NumerosWhatsapp({ onFechar, onMudou }: { onFechar: () => void; o
           <div className="k-campo">
             <span>Para que serve este número</span>
             <div className="k-abas">
-              {FUNCOES.map((f) => <button key={f.id} type="button" data-ativo={form.funcao === f.id} onClick={() => setForm({ ...form, funcao: f.id })}>{f.nome}</button>)}
+              {FUNCOES.filter((f) => !pessoalSalvo || f.id === 'pessoal').map((f) => <button key={f.id} type="button" data-ativo={form.funcao === f.id} onClick={() => setForm({ ...form, funcao: f.id })}>{f.nome}</button>)}
             </div>
             <small className="k-campo-dica">{FUNCOES.find((f) => f.id === form.funcao)?.texto}</small>
             {form.funcao === 'campanhas' && form.provedor !== 'meta' && <small className="k-campo-dica">Atenção: para campanhas, a decisão do escritório é usar a API oficial da Meta.</small>}
@@ -130,7 +144,7 @@ export function NumerosWhatsapp({ onFechar, onMudou }: { onFechar: () => void; o
               <Campo rotulo="Mesmo texto para quantas pessoas por dia (vazio = 3)"><input className="k-input" type="number" min={1} max={50} value={form.iguais} placeholder="3" onChange={(e) => setForm({ ...form, iguais: e.target.value })} /></Campo>
             </div>
           )}
-          <div className="k-campo">
+          {form.funcao !== 'pessoal' && <div className="k-campo">
             <span>Equipes que atendem este número</span>
             <div className="k-especiais k-especiais-linha">
               {equipes.map((e) => {
@@ -143,7 +157,7 @@ export function NumerosWhatsapp({ onFechar, onMudou }: { onFechar: () => void; o
                 );
               })}
             </div>
-          </div>
+          </div>}
           <div className="k-campo">
             <span>Como conecta</span>
             <div className="k-abas">
@@ -200,13 +214,13 @@ export function NumerosWhatsapp({ onFechar, onMudou }: { onFechar: () => void; o
                 <div className="flex items-center gap-2 flex-wrap">
                   <b>{n.nome}</b>
                   {n.funcao && n.funcao !== 'geral' && <Pilula tom="suave">{NOME_FUNCAO[n.funcao]}</Pilula>}
-                  {!n.ativo ? <Pilula tom="suave">desligado</Pilula> : n.conectado ? <Pilula tom="ok">conectado</Pilula> : <Pilula tom="urgente">desconectado</Pilula>}
+                  {!n.ativo ? <Pilula tom="suave">desligado</Pilula> : n.conectado === null ? null : n.conectado ? <Pilula tom="ok">conectado</Pilula> : <Pilula tom="urgente">desconectado</Pilula>}
                 </div>
                 <small>
                   {n.provedor_nome}{n.telefone ? ` · +${n.telefone}` : ''}{n.conversas_abertas !== null && ` · ${n.conversas_abertas} conversa${n.conversas_abertas === 1 ? '' : 's'} aberta${n.conversas_abertas === 1 ? '' : 's'}`}
                 </small>
                 <div className="k-numero-equipes">
-                  {n.principal ? <span>número principal: todas as equipes</span> : n.setores.length === 0 ? <span>sem equipe: entra na fila geral</span> : n.setores.map((id) => {
+                  {n.principal ? <span>número principal: todas as equipes</span> : n.funcao === 'pessoal' ? <span>{n.meu ? 'só você vê as conversas' : n.pessoa ? `de ${n.pessoa}: só essa pessoa vê as conversas` : 'sem pessoa definida: ninguém vê as conversas. Desative e cadastre de novo'}</span> : n.setores.length === 0 ? <span>sem equipe: entra na fila geral</span> : n.setores.map((id) => {
                     const e = nomeEquipe(id);
                     return <span key={id}><i style={{ background: e?.cor || '#71717a' }} />{e?.nome || 'Equipe'}</span>;
                   })}
@@ -217,7 +231,8 @@ export function NumerosWhatsapp({ onFechar, onMudou }: { onFechar: () => void; o
                   </button>
                 )}
               </div>
-              {podeCadastrar && (
+              {podeCadastrar && n.meu === false && n.ativo && <Botao icone={PowerOff} onClick={() => void desativarDeOutro(n)}>Desativar</Botao>}
+              {podeCadastrar && n.meu !== false && (
                 <div className="flex items-center gap-1.5">
                   {n.ativo && !n.conectado && !n.principal && <Botao icone={Plug} onClick={() => void conectar(n)}>Conectar</Botao>}
                   <Botao onClick={() => { setErro(null); setForm({ id: n.id, principal: n.principal, nome: n.nome, cor: n.cor, telefone: n.telefone || '', provedor: n.provedor, setores: n.setores, campos: {}, ativo: n.ativo,

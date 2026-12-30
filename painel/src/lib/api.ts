@@ -75,10 +75,13 @@ export interface NumeroWhatsapp {
   provedor: string;
   provedor_nome: string;
   ativo: boolean;
-  conectado: boolean;
+  conectado: boolean | null; // null: número pessoal de outra pessoa
   setores: number[];
   conversas_abertas: number | null; // null: a pessoa não vê todas
   funcao?: 'geral' | 'pessoal' | 'campanhas' | 'posvenda';
+  /** só no número pessoal: de quem é, e se é de quem está vendo */
+  pessoa?: string | null;
+  meu?: boolean;
   limite_hora?: number | null;
   limite_hora_efetivo?: number;
   max_textos_iguais?: number | null;

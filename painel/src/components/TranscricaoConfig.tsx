@@ -41,7 +41,7 @@ export function TranscricaoConfig({ ehDono, onOk, onErro }: { ehDono: boolean; o
       </p>
       <p className="text-[13px] text-apoio mb-4">
         <b className="text-tinta">Atenção:</b> para transcrever, <b>o áudio sai do servidor do escritório e é enviado à OpenAI</b> (empresa dos EUA). O áudio não
-        pode ser anonimizado. Vale para todos os números conectados por QR Code, <b>inclusive o seu número pessoal</b> (que continua sem enviar nada sozinho e só guarda conversa de cliente ou lead).
+        pode ser anonimizado. Vale para os números do escritório conectados por QR Code. <b>No número pessoal nada é transcrito sozinho</b>: o áudio só vai à OpenAI quando a própria pessoa clica em “Tentar transcrever” naquele áudio.
         Números da API oficial da Meta ainda não recebem áudio. A transcrição é automática e pode conter erros; confira sempre antes de agir. Cada minuto de áudio custa cerca de US$ 0,005 na sua conta da OpenAI.
       </p>
       <form onSubmit={(e) => void salvar(e)}>
