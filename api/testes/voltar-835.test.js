@@ -100,19 +100,18 @@ test('voltar atrás da 835: o banco fica igual ao de antes, ou o script para sem
     assert.throws(() => voltar('dono', '836'), /836 não está aplicada/);
     const com835 = copia();
     const inicio836 = Date.now();
-    migrar(path.join(API, 'migracoes'));
+    const ate836 = path.join(raiz, 'ate836'); fs.cpSync(ate835, ate836, { recursive: true }); fs.copyFileSync(path.join(API, 'migracoes', SEGUINTE), path.join(ate836, SEGUINTE));
+    migrar(ate836);
     t.diagnostic(`a 836 levou ${Date.now() - inicio836} ms com 2 mil conversas e 20 mil mensagens`);
     const nova836 = copia();
-    if (!sql(`SELECT 1 FROM schema_migracoes WHERE versao > '${SEGUINTE}'`)) {
-      assert.throws(() => voltar(), /desfaça a mais nova primeiro/); igual(copia(), nova836);
-      sql(`INSERT INTO wa_numeros (conta_id, nome, provedor, funcao) VALUES (1, 'Pessoal', 'simulador', 'pessoal');
-        INSERT INTO wa_conversas (conta_id, jid, numero_id) SELECT 1, 'p@s.whatsapp.net', id FROM wa_numeros WHERE funcao = 'pessoal'`);
-      const comPessoal = copia();
-      assert.throws(() => voltar('dono', '836'), /1 conversa\(s\) de número pessoal/); igual(copia(), comPessoal);
-      sql(`DELETE FROM wa_conversas WHERE jid = 'p@s.whatsapp.net'; DELETE FROM wa_numeros WHERE funcao = 'pessoal'`);
-      voltar('dono', '836'); igual(copia(), com835);
-      voltar(); igual(copia(), antes);
-      migrar(path.join(API, 'migracoes'));
-    }
+    assert.throws(() => voltar(), /desfaça a mais nova primeiro/); igual(copia(), nova836);
+    sql(`INSERT INTO wa_numeros (conta_id, nome, provedor, funcao) VALUES (1, 'Pessoal', 'simulador', 'pessoal');
+      INSERT INTO wa_conversas (conta_id, jid, numero_id) SELECT 1, 'p@s.whatsapp.net', id FROM wa_numeros WHERE funcao = 'pessoal'`);
+    const comPessoal = copia();
+    assert.throws(() => voltar('dono', '836'), /1 conversa\(s\) de número pessoal/); igual(copia(), comPessoal);
+    sql(`DELETE FROM wa_conversas WHERE jid = 'p@s.whatsapp.net'; DELETE FROM wa_numeros WHERE funcao = 'pessoal'`);
+    voltar('dono', '836'); igual(copia(), com835);
+    voltar(); igual(copia(), antes);
+    migrar(path.join(API, 'migracoes'));
   });
 });
