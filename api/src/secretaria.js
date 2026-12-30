@@ -275,12 +275,14 @@ export function interpretarLembrete(t) {
 
 // último lembrete enviado ao cliente cujo compromisso ainda está à espera de resposta (o sem confirmação entra: se o
 // cliente respondeu, ele chegou)
-export const lembreteSemResposta = (clienteId) => linha(`${SELECT_COMP}
+// mensagemId: a mensagem do cliente pode ser antiga (recuperada); só responde a lembrete que saiu antes dela
+export const lembreteSemResposta = (clienteId, mensagemId = null) => linha(`${SELECT_COMP}
   JOIN wa_fila f ON f.compromisso_id = c.id AND f.situacao IN ('enviada', 'incerta') AND f.tipo IN ('confirmacao', 'instrucoes')
-  WHERE c.cliente_id = $1 AND c.situacao = 'agendado' AND c.inicio > now() ORDER BY f.enviada_em DESC LIMIT 1`, [clienteId]);
+  WHERE c.cliente_id = $1 AND c.situacao = 'agendado' AND c.inicio > now()
+    AND ($2::int IS NULL OR f.enviada_em < (SELECT criado_em FROM wa_mensagens WHERE id = $2)) ORDER BY f.enviada_em DESC LIMIT 1`, [clienteId, mensagemId]);
 
 // trata 1/2/SAIR; devolve { texto da resposta, ... } ou null se a mensagem não era sobre lembrete
-export async function tratarRespostaLembrete(cliente, mensagem) {
+export async function tratarRespostaLembrete(cliente, mensagem, { mensagemId = null } = {}) {
   const acao = interpretarLembrete(mensagem);
   if (!acao) return null;
   const cfg = await lerConfig();
@@ -290,7 +292,7 @@ export async function tratarRespostaLembrete(cliente, mensagem) {
     await query(`UPDATE wa_fila SET situacao = 'cancelada', erro = 'Cliente pediu para não receber mensagens (SAIR).' WHERE cliente_id = $1 AND situacao = 'pendente'`, [cliente.id]);
     return { acao: 'sair', texto: preencher(cfg.modelos.sair, { nome: primeiroNome(cliente.nome) }) };
   }
-  const c = await lembreteSemResposta(cliente.id);
+  const c = await lembreteSemResposta(cliente.id, mensagemId);
   if (!c) return null; // "1"/"2" sem lembrete pendente: é o menu do assistente
   const vars = await varsDoCompromisso(c, cfg);
   if (acao === 'confirmou') {

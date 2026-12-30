@@ -246,7 +246,7 @@ export function lerCsv(texto) {
 }
 
 /** Gancho das automações: chamado depois de gravadas as mudanças de um pedido (lista de eventos dos cartões). */
-export async function aoMudarCard(mudancas) {
+export async function aoMudarCard(mudancas, opcoes) {
   const motor = await import('./automacoes.js'); // importado aqui: o motor usa estas regras (evita ciclo)
-  await motor.aoMudarCard(mudancas);
+  await motor.aoMudarCard(mudancas, opcoes);
 }

@@ -7,6 +7,8 @@
 // tem no máximo 5 níveis.
 // O motor enxerga o escritório inteiro: por isso só configura quem vê todos os processos (src/rotas-automacoes.js), e o
 // que ele cria a partir de um processo fica ligado ao processo (mesma restrição de acesso).
+// Mensagem recuperada (chegou com o Rito fora do ar): evento.recuperada acompanha a cadeia inteira e o passo de WhatsApp não
+// envia. O resto roda normalmente; o webhook avisa o outro sistema com mensagem_recuperada: true.
 // O que sai para fora (WhatsApp, webhook) é marcado como feito ANTES de sair: se o sistema cair no meio, não repete.
 import crypto from 'node:crypto';
 import { fusoAtual, banco, comConta, ctx, foraDoContexto, linha, linhas, query, transacao } from './db.js';
@@ -96,7 +98,7 @@ function casa(g, s) {
 const ativasDoTipo = (tipo) => linhas(`SELECT id, fluxo_id, gatilho, acoes FROM automacoes WHERE ativa AND gatilho->>'tipo' = $1 ORDER BY id`, [tipo]);
 
 /** Dentro de comConta: enfileira as automações que combinam com essas mudanças. Devolve quantas entraram. */
-export async function enfileirarMudancas(mudancas, { nivel = 1 } = {}) {
+export async function enfileirarMudancas(mudancas, { nivel = 1, recuperada = false } = {}) {
   const sinais = sinaisDe(mudancas || []);
   if (!sinais.length) return 0;
   const fluxos = [...new Set(sinais.map((s) => s.fluxo_id).filter(Boolean))];
@@ -107,18 +109,18 @@ export async function enfileirarMudancas(mudancas, { nivel = 1 } = {}) {
     for (const s of sinais) {
       if (s.fluxo_id !== a.fluxo_id || feitos.has(s.card_id) || !casa(a.gatilho, s)) continue;
       feitos.add(s.card_id);
-      n += await enfileirar(a, { cardId: s.card_id, evento: { tipo: s.tipo }, nivel });
+      n += await enfileirar(a, { cardId: s.card_id, evento: { tipo: s.tipo, ...(recuperada ? { recuperada } : {}) }, nivel });
     }
   }
   return n;
 }
 
-export async function aoMudarCard(mudancas) {
-  if (await enfileirarMudancas(mudancas)) despertar(ctx().contaId);
+export async function aoMudarCard(mudancas, { recuperada = false } = {}) {
+  if (await enfileirarMudancas(mudancas, { recuperada })) despertar(ctx().contaId);
 }
 
 /** Mensagem nova no WhatsApp (chamado por src/atendimento.js, dentro de comConta). Só identificadores vão para a fila. */
-export async function aoReceberMensagem({ conversa, mensagemId }) {
+export async function aoReceberMensagem({ conversa, mensagemId, recuperada = false }) {
   if (conversa.canal && conversa.canal !== 'whatsapp') return;
   const autos = (await ativasDoTipo('whatsapp_recebida')).filter((a) => !a.gatilho.numero_id || a.gatilho.numero_id === conversa.numero_id);
   let n = 0;
@@ -127,7 +129,7 @@ export async function aoReceberMensagem({ conversa, mensagemId }) {
       AND (conversa_id = $2 OR ($3::int IS NOT NULL AND cliente_id = $3)) ORDER BY id DESC LIMIT 5`,
     [a.fluxo_id, conversa.id, conversa.cliente_id]);
     for (const c of cards.length ? cards : [{ id: null }]) {
-      n += await enfileirar(a, { cardId: c.id, alvo: `conversa:${conversa.id}`, evento: { tipo: 'whatsapp_recebida', conversa_id: conversa.id, mensagem_id: mensagemId } });
+      n += await enfileirar(a, { cardId: c.id, alvo: `conversa:${conversa.id}`, evento: { tipo: 'whatsapp_recebida', conversa_id: conversa.id, mensagem_id: mensagemId, ...(recuperada ? { recuperada } : {}) } });
     }
   }
   if (n) despertar(ctx().contaId);
@@ -570,6 +572,7 @@ const PASSOS = {
 
   // só pelos números liberados e só para quem já escreveu para aquele número
   async whatsapp(a, amb, au, contaId, { e, i }) {
+    if (e.evento.recuperada) return { texto: 'Não enviou: a mensagem do contato chegou com o Rito fora do ar, e uma resposta automática sairia atrasada. A conversa está na fila da equipe.' };
     const numero = await linha('SELECT id, nome, provedor, ativo, envia_automacao, funcao, limite_hora, max_textos_iguais FROM wa_numeros WHERE id = $1', [a.numero_id]);
     if (numero?.funcao === 'pessoal') falha(409, 'O número pessoal nunca envia por automação nem por IA.');
     if (!numero?.ativo || !numero.envia_automacao) falha(409, 'O número escolhido está desligado ou não está liberado para envio automático.');
@@ -655,7 +658,7 @@ async function chamarWebhook(contaId, au, e, a) {
       segredo,
       corpo: JSON.stringify({ automacao: { id: au.id, nome: au.nome }, execucao: e.id, evento: e.evento.tipo, criado_em: new Date().toISOString(),
         cartao: card ? { id: card.id, titulo: card.titulo, quadro_id: card.fluxo_id, fase_id: card.fase_id, fase: card.fase_nome, responsavel_id: card.responsavel_id } : null,
-        campos, intimacao_id: e.evento.intimacao_id || null }),
+        campos, intimacao_id: e.evento.intimacao_id || null, ...(e.evento.recuperada ? { mensagem_recuperada: true } : {}) }),
       temCartao: !!amb.card,
     };
   });
@@ -728,7 +731,7 @@ async function executar(contaId, e) {
       e.situacao = r.esperarSegundos ? 'aguardando' : i + 1 >= e.acoes.length ? 'ok' : 'rodando';
       e.erro = null;
       await salvar(e);
-      if (r.mudancas?.length) await enfileirarMudancas(r.mudancas, { nivel: e.nivel + 1 });
+      if (r.mudancas?.length) await enfileirarMudancas(r.mudancas, { nivel: e.nivel + 1, recuperada: !!e.evento.recuperada });
     };
     const passo = async () => {
       const amb = await ambiente(e.evento, e.card_id ? await lerCard(e.card_id) : null);

@@ -36,9 +36,10 @@ function valorSeguro(cat, chave, texto) {
 
 /**
  * Cria o cartão de um contato do WhatsApp. Não duplica: se já existe cartão ativo no quadro para a mesma conversa (ou lead),
- * devolve o que existe. usuario = quem pediu (nulo = automático, com rodízio).
+ * devolve o que existe. usuario = quem pediu (nulo = automático, com rodízio). recuperada = veio de mensagem que chegou com o
+ * Rito fora do ar: o cartão nasce igual, mas nenhuma automação manda mensagem por causa dele.
  */
-export async function criarCartaoDoContato({ fluxoId, faseId = null, conversa, leadId = null, origem = 'whatsapp', usuario = null }) {
+export async function criarCartaoDoContato({ fluxoId, faseId = null, conversa, leadId = null, origem = 'whatsapp', usuario = null, recuperada = false }) {
   // conversa: { id | null, numero, nome, cliente_id, lead_id } (lead dos anúncios ainda não tem conversa)
   const cfg = await lerConfigCrm();
   const fluxo = await linha('SELECT id, nome, ativo FROM fluxos WHERE id = $1', [fluxoId]);
@@ -66,18 +67,18 @@ export async function criarCartaoDoContato({ fluxoId, faseId = null, conversa, l
     return { id: novo.id, criado: true };
   });
   if (mudancas.length) {
-    try { await (await import('./fluxos.js')).aoMudarCard(mudancas); } catch (e) { console.error('[crm] automação:', e.message); }
+    try { await (await import('./fluxos.js')).aoMudarCard(mudancas, { recuperada }); } catch (e) { console.error('[crm] automação:', e.message); }
   }
   return feito;
 }
 
 /** Chamado por src/atendimento.js (e por src/meta.js) quando nasce ou volta um lead: cria o cartão se o CRM estiver ligado. */
-export async function aoNovoLead({ conversa, leadId, origem = 'whatsapp' }) {
+export async function aoNovoLead({ conversa, leadId, origem = 'whatsapp', recuperada = false }) {
   const cfg = await lerConfigCrm();
   if (!cfg.ativo || !cfg.fluxo_id) return null;
   const fluxo = await linha('SELECT ativo FROM fluxos WHERE id = $1', [cfg.fluxo_id]);
   if (!fluxo?.ativo) return null;
-  const feito = await criarCartaoDoContato({ fluxoId: cfg.fluxo_id, faseId: cfg.fase_id, conversa, leadId, origem });
+  const feito = await criarCartaoDoContato({ fluxoId: cfg.fluxo_id, faseId: cfg.fase_id, conversa, leadId, origem, recuperada });
   if (feito?.criado) await alertarPrescricao(feito.id, conversa).catch((e) => console.error('[crm] alerta de prescrição:', e.message));
   return feito;
 }
@@ -85,7 +86,7 @@ export async function aoNovoLead({ conversa, leadId, origem = 'whatsapp' }) {
 /** Lê o que o contato escreveu e, se o fato parece antigo demais, deixa um comentário SÓ PARA A EQUIPE no cartão. */
 async function alertarPrescricao(cardId, conversa) {
   if (!conversa?.id) return;
-  const msgs = await linhas(`SELECT texto FROM wa_mensagens WHERE conversa_id = $1 AND direcao = 'entrada' ORDER BY id LIMIT 10`, [conversa.id]);
+  const msgs = await linhas(`SELECT texto FROM wa_mensagens WHERE conversa_id = $1 AND direcao = 'entrada' ORDER BY criado_em, id LIMIT 10`, [conversa.id]);
   const r = detectarPrescricao(msgs.map((m) => m.texto).join('\n'));
   if (!r.possivel) return;
   const c = await linha('INSERT INTO card_comentarios (card_id, texto) VALUES ($1, $2) RETURNING id', [cardId, textoDoAlerta(r.motivos)]);
