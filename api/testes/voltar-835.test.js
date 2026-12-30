@@ -1,4 +1,4 @@
-// Ensaio de voltar atrás da etapa 2 do WhatsApp (scripts/voltar-835.sql) num PostgreSQL de verdade, criado só para o teste:
+// Ensaio de voltar atrás das etapas 2 e 3 do WhatsApp (scripts/voltar-835.sql e voltar-836.sql) num PostgreSQL de verdade, criado só para o teste:
 // aplica a 835 num banco no formato anterior, desfaz e compara estrutura e dados com os de antes. Dados inventados.
 // Sem as ferramentas do PostgreSQL no PATH, o teste é pulado (como em backup.test.js).
 import assert from 'node:assert/strict';
@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 
 const API = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ATUAL = '835_wa_conversa_por_numero.sql';
+const SEGUINTE = '836_wa_privacidade_pessoal.sql';
 const temFerramentas = ['initdb', 'pg_ctl', 'pg_dump', 'psql'].every((p) => {
   try { execFileSync(p, ['--version'], { stdio: 'ignore' }); return true; } catch { return false; }
 });
@@ -49,13 +50,14 @@ test('voltar atrás da 835: o banco fica igual ao de antes, ou o script para sem
     const [x, y] = [a.split('\n'), b.split('\n')]; const i = x.findIndex((l, k) => l !== y[k]);
     assert.fail(`linha ${i}: "${x[i]}" em vez de "${y[i]}"`);
   };
-  const voltar = (usuario = 'dono') => psql(['-f', path.join(API, 'scripts/voltar-835.sql')], usuario);
+  const voltar = (usuario = 'dono', roteiro = '835') => psql(['-f', path.join(API, `scripts/voltar-${roteiro}.sql`)], usuario);
 
   execFileSync('psql', ['-X', '-q', '-d', url().replace('/rito?', '/postgres?'), '-c', 'CREATE ROLE rito_app NOLOGIN', '-c', 'CREATE ROLE dono LOGIN BYPASSRLS IN ROLE rito_app',
     '-c', 'CREATE DATABASE rito OWNER dono'], { stdio: 'ignore' });
   const antigas = path.join(raiz, 'migracoes'); fs.mkdirSync(antigas);
   for (const f of fs.readdirSync(path.join(API, 'migracoes'))) if (f < ATUAL) fs.copyFileSync(path.join(API, 'migracoes', f), path.join(antigas, f));
   migrar(antigas);
+  const ate835 = path.join(raiz, 'ate835'); fs.cpSync(antigas, ate835, { recursive: true }); fs.copyFileSync(path.join(API, 'migracoes', ATUAL), path.join(ate835, ATUAL));
   sql(`INSERT INTO contas (nome) VALUES ('Fictício A'), ('Fictício B'), ('Fictício sem WhatsApp');
     INSERT INTO wa_conexoes (conta_id, provedor, situacao, numero, conectado_em) VALUES (1, 'qr', 'conectado', '559230001000', now());
     INSERT INTO wa_numeros (conta_id, nome, provedor) VALUES (1, 'Família', 'simulador');
@@ -68,7 +70,7 @@ test('voltar atrás da 835: o banco fica igual ao de antes, ou o script para sem
   await t.test('sem a 835 aplicada, o script não faz nada', () => { assert.throws(() => voltar(), /não está aplicada/); igual(copia(), antes); });
 
   const inicio = Date.now();
-  migrar(path.join(API, 'migracoes'));
+  migrar(ate835);
   t.diagnostic(`a 835 levou ${Date.now() - inicio} ms com 2 mil conversas e 20 mil mensagens`);
   assert.equal(sql(`SELECT count(*) FROM wa_conversas WHERE numero_id IS NULL AND canal = 'whatsapp'`), '0');
   const nova = copia();
@@ -90,7 +92,27 @@ test('voltar atrás da 835: o banco fica igual ao de antes, ou o script para sem
   await t.test('volta: estrutura e dados iguais aos de antes, e a atualização pode ser aplicada de novo', () => {
     voltar();
     igual(copia(), antes);
-    migrar(path.join(API, 'migracoes'));
+    migrar(ate835);
     assert.equal(sql('SELECT count(*) FROM wa_numeros WHERE principal'), '2');
+  });
+
+  await t.test('836: aplica rápido, desfaz e volta igual; com conversa em número pessoal, para sem mudar nada', () => {
+    assert.throws(() => voltar('dono', '836'), /836 não está aplicada/);
+    const com835 = copia();
+    const inicio836 = Date.now();
+    migrar(path.join(API, 'migracoes'));
+    t.diagnostic(`a 836 levou ${Date.now() - inicio836} ms com 2 mil conversas e 20 mil mensagens`);
+    const nova836 = copia();
+    if (!sql(`SELECT 1 FROM schema_migracoes WHERE versao > '${SEGUINTE}'`)) {
+      assert.throws(() => voltar(), /desfaça a mais nova primeiro/); igual(copia(), nova836);
+      sql(`INSERT INTO wa_numeros (conta_id, nome, provedor, funcao) VALUES (1, 'Pessoal', 'simulador', 'pessoal');
+        INSERT INTO wa_conversas (conta_id, jid, numero_id) SELECT 1, 'p@s.whatsapp.net', id FROM wa_numeros WHERE funcao = 'pessoal'`);
+      const comPessoal = copia();
+      assert.throws(() => voltar('dono', '836'), /1 conversa\(s\) de número pessoal/); igual(copia(), comPessoal);
+      sql(`DELETE FROM wa_conversas WHERE jid = 'p@s.whatsapp.net'; DELETE FROM wa_numeros WHERE funcao = 'pessoal'`);
+      voltar('dono', '836'); igual(copia(), com835);
+      voltar(); igual(copia(), antes);
+      migrar(path.join(API, 'migracoes'));
+    }
   });
 });
