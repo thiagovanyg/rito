@@ -22,6 +22,8 @@ export interface DadosCartaoConversa {
   sugestao?: { fluxo_id: number; fase_id: number } | null;
   pode_responsavel?: boolean;
   so_primeira_fase?: boolean;
+  /** a pessoa pode pedir a análise por IA e há um agente ligado para isso */
+  pode_analisar?: boolean;
   audios?: { quantos: number; por_vez: number; pronta: boolean; motivo: string | null } | null;
 }
 export interface NumeroComDestino { id: number; nome: string; cria: boolean; onde: string | null; aviso: string | null }
@@ -36,7 +38,7 @@ export const crmApi = {
   contratos: (card: number) => api<{ contratos: ContratoCard[]; zapsign: { pronto: boolean; modo: string } }>(`/api/cards/${card}/contrato`),
   gerarContrato: (card: number) => api<{ contrato: ContratoCard; simulado: boolean }>(`/api/cards/${card}/contrato`, { method: 'POST', body: {} }),
   simularContrato: (card: number, acao: 'assinar' | 'recusar') => api<unknown>(`/api/cards/${card}/contrato/simular`, { method: 'POST', body: { acao } }),
-  conversaDoCard: (card: number) => api<{ conversa: { id: number; nome: string | null; numero: string | null; numero_wa: { nome: string; funcao: string } | null } | null; mensagens: MensagemCard[] }>(`/api/cards/${card}/conversa`),
+  conversaDoCard: (card: number, mensagem?: number | null) => api<{ conversa: { id: number; nome: string | null; numero: string | null; numero_wa: { nome: string; funcao: string } | null } | null; mensagens: MensagemCard[]; /** há mensagens mais novas do que as mostradas */ trecho_antigo?: boolean }>(`/api/cards/${card}/conversa${mensagem ? `?mensagem=${mensagem}` : ''}`),
   enviarNoCard: (card: number, texto: string) => api<{ mensagem: MensagemCard }>(`/api/cards/${card}/conversa/mensagens`, { method: 'POST', body: { texto } }),
   cardsDaConversa: (conversa: number) => api<DadosCartaoConversa>(`/api/whatsapp/inbox/${conversa}/card`),
   criarCardDaConversa: (conversa: number, d: { fluxo_id?: number; fase_id?: number; responsavel_id?: number; transcrever_audios?: boolean }) =>

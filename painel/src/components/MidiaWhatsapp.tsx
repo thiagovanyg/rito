@@ -30,13 +30,14 @@ export function FalhaDeEnvio({ motivo, incerto }: { motivo: string; incerto?: bo
 }
 
 // transcrição automática do áudio que o cliente mandou: sempre rotulada, porque pode errar
-function TranscricaoDoAudio({ midiaId, t }: { midiaId: number; t: NonNullable<WaMidia['transcricao']> }) {
+// aoPedir: a conversa relê as mensagens e passa a esperar o texto; sem isso, a tela ficaria em "Transcrevendo…"
+function TranscricaoDoAudio({ midiaId, t, aoPedir }: { midiaId: number; t: NonNullable<WaMidia['transcricao']>; aoPedir?: () => void }) {
   const [situacao, setSituacao] = useState(t.situacao);
   const [erro, setErro] = useState<string | null>(null);
   useEffect(() => setSituacao(t.situacao), [t.situacao]);
   async function repetir() {
     setErro(null);
-    try { await transcricaoApi.repetir(midiaId); setSituacao('pendente'); } catch (e) { setErro(e instanceof Error ? e.message : 'Não foi possível pedir a transcrição.'); }
+    try { await transcricaoApi.repetir(midiaId); setSituacao('pendente'); aoPedir?.(); } catch (e) { setErro(e instanceof Error ? e.message : 'Não foi possível pedir a transcrição.'); }
   }
   if (situacao === 'pendente') {
     return <p className="mt-1 flex items-center gap-1.5 text-[13px] opacity-70"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Transcrevendo o áudio… (atualize a conversa em instantes)</p>;
@@ -60,7 +61,7 @@ function TranscricaoDoAudio({ midiaId, t }: { midiaId: number; t: NonNullable<Wa
   );
 }
 
-export function MidiaNaMensagem({ midia, clara }: { midia: WaMidia; clara: boolean }) {
+export function MidiaNaMensagem({ midia, clara, aoPedirTranscricao }: { midia: WaMidia; clara: boolean; aoPedirTranscricao?: () => void }) {
   const url = urlDaMidia(midia.id);
   if (midia.tipo === 'imagem') {
     return (
@@ -73,7 +74,7 @@ export function MidiaNaMensagem({ midia, clara }: { midia: WaMidia; clara: boole
     return (
       <div className="mb-1">
         <audio controls preload="metadata" src={url} className="h-10 w-64 max-w-full" />
-        {midia.transcricao && <TranscricaoDoAudio midiaId={midia.id} t={midia.transcricao} />}
+        {midia.transcricao && <TranscricaoDoAudio midiaId={midia.id} t={midia.transcricao} aoPedir={aoPedirTranscricao} />}
       </div>
     );
   }

@@ -11,18 +11,19 @@ import { FalhaDeEnvio, MidiaNaMensagem, ehRotuloDeMidia } from '../MidiaWhatsapp
 const quando = (iso: string) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: fusoDoEscritorio() });
 const AUTOR: Record<string, string> = { contato: 'Contato', equipe: 'Equipe', sistema: 'Mensagem automática', ia: 'Assistente', modelo: 'Resumo automático' };
 
-export function CardConversa({ cardId, podeResponder }: { cardId: number; podeResponder: boolean }) {
+export function CardConversa({ cardId, podeResponder, alvo = null, onSoltarAlvo }: { cardId: number; podeResponder: boolean; /** abre no trecho desta mensagem (a origem de um fato do relato) */ alvo?: number | null; onSoltarAlvo?: () => void }) {
   const [dados, setDados] = useState<Awaited<ReturnType<typeof crmApi.conversaDoCard>> | null>(null);
   const [texto, setTexto] = useState('');
   const [erro, setErro] = useState('');
   const [enviando, setEnviando] = useState(false);
   const fim = useRef<HTMLDivElement>(null);
+  const marcada = useRef<HTMLDivElement>(null);
 
   const carregar = useCallback(async () => {
-    try { setDados(await crmApi.conversaDoCard(cardId)); } catch (e) { setErro(mensagem(e)); }
-  }, [cardId]);
+    try { setDados(await crmApi.conversaDoCard(cardId, alvo)); } catch (e) { setErro(mensagem(e)); }
+  }, [cardId, alvo]);
   useEffect(() => { void carregar(); }, [carregar]);
-  useEffect(() => { fim.current?.scrollIntoView({ block: 'end' }); }, [dados?.mensagens.length]);
+  useEffect(() => { (marcada.current || fim.current)?.scrollIntoView({ block: marcada.current ? 'center' : 'end' }); }, [dados?.mensagens.length, alvo]);
   // há áudio na fila de transcrição (ex.: pedido ao criar o cartão): olha de novo até o texto chegar
   useEffect(() => {
     if (!dados?.mensagens.some((m) => m.midia?.transcricao?.situacao === 'pendente')) return;
@@ -34,7 +35,7 @@ export function CardConversa({ cardId, podeResponder }: { cardId: number; podeRe
     e.preventDefault();
     if (!texto.trim()) return;
     setEnviando(true); setErro('');
-    try { await crmApi.enviarNoCard(cardId, texto.trim()); setTexto(''); await carregar(); } catch (x) { setErro(mensagem(x)); await carregar(); } finally { setEnviando(false); }
+    try { await crmApi.enviarNoCard(cardId, texto.trim()); setTexto(''); if (alvo) onSoltarAlvo?.(); else await carregar(); } catch (x) { setErro(mensagem(x)); await carregar(); } finally { setEnviando(false); }
   }
 
   if (!dados) return erro ? <div className="k-modal-erro" role="alert">{erro}</div> : <Blocos linhas={3} />;
@@ -50,8 +51,8 @@ export function CardConversa({ cardId, podeResponder }: { cardId: number; podeRe
       <div className="k-conversa-cartao" style={{ maxHeight: 360, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6, padding: 8, border: '1px solid var(--k-borda, #0001)', borderRadius: 12 }}>
         {dados.mensagens.length === 0 && <p className="fx-dica">Sem mensagens ainda.</p>}
         {dados.mensagens.map((m: MensagemCard) => (
-          <div key={m.id} style={{ alignSelf: m.direcao === 'entrada' ? 'flex-start' : 'flex-end', maxWidth: '78%', background: m.direcao === 'entrada' ? 'var(--rito-recuo)' : 'var(--rito-recuo-forte)', borderRadius: 12, padding: '6px 10px' }}>
-            {m.midia && <MidiaNaMensagem midia={m.midia} clara />}
+          <div key={m.id} ref={m.id === alvo ? marcada : undefined} className={m.id === alvo ? 'rl-mensagem-alvo' : undefined} style={{ alignSelf: m.direcao === 'entrada' ? 'flex-start' : 'flex-end', maxWidth: '78%', background: m.direcao === 'entrada' ? 'var(--rito-recuo)' : 'var(--rito-recuo-forte)', borderRadius: 12, padding: '6px 10px' }}>
+            {m.midia && <MidiaNaMensagem midia={m.midia} clara aoPedirTranscricao={() => void carregar()} />}
             {!(m.midia && ehRotuloDeMidia(m.texto)) && <div style={{ whiteSpace: 'pre-wrap', fontSize: 13.5 }}>{m.texto}</div>}
             <small className="k-campo-dica">{m.direcao === 'entrada' ? 'Contato' : (m.usuario_nome || AUTOR[m.autor] || m.autor)}{m.pelo_celular ? ' · pelo celular' : ''} · {quando(m.criado_em)}{m.editada_em ? ' · editada' : ''}</small>
             {m.erro && <FalhaDeEnvio motivo={m.erro} incerto={m.envio_incerto} />}
@@ -59,6 +60,7 @@ export function CardConversa({ cardId, podeResponder }: { cardId: number; podeRe
         ))}
         <div ref={fim} />
       </div>
+      {dados.trecho_antigo && <p className="fx-dica">Este é um trecho antigo da conversa. <button type="button" className="underline" onClick={() => onSoltarAlvo?.()}>Ver as mensagens mais recentes</button></p>}
       {erro && <div className="k-modal-erro" role="alert">{erro}</div>}
       {podeResponder ? (
         <form className="fx-linha" style={{ marginTop: 8 }} onSubmit={enviar}>
