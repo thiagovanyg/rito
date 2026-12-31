@@ -2,7 +2,8 @@
 import type { SecaoDestino } from '../lib/menu';
 
 export function AbasDaArea({ abas, atual, onTrocar }: {
-  abas: Array<{ id: SecaoDestino; rotulo: string }>;
+  /** ponto: bolinha de situação ao lado do nome (verde = há algo ligado); sem ele, nada aparece */
+  abas: Array<{ id: SecaoDestino; rotulo: string; ponto?: boolean }>;
   atual: SecaoDestino;
   onTrocar: (s: SecaoDestino) => void;
 }) {
@@ -18,6 +19,12 @@ export function AbasDaArea({ abas, atual, onTrocar }: {
           className="abas-area-item px-4 py-2 text-[13px] font-medium cursor-pointer"
         >
           {a.rotulo}
+          {a.ponto !== undefined && (
+            <>
+              <span aria-hidden="true" className={`ml-2 inline-block h-2 w-2 rounded-full ${a.ponto ? 'bg-verde' : 'bg-contorno'}`} />
+              <span className="sr-only">{a.ponto ? ' (há mensagens ligadas)' : ' (tudo desligado)'}</span>
+            </>
+          )}
         </button>
       ))}
     </nav>

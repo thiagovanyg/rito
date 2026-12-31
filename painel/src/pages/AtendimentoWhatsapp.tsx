@@ -7,7 +7,6 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowRightLeft,
-  BellRing,
   Bot,
   Briefcase,
   CheckCheck,
@@ -51,7 +50,6 @@ import { JanelaQr, LigarMeuWhatsapp } from '../components/LigarWhatsapp';
 import { ListaVazia } from '../components/ListaVaziaWhatsapp';
 import { chaveDaEscolha, criarSequencia, escolhaValida, itensDoSeletor, meuPessoal, mostrarSeletor, nomeSugeridoDoMeu, ordenarComFixadas, type EscolhaNumero } from '../lib/numeros-whatsapp';
 import { GerenciarRespostas, SeletorRespostas, filtrarRespostas } from '../components/RespostasRapidas';
-import { AvisosClientes } from '../components/AvisosClientes';
 import { DetalheContato } from '../components/DetalheContato';
 import { FalhaDeEnvio, MidiaNaMensagem, ehRotuloDeMidia, paraBase64, relogioTexto, useGravadorAudio } from '../components/MidiaWhatsapp';
 import { EditarMensagem, MarcaEditada } from '../components/EdicaoWhatsapp';
@@ -60,7 +58,6 @@ import { ErroApi, cargoPode, meuNumeroApi, numerosApi, type MeuNumero, type Nume
 import { NumerosWhatsapp } from '../components/NumerosWhatsapp';
 import { ConfirmarExclusao, LixeiraWhatsapp } from '../components/LixeiraWhatsapp';
 import { CartaoDaConversa } from '../components/fluxos/CartaoDaConversa';
-import { BotaoAssistente } from '../components/BotaoAssistente';
 import { FalhaAoCarregar, Modal, Blocos } from '../ui/kit';
 import { useAlturaLembrada } from '../lib/altura';
 import {
@@ -136,7 +133,6 @@ export function PaginaAtendimentoWhatsapp({
   // números do escritório, com a Organização (api/src/wa-numeros.js): filtro e etiqueta na conversa quando há mais de um, e simulador por número
   const [numeros, setNumeros] = useState<NumeroWhatsapp[]>([]);
   const [numerosVieram, setNumerosVieram] = useState(false);
-  const [assistenteVeio, setAssistenteVeio] = useState(false);
   // qual número está à vista; a escolha fica guardada no navegador, por pessoa
   const [numeroFiltro, setNumeroFiltro] = useState<EscolhaNumero>(() => {
     const g = lerEscolha(sessao.usuario.id);
@@ -194,8 +190,8 @@ export function PaginaAtendimentoWhatsapp({
   // a lista não veio: null = tudo certo; o motivo só quando é recusa de acesso (aí não adianta tentar de novo)
   const [falhaLista, setFalhaLista] = useState<{ motivo: string | null } | null>(null);
   const [listaVeio, setListaVeio] = useState(false);
-  // setores, números e botão do assistente chegam em tempos diferentes: o lugar deles fica reservado, para a lista não descer
-  const faixaTopo = useAlturaLembrada('whatsapp-topo', !carregando && numerosVieram && assistenteVeio);
+  // setores e números chegam em tempos diferentes: o lugar deles fica reservado, para a lista não descer
+  const faixaTopo = useAlturaLembrada('whatsapp-topo', !carregando && numerosVieram);
   const contagem = (n: number) => (listaVeio ? n : '–');
   const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -236,7 +232,6 @@ export function PaginaAtendimentoWhatsapp({
   const [podeEditarEscritorio, setPodeEditarEscritorio] = useState(false);
   const [seletorAberto, setSeletorAberto] = useState(false);
   const [gerenciarAberto, setGerenciarAberto] = useState(false);
-  const [avisosAberto, setAvisosAberto] = useState(false);
   const [contatoAberto, setContatoAberto] = useState(false);
   const [editandoMsg, setEditandoMsg] = useState<WaMensagem | null>(null);
   const caixaTextoRef = useRef<HTMLTextAreaElement>(null);
@@ -710,11 +705,6 @@ export function PaginaAtendimentoWhatsapp({
         <ChevronDown className={`w-4 h-4 shrink-0 ${filtrosAbertos ? 'rotate-180' : ''}`} />
       </button>
       <div ref={faixaTopo.ref} style={faixaTopo.estilo} className={`space-y-4 ${filtrosAbertos ? '' : 'max-md:hidden'}`}>
-      {/* Assistente de atendimento: vem desligado, liga aqui */}
-      <div className={`flex flex-wrap items-center justify-end gap-2 ${assistenteVeio ? '' : 'min-h-10'}`}>
-        <BotaoAssistente onVeio={() => setAssistenteVeio(true)} />
-      </div>
-
       {/* Barra de setores */}
       <div className="flex flex-wrap items-center gap-2">
         {/* no número pessoal não há setor */}
@@ -775,17 +765,6 @@ export function PaginaAtendimentoWhatsapp({
             >
               <Smartphone className="w-3.5 h-3.5" />
               Testar atendimento
-            </button>
-          )}
-
-          {sessao.permissoes.juridico && (
-            <button
-              type="button"
-              onClick={() => setAvisosAberto(true)}
-              className="k-botao k-botao-mini"
-            >
-              <BellRing className="w-3.5 h-3.5" />
-              Avisos aos clientes
             </button>
           )}
         </div>
@@ -1541,7 +1520,6 @@ export function PaginaAtendimentoWhatsapp({
       )}
       {lixeiraAberta && <LixeiraWhatsapp onFechar={() => setLixeiraAberta(false)} onMudou={() => void carregarInbox()} />}
 
-      {avisosAberto && <AvisosClientes podeMudarModo={!!eu?.dono} onFechar={() => setAvisosAberto(false)} />}
 
       {editandoMsg && (
         <EditarMensagem

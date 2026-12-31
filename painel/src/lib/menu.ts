@@ -9,7 +9,7 @@ import { cargoPode, podeFaturar, verFaturamento } from './permissoes.ts';
 export type SecaoDestino =
   | 'radar' | 'agenda' | 'prazos' | 'tarefas' | 'clientes' | 'contatos' | 'campanhas' | 'documentos' | 'drive'
   | 'processos' | 'bases' | 'pecas' | 'peticoes' | 'modelos' | 'chat' | 'intimacoes' | 'procedimentos' | 'quadros'
-  | 'whatsapp' | 'atendimento-whatsapp' | 'assistente' | 'jurisprudencia'
+  | 'whatsapp' | 'atendimento-whatsapp' | 'mensagens-automaticas' | 'assistente' | 'jurisprudencia'
   | 'financeiro' | 'honorarios' | 'recebimentos' | 'despesas' | 'faturamento' | 'horas'
   | 'relatorios' | 'paineis' | 'jurimetria'
   | 'equipes' | 'equipe' | 'cargos' | 'auditoria'
@@ -49,6 +49,7 @@ export const TELAS: Record<SecaoDestino, { rotulo: string; pode: Regra }> = {
   quadros: { rotulo: 'Quadros e automações', pode: advogadoCom('fluxos') },
   whatsapp: { rotulo: 'WhatsApp', pode: com('whatsapp') },
   'atendimento-whatsapp': { rotulo: 'WhatsApp', pode: com('whatsapp') },
+  'mensagens-automaticas': { rotulo: 'Mensagens automáticas', pode: juridico('whatsapp') },
   assistente: { rotulo: 'Assistente', pode: com('whatsapp') },
   contatos: { rotulo: 'Contatos', pode: com('clientes') },
   jurisprudencia: { rotulo: 'Jurisprudência', pode: juridico('pecas') },
@@ -114,7 +115,7 @@ const SECOES: Array<{ chave: ChaveSecao; rotulo: string; itens: Array<ItemMenu |
     { quadros: ['controladoria'] },
   ] },
   { chave: 'comercial', rotulo: 'Comercial', itens: [
-    item('atendimento', 'Atendimento', 'whatsapp', 'assistente', 'contatos'),
+    item('atendimento', 'Atendimento', 'whatsapp', 'mensagens-automaticas', 'assistente', 'contatos'),
     { quadros: ['comercial'] },
   ] },
   { chave: 'operacional', rotulo: 'Operacional', itens: [

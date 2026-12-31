@@ -24,6 +24,8 @@ export interface StatusWhatsapp {
   /** números cadastrados e ligados do escritório */
   numeros?: { total: number; conectados: number };
   assistente: { ligado: boolean; ia: string };
+  /** há alguma mensagem que pode sair sozinha (a bolinha da aba Mensagens automáticas) */
+  automaticas_ligadas?: boolean;
 }
 
 /** resposta de qr/iniciar e qr/consultar */
@@ -93,7 +95,16 @@ export type ChaveModelo =
   | 'remarcar'
   | 'remarcar_audiencia'
   | 'sair'
-  | 'fora_expediente';
+  | 'fora_expediente'
+  // editados em WhatsApp › Mensagens automáticas
+  | 'saudacao_lead'
+  | 'cliente_menu'
+  | 'cliente_atendente'
+  | 'cliente_sem_consulta'
+  | 'cliente_sem_compromisso'
+  | 'cliente_recebida';
+
+export type ModoAviso = 'automatico' | 'revisar' | 'desligado';
 
 export interface ConfigSecretaria {
   consulta_processos: ConsultaProcessos;
@@ -105,6 +116,8 @@ export interface ConfigSecretaria {
   pausa_horas: number;
   intervalo_s: number;
   limite_dia: number;
+  saudacao_lead: { ativo: boolean };
+  atualizar_cliente: { modo: ModoAviso; ia: boolean };
   modelos: Record<ChaveModelo, string>;
 }
 
@@ -117,7 +130,9 @@ export type MudancaSecretaria = Partial<{
   pausa_horas: number;
   intervalo_s: number;
   limite_dia: number;
-  /** null ou '' volta ao texto padrão */
+  saudacao_lead: { ativo: boolean };
+  atualizar_cliente: Partial<{ modo: ModoAviso; ia: boolean }>;
+  /** null ou '' volta ao texto padrão (nos textos das Mensagens automáticas, só null) */
   modelos: Partial<Record<ChaveModelo, string | null>>;
 }>;
 

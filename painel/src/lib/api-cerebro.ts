@@ -48,24 +48,9 @@ export interface AvisoCliente {
   cliente_nome: string | null;
 }
 
-export type ModoAviso = 'automatico' | 'revisar' | 'desligado';
-
 export const cerebroApi = {
   obter: (processoId: number, ia = false) => api<CerebroProcesso>(`/api/processos/${processoId}/cerebro${ia ? '?ia=1' : ''}`),
   avisos: (situacao?: AvisoCliente['situacao']) => api<{ avisos: AvisoCliente[] }>(`/api/whatsapp/avisos${situacao ? `?situacao=${situacao}` : ''}`),
   aprovar: (id: number, texto?: string) => api<{ ok: boolean }>(`/api/whatsapp/avisos/${id}/aprovar`, { method: 'POST', body: texto ? { texto } : {} }),
   descartar: (id: number) => api<{ ok: boolean }>(`/api/whatsapp/avisos/${id}/descartar`, { method: 'POST', body: {} }),
-  config: () => api<{ config: { atualizar_cliente?: { modo: ModoAviso; ia: boolean }; consulta_processos: string } }>('/api/whatsapp/config'),
-  definirModo: (modo: ModoAviso) =>
-    api<{ config: { atualizar_cliente: { modo: ModoAviso; ia: boolean } } }>('/api/whatsapp/config', { method: 'PATCH', body: { atualizar_cliente: { modo } } }),
-  /** saudação automática ao contato novo (sem IA): ligada/desligada e o texto; `padrao` traz o texto de fábrica */
-  saudacao: () => api<{ config: { saudacao_lead?: { ativo: boolean }; modelos: { saudacao_lead: string } }; padrao: { modelos: { saudacao_lead: string } } }>('/api/whatsapp/config'),
-  salvarSaudacao: (dados: { ativo?: boolean; texto?: string | null }) =>
-    api<{ config: { saudacao_lead: { ativo: boolean }; modelos: { saudacao_lead: string } } }>('/api/whatsapp/config', {
-      method: 'PATCH',
-      body: {
-        ...(dados.ativo !== undefined ? { saudacao_lead: { ativo: dados.ativo } } : {}),
-        ...(dados.texto !== undefined ? { modelos: { saudacao_lead: dados.texto } } : {}),
-      },
-    }),
 };

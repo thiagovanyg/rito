@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ComponentType, useLayoutEffect } from 'react';
 import {
-  BadgeCheck, BarChart3, Bot, BookMarked, Briefcase, Calculator, CalendarClock, CalendarDays, FileSignature, FileText, FolderSync,
+  BadgeCheck, BarChart3, BellRing, Bot, BookMarked, Briefcase, Calculator, CalendarClock, CalendarDays, FileSignature, FileText, FolderSync,
   Gavel, LayoutDashboard, ListTodo, Megaphone, MessageCircle, MessagesSquare, Moon, Plug, Plus, Radar, Receipt,
   Scale, Search, Send, Settings, ShieldCheck, Sun, Timer, UserCog, UserPlus, UserRound, Users, UsersRound, Wallet, Workflow,
 } from 'lucide-react';
@@ -25,6 +25,8 @@ import { PrazoAberto } from './components/PrazoAberto';
 import { abrirItem, anotarEndereco, EVENTO_TELA, fecharItem, irParaTela, numeroDoEndereco, semItens, sePuder, useItem } from './lib/endereco';
 import { AbasDaArea } from './components/AbasDaArea';
 import { PaginaJurimetria } from './pages/Jurimetria';
+import { EVENTO_MENSAGENS, PaginaMensagensAutomaticas } from './pages/MensagensAutomaticas';
+import { whatsappApi } from './lib/api-whatsapp';
 import { PaginaPaineis } from './pages/Paineis';
 import { PaginaProcedimentos, PaginaQuadros } from './pages/Procedimentos';
 import { EVENTO_QUADRO, EVENTO_QUADROS_MUDOU, irParaQuadro, quadroDoEndereco } from './lib/quadros';
@@ -64,7 +66,7 @@ const ICONE_TELA: Record<SecaoDestino, ComponentType<{ className?: string }>> = 
   radar: Radar, agenda: CalendarDays, prazos: CalendarClock, tarefas: ListTodo, clientes: Users, contatos: UserPlus, campanhas: Megaphone,
   documentos: FileText, drive: FolderSync, processos: Briefcase, bases: Search, pecas: FileSignature, peticoes: Send, modelos: FileText,
   chat: MessagesSquare, intimacoes: Gavel, procedimentos: Workflow, quadros: Workflow, whatsapp: MessageCircle, 'atendimento-whatsapp': MessageCircle,
-  assistente: Bot, jurisprudencia: BookMarked, financeiro: Wallet, honorarios: Receipt, recebimentos: Receipt, despesas: Calculator,
+  'mensagens-automaticas': BellRing, assistente: Bot, jurisprudencia: BookMarked, financeiro: Wallet, honorarios: Receipt, recebimentos: Receipt, despesas: Calculator,
   faturamento: FileText, horas: Timer, relatorios: BarChart3, paineis: LayoutDashboard, jurimetria: Scale, equipes: UsersRound, equipe: UserCog,
   cargos: BadgeCheck, auditoria: ShieldCheck, integracoes: Plug, conexoes: MessageCircle, agentes: Bot, 'ia-assistente': Bot, 'ia-atendimento': Bot,
   configuracoes: Settings, pedagio: Settings, conta: UserRound,
@@ -259,6 +261,16 @@ export function App() {
 
   // quadros do escritório (itens do menu): carregam ao entrar e quando a tela deles avisa que mudou
   const [quadros, setQuadros] = useState<FluxoComFases[]>([]);
+  // a bolinha da aba "Mensagens automáticas": relida ao entrar na área de Atendimento e quando algo muda lá
+  const [mensagensLigadas, setMensagensLigadas] = useState<boolean | undefined>(undefined);
+  const naAreaDeAtendimento = !!sessao && ['whatsapp', 'atendimento-whatsapp', 'mensagens-automaticas', 'assistente', 'contatos'].includes(secao);
+  useEffect(() => {
+    if (!naAreaDeAtendimento) return;
+    const reler = () => { whatsappApi.status().then((r) => setMensagensLigadas(r.automaticas_ligadas)).catch(() => setMensagensLigadas(undefined)); };
+    reler();
+    window.addEventListener(EVENTO_MENSAGENS, reler);
+    return () => window.removeEventListener(EVENTO_MENSAGENS, reler);
+  }, [naAreaDeAtendimento]);
   /** a última busca falhou: o menu avisa, em vez de só ficar sem os quadros, e o painel tenta de novo sozinho */
   const [falhaQuadros, setFalhaQuadros] = useState<'falhou' | 'tentando' | null>(null);
   const [quadroAtual, setQuadroAtual] = useState(quadroDoEndereco);
@@ -436,7 +448,7 @@ export function App() {
     onSair: () => void sair(),
   };
   const abas = casoAberto === null && itemAtivo && itemAtivo.telas.length > 1
-    ? itemAtivo.telas.map((id) => ({ id, rotulo: TELAS[id].rotulo })) : [];
+    ? itemAtivo.telas.map((id) => ({ id, rotulo: TELAS[id].rotulo, ponto: id === 'mensagens-automaticas' ? mensagensLigadas : undefined })) : [];
 
   // no tema escuro usa a versão própria, se houver
   const logoEscritorio = (temaEscuro && identidade?.logo_escura) || identidade?.logo || null;
@@ -607,6 +619,7 @@ export function App() {
                 {tela === 'assistente' && <Pagina><PaginaAssistente key={tela} sessao={sessao} /></Pagina>}
                 {tela === 'ia-assistente' && <Pagina><PaginaAssistente key={tela} sessao={sessao} parte="configurar" /></Pagina>}
                 {tela === 'ia-atendimento' && <Pagina><Topo titulo="IA do assistente" /><ConfigWhatsApp sessao={sessao} so={['ia']} abaInicial="ia" /></Pagina>}
+                {tela === 'mensagens-automaticas' && <PaginaMensagensAutomaticas sessao={sessao} />}
                 {(tela === 'whatsapp' || tela === 'atendimento-whatsapp') && (
                   <PaginaWhatsApp sessao={sessao} onAtualizarResumo={atualizarDaTela} />
                 )}

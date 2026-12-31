@@ -97,7 +97,7 @@ test('o menu de cada papel', () => {
     ['Home', 'Dashboards', 'Agenda', 'Prazos e tarefas'],
     ['Escritório', 'Clientes: clientes', 'Processos: processos bases', 'Documentos e peças: documentos pecas modelos', 'Chat interno: chat'],
     ['Controladoria', 'Publicações: intimacoes'],
-    ['Comercial', 'Atendimento: whatsapp assistente contatos'],
+    ['Comercial', 'Atendimento: whatsapp mensagens-automaticas assistente contatos'],
     ['Operacional', 'Jurisprudência: jurisprudencia'],
     ['Financeiro', 'Visão geral: financeiro', 'Contratos e honorários: honorarios'],
     ['Administrativo', 'Gerenciar usuários: equipes equipe cargos auditoria', 'Quadros e automações: quadros', 'Integrações: integracoes',

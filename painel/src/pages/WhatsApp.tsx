@@ -295,12 +295,11 @@ function AbaSecretaria(props: { ehDono: boolean; onOk: (t: string) => void; onEr
     try {
       const r = await whatsappApi.salvarConfig({
         consulta_processos: form.consulta_processos,
-        confirmar_atendimento: form.confirmar_atendimento,
-        instrucoes_audiencia: form.instrucoes_audiencia,
         janela: form.janela,
         expediente: form.expediente,
         pausa_horas: form.pausa_horas,
-        modelos: form.modelos,
+        // só os textos desta tela: os das Mensagens automáticas não são regravados por um formulário aberto antes
+        modelos: Object.fromEntries(MODELOS.map(({ chave }) => [chave, form.modelos[chave]])),
       });
       setForm(r.config);
       onOk('Secretária salva.');
@@ -336,37 +335,12 @@ function AbaSecretaria(props: { ehDono: boolean; onOk: (t: string) => void; onEr
                 </select>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {(
-                  [
-                    ['confirmar_atendimento', 'Confirmar atendimento'],
-                    ['instrucoes_audiencia', 'Instruções da audiência/perícia'],
-                  ] as const
-                ).map(([k, rotulo]) => (
-                  <div key={k} className="rounded-[var(--rito-canto)] border border-linha bg-solido p-3 space-y-2">
-                    <label className="flex items-center gap-2 text-sm font-medium text-tinta">
-                      <input
-                        type="checkbox"
-                        className="accent-[var(--rito-tinta)]"
-                        checked={form[k].ativo}
-                        onChange={(e) => muda((c) => ({ ...c, [k]: { ...c[k], ativo: e.target.checked } }))}
-                      />
-                      {rotulo}
-                    </label>
-                    <label className="flex items-center gap-2 text-[13px] text-apoio">
-                      <input
-                        type="number"
-                        min={1}
-                        max={168}
-                        value={form[k].horas}
-                        onChange={(e) => muda((c) => ({ ...c, [k]: { ...c[k], horas: numero(e.target.value) } }))}
-                        className={`${campoCls} w-20!`}
-                      />
-                      horas antes
-                    </label>
-                  </div>
-                ))}
-              </div>
+              <p className="text-[13px] text-apoio">
+                Ligar e desligar os lembretes (e a antecedência deles) fica em{' '}
+                <button type="button" className="underline cursor-pointer" onClick={() => window.dispatchEvent(new CustomEvent('rito:ir', { detail: 'mensagens-automaticas' }))}>
+                  WhatsApp › Mensagens automáticas
+                </button>.
+              </p>
 
               <div className="grid grid-cols-1 gap-3">
                 <div>

@@ -1,13 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Bot, Loader2 } from 'lucide-react';
 import { Botao, Pilula } from '../ui/kit';
 import { triagemApi, type ConfigTriagem } from '../lib/api-triagem';
 
 // Liga e desliga o assistente que atende os contatos novos do WhatsApp. Vem desligado: só começa a responder
 // sozinho quando o escritório aperta "Ligar assistente". Quem não é dono só vê a situação.
-export function BotaoAssistente({ onMudou, semSituacao, onVeio }: { onMudou?: (config: ConfigTriagem) => void; semSituacao?: boolean; /** respondeu (com ou sem botão a mostrar) */ onVeio?: () => void }) {
-  const veio = useRef(onVeio);
-  veio.current = onVeio;
+export function BotaoAssistente({ onMudou, semSituacao }: { onMudou?: (config: ConfigTriagem) => void; semSituacao?: boolean }) {
   const [config, setConfig] = useState<ConfigTriagem | null>(null);
   const [podeEditar, setPodeEditar] = useState(false);
   const [salvando, setSalvando] = useState(false);
@@ -16,7 +14,6 @@ export function BotaoAssistente({ onMudou, semSituacao, onVeio }: { onMudou?: (c
   const carregar = useCallback(async () => {
     try { const d = await triagemApi.painel(); setConfig(d.config); setPodeEditar(d.podeEditar); }
     catch { setConfig(null); }
-    veio.current?.();
   }, []);
   useEffect(() => { void carregar(); }, [carregar]);
 

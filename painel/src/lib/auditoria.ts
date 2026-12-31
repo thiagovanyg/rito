@@ -171,6 +171,8 @@ const FRASES: Record<string, string> = {
   'mni.credencial_remover': 'Removeu um acesso ao tribunal',
   // WhatsApp
   'whatsapp.config': 'Mudou as opções do WhatsApp',
+  'whatsapp.respostas_clientes': 'Ligou ou desligou as respostas automáticas a clientes',
+  'whatsapp.assistente': 'Mudou o assistente de contatos novos',
   'whatsapp.ia': 'Mudou a IA do WhatsApp',
   'whatsapp.assinatura': 'Mudou a assinatura das mensagens do WhatsApp',
   'whatsapp.setor_criar': 'Criou a equipe',

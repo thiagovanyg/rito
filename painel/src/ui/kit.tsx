@@ -150,6 +150,21 @@ export function Salvo({ estado }: { estado: 'sim' | 'nao' | null }) {
   );
 }
 
+/** liga/desliga que grava na hora: a situação fica escrita ao lado, e o nome do que liga vai no `rotulo` (leitor de tela) */
+export function Chave({ ligada, onMudar, rotulo, textoLigada = 'Ligada', textoDesligada = 'Desligada', disabled }: {
+  ligada: boolean; onMudar: (ligar: boolean) => void; rotulo: string; textoLigada?: string; textoDesligada?: string; disabled?: boolean;
+}) {
+  return (
+    <button type="button" role="switch" aria-checked={ligada} aria-label={rotulo} disabled={disabled} onClick={() => onMudar(!ligada)}
+      className="inline-flex min-h-9 cursor-pointer items-center gap-2 text-[13px] font-semibold text-tinta disabled:cursor-default disabled:opacity-60">
+      <span aria-hidden="true" className={`relative inline-block h-[22px] w-10 shrink-0 rounded-full transition-colors ${ligada ? 'bg-verde' : 'bg-contorno'}`}>
+        <span className={`absolute top-[2px] h-[18px] w-[18px] rounded-full bg-white shadow transition-all ${ligada ? 'left-5' : 'left-[2px]'}`} />
+      </span>
+      {ligada ? textoLigada : textoDesligada}
+    </button>
+  );
+}
+
 export function Kpi({ icone: I, rotulo, valor, unidade, nota, tom, cor, escuro, onClick, carregando }: {
   icone?: Icone; rotulo: ReactNode; valor: ReactNode; unidade?: ReactNode; nota?: ReactNode;
   tom?: 'urgente' | 'laranja' | 'alerta' | 'azul' | 'ok'; escuro?: boolean; onClick?: () => void;
