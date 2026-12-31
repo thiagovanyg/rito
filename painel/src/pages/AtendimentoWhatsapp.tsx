@@ -418,9 +418,11 @@ export function PaginaAtendimentoWhatsapp({
     }));
   }, [conversas, vista, setorFiltro, numeroFiltro, busca, sessao.usuario.id]);
 
+  // o resultado da busca não é buscado de novo a cada atualização: a conversa aberta já foi lida, então sem o número de não lidas
   const listaVisivel = useMemo(() => (achados.ligada
     ? ordenarComFixadas((achados.resultado?.conversas ?? []).filter((c) => setorFiltro === 'todos' || c.setor_id === setorFiltro))
-    : filtradas), [achados.ligada, achados.resultado, filtradas, setorFiltro]);
+      .map((c) => (c.id === selecionadaId ? { ...c, nao_lidas: 0 } : c))
+    : filtradas), [achados.ligada, achados.resultado, filtradas, setorFiltro, selecionadaId]);
 
   async function fixar(c: WaConversaInbox) {
     const fixada = !c.fixada;
