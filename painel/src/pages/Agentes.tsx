@@ -2,12 +2,14 @@
 // "Rodar um agente de IA" das automações. A IA só gera RASCUNHO: aprovar e protocolar continuam sendo de advogado.
 // Sai para a nuvem só o que passou pelo sigilo (CPF, telefone, nomes viram marcadores) e só com o aceite do responsável.
 import { useCallback, useEffect, useState } from 'react';
-import { Bot, ChevronLeft, ChevronRight, ExternalLink, History, Play, Plus, Power, Scale, Sparkles } from 'lucide-react';
+import { Bot, ChevronLeft, ChevronRight, CircleCheck, ExternalLink, MessageCircleOff, TriangleAlert, History, Play, Plus, Power, Scale, Sparkles } from 'lucide-react';
 import { falhaDe, type SessaoRito } from '../lib/api';
 import {
   agentesApi, type Agente, type ConfigAgente, type ProvedorIa, type ConfigJusratio, type ExecucaoAgente, type OpcoesAgentes, type ResultadoAgente, type TipoAgente, type VersaoAgente,
 } from '../lib/api-agentes';
-import { Abas, Botao, Campo, FalhaAoCarregar, Modal, Pilula, Tabela, Topo, Vazio, Blocos } from '../ui/kit';
+import { relatoApi, type LimiteIa } from '../lib/api-relato';
+import { dolar } from '../lib/relato';
+import { Abas, Botao, Campo, Chave, FalhaAoCarregar, Modal, Pilula, Tabela, Topo, Vazio, Blocos } from '../ui/kit';
 import { mensagem } from '../components/fluxos/Modais';
 import { confirmar } from '../ui/perguntas';
 import { dataDoMomento } from '../lib/format';
@@ -19,9 +21,11 @@ const ROTULO_SITUACAO: Record<string, string> = { ok: 'Concluída', erro: 'Com e
 const DICA_TIPO: Record<TipoAgente, string> = {
   peticionamento: 'Escreve o rascunho de uma peça no estilo do escritório. Um advogado revisa e aprova.',
   atendimento: 'Responde no WhatsApp com um roteiro (prompt) e só faz as ações que você permitir.',
-  analise: 'Classifica um documento, resume uma publicação ou sugere valores para campos do cartão.',
+  analise: 'Lê a conversa e monta o relato do caso, classifica um documento, resume uma publicação ou sugere valores para campos do cartão.',
 };
 const PASSOS = ['Tipo', 'Identidade', 'Conteúdo', 'Revisão'];
+/** lê a conversa e monta o relato: só roda no cartão, quando uma pessoa pede */
+const RELATO = 'relato_conversa';
 
 const configVazia = (tipo: TipoAgente): ConfigAgente => ({
   provedor: 'claude', modelo_ia: 'claude-opus-5-5', esforco: 'medium',
@@ -148,29 +152,39 @@ function EditorAgente({ agente, opcoes, dono, onMudouProvedor, onFechar, onSalvo
   const [cfg, setCfg] = useState<ConfigAgente>(agente?.config || configVazia('peticionamento'));
   const [erro, setErro] = useState('');
   const [salvando, setSalvando] = useState(false);
+  const [limite, setLimite] = useState<LimiteIa | null>(null);
+  const [teto, setTeto] = useState(''); // US$ por dia, como a pessoa digitou
+  const relato = tipo === 'analise' && cfg.tarefa === RELATO;
+  useEffect(() => { if (relato) relatoApi.limite().then((r) => { setLimite(r.limite); setTeto(r.limite.teto_usd.toLocaleString('pt-BR', { minimumFractionDigits: 2 })); }).catch((e) => setErro(mensagem(e))); }, [relato]);
+  const tetoNumero = /^\d+([.,]\d{1,2})?$/.test(teto.trim()) ? Number(teto.trim().replace(',', '.')) : null;
   const mudar = (x: Partial<ConfigAgente>) => setCfg({ ...cfg, ...x });
   const escolherTipo = (t: TipoAgente) => { setTipo(t); setCfg(configVazia(t)); };
   const provedor = opcoes.provedores.find((p) => p.id === (cfg.provedor || 'claude')) || opcoes.provedores[0];
   const trocarProvedor = (id: string) => { const p = opcoes.provedores.find((x) => x.id === id); mudar({ provedor: id, modelo_ia: p?.modelo_padrao || '' }); };
+  // agente novo de relato já vem com o Claude Opus 5.6, que lê fotos e PDFs; os outros agentes seguem como eram
+  const trocarTarefa = (tarefa: string) => mudar({ tarefa, ...(!agente && tarefa === RELATO && provedor.id === 'claude' && provedor.modelos.includes('claude-opus-5-6') ? { modelo_ia: 'claude-opus-5-6' } : {}) });
   const alternar = (lista: string[] | undefined, v: string) => (lista?.includes(v) ? lista.filter((x) => x !== v) : [...(lista || []), v]);
 
   async function salvar() {
     setErro(''); setSalvando(true);
     try {
+      if (relato && dono && limite && tetoNumero !== null && tetoNumero !== limite.teto_usd) setLimite((await relatoApi.salvarLimite(tetoNumero)).limite);
       const r = agente ? await agentesApi.editar(agente.id, { nome, config: cfg }) : await agentesApi.criar({ tipo, nome, config: cfg });
       onSalvo(r.agente);
     } catch (e) { setErro(mensagem(e)); } finally { setSalvando(false); }
   }
   const podeAvancar = passo === 1 ? nome.trim().length > 0 && (tipo !== 'analise' || !!cfg.tarefa) : true;
-  const ultimo = passo === PASSOS.length - 1;
+  const unica = relato && passo > 0; // o relato cabe numa janela só, sem passos
+  const ultimo = unica || passo === PASSOS.length - 1;
+  const info = provedor.modelos_info?.[cfg.modelo_ia];
 
   return (
-    <Modal titulo={agente ? `Editar “${agente.nome}”` : 'Novo agente de IA'} sub={agente ? 'Salvar cria uma versão nova; as anteriores ficam guardadas.' : `Passo ${passo + 1} de ${PASSOS.length}: ${PASSOS[passo]}`} onFechar={onFechar} largura={720}
+    <Modal titulo={agente ? `Editar “${agente.nome}”` : 'Novo agente de IA'} sub={agente ? 'Salvar cria uma versão nova; as anteriores ficam guardadas.' : unica ? 'Lê a conversa do WhatsApp e monta o relato do caso' : `Passo ${passo + 1} de ${PASSOS.length}: ${PASSOS[passo]}`} onFechar={onFechar} largura={760}
       rodape={(
         <>
-          {passo > (agente ? 1 : 0) && <Botao icone={ChevronLeft} onClick={() => setPasso(passo - 1)}>Voltar</Botao>}
+          {passo > (agente ? 1 : 0) && (!unica || !agente) && <Botao icone={ChevronLeft} onClick={() => setPasso(unica ? 0 : passo - 1)}>Voltar</Botao>}
           <Botao onClick={onFechar}>Cancelar</Botao>
-          {ultimo ? <Botao escuro disabled={salvando} onClick={() => void salvar()}>{agente ? 'Salvar nova versão' : 'Criar agente'}</Botao>
+          {ultimo ? <Botao escuro disabled={salvando || !podeAvancar || (unica && dono && !!limite && tetoNumero === null)} onClick={() => void salvar()}>{agente ? 'Salvar nova versão' : 'Criar agente'}</Botao>
             : <Botao escuro disabled={!podeAvancar} onClick={() => setPasso(passo + 1)}>Continuar<ChevronRight className="w-4 h-4" /></Botao>}
         </>
       )}>
@@ -187,7 +201,36 @@ function EditorAgente({ agente, opcoes, dono, onMudouProvedor, onFechar, onSalvo
           </div>
         )}
 
-        {passo === 1 && (
+        {unica && (
+          <div className="k-form">
+            <div className="fx-duas">
+              <Campo rotulo="Nome do agente"><input className="k-input" value={nome} maxLength={80} onChange={(e) => setNome(e.target.value)} autoFocus /></Campo>
+              <Campo rotulo="O que ele faz">
+                <select value={cfg.tarefa} onChange={(e) => trocarTarefa(e.target.value)}>{Object.entries(opcoes.tarefas).map(([v, r]) => <option key={v} value={v}>{r}</option>)}</select>
+              </Campo>
+            </div>
+            <div className="rl-tres">
+              <Campo rotulo="Qual IA este agente usa">
+                <select value={provedor.id} onChange={(e) => trocarProvedor(e.target.value)}>{opcoes.provedores.map((p) => <option key={p.id} value={p.id}>{p.nome}{p.pronto ? '' : ' (falta configurar)'}</option>)}</select>
+              </Campo>
+              <CampoModelo curto provedor={provedor} valor={cfg.modelo_ia} onChange={(m) => mudar({ modelo_ia: m })} />
+              {provedor.id === 'claude' && <CampoEsforco valor={cfg.esforco} onChange={(e) => mudar({ esforco: e })} />}
+            </div>
+            <p className="rl-aviso" data-ok={info?.imagens && info.pdf ? true : undefined}>{info?.imagens && info.pdf ? <CircleCheck /> : <TriangleAlert />}
+              <span>{info?.imagens && info.pdf ? 'Este modelo lê texto, fotos e PDFs. Se você escolher um que só lê texto, o Rito avisa aqui.' : <><b>Este modelo só lê texto.</b> Fotos e PDFs da conversa ficam de fora, e o relato avisa quais.</>}
+                {!info?.preco && !provedor.sem_chave && <><br />O Rito não conhece o preço deste modelo: o custo não é calculado nem entra no limite do dia.</>}</span></p>
+            <Campo rotulo="Instruções do escritório"><textarea className="k-textarea" rows={4} maxLength={8000} value={cfg.instrucoes || ''} onChange={(e) => mudar({ instrucoes: e.target.value })} placeholder="Ex.: separe o que o contato afirma do que o documento prova. Em casos trabalhistas, procure admissão, saída, função, salário e horário." /></Campo>
+            <div className="rl-troca"><span><b>Enviar fotos e PDFs para a IA</b><small>Eles vão como estão, com nome, RG e CPF visíveis. Desligado, a IA lê só o texto e os áudios transcritos.</small></span>
+              <Chave rotulo="Enviar fotos e PDFs para a IA" ligada={cfg.enviar_arquivos !== false} onMudar={(v) => mudar({ enviar_arquivos: v })} textoLigada="Ligado" textoDesligada="Desligado" /></div>
+            <div className="rl-troca"><span><b>Limite de gasto por dia</b><small>Vale para o escritório todo. Ao chegar nele, novas análises esperam o dia seguinte. Só o dono altera.{limite ? ` Hoje já foram ${dolar(limite.gasto_usd)}.` : ''}</small>
+              {dono && limite && tetoNumero === null && <small className="k-texto-urgente" role="alert">Escreva um valor em dólares, como 5,00.</small>}</span>
+              <span className="rl-dolar">US$ <input className="k-input" inputMode="decimal" aria-label="Limite de gasto por dia, em dólares" value={teto} disabled={!dono || !limite} onChange={(e) => setTeto(e.target.value)} /></span></div>
+            {provedor.nuvem && <div className="rl-troca"><span><b>Autorização do dono</b><small>Envio de dados do escritório ao {provedor.nome}, na nuvem.</small></span><Pilula tom={provedor.aceite_nuvem ? 'ok' : 'alerta'}>{provedor.aceite_nuvem ? 'Autorizado' : 'Falta autorizar'}</Pilula></div>}
+            <details key={provedor.id} open={!provedor.pronto}><summary className="cursor-pointer text-[14px]">Chave, autorização e teste do {provedor.nome}</summary><div className="mt-3"><BlocoProvedor provedor={provedor} dono={dono} onMudou={onMudouProvedor} /></div></details>
+            <p className="rl-aviso"><MessageCircleOff /><span>Este agente só roda quando uma pessoa pede e nunca envia mensagem ao contato.{agente ? '' : ' Ele nasce desligado: depois de salvar, clique em “Ligar agente”.'}</span></p>
+          </div>
+        )}
+        {passo === 1 && !unica && (
           <div className="space-y-3">
             <Campo rotulo="Nome do agente"><input className="k-input" value={nome} maxLength={80} onChange={(e) => setNome(e.target.value)} autoFocus /></Campo>
             {tipo === 'peticionamento' && (
@@ -198,7 +241,7 @@ function EditorAgente({ agente, opcoes, dono, onMudouProvedor, onFechar, onSalvo
             {tipo === 'atendimento' && <Campo rotulo="Avatar (um emoji, opcional)"><input className="k-input" value={cfg.avatar || ''} maxLength={4} onChange={(e) => mudar({ avatar: e.target.value })} /></Campo>}
             {tipo === 'analise' && (
               <Campo rotulo="O que ele faz">
-                <select value={cfg.tarefa} onChange={(e) => mudar({ tarefa: e.target.value })}>{Object.entries(opcoes.tarefas).map(([v, r]) => <option key={v} value={v}>{r}</option>)}</select>
+                <select value={cfg.tarefa} onChange={(e) => trocarTarefa(e.target.value)}>{Object.entries(opcoes.tarefas).map(([v, r]) => <option key={v} value={v}>{r}</option>)}</select>
               </Campo>
             )}
           </div>
@@ -246,7 +289,7 @@ function EditorAgente({ agente, opcoes, dono, onMudouProvedor, onFechar, onSalvo
             </div>
           </div>
         )}
-        {passo === 2 && tipo === 'analise' && (
+        {passo === 2 && tipo === 'analise' && !unica && (
           <div className="space-y-3">
             <Campo rotulo="Instruções (opcional)"><textarea className="k-textarea" rows={4} maxLength={8000} value={cfg.instrucoes || ''} onChange={(e) => mudar({ instrucoes: e.target.value })} /></Campo>
             {cfg.tarefa === 'preencher_campos' && (
@@ -257,7 +300,7 @@ function EditorAgente({ agente, opcoes, dono, onMudouProvedor, onFechar, onSalvo
           </div>
         )}
 
-        {passo === 3 && (
+        {passo === 3 && !unica && (
           <div className="space-y-3">
             <Campo rotulo="Qual IA este agente usa">
               <select value={provedor.id} onChange={(e) => trocarProvedor(e.target.value)}>
@@ -265,23 +308,8 @@ function EditorAgente({ agente, opcoes, dono, onMudouProvedor, onFechar, onSalvo
               </select>
             </Campo>
             <div className="grid grid-cols-2 gap-3">
-              <Campo rotulo={provedor.id === 'claude' ? 'Modelo' : 'Modelo (escolha ou digite o nome exato)'}>
-                {provedor.id === 'claude' ? (
-                  <select value={cfg.modelo_ia} onChange={(e) => mudar({ modelo_ia: e.target.value })}>
-                    {provedor.modelos.map((m) => <option key={m} value={m}>{m === 'claude-opus-5-5' ? 'Claude Opus 5.5 (mais capaz)' : 'Claude Sonnet 5.5 (mais barato)'}</option>)}
-                  </select>
-                ) : (
-                  <>
-                    <input className="k-input" list="modelos-provedor" value={cfg.modelo_ia} maxLength={80} onChange={(e) => mudar({ modelo_ia: e.target.value })} />
-                    <datalist id="modelos-provedor">{provedor.modelos.map((m) => <option key={m} value={m} />)}</datalist>
-                  </>
-                )}
-              </Campo>
-              {provedor.id === 'claude' && (
-                <Campo rotulo="Esforço (mais esforço = mais cuidado, mais custo)">
-                  <select value={cfg.esforco} onChange={(e) => mudar({ esforco: e.target.value })}><option value="low">Baixo</option><option value="medium">Médio</option><option value="high">Alto</option></select>
-                </Campo>
-              )}
+              <CampoModelo provedor={provedor} valor={cfg.modelo_ia} onChange={(m) => mudar({ modelo_ia: m })} />
+              {provedor.id === 'claude' && <CampoEsforco valor={cfg.esforco} onChange={(e) => mudar({ esforco: e })} />}
             </div>
             <BlocoProvedor provedor={provedor} dono={dono} onMudou={onMudouProvedor} />
             {tipo === 'peticionamento' && (
@@ -295,6 +323,32 @@ function EditorAgente({ agente, opcoes, dono, onMudouProvedor, onFechar, onSalvo
         )}
       </div>
     </Modal>
+  );
+}
+
+const CAPACIDADE = (m: string) => (/opus/.test(m) ? ' (mais capaz)' : /sonnet/.test(m) ? ' (mais barato)' : '');
+function CampoModelo({ provedor, valor, onChange, curto }: { provedor: ProvedorIa; valor: string; onChange: (m: string) => void; /** só o nome: cabe na coluna estreita */ curto?: boolean }) {
+  const claude = provedor.id === 'claude';
+  return (
+    <Campo rotulo={claude ? 'Modelo' : 'Modelo (escolha ou digite o nome exato)'}>
+      {claude ? (
+        <select value={valor} onChange={(e) => onChange(e.target.value)}>
+          {provedor.modelos.map((m) => <option key={m} value={m}>{provedor.modelos_info?.[m]?.nome || m}{curto ? '' : CAPACIDADE(m)}</option>)}
+        </select>
+      ) : (
+        <>
+          <input className="k-input" list="modelos-provedor" value={valor} maxLength={80} onChange={(e) => onChange(e.target.value)} />
+          <datalist id="modelos-provedor">{provedor.modelos.map((m) => <option key={m} value={m} />)}</datalist>
+        </>
+      )}
+    </Campo>
+  );
+}
+function CampoEsforco({ valor, onChange }: { valor: string; onChange: (e: string) => void }) {
+  return (
+    <Campo rotulo="Esforço (mais cuidado, mais custo)">
+      <select value={valor} onChange={(e) => onChange(e.target.value)}><option value="low">Baixo</option><option value="medium">Médio</option><option value="high">Alto</option></select>
+    </Campo>
   );
 }
 
@@ -358,6 +412,7 @@ function BlocoProvedor({ provedor, dono, onMudou }: { provedor: ProvedorIa; dono
 function DetalheAgente({ id, opcoes, podeEditar, onFechar, onEditar }: { id: number; opcoes: OpcoesAgentes; podeEditar: boolean; onFechar: () => void; onEditar: (a: Agente) => void }) {
   const [agente, setAgente] = useState<Agente | null>(null);
   const [aba, setAba] = useState<'testar' | 'versoes' | 'execucoes'>('testar');
+  const relato = agente?.config?.tarefa === RELATO;
   const [erro, setErro] = useState('');
   const carregar = useCallback(() => agentesApi.ver(id).then((r) => setAgente(r.agente)).catch((e) => setErro(mensagem(e))), [id]);
   useEffect(() => { void carregar(); }, [carregar]);
@@ -383,9 +438,9 @@ function DetalheAgente({ id, opcoes, podeEditar, onFechar, onEditar }: { id: num
       ) : undefined}>
       <div className="p-4 space-y-4">
         {erro && <div className="k-modal-erro" role="alert">{erro}</div>}
-        <Abas opcoes={[{ id: 'testar', rotulo: 'Testar', icone: Play }, { id: 'versoes', rotulo: 'Versões', icone: History }, { id: 'execucoes', rotulo: 'Execuções' }]} valor={aba} onChange={setAba} />
+        <Abas opcoes={[{ id: 'testar', rotulo: relato ? 'Como usar' : 'Testar', icone: Play }, { id: 'versoes', rotulo: 'Versões', icone: History }, { id: 'execucoes', rotulo: 'Execuções' }]} valor={aba} onChange={setAba} />
         <TrocaSuave chave={aba}>
-          {aba === 'testar' && <Teste agente={agente} podeTestar={podeEditar} />}
+          {aba === 'testar' && (relato ? <p className="rl-aviso"><Sparkles /><span>Este agente roda no cartão, na aba “Relato do caso”, quando uma pessoa pede. Antes de gastar, a tela mostra o que será lido e o custo.{agente.ativo ? '' : ' Ligue-o para ele aparecer lá.'}</span></p> : <Teste agente={agente} podeTestar={podeEditar} />)}
           {aba === 'versoes' && <Versoes id={agente.id} />}
           {aba === 'execucoes' && <Execucoes id={agente.id} />}
         </TrocaSuave>

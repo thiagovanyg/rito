@@ -4,6 +4,8 @@ import { api } from './api';
 export type TipoAgente = 'peticionamento' | 'atendimento' | 'analise';
 export interface ProvedorIa {
   id: string; nome: string; nuvem: boolean; aviso: string | null; modelo_padrao: string; modelos: string[]; sem_chave: boolean; precisa_url: boolean;
+  /** nome, o que o modelo lê e se o preço é conhecido (sem isso o custo não é calculado) */
+  modelos_info?: Record<string, { nome: string; imagens: boolean; pdf: boolean; preco: boolean }>;
   onde_chave: string | null; chave: string | null; url: string | null; aceite_nuvem: boolean; pronto: boolean;
 }
 export interface ConfigAgente {
@@ -13,7 +15,7 @@ export interface ConfigAgente {
   // atendimento
   avatar?: string; wa_numero_id?: number | null; prompt?: string; acoes?: string[]; modelo?: string | null;
   // análise
-  tarefa?: string; campos_saida?: string[];
+  tarefa?: string; campos_saida?: string[]; /** só no relato da conversa */ enviar_arquivos?: boolean;
 }
 export interface Agente { id: number; tipo: TipoAgente; nome: string; ativo: boolean; arquivado: boolean; versao: number; criado_em: string; atualizado_em: string; config?: ConfigAgente }
 export interface VersaoAgente { versao: number; config: ConfigAgente; criado_em: string; criado_por_nome: string | null }
