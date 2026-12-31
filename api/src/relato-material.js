@@ -100,7 +100,7 @@ async function conferirArquivo(m, { pdf, enviarArquivos, le, desmarcado }) {
     if (med && Math.max(med.w, med.h) > LIMITES_IA.fotoPixels) return { motivo: 'A foto tem mais pontos do que a IA aceita' };
   }
   // por último: a tela só oferece a caixa de marcar para o que dá para enviar
-  return desmarcado ? { motivo: 'Você desmarcou: não será enviado', desmarcado: true, paginas } : { paginas };
+  return desmarcado ? { motivo: 'Desmarcado por quem pediu a análise', desmarcado: true, paginas } : { paginas };
 }
 
 /** Divide em partes que cabem num pedido à IA. Uma mensagem nunca é partida: maior que a parte, vai sozinha. */

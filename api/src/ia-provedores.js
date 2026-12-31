@@ -87,11 +87,14 @@ export function apresentarProvedor(cfg) {
   const completo = p.semChave || (temChave && (!p.precisaUrl || !!cfg.url));
   return { id: cfg.provedor, nome: p.nome, nuvem: p.nuvem, aviso: p.aviso || null, modelo_padrao: p.modelo, modelos: p.modelos,
     // o que cada modelo da lista lê e se o custo aparece; fora da lista = só texto e custo não calculado
-    modelos_info: Object.fromEntries(p.modelos.map((m) => [m, { nome: cfg.provedor === 'claude' ? MODELOS_CLAUDE[m] : m, ...leituraDoModelo(cfg.provedor, m), preco: precoConhecido(cfg.provedor, m) }])),
+    modelos_info: Object.fromEntries(p.modelos.map((m) => [m, { nome: nomeDoModelo(cfg.provedor, m), ...leituraDoModelo(cfg.provedor, m), preco: precoConhecido(cfg.provedor, m) }])),
     sem_chave: !!p.semChave,
     precisa_url: !!p.precisaUrl, onde_chave: p.ondeChave || null, chave: p.semChave ? null : mascara(cfg), url: p.precisaUrl ? cfg.url : null,
     aceite_nuvem: !p.nuvem || cfg.aceite_nuvem, pronto: completo && (!p.nuvem || cfg.aceite_nuvem) };
 }
+
+/** o nome que a pessoa conhece: "Claude Opus 5.6", não "claude-opus-5-6" */
+export const nomeDoModelo = (provedor, m) => (provedor === 'claude' && MODELOS_CLAUDE[m]?.replace(/ \(.*\)$/, '')) || m;
 
 export async function listarProvedores() {
   const lista = [];

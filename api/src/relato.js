@@ -13,7 +13,7 @@ import { comCargo, conversaNoAlcance, pode } from './cargos.js';
 import { numeroPessoal } from './wa-pessoal.js';
 import { detectarPrescricao } from './prescricao.js';
 import { gastoDaAnalise } from './ia-gastos.js';
-import { PROVEDORES_AGENTE } from './ia-provedores.js';
+import { nomeDoModelo } from './ia-provedores.js';
 import { anexarAosCartoes, apagarDoDisco, gravarArquivosDoHistorico } from './wa-historico.js';
 import { caminhoArquivo } from './wa-midia.js';
 import { existsSync } from 'node:fs';
@@ -87,7 +87,7 @@ async function apresentar(r, aberta) {
     texto_ia: f.corrigido_por && originais.has(f.id) ? { data: originais.get(f.id).data, texto: originais.get(f.id).texto } : null });
   return { id: r.id, versao: r.versao, situacao: r.situacao, revisao: r.revisao, fatos: c.fatos.map(fato), faltas: c.faltas, faltas_por: c.faltas_por ? pessoas.get(c.faltas_por) || null : null,
     prescricao: c.prescricao || [], documentos: c.documentos || [], apontamentos: r.apontamentos, apontamentos_por: pessoas.get(r.apontamentos_por) || null, apontamentos_em: r.apontamentos_em,
-    provedor: PROVEDORES_AGENTE[r.provedor]?.nome || r.provedor, modelo: r.modelo, custo_usd: r.custo_usd === null ? null : Number(r.custo_usd), analisado_em: r.analisado_em, criado_por: pessoas.get(r.criado_por) || null,
+    modelo_nome: nomeDoModelo(r.provedor, r.modelo), custo_usd: r.custo_usd === null ? null : Number(r.custo_usd), analisado_em: r.analisado_em, criado_por: pessoas.get(r.criado_por) || null,
     aprovado_por: pessoas.get(r.aprovado_por) || null, aprovado_em: r.aprovado_em, atualizado_em: r.atualizado_em,
     privado: p ? { apagados: p.apagados.map(fato), nao_lidos: p.nao_lidos, documentos: p.documentos } : null };
 }

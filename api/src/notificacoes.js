@@ -19,7 +19,7 @@ async function analisesTerminadas(u) {
     AND terminado_em > now() - interval '7 days' ORDER BY terminado_em DESC LIMIT 10`, [u.id])) {
     let card; try { card = await buscarCard(a.card_id, u); } catch (e) { if (e.status) continue; throw e; } // o cartão saiu do alcance
     const [titulo, nivel] = FIM_DA_ANALISE[a.situacao];
-    itens.push({ id: `relato:${a.id}`, tipo: 'relato', titulo, motivo: card.titulo, nivel, quando: a.terminado_em, card_id: a.card_id, aba: 'relato', acoes: ['abrir'] });
+    itens.push({ id: `relato:${a.id}`, tipo: 'relato', titulo, motivo: card.titulo, urgencia: nivel, quando: a.terminado_em, card_id: a.card_id, aba: 'relato', acoes: ['abrir'] });
   }
   return itens;
 }

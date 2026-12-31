@@ -425,7 +425,8 @@ async function verCard(id, u) {
   // o que propor ao criar a tarefa deste prazo
   const fatal = card.prazo_a_conferir ? null : card.prazo_fatal;
   return [200, { card: formatarCard(card, cat, u), eventos, comentarios, tarefas, anexos,
-    vencimento_sugerido: fatal && !card.fase_fechada ? await vencimentoAntesDe(fatal) : null }];
+    vencimento_sugerido: fatal && !card.fase_fechada ? await vencimentoAntesDe(fatal) : null,
+    tem_relato: !!(await linha(`SELECT 1 FROM relatos WHERE card_id = $1 AND situacao = 'aprovado' LIMIT 1`, [id])) }];
 }
 
 async function editarCard(id, corpo, u, req) {

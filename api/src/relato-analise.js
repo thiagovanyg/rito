@@ -10,7 +10,7 @@ import { falha } from './http.js';
 import { contextoProcessos, ehAdvogado, pessoaAtiva } from './auth.js';
 import { registrarAuditoria } from './auditoria.js';
 import { TAREFA_RELATO } from './agentes.js';
-import { PROVEDORES_AGENTE, chamarModelo, provedorPronto } from './ia-provedores.js';
+import { PROVEDORES_AGENTE, chamarModelo, nomeDoModelo, provedorPronto } from './ia-provedores.js';
 import { custoDoUso, custoEstimado, leituraDoModelo, tokensDoUso } from './ia-modelos.js';
 import { abrirGasto, cabeNoLimite, desfazerGasto, exigirLimite, fecharGasto, gastoDaAnalise, limiteDoDia } from './ia-gastos.js';
 import { AVISO_MARCADORES, novoMapa, ocultarConversa, resumoDoMapa, revelar } from './sigilo.js';
@@ -113,7 +113,7 @@ export async function previa(conv, u, { agenteId = null, desmarcados = [], trans
   try { await provedorPronto(c.provedor); } catch (e) { if (!e.status) throw e; aviso = e.message; }
   const escolhidos = new Set(m.arquivos.map((a) => a.midia_id));
   return { ...base,
-    agente: { id: agente.id, nome: agente.nome, provedor: PROVEDORES_AGENTE[c.provedor].nome, modelo: c.modelo_ia, enviar_arquivos: opcoes.enviarArquivos, le_fotos: le.imagens, le_pdf: le.pdf, nuvem: PROVEDORES_AGENTE[c.provedor].nuvem },
+    agente: { id: agente.id, nome: agente.nome, provedor: PROVEDORES_AGENTE[c.provedor].nome, modelo_nome: nomeDoModelo(c.provedor, c.modelo_ia), enviar_arquivos: opcoes.enviarArquivos, le_fotos: le.imagens, le_pdf: le.pdf, nuvem: PROVEDORES_AGENTE[c.provedor].nuvem },
     ate_mensagem_id: m.ultimaId, mensagens: { textos: m.textos, ...m.periodo }, audios: m.audios,
     arquivos: tudo.arquivos.map((a) => ({ midia_id: a.midia_id, tipo: a.tipo, nome: a.nome, paginas: a.paginas, quando: a.quando, marcado: escolhidos.has(a.midia_id) })),
     fora: m.fora.filter((f) => !f.desmarcado && !f.transcrever).map(({ tipo, nome, motivo, quando }) => ({ tipo, nome, motivo, quando })),
@@ -195,7 +195,7 @@ async function comoQuemPediu(a, fn) {
 async function esperarAudios(a, sinal) {
   await comoQuemPediu(a, async ({ u, conv }) => {
     const r = await transcreverDaConversa(a.conta_id, conv.id);
-    if (r.pedidos) await registrarAuditoria({ usuario: u, acao: 'crm.cartao.transcrever', entidade: 'wa_conversa', entidadeId: conv.id, depois: { audios: r.pedidos } });
+    if (r.pedidos) await registrarAuditoria({ usuario: u, acao: 'relato.transcrever', entidade: 'wa_conversa', entidadeId: conv.id, depois: { audios: r.pedidos } });
   });
   const pausa = Number(process.env.IA_ANALISE_PAUSA_MS) || 2000;
   for (let i = 0; i < 900 && !sinal.aborted; i++) {

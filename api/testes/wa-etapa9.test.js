@@ -254,7 +254,7 @@ test('fotos e PDFs: vão os marcados; o que fica de fora aparece com o motivo, n
   assert.ok(!paraIa.at(-1).bruto.includes('Termo Rosana'), 'o nome do arquivo não sai');
   assert.deepEqual(t.rascunho.fatos.map((f) => f.origem.rotulo), ['Termo Rosana.pdf, página 2', 'Termo Rosana.pdf']);
   assert.deepEqual(t.rascunho.privado.documentos.map((d) => [d.tipo, d.marcado]), [['RG', true], ['Termo de rescisão', true]]);
-  assert.deepEqual(t.rascunho.privado.nao_lidos.map((x) => x.motivo), ['Você desmarcou: não será enviado', 'Está protegido por senha', 'Tem 101 páginas; a IA lê até 100 por arquivo', 'O arquivo não está mais no servidor', 'A IA não lê vídeo', 'A IA não conseguiu ler: foto tremida']);
+  assert.deepEqual(t.rascunho.privado.nao_lidos.map((x) => x.motivo), ['Desmarcado por quem pediu a análise', 'Está protegido por senha', 'Tem 101 páginas; a IA lê até 100 por arquivo', 'O arquivo não está mais no servidor', 'A IA não lê vídeo', 'A IA não conseguiu ler: foto tremida']);
   ctx.comDocs = c;
 });
 

@@ -19,6 +19,7 @@ import { apresentarMensagem } from './atendimento.js';
 import { exigirPessoaDoNumero, numeroPessoal } from './wa-pessoal.js';
 import { criarCartaoDoContato, destinoValido, lerConfigCrm, numeroDoDestino, resumoDoDestino } from './crm.js';
 import { audiosParaTranscrever, transcreverDaConversa } from './wa-transcricao.js';
+import { agentesDeRelato } from './relato-analise.js';
 import { MIDIA_DA_MENSAGEM } from './wa-midia.js';
 import { documentosPedidos, lerConfigAtivacao, limparListas } from './ativacao.js';
 import { apresentarConfig, contratosDoCard, gerarContrato, lerConfigZapsign, listarModelos, novoWebhookZapsign, salvarConfigZapsign, simularSituacao } from './zapsign.js';
@@ -242,7 +243,7 @@ export async function rotasCrm(req, caminho, corpo, u) {
     if (pessoal) await exigirPessoaDoNumero(conv, u.id);
     return [200, { cards: cards.filter((c) => podeVerFluxo(u, c.fluxo_config)).map(({ fluxo_config: _c, ...c }) => c), pessoal: !!pessoal,
       sugestao: await sugestaoDoCartao(u, conv, await lerConfigCrm()), pode_responsavel: podeEscolherResponsavel(u), so_primeira_fase: !ehAdvogado(u),
-      audios: pessoal ? await audiosParaTranscrever(conv.id) : null }];
+      pode_analisar: ehAdvogado(u) && (await agentesDeRelato()).length > 0, audios: pessoal ? await audiosParaTranscrever(conv.id) : null }];
   }
   if ((r = caminho.match(/^\/api\/whatsapp\/inbox\/(\d+)\/card$/)) && m === 'POST') {
     const conv = await linha('SELECT * FROM wa_conversas WHERE id = $1', [Number(r[1])]);
