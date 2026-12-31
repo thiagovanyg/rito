@@ -716,7 +716,7 @@ html.tema-escuro .k-pagina input[type='date'] { color-scheme: dark; }
 .k-agenda-legenda i[data-tipo='outro'] { background: var(--k-campo); box-shadow: inset 2px 0 0 var(--sl-suave); }
 @media (max-width: 760px) { .k-agenda { overflow-x: auto; } .k-agenda-cab, .k-agenda-corpo { min-width: 760px; } }
 .k-agenda-legenda { display: flex; flex-wrap: wrap; justify-content: flex-end; margin-top: 12px; font-size: 13px; color: var(--sl-suave); } .k-agenda-legenda i { margin-left: 14px; margin-right: 2px; }
-.k-pagina .k-wa-acoes select:not(.k-select) { height: 34px; font-size: 13px; border-radius: var(--rito-canto); padding-left: 12px; max-width: 170px; text-overflow: ellipsis; }
+.k-pagina .k-wa-acoes select:not(.k-select, .k-modal select) { height: 34px; font-size: 13px; border-radius: var(--rito-canto); padding-left: 12px; max-width: 170px; text-overflow: ellipsis; }
 
 /* ---------- avisos em linha (erro) ---------- */
 .k-aviso-linha { border-radius: var(--rito-canto); font-size: 14px; }
@@ -1469,7 +1469,7 @@ button.k-rank-nome:hover { text-decoration-color: currentColor; }
   .k-botao-icone, .sl-icone-btn { min-width: 40px; min-height: 40px; }
   .k-chip, .k-abas button, .k-numeros-filtro button, .fx-menu-botao { min-height: 40px; }
   .k-pag { min-width: 40px; height: 40px; }
-  .k-pag-tam, .k-select, .k-select.k-select-mini, .k-input-mini, .k-pagina .k-wa-acoes select:not(.k-select) { height: 40px; }
+  .k-pag-tam, .k-select, .k-select.k-select-mini, .k-input-mini, .k-pagina .k-wa-acoes select:not(.k-select, .k-modal select) { height: 40px; }
 
   .abas-area-item, .sl-segmento button, .k-segmento button, .k-config-barra button, .fx-nav button, .fx-nav .fx-menu-botao { min-height: 40px; }
   .k-cumprir, .k-reabrir { height: 40px; min-width: 40px; }

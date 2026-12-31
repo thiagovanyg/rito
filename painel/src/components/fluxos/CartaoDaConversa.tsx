@@ -89,20 +89,20 @@ export function CartaoDaConversa({ conversaId, sessao, pessoas }: { conversaId: 
             {erro && <div className="k-modal-erro" role="alert">{erro}</div>}
             {criando.pessoal && <p className="k-campo-dica">Esta conversa é do seu número pessoal. A equipe verá o cartão, não a conversa. Se um dia você excluir a conversa do Rito, o histórico dela é guardado no cartão, e quem vê este quadro poderá ler.</p>}
             <Campo rotulo="Quadro">
-              <select className="w-full" value={escolha.fluxo} onChange={(e) => setEscolha({ ...escolha, fluxo: Number(e.target.value), fase: 0 })}>
+              <select value={escolha.fluxo} onChange={(e) => setEscolha({ ...escolha, fluxo: Number(e.target.value), fase: 0 })}>
                 {fluxos.map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}
               </select>
             </Campo>
             {fluxoEscolhido && (
               <Campo rotulo="Fase">
-                <select className="w-full" value={escolha.fase} onChange={(e) => setEscolha({ ...escolha, fase: Number(e.target.value) })}>
+                <select value={escolha.fase} onChange={(e) => setEscolha({ ...escolha, fase: Number(e.target.value) })}>
                   <option value={0}>a primeira fase</option>
                   {(criando.so_primeira_fase ? fasesAtivas.slice(0, 1) : fasesAtivas).map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}
                 </select>
               </Campo>
             )}
             <Campo rotulo="Responsável">
-              <select className="w-full" value={escolha.responsavel} disabled={!criando.pode_responsavel} onChange={(e) => setEscolha({ ...escolha, responsavel: Number(e.target.value) })}>
+              <select value={escolha.responsavel} disabled={!criando.pode_responsavel} onChange={(e) => setEscolha({ ...escolha, responsavel: Number(e.target.value) })}>
                 {equipe.map((p) => <option key={p.id} value={p.id}>{p.nome}{p.id === eu ? ' (você)' : ''}</option>)}
               </select>
             </Campo>
