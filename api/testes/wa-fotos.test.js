@@ -284,6 +284,26 @@ test('LGPD: anonimizar o cliente apaga a foto', async () => {
   assert.deepEqual(await volta(), [], 'e não busca de novo');
 });
 
+test('anonimizada ou excluída enquanto a foto vinha: nada é guardado', async () => {
+  for (const [nome, acao] of [
+    ['anonimizada', async (c) => {
+      const { cliente } = await ok(ANA, 'POST', '/api/clientes', { nome: 'No meio do caminho', telefone: c.fone });
+      await sql('UPDATE wa_conversas SET cliente_id = $2 WHERE id = $1', [c.id, cliente.id]);
+      await ok(ANA, 'POST', `/api/clientes/${cliente.id}/anonimizar`, { confirmar: true });
+    }],
+    ['excluída', (c) => ok(ANA, 'POST', '/api/whatsapp/lixeira', { ids: [c.id] })],
+  ]) {
+    await zerar();
+    const c = await chega(null, `Será ${nome}`, 1);
+    temFoto(c);
+    let durante = 0;
+    enderecos.set(falso.fotos.get(c.jid), async () => { await acao(c); durante++; return new Response(JPEG); });
+    await volta();
+    assert.equal(durante, 1, `${nome} durante o download`);
+    assert.equal((await sql('SELECT count(*)::int AS n FROM wa_fotos'))[0].n, 0, nome);
+  }
+});
+
 test('WA_FOTOS=0 desliga tudo: não busca, não mostra e não guarda', async () => {
   const c = await chega(null, 'Com foto', 1);
   temFoto(c); await volta();

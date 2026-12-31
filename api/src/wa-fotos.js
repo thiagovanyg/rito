@@ -50,9 +50,10 @@ async function proxima(numero, agora) {
   [numero, new Date(agora).toISOString(), new Date(agora - 30 * DIA).toISOString()]);
 }
 
-// grava só se a conversa continua ali: ela pode ter sido excluída ou anonimizada enquanto a foto vinha
-const gravar = (conversaId, { foto, mime }, agora, depois, manter) => query(`INSERT INTO wa_fotos (conversa_id, foto, mime, buscada_em, proxima_em)
-    SELECT c.id, $2, $3, $4, $5 FROM wa_conversas c WHERE c.id = $1 AND c.excluida_em IS NULL AND c.jid NOT LIKE 'anon-%'
+// grava só se a conversa continua ali: ela pode ter sido excluída ou anonimizada enquanto a foto vinha. FOR SHARE: se a
+// anonimização está no meio (LGPD), espera ela terminar e confere de novo, para não guardar a foto depois do apagamento
+export const gravarFoto = (conversaId, { foto, mime }, agora, depois, manter) => query(`INSERT INTO wa_fotos (conversa_id, foto, mime, buscada_em, proxima_em)
+    SELECT c.id, $2, $3, $4, $5 FROM wa_conversas c WHERE c.id = $1 AND c.excluida_em IS NULL AND c.jid NOT LIKE 'anon-%' FOR SHARE OF c
   ON CONFLICT (conta_id, conversa_id) DO UPDATE SET buscada_em = EXCLUDED.buscada_em, proxima_em = EXCLUDED.proxima_em
     ${manter ? '' : `, foto = EXCLUDED.foto, mime = EXCLUDED.mime, versao = wa_fotos.versao + CASE WHEN wa_fotos.foto IS DISTINCT FROM EXCLUDED.foto THEN 1 ELSE 0 END`}`,
 [conversaId, foto, mime, new Date(agora).toISOString(), new Date(depois).toISOString()]);
@@ -83,7 +84,7 @@ async function umaFoto({ contaId, numeroId }, agora, fetchFn) {
   } catch (e) {
     falhou = !SEM_FOTO.includes(Number(e?.data ?? e?.output?.statusCode));
   }
-  await comConta(contaId, () => gravar(conversa.id, nova, agora, agora + (falhou ? DIA : 7 * DIA), falhou));
+  await comConta(contaId, () => gravarFoto(conversa.id, nova, agora, agora + (falhou ? DIA : 7 * DIA), falhou));
   r.falhas = falhou ? r.falhas + 1 : 0;
   if (r.falhas >= 3) Object.assign(r, { falhas: 0, paradaAte: agora + HORA });
 }
