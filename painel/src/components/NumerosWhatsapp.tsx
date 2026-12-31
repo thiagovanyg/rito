@@ -4,7 +4,7 @@
 // O número pessoal é de quem o cadastrou: só essa pessoa muda, conecta e vê as conversas. Os outros só podem desativar.
 // Cada número mostra a situação (ponto e texto) e o botão certo (lib/numeros-whatsapp.ts). Por QR Code: components/LigarWhatsapp.tsx.
 import { useEffect, useState } from 'react';
-import { Check, Copy, Phone, Plug, Plus, PowerOff, QrCode, RotateCcw } from 'lucide-react';
+import { Check, Copy, Phone, Plug, Plus, PowerOff, QrCode, RotateCcw, Lock } from 'lucide-react';
 import { equipesApi } from '../lib/api-equipes';
 import { ErroApi, meuNumeroApi, numerosApi, type MeuNumero, type NumeroWhatsapp, type ProvedorNumero, type SaidaNumero, type SessaoRito } from '../lib/api';
 import { situacaoDoCartao } from '../lib/numeros-whatsapp';
@@ -344,7 +344,7 @@ export function NumerosWhatsapp({ sessao, onFechar, onMudou }: { sessao: SessaoR
                     {c.motivo && <small className="text-vermelho!">{c.motivo}</small>}
                     {c.nota && <small>{c.nota}{n.principal && dono && <> · <button type="button" className="underline cursor-pointer" onClick={() => { onFechar(); window.location.hash = 'integracoes'; }}>Abrir Integrações</button></>}</small>}
                     <div className="k-numero-equipes">
-                      {n.principal ? <span>número principal: todas as equipes</span> : n.funcao === 'pessoal' ? <span>🔒 só você vê as conversas</span> : n.setores.length === 0 ? <span>sem equipe: entra na fila geral</span> : n.setores.map((id) => {
+                      {n.principal ? <span>número principal: todas as equipes</span> : n.funcao === 'pessoal' ? <span className="inline-flex items-center gap-1"><Lock className="w-3 h-3" aria-hidden />só você vê as conversas</span> : n.setores.length === 0 ? <span>sem equipe: entra na fila geral</span> : n.setores.map((id) => {
                         const e = nomeEquipe(id);
                         return <span key={id}><i style={{ background: e?.cor || '#71717a' }} />{e?.nome || 'Equipe'}</span>;
                       })}
