@@ -245,7 +245,13 @@ test('o banco sozinho recusa, mesmo que uma rota esqueça de conferir', async ()
   await sql(`INSERT INTO wa_ignorados (numero_id, jid, nome) VALUES ($1, 'x@s.whatsapp.net', 'Zuleica Desconhecida')`, [ctx.pessoal]);
   await sql('INSERT INTO wa_fixadas (conversa_id, usuario_id) VALUES ($1, $2)', [ctx.conv, ctx.ids.rui]);
   await sql(`INSERT INTO wa_fotos (conversa_id, foto, mime) VALUES ($1, '\\xffd8ff'::bytea, 'image/jpeg')`, [ctx.conv]);
-  const tabelas = { wa_fotos: `conversa_id = ${ctx.conv}`, wa_fixadas: `conversa_id = ${ctx.conv}`, wa_ignorados: `numero_id = ${ctx.pessoal}`, wa_conversas: `id = ${ctx.conv}`, wa_mensagens: `conversa_id = ${ctx.conv}`, wa_midias: `conversa_id = ${ctx.conv}`, wa_notas_internas: `conversa_id = ${ctx.conv}`, triagens: `conversa_id = ${ctx.conv}`,
+  // o relato em rascunho e a análise (etapa 9); depois de aprovado, quem vê o cartão vê (testes/wa-etapa9.test.js)
+  const doRelato = (await ok(ANA, 'POST', `/api/fluxos/${ctx.fluxo}/cards`, { titulo: 'Cartão do relato' })).card.id;
+  const agente = (await ok(ANA, 'POST', '/api/agentes', { tipo: 'analise', nome: 'Relato', config: { provedor: 'claude', modelo_ia: 'claude-opus-5-6', tarefa: 'relato_conversa' } })).agente.id;
+  await sql(`INSERT INTO relato_analises (card_id, conversa_id, agente_id, agente_versao, usuario_id, provedor, modelo, situacao) VALUES ($1, $2, $3, 1, $4, 'claude', 'modelo', 'pronta')`, [doRelato, ctx.conv, agente, ctx.ids.rui]);
+  const relato = (await um(`INSERT INTO relatos (card_id, conversa_id, rascunho_de, versao, conteudo, provedor, modelo, criado_por) VALUES ($1, $2, $2, 1, '{"fatos": [], "faltas": []}', 'claude', 'modelo', $3) RETURNING id`, [doRelato, ctx.conv, ctx.ids.rui])).id;
+  await sql('INSERT INTO relatos_privado (relato_id, conversa_id) VALUES ($1, $2)', [relato, ctx.conv]);
+  const tabelas = { relato_analises: `conversa_id = ${ctx.conv}`, relatos: `conversa_id = ${ctx.conv}`, relatos_privado: `conversa_id = ${ctx.conv}`, wa_fotos: `conversa_id = ${ctx.conv}`, wa_fixadas: `conversa_id = ${ctx.conv}`, wa_ignorados: `numero_id = ${ctx.pessoal}`, wa_conversas: `id = ${ctx.conv}`, wa_mensagens: `conversa_id = ${ctx.conv}`, wa_midias: `conversa_id = ${ctx.conv}`, wa_notas_internas: `conversa_id = ${ctx.conv}`, triagens: `conversa_id = ${ctx.conv}`,
     drive_fila: `conversa_id = ${ctx.conv}`, wa_mensagens_edicoes: `mensagem_id = ${msg}`, wa_mensagens_chaves: `mensagem_id = ${msg}` };
   // toda tabela que aponta para conversa ou mensagem está nesta lista (tabela nova sem proteção faz o teste falhar)
   const apontam = (await sql(`SELECT DISTINCT c.table_name AS t FROM information_schema.columns c JOIN information_schema.tables x USING (table_schema, table_name)
