@@ -37,7 +37,7 @@ import { enviarTexto, enviarMidia, editarTexto, editaMensagens, jidDoTelefone, s
 import { gravarArquivo } from './wa-midia.js';
 import { garantirPrincipal, idPrincipal } from './wa-principal.js';
 import { falha } from './http.js';
-import { exigirPessoaDoNumero, naoPessoal, numeroPessoal } from './wa-pessoal.js';
+import { exigirPessoaDoNumero, naoPessoal, numeroPessoal, soPelaPessoa } from './wa-pessoal.js';
 import { lerConfig, tratarRespostaLembrete, processosConsultaveis, agendaDoCliente, foraDoExpediente, expedienteTexto, preencher, textoSaudacao, definirEnvio } from './secretaria.js';
 import { resumoParaCliente, RODAPE } from './resumo.js';
 import { ehJuridico, veTodosProcessos } from './auth.js';
@@ -126,6 +126,10 @@ export async function responder(contaId, conversa, texto, { autor, usuarioId = n
   const pessoal = await numeroPessoal(conversa.numero_id);
   if (pessoal && (autor !== 'equipe' || !usuarioId || pessoal.usuario_id !== usuarioId)) {
     throw Object.assign(new Error('O número pessoal nunca envia mensagem automática: só a pessoa dele pode responder.'), { status: 409 });
+  }
+  // número extra por QR Code: a mesma trava para o que sairia sozinho (este é o único caminho das mensagens de texto)
+  if ((autor !== 'equipe' || !usuarioId) && await soPelaPessoa(conversa.numero_id)) {
+    throw Object.assign(new Error('Por este número (QR Code) nada é enviado automaticamente: só a equipe responde.'), { status: 409 });
   }
   const m = await linha(`INSERT INTO wa_mensagens (conversa_id, direcao, autor, usuario_id, texto, resumo_processo) VALUES ($1, 'saida', $2, $3, $4, $5) RETURNING *`,
     [conversa.id, autor, usuarioId, texto, resumoProcesso]);
@@ -286,13 +290,14 @@ async function registrarEntrada({ jid, numero = null, nome = null, texto, waId =
       : `UPDATE wa_conversas SET nao_lidas = nao_lidas + 1, status = 'aberta', resolvida_em = NULL, setor_id = $2
       WHERE id = $1 RETURNING *`, [conv.id, setorId]);
     const cliente = conv.cliente_id ? await linha('SELECT id, nome, whatsapp_autorizado FROM clientes WHERE id = $1 AND ativo', [conv.cliente_id]) : null;
-    const lead = cliente || pessoal ? null : await registrarLead(conv, texto, recebida.id, { recuperada, apagada });
+    const semAutomatico = !pessoal && await soPelaPessoa(numeroId);
+    const lead = cliente || pessoal ? null : await registrarLead(conv, texto, recebida.id, { recuperada, apagada, semAutomatico });
     // recuperada: já entra na fila aqui, junto com a mensagem (nada depois disso pode deixá-la esquecida), e sai do assistente
     if (recuperada && !respondida && !pessoal) {
       conv = await linha(`UPDATE wa_conversas c SET aguardando_equipe_desde = LEAST(COALESCE(c.aguardando_equipe_desde, m.criado_em), m.criado_em), com_assistente = false
         FROM wa_mensagens m WHERE m.id = $2 AND c.id = $1 RETURNING c.*`, [conv.id, recebida.id]);
     }
-    return { conv, cliente, lead, mensagemId: recebida.id, pessoal };
+    return { conv, cliente, lead, mensagemId: recebida.id, pessoal, semAutomatico };
   });
   return reg ? { reg } : { saida: { duplicada: true } };
 }
@@ -346,7 +351,7 @@ const marcarLeadRespondido = (leadId, mensagemId) => query(`UPDATE leads l SET u
   situacao = CASE WHEN l.situacao = 'novo' THEN 'em_atendimento' ELSE l.situacao END FROM wa_mensagens m WHERE m.id = $2 AND l.id = $1`, [leadId, mensagemId]);
 
 async function atenderEntrada(contaId, { texto, canal = 'whatsapp', recuperada = false }, reg, anexo, { fetchFn }) {
-  const { cliente, pessoal } = reg;
+  const { cliente, pessoal, semAutomatico } = reg;
   let { conv } = reg;
   // arquivo que o contato mandou (foto, documento, áudio, vídeo): uma falha aqui nunca derruba o atendimento
   if (anexo?.buf) {
@@ -371,6 +376,13 @@ async function atenderEntrada(contaId, { texto, canal = 'whatsapp', recuperada =
   if (recuperada || await respondidaNoCelular(reg.mensagemId)) {
     const lembrete = cliente ? await tratarRespostaLembrete(cliente, texto, { mensagemId: reg.mensagemId }) : null;
     return { acao: recuperada ? 'recuperada' : 'respondida_no_celular', lead_id: reg.lead?.lead_id ?? null, ...(lembrete ? { lembrete: lembrete.acao } : {}) };
+  }
+  // Número extra por QR Code: nada sai sozinho por ele (saudação, assistente, menu, resumo, resposta a lembrete). Fica para a
+  // equipe; o pedido do cliente em resposta a lembrete (SAIR, 1, 2) vale do mesmo jeito.
+  if (semAutomatico) {
+    const lembrete = cliente ? await tratarRespostaLembrete(cliente, texto, { mensagemId: reg.mensagemId }) : null;
+    await paraEquipe(conv.id);
+    return { acao: 'equipe', motivo: 'número por QR Code: só a equipe responde', lead_id: reg.lead?.lead_id ?? null, ...(lembrete ? { lembrete: lembrete.acao } : {}) };
   }
   const cfg = await lerConfig();
   if (!cliente) {
@@ -493,7 +505,7 @@ async function assistenteDeAtendimento(contaId, conv, texto, { fetchFn } = {}) {
 
 // lead do número desconhecido (dentro da transação do receber, com a conversa travada). avisar: a mensagem fixa sai
 // agora (primeiro contato, ou depois de 30 dias parada; decidido aqui dentro, então duas mensagens juntas não mandam dois avisos)
-async function registrarLead(conv, texto, mensagemId, { recuperada = false, apagada = null } = {}) {
+async function registrarLead(conv, texto, mensagemId, { recuperada = false, apagada = null, semAutomatico = false } = {}) {
   if (conv.lead_id) {
     // a recuperada pode ser mais antiga que a última já gravada: não troca o texto nem a hora por algo mais velho
     await query(`UPDATE leads l SET ultima_entrada_em = GREATEST(l.ultima_entrada_em, m.criado_em),
@@ -510,7 +522,7 @@ async function registrarLead(conv, texto, mensagemId, { recuperada = false, apag
   const resposta = await linha(`SELECT s.id FROM wa_mensagens e JOIN wa_mensagens s ON s.conversa_id = e.conversa_id AND s.pelo_celular AND s.criado_em > e.criado_em
     WHERE e.id = $1 ORDER BY s.criado_em DESC, s.id DESC LIMIT 1`, [mensagemId]);
   if (resposta) await marcarLeadRespondido(conv.lead_id, resposta.id);
-  if (recuperada) return { lead_id: conv.lead_id, avisar: false };
+  if (recuperada || semAutomatico) return { lead_id: conv.lead_id, avisar: false };
   // saudação: só no primeiro contato; volta apenas se a conversa ficou 30 dias sem nenhuma mensagem (entrada ou saída).
   // Se a equipe (ou um aviso do sistema) escreveu antes do contato, não sai. Compara com a mensagem ANTERIOR a esta
   // (a atual já está gravada). A conversa está travada pela transação do receber: duas mensagens juntas não geram duas saudações.
@@ -591,7 +603,9 @@ async function assinaturaDe(usuarioId) {
 
 // Equipe responde pelo painel: tira do Radar e marca o lead como respondido.
 // um número para a equipe toda (como na GPI): o cliente vê quem respondeu ("*Ana:* ...")
-async function assinar(texto, usuarioId) {
+// No número pessoal não: quem escreve ali é sempre a própria pessoa, e o contato já sabe com quem fala.
+async function assinar(texto, usuarioId, numeroId) {
+  if (await numeroPessoal(numeroId)) return texto;
   const ligado = (await linha('SELECT assinar_equipe FROM wa_conexoes'))?.assinar_equipe !== false;
   const assinatura = ligado ? await assinaturaDe(usuarioId) : '';
   return assinatura && !texto.startsWith(assinatura.trim()) ? assinatura + texto : texto;
@@ -642,7 +656,7 @@ export async function respostaMidiaDaEquipe(contaId, conversaId, midia, usuarioI
   const conv = await linha('SELECT * FROM wa_conversas WHERE id = $1', [conversaId]);
   if (!conv) return null;
   await exigirPessoaDoNumero(conv, usuarioId);
-  const legenda = midia.tipo !== 'audio' && midia.legenda ? await assinar(midia.legenda, usuarioId) : null;
+  const legenda = midia.tipo !== 'audio' && midia.legenda ? await assinar(midia.legenda, usuarioId, conv.numero_id) : null;
   const { sha256, caminho } = await gravarArquivo(contaId, midia.buf, midia.ext);
   const md = await linha(`INSERT INTO wa_midias (conversa_id, tipo, mime, nome, tamanho, sha256, caminho, voz, criado_por)
     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id, tipo, mime, nome, tamanho, voz`,
@@ -676,7 +690,7 @@ export async function respostaDaEquipe(contaId, conversaId, texto, usuarioId) {
   const conv = await linha('SELECT * FROM wa_conversas WHERE id = $1', [conversaId]);
   if (!conv) return null;
   await exigirPessoaDoNumero(conv, usuarioId);
-  const assinado = await assinar(texto, usuarioId);
+  const assinado = await assinar(texto, usuarioId, conv.numero_id);
   const m = await responder(contaId, conv, assinado, { autor: 'equipe', usuarioId });
   if (!m.erro) {
     const { pausa_horas: horas } = await lerConfig();

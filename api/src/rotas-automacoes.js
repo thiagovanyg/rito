@@ -160,9 +160,9 @@ export async function rotasAutomacoes(req, caminho, corpo, u, params) {
   if ((r = caminho.match(/^\/api\/automacoes\/numeros\/(\d+)$/)) && m === 'PUT') {
     exigirDono(u);
     const liberado = booleano(corpo.envia_automacao, false);
-    if (liberado && (await linha('SELECT funcao FROM wa_numeros WHERE id = $1', [Number(r[1])]))?.funcao === 'pessoal') {
-      falha(409, 'O número pessoal nunca envia por automação nem por IA. Troque a função do número antes.');
-    }
+    const alvo = liberado ? await linha('SELECT funcao, provedor, principal FROM wa_numeros WHERE id = $1', [Number(r[1])]) : null;
+    if (alvo?.funcao === 'pessoal') falha(409, 'O número pessoal nunca envia por automação nem por IA. Troque a função do número antes.');
+    if (alvo?.provedor === 'baileys' && !alvo.principal) falha(409, 'Por este número (QR Code) nada é enviado automaticamente.');
     const n = await linha('UPDATE wa_numeros SET envia_automacao = $2 WHERE id = $1 RETURNING id, nome, envia_automacao', [Number(r[1]), liberado]);
     if (!n) falha(404, 'Número não encontrado.');
     await registrarAuditoria({ usuario: u, acao: 'automacao.numero', entidade: 'wa_numero', entidadeId: n.id, depois: { envia_automacao: liberado }, req });

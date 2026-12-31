@@ -192,8 +192,11 @@ test('quem pode: cria só o próprio, como pessoal por QR, ignorando o que mais 
     assert.deepEqual(linhaBanco, { funcao: 'pessoal', provedor: 'baileys', usuario_id: ctx.ids[quem], telefone: null, cor: '#1f3b57' }, quem);
     assert.deepEqual([n.meu, n.webhook, n.campos], [true, undefined, undefined], quem);
     ctx[quem] = n.id;
-    // um só por pessoa
-    await recusa(s, 'POST', M, { nome: `Outro de ${quem}` }, 409, /já tem um WhatsApp/);
+    // pode ter um segundo (o limite do escritório é que manda)
+    const segundo = (await ok(s, 'POST', M, { nome: `Outro de ${quem}` })).numero;
+    assert.equal(segundo.meu, true);
+    assert.equal((await ok(s, 'GET', M)).numeros.filter((x) => x.ativo).length, 2, quem);
+    await ok(s, 'DELETE', `${M}/${segundo.id}`);
     // ligar, renomear, desativar, reativar
     const r = await ok(s, 'POST', `${M}/${n.id}/conectar`);
     assert.equal(r.situacao, 'aguardando_qr', quem);
@@ -203,7 +206,7 @@ test('quem pode: cria só o próprio, como pessoal por QR, ignorando o que mais 
     await recusa(s, 'POST', `${M}/${n.id}/conectar`, {}, 409, /Ligue o número/);
     assert.equal((await ok(s, 'PATCH', `${M}/${n.id}`, { ativo: true })).numero.ativo, true);
     await recusa(s, 'PATCH', `${M}/${n.id}`, { ativo: false }, 400);
-    assert.equal((await ok(s, 'GET', M)).numeros.length, 1);
+    assert.equal((await ok(s, 'GET', M)).numeros.filter((x) => x.ativo).length, 1);
   }
 });
 
@@ -246,7 +249,7 @@ test('limite de pessoais por QR vale para o próprio número, ao criar e ao reat
   const ativos = (await um("SELECT count(*)::int AS n FROM wa_numeros WHERE provedor = 'baileys' AND ativo")).n;
   await ok(ANA, 'PUT', `${N}/limite`, { limite_pessoais_qr: ativos });
   assert.equal((await ok(ANA, 'GET', M)).limite_atingido, true);
-  await recusa(ANA, 'POST', M, { nome: 'WhatsApp da Ana' }, 409, /máximo de números pessoais/);
+  await recusa(ANA, 'POST', M, { nome: 'WhatsApp da Ana' }, 409, /máximo de números por QR Code/);
   await ok(PESSOAS.assistente, 'DELETE', `${M}/${ctx.assistente}`);
   await ok(ANA, 'PUT', `${N}/limite`, { limite_pessoais_qr: ativos - 1 });
   await recusa(PESSOAS.assistente, 'PATCH', `${M}/${ctx.assistente}`, { ativo: true }, 409, /máximo/);

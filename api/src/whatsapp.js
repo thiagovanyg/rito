@@ -386,25 +386,23 @@ function depoisDeGravar(c, fazer) {
 const chaveDoTelefone = (t) => { const d = soDigitos(t); return /^55\d{10,11}$/.test(d) ? `55${d.slice(2, 4)}${d.slice(-8)}` : d; };
 const mesmoTelefone = (a, b) => !!a && !!b && chaveDoTelefone(a) === chaveDoTelefone(b);
 
-/** O número pessoal pode ficar conectado? Ativo, por QR, e a pessoa e o escritório também ativos. Chamar dentro do escritório. */
-const numeroElegivel = (numeroId) => linha(`SELECT n.id, n.telefone_conectado FROM wa_numeros n JOIN usuarios us ON us.id = n.usuario_id AND us.conta_id = n.conta_id
-  WHERE n.id = $1 AND n.ativo AND n.funcao = 'pessoal' AND n.provedor = 'baileys' AND us.ativo AND EXISTS (SELECT 1 FROM contas ct WHERE ct.id = n.conta_id AND ct.ativo)`, [numeroId]);
+/** O número por QR pode ficar conectado? Ativo, por QR, o escritório ativo e, no pessoal, a pessoa também. Dentro do escritório. */
+const numeroElegivel = (numeroId) => linha(`SELECT n.id, n.telefone_conectado FROM wa_numeros n
+  WHERE n.id = $1 AND n.ativo AND NOT n.principal AND n.provedor = 'baileys' AND EXISTS (SELECT 1 FROM contas ct WHERE ct.id = n.conta_id AND ct.ativo)
+    AND (n.funcao <> 'pessoal' OR EXISTS (SELECT 1 FROM usuarios us WHERE us.id = n.usuario_id AND us.conta_id = n.conta_id AND us.ativo))`, [numeroId]);
 
-// O mesmo celular em dois números faria a equipe e o pessoal receberem as mesmas conversas. "Em uso" = o outro número tem a
-// sessão salva (mesmo caído agora) ou, sem QR, está cadastrado com este telefone.
-async function celularEmUso(c, fone) {
-  const seguraSessao = (outro) => temSessaoSalva(outro) && outro.situacao !== 'aguardando_qr';
-  if (!ehOrganizacao(c)) {
-    const org = estado(c.contaId);
-    const salvo = await linha('SELECT numero, situacao FROM wa_conexoes');
-    if (mesmoTelefone(org.numero || salvo?.numero, fone)) {
-      const { modo } = await provedorDaConta(c.contaId);
-      if (modo === 'qr' ? seguraSessao(org) || org.situacao === 'conectado' : salvo?.situacao === 'conectado') return true;
-    }
+// O mesmo número de WhatsApp em dois cadastros faria a equipe e o pessoal receberem as mesmas conversas. Vale o número, não o
+// aparelho: dois WhatsApp no mesmo celular entram normalmente. Conta como "em uso" o da Organização e o de qualquer cadastro
+// ativo, mesmo desconectado agora; para soltar o número, desative o cadastro antigo (ou, sem conversas, desconecte-o).
+/** O telefone já é de outro número do escritório? menos: o cadastro que está sendo conferido. Dentro do escritório. */
+export async function telefoneEmUso(contaId, menos, fone, { organizacao = true } = {}) {
+  if (organizacao) {
+    const salvo = await linha('SELECT numero FROM wa_conexoes');
+    if (mesmoTelefone(estado(contaId).numero, fone) || mesmoTelefone(salvo?.numero, fone)) return true;
   }
-  const outros = await linhas(`SELECT id, provedor, telefone, telefone_conectado FROM wa_numeros
-    WHERE ativo AND NOT principal AND provedor <> 'simulador' AND id IS DISTINCT FROM $1::int`, [c.numeroId]);
-  return outros.some((n) => (n.provedor === 'baileys' ? mesmoTelefone(n.telefone_conectado, fone) && seguraSessao(estado(c.contaId, n.id)) : mesmoTelefone(n.telefone, fone)));
+  const outros = await linhas(`SELECT provedor, telefone, telefone_conectado FROM wa_numeros
+    WHERE ativo AND NOT principal AND provedor <> 'simulador' AND id IS DISTINCT FROM $1::int`, [menos]);
+  return outros.some((n) => mesmoTelefone(n.provedor === 'baileys' ? n.telefone_conectado : n.telefone, fone));
 }
 
 // Uma conferência por vez em cada escritório: dois números lidos ao mesmo tempo com o mesmo celular não passam os dois.
@@ -424,7 +422,7 @@ function conferirCelular(c, fone, atual) {
   return p;
 }
 // Alguma conversa já passou por este número? Contam as da lixeira, as apagadas de vez e os contatos que mandaram ignorar.
-const jaTeveConversa = async (numeroId) => !!(await comLixeira(() => linha(`SELECT 1 FROM wa_conversas WHERE numero_id = $1
+export const jaTeveConversa = async (numeroId) => !!(await comLixeira(() => linha(`SELECT 1 FROM wa_conversas WHERE numero_id = $1
   UNION ALL SELECT 1 FROM wa_conversas_apagadas WHERE numero_id = $1 UNION ALL SELECT 1 FROM wa_ignorados WHERE numero_id = $1 LIMIT 1`, [numeroId])));
 async function lerCelular(c, fone, atual) {
   if (!fone) return { erro: 'Não foi possível saber o telefone deste celular. Leia o QR Code de novo.' };
@@ -437,7 +435,7 @@ async function lerCelular(c, fone, atual) {
       return { erro: `Este número já tem conversas do telefone com final ${n.telefone_conectado.slice(-4)}. Leia o QR Code com o mesmo celular ou, para usar outro telefone, cadastre um número novo.` };
     }
   }
-  if (await celularEmUso(c, fone)) return { erro: 'Este celular já está ligado a outro número do escritório. Use outro celular ou, antes, desconecte-o do outro número.' };
+  if (await telefoneEmUso(c.contaId, c.numeroId, fone, { organizacao: !ehOrganizacao(c) })) return { erro: 'Este número de WhatsApp já está ligado a outro número do Rito. Confira qual WhatsApp está aberto no celular. Se ele ficou num cadastro que você não usa mais, desative aquele primeiro.' };
   if (!ehOrganizacao(c)) await query('UPDATE wa_numeros SET telefone_conectado = CASE WHEN $3 THEN $2 ELSE COALESCE(telefone_conectado, $2) END, telefone = $2 WHERE id = $1', [c.numeroId, fone, trocouCelular]);
   if (atual()) c.numero = fone; // já vale para a próxima conferência da fila
   return { ok: true };
@@ -465,7 +463,7 @@ async function abrir(c, vez, conferido) {
   if (!ehOrganizacao(c)) {
     if (!qrPessoalLigado()) {
       Object.assign(c, { situacao: 'desconectado', desejada: false });
-      throw Object.assign(new Error('O número pessoal por QR Code ainda não está liberado neste servidor.'), { status: 409 });
+      throw Object.assign(new Error('O número por QR Code ainda não está liberado neste servidor.'), { status: 409 });
     }
     if (!conferido && !(await comConta(c.contaId, () => numeroElegivel(c.numeroId)))) {
       if (!desistiu()) { soltar(c); apagarPasta(c); limparEstado(c); await gravar(c); } // desativado enquanto esperava
@@ -780,8 +778,9 @@ export async function sair(contaId) {
   return retrato(estado(contaId), modo);
 }
 
-// ---------- número pessoal por QR Code (src/wa-numeros.js confere de quem ele é antes de chamar) ----------
+// ---------- números por QR Code fora a Organização (src/wa-numeros.js confere quem pode antes de chamar) ----------
 const AVISO_PESSOAL = 'WhatsApp por QR Code (não oficial): o WhatsApp pode bloquear o número, que é o seu. Só você vê as conversas e só você responde por ele.';
+export const AVISO_EXTRA = 'WhatsApp por QR Code (não oficial): o WhatsApp pode bloquear o número. Nada é enviado automaticamente por ele: só a equipe responde.';
 /** O que a PRÓPRIA pessoa vê, com o QR. Nunca mandar para outra pessoa, registro ou auditoria. */
 export const situacaoDoNumero = (contaId, numeroId) => ({ ...retrato(estado(contaId, numeroId), 'qr'), aviso: AVISO_PESSOAL });
 /** Para a lista de números: sem o QR. */
@@ -846,9 +845,9 @@ export async function conferirPessoais() {
 }
 
 const exigirConectado = (c) => {
-  if (c.situacao !== 'conectado' || !c.sock && !ehOrganizacao(c)) throw Object.assign(new Error(ehOrganizacao(c) ? 'WhatsApp do escritório desconectado. Conecte pelo QR code.' : 'O seu WhatsApp está desconectado do Rito. Conecte o número pelo QR Code e mande de novo.'), { status: 409 });
+  if (c.situacao !== 'conectado' || !c.sock && !ehOrganizacao(c)) throw Object.assign(new Error(ehOrganizacao(c) ? 'WhatsApp do escritório desconectado. Conecte pelo QR code.' : 'O WhatsApp deste número está desconectado do Rito. Conecte pelo QR Code e mande de novo.'), { status: 409 });
 };
-/** Texto ou arquivo pelo pessoal por QR: só pela conexão DELE. Desconectado é erro, nunca sai por outra. */
+/** Texto ou arquivo por um número extra por QR: só pela conexão DELE. Desconectado é erro, nunca sai por outra. */
 export async function enviarPeloQrDoNumero(contaId, numeroId, jid, { texto = null, midia = null }) {
   const c = estado(contaId, numeroId);
   exigirConectado(c);

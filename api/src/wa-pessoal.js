@@ -9,6 +9,11 @@ export async function numeroPessoal(numeroId) {
   return numeroId ? linha("SELECT usuario_id FROM wa_numeros WHERE id = $1 AND funcao = 'pessoal'", [numeroId]) : null;
 }
 
+/** Número extra por QR Code (nem a Organização): nada sai sozinho por ele. Vale para o pessoal também. Dentro do escritório. */
+export async function soPelaPessoa(numeroId) {
+  return !!numeroId && !!(await linha("SELECT 1 FROM wa_numeros WHERE id = $1 AND provedor = 'baileys' AND NOT principal", [numeroId]));
+}
+
 /** Conversa de número pessoal: só a própria pessoa segue. As outras recebem a mesma resposta de uma conversa que não existe. */
 export async function exigirPessoaDoNumero(conv, usuarioId) {
   const n = await numeroPessoal(conv.numero_id);

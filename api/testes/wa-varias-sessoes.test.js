@@ -177,9 +177,10 @@ test('interruptor desligado: o pessoal por QR não existe, e a Organização fun
 test('cadastro: só pessoal, dentro do limite que o dono define, e o telefone vem do celular', async () => {
   const lista = await ok(ANA, 'GET', N);
   assert.ok(lista.provedores.some((p) => p.id === 'baileys')); assert.equal(lista.limite_pessoais_qr, 3);
-  for (const funcao of ['geral', 'posvenda', 'campanhas']) await recusa(ANA, 'POST', N, { nome: `De ${funcao}`, provedor: 'baileys', funcao }, 400, /só para número pessoal/);
-  // o banco também recusa, para qualquer caminho
-  await assert.rejects(sql(`INSERT INTO wa_numeros (nome, provedor, funcao) VALUES ('Por fora', 'baileys', 'geral')`), /wa_numeros_provedor_check/);
+  await recusa(ANA, 'POST', N, { nome: 'De campanhas', provedor: 'baileys', funcao: 'campanhas' }, 400, /API oficial da Meta/);
+  // o banco também recusa, para qualquer caminho: campanhas por QR e número por QR liberado para envio automático
+  await assert.rejects(sql(`INSERT INTO wa_numeros (nome, provedor, funcao) VALUES ('Por fora', 'baileys', 'campanhas')`), /wa_numeros_provedor_check/);
+  await assert.rejects(sql(`INSERT INTO wa_numeros (nome, provedor, funcao, envia_automacao) VALUES ('Por fora', 'baileys', 'geral', true)`), /wa_numeros_provedor_check/);
   await recusa(RUI, 'PUT', `${N}/limite`, { limite_pessoais_qr: 10 }, 403);
   for (const x of [-1, 31, 'muitos', 1.5]) await recusa(ANA, 'PUT', `${N}/limite`, { limite_pessoais_qr: x }, 400);
   await ok(ANA, 'PUT', `${N}/limite`, { limite_pessoais_qr: 2 });
@@ -188,7 +189,7 @@ test('cadastro: só pessoal, dentro do limite que o dono define, e o telefone ve
   ctx.ana = n.id;
   assert.deepEqual([n.telefone, n.webhook, n.conectado, n.situacao, n.meu], [null, null, false, 'desconectado', true]);
   ctx.rui = await criarPessoal(RUI, 'Celular do Rui');
-  await recusa(EVA, 'POST', N, { nome: 'Celular da Eva', provedor: 'baileys', funcao: 'pessoal' }, 409, /máximo de números pessoais.*\(2\)/);
+  await recusa(EVA, 'POST', N, { nome: 'Celular da Eva', provedor: 'baileys', funcao: 'pessoal' }, 409, /máximo de números por QR Code \(2\)/);
   // também ao trocar de provedor e ao reativar
   const eva = (await ok(EVA, 'POST', N, { nome: 'Celular da Eva', provedor: 'simulador', funcao: 'pessoal' })).numero.id;
   await recusa(EVA, 'PATCH', `${N}/${eva}`, { provedor: 'baileys' }, 409, /máximo/);
@@ -555,8 +556,146 @@ test('a conexão que abre durante o pedido de alguém recebe como rotina do serv
   wa.definirAoReceber(atendimento.receber); await orgConectada();
 });
 
+// ---------- números extras da Organização por QR Code ----------
+const EXTRA = { um: '5592981000011', dois: '5592981000012', livre: '5592981000013' };
+const criarExtra = async (s, nome, funcao = 'geral') => (await ok(s, 'POST', N, { nome, provedor: 'baileys', funcao })).numero.id;
+const saidas = (pasta) => falso.enviados.filter((e) => e.pasta === pastaDe(pasta));
+const chegaEm = async (numero, fone, texto = 'Olá, preciso de ajuda') => { const m = msg({ fone, texto }); sockDe(numero).chega(m); await gravada(m.key.id, numero ?? ctx.org); await respiro(); return m; };
+const recusaDoQr = async (s, id, fone) => {
+  await lerQr(s, id, fone);
+  const r = await ate(async () => { const x = await consultar(s, id); return x.erro && x; }, `recusa do ${fone}`);
+  assert.match(r.erro, /Este número de WhatsApp já está ligado a outro número/);
+  await ate(() => !temSessao(id), 'sessão nova apagada');
+};
+
+test('números extras por QR Code: quem cadastra liga, o celular mostra qual número entrou, e só ele', async () => {
+  await ok(ANA, 'POST', '/api/whatsapp/qr/iniciar'); sockDe(null).ler(CEL.org); await orgConectada();
+  await ok(ANA, 'PUT', `${N}/limite`, { limite_pessoais_qr: 30 });
+  ctx.x1 = await criarExtra(ANA, 'Extra um');
+  ctx.x2 = await criarExtra(EVA, 'Extra dois', 'posvenda');
+
+  // sem a permissão de cadastrar números: nem QR, nem consulta, nem desconectar
+  const semCadastro = (await ok(ANA, 'POST', '/api/cargos', { nome: 'Sem cadastro', papel_base: 'advogado', nivel: 5, permissoes: { modulos: { whatsapp: ['ver', 'criar', 'editar', 'apagar'] }, especiais: [], alcance: 'escritorio' } })).cargo.id;
+  await ok(ANA, 'POST', '/api/cargos/atribuir', { usuario_id: ctx.ids.cargo_tudo, cargo_id: semCadastro });
+  for (const [quem, s] of Object.entries(OUTROS)) {
+    for (const acao of ['conectar', 'qr/consultar', 'sair']) assert.equal((await s('POST', `${N}/${ctx.x1}/${acao}`, {})).status, 403, `${quem} ${acao}`);
+  }
+  for (const acao of ['conectar', 'qr/consultar', 'sair']) await recusa(BIA, 'POST', `${N}/${ctx.x1}/${acao}`, {}, 404);
+  assert.equal(sockDe(ctx.x1), null, 'nem chegou a abrir');
+
+  const r = await ok(EVA, 'POST', `${N}/${ctx.x1}/conectar`);
+  assert.match(r.qr_png, /^data:image/);
+  assert.match(r.aviso, /Nada é enviado automaticamente/); assert.ok(!/só você/i.test(r.aviso), 'não é o aviso do pessoal');
+  sockDe(ctx.x1).ler(EXTRA.um); await conectado(ctx.x1);
+  assert.equal((await consultar(EVA, ctx.x1)).numero, EXTRA.um, 'a tela mostra qual número entrou');
+  await lerQr(ANA, ctx.x2, EXTRA.dois); await conectado(ctx.x2);
+  assert.deepEqual([(await linhaDe(ctx.x1)).telefone_conectado, (await linhaDe(ctx.x2)).telefone_conectado], [EXTRA.um, EXTRA.dois]);
+  assert.equal((await ANA('PATCH', `${N}/${ctx.x1}`, { funcao: 'pessoal' })).status, 409, 'não vira pessoal');
+});
+
+test('pelos extras por QR Code nada sai sozinho: nem saudação, nem assistente, nem automação; a equipe responde com o nome', async () => {
+  // o controle: a mesma situação na Organização manda a saudação
+  const naOrg = novoFone(); await chegaEm(null, naOrg);
+  await ate(() => falso.enviados.some((e) => e.jid === jidDe(naOrg)), 'saudação pela Organização');
+
+  const lead = novoFone(); await chegaEm(ctx.x1, lead); await chegaEm(ctx.x2, novoFone(), 'oi');
+  // um cliente que escreve "1" (pedido de andamento), com o assistente ligado
+  const doCliente = novoFone();
+  await ok(ANA, 'POST', '/api/clientes', { nome: 'Cliente Fictício', telefone: doCliente, whatsapp_autorizado: true });
+  await sql('UPDATE wa_conexoes SET ia_ligada = true');
+  const erros = []; const guarda = console.error; console.error = (...x) => erros.push(x.join(' '));
+  try {
+    await chegaEm(ctx.x1, doCliente, 'menu');
+    await ate(async () => (await conversas(doCliente))[0]?.aguardando_equipe_desde, 'o cliente entra na fila da equipe');
+    for (const texto of ['1', 'quero falar com atendente', 'SAIR']) await chegaEm(ctx.x1, doCliente, texto);
+    await respiro(500);
+  } finally { console.error = guarda; }
+  assert.deepEqual(erros, [], 'não tenta enviar e não dá erro');
+  // o pedido de sair dos avisos vale, mesmo sem resposta automática
+  assert.equal((await um('SELECT whatsapp_autorizado AS a FROM clientes WHERE telefone = $1', [doCliente])).a, false);
+  assert.deepEqual([saidas(ctx.x1).length, saidas(ctx.x2).length], [0, 0]);
+  const [conv] = await conversas(lead);
+  assert.ok(conv.lead_id && conv.aguardando_equipe_desde, 'vira contato e espera a equipe');
+  assert.equal(conv.aviso_lead_em, null, 'a saudação não conta como dada');
+  assert.equal((await sql(`SELECT 1 FROM wa_mensagens m JOIN wa_conversas c ON c.id = m.conversa_id WHERE c.numero_id = ANY($1::int[]) AND m.direcao = 'saida'`, [[ctx.x1, ctx.x2]])).length, 0);
+
+  // o caminho único das mensagens de texto recusa o que não é de uma pessoa da equipe
+  for (const extra of [{ autor: 'sistema' }, { autor: 'ia' }, { autor: 'modelo' }, { autor: 'equipe' }]) {
+    await assert.rejects(db.comConta(ctx.conta, () => atendimento.responder(ctx.conta, conv, 'sozinho', extra)), /nada é enviado automaticamente/);
+  }
+  await recusa(ANA, 'PUT', `/api/automacoes/numeros/${ctx.x1}`, { envia_automacao: true }, 409, /nada é enviado automaticamente/);
+
+  // a equipe responde pelo número certo, e o nome sai na frente como na Organização
+  const { mensagem } = await ok(ANA, 'POST', `/api/whatsapp/conversas/${conv.id}/responder`, { texto: 'bom dia' });
+  assert.equal(mensagem.erro ?? null, null);
+  assert.deepEqual([saidas(ctx.x1).length, saidas(ctx.x1)[0].conteudo.text], [1, '*Ana:* bom dia']);
+});
+
+test('no número pessoal a resposta sai sem o nome; o mesmo vale para a legenda de arquivo', async () => {
+  const fone = novoFone(); await chegaEm(ctx.ana, fone);
+  const [conv] = await conversas(fone);
+  await ok(ANA, 'POST', `/api/whatsapp/conversas/${conv.id}/responder`, { texto: 'oi, tudo bem?' });
+  assert.equal(falso.enviados.at(-1).conteudo.text, 'oi, tudo bem?');
+  await ok(ANA, 'POST', `/api/whatsapp/conversas/${conv.id}/midia`, { arquivo_base64: Buffer.from('%PDF-1.4\n%%EOF\n').toString('base64'), nome: 'x.pdf', legenda: 'segue' });
+  assert.equal(falso.enviados.at(-1).conteudo.caption, 'segue');
+});
+
+test('o mesmo número de WhatsApp não entra duas vezes, mesmo com o outro desconectado; números diferentes entram', async () => {
+  const terceiro = await criarExtra(ANA, 'Extra três');
+  for (const fone of [CEL.org, CEL.ana, CEL.ana.replace('55929', '5592'), EXTRA.um]) await recusaDoQr(ANA, terceiro, fone);
+  const segundoDaAna = await criarPessoal(ANA, 'Segundo da Ana');
+  for (const fone of [CEL.org, EXTRA.dois]) await recusaDoQr(ANA, segundoDaAna, fone);
+
+  // o pessoal saiu pelo celular (caiu de vez): o número continua preso ao cadastro dele, e não aparece para a equipe
+  sockDe(ctx.ana).cair(401); await ate(() => situacao(ctx.ana) === 'desconectado', 'saiu');
+  await recusaDoQr(ANA, terceiro, CEL.ana);
+  // a Organização desconectada também continua dona do número dela
+  await ok(ANA, 'POST', '/api/whatsapp/sair');
+  await recusaDoQr(ANA, terceiro, CEL.org);
+  await ok(ANA, 'POST', '/api/whatsapp/qr/iniciar'); sockDe(null).ler(CEL.org); await orgConectada();
+
+  // gateway ou API oficial: o telefone digitado também é conferido
+  for (const telefone of [CEL.org, CEL.ana, EXTRA.um]) {
+    await recusa(ANA, 'POST', N, { nome: 'Por API', telefone, provedor: 'meta', campos: {} }, 409, /já está ligado/);
+  }
+
+  // leu o WhatsApp errado num número sem conversas: desconectar solta o número
+  await lerQr(ANA, terceiro, EXTRA.livre); await conectado(terceiro);
+  await ok(ANA, 'POST', `${N}/${terceiro}/sair`);
+  assert.equal((await linhaDe(terceiro)).telefone_conectado, null);
+  await conectarPessoal(ANA, segundoDaAna, EXTRA.livre);
+  // o segundo pessoal é só da Ana, como o primeiro
+  const fone = novoFone(); await chegaEm(segundoDaAna, fone, 'particular');
+  const [conv] = await conversas(fone);
+  assert.equal((await EVA('GET', `/api/whatsapp/inbox/${conv.id}`)).status, 404);
+  assert.equal((await ANA('GET', `/api/whatsapp/inbox/${conv.id}`)).status, 200);
+  assert.equal(saidas(segundoDaAna).length, 0);
+
+  // com o cadastro antigo desativado, o número dele fica livre
+  await ok(ANA, 'DELETE', `${N}/${ctx.ana}`);
+  await lerQr(ANA, terceiro, CEL.ana); await conectado(terceiro);
+  await ok(ANA, 'DELETE', `${N}/${terceiro}`);
+  ctx.segundo = segundoDaAna;
+});
+
+test('o limite de números por QR Code conta pessoais e extras juntos', async () => {
+  const emUso = (await ok(ANA, 'GET', N)).pessoais_qr_em_uso;
+  assert.equal(emUso, (await sql(`SELECT 1 FROM wa_numeros WHERE provedor = 'baileys' AND ativo`)).length);
+  await ok(ANA, 'PUT', `${N}/limite`, { limite_pessoais_qr: emUso });
+  for (const funcao of ['geral', 'pessoal']) await recusa(ANA, 'POST', N, { nome: `Passa do limite ${funcao}`, provedor: 'baileys', funcao }, 409, /máximo de números por QR Code/);
+  await ok(ANA, 'PUT', `${N}/limite`, { limite_pessoais_qr: 30 });
+});
+
+test('os extras voltam depois de reiniciar, sem QR; desativado, sai do celular', async () => {
+  await wa.pausarWhatsapp(); await ligar();
+  await conectado(ctx.x1); await conectado(ctx.x2);
+  const s = sockDe(ctx.x2);
+  await ok(ANA, 'DELETE', `${N}/${ctx.x2}`);
+  assert.deepEqual([s.saiu, temSessao(ctx.x2), situacao(ctx.x2)], [1, false, 'desconectado']);
+});
+
 test('a Organização sai: os pessoais continuam', async () => {
   await ok(ANA, 'POST', '/api/whatsapp/sair');
-  assert.ok(!temSessao(null)); assert.ok(temSessao(ctx.ana)); assert.equal(situacao(ctx.ana), 'conectado');
+  assert.ok(!temSessao(null)); assert.ok(temSessao(ctx.segundo)); assert.equal(situacao(ctx.segundo), 'conectado');
   await assert.rejects(wa.sairDoNumero(ctx.conta, null), /inválido/);
 });

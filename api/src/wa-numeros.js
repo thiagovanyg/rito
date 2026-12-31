@@ -13,7 +13,7 @@
 // Cada conversa é de um número só (o mesmo contato em dois números são duas conversas), e a resposta sai por ele. Número não é
 // apagado: é desativado, e as conversas dele continuam dele.
 import crypto from 'node:crypto';
-import { banco, comConta, comLixeira, linha, linhas, query, transacao } from './db.js';
+import { comoRotina, banco, comConta, comLixeira, linha, linhas, query, transacao } from './db.js';
 import { falha, texto, inteiro, opcao, booleano } from './http.js';
 import { exigirDono } from './auth.js';
 import { cifrar, podeGuardarSegredos } from './segredos.js';
@@ -21,11 +21,12 @@ import { GATEWAYS, camposDecifrados, enviarModelo as enviarModeloGateway, enviar
 import { PROVEDORES_CONEXAO, validarUrlGateway, origemPublica } from './rotas-conexoes.js';
 import { comCargo, pode, temEspecial } from './cargos.js';
 import { hashDoToken } from './webhook-whatsapp.js';
-import { numeroDoJid, status as statusPrincipal, qrPessoalLigado, enviarPeloQrDoNumero, conectarNumero, situacaoDoNumero, resumoDoNumero, sairDoNumero } from './whatsapp.js';
+import { numeroDoJid, status as statusPrincipal, qrPessoalLigado, enviarPeloQrDoNumero, conectarNumero, situacaoDoNumero, resumoDoNumero, sairDoNumero, telefoneEmUso, jaTeveConversa, AVISO_EXTRA } from './whatsapp.js';
 import { registrarAuditoria } from './auditoria.js';
 import { numeroPessoal } from './wa-pessoal.js';
 
-// QR Code só no número pessoal, e só com WA_QR_PESSOAL=1 no servidor. Quem já é por QR continua editável com ele desligado.
+// QR Code nos números pessoais e nos extras da Organização, e só com WA_QR_PESSOAL=1 no servidor. Quem já é por QR continua
+// editável com ele desligado.
 const provedores = (atual = null) => ['simulador', ...GATEWAYS, ...(qrPessoalLigado() || atual === 'baileys' ? ['baileys'] : [])];
 // função do número (E10): o que ele faz no escritório. O pessoal nunca envia por automação nem IA.
 export const FUNCOES = { geral: 'Geral', pessoal: 'Pessoal (só registra conversas)', campanhas: 'Campanhas e anúncios (SDR)', posvenda: 'Pós-venda e acompanhamento' };
@@ -158,10 +159,14 @@ const travarPessoais = () => query('SELECT pg_advisory_xact_lock(838, conta_atua
 async function conferirLimitePessoais(menos = 0) {
   await travarPessoais();
   const limite = await limitePessoais();
-  if (await pessoaisEmUso(menos) >= limite) falha(409, `O escritório já tem o máximo de números pessoais por QR Code (${limite}). O responsável pode aumentar o limite ou desativar um deles.`);
+  if (await pessoaisEmUso(menos) >= limite) falha(409, `O escritório já tem o máximo de números por QR Code (${limite}). O responsável pode aumentar o limite ou desativar um deles.`);
 }
 function conferirQr(prov, funcao) {
-  if (prov === 'baileys' && funcao !== 'pessoal') falha(400, 'O QR Code, por enquanto, é só para número pessoal. O número do escritório (Organização) conecta em Integrações › WhatsApp.');
+  if (prov === 'baileys' && funcao === 'campanhas') falha(400, 'O número de campanhas usa a API oficial da Meta, não o QR Code.');
+}
+// o telefone digitado (gateway ou API oficial) não pode ser o de outro número do escritório
+async function conferirTelefone(contaId, telefone, menos = null) {
+  if (telefone && await telefoneEmUso(contaId, menos, telefone)) falha(409, 'Este número de WhatsApp já está ligado a outro número do Rito.');
 }
 
 // Fecha a conexão por QR do número e conta à pessoa o que aconteceu no celular
@@ -170,11 +175,21 @@ async function desconectarQr(u, id, req) {
   if (saiu !== null) await registrarAuditoria({ usuario: u, acao: 'whatsapp.numero.desconectar', entidade: 'wa_numero', entidadeId: id, req });
   return { aparelho_encerrado: saiu, aviso: saiu === false ? 'O número foi desconectado do Rito, mas o WhatsApp não confirmou. No celular, em Aparelhos conectados, remova o Rito se ele ainda aparecer.' : null };
 }
-// a mesma resposta para número que não existe e para o de outra pessoa
-async function exigirMeuQr(id, u) {
-  const n = await linha("SELECT id, provedor, usuario_id FROM wa_numeros WHERE id = $1 AND funcao = 'pessoal'", [id]);
-  if (!n || n.usuario_id == null || n.usuario_id !== u.id) falha(404, 'Número não encontrado.');
+// QR e desconectar: no pessoal, só a própria pessoa (a mesma resposta para número que não existe e para o de outra); no extra
+// da Organização, quem cadastra números. Estas rotas não passam pela permissão de src/cargos.js: a conferência é esta.
+async function exigirQr(id, u) {
+  const n = await linha('SELECT id, provedor, funcao, principal, usuario_id FROM wa_numeros WHERE id = $1', [id]);
+  if (!n || (n.funcao === 'pessoal' && (n.usuario_id == null || n.usuario_id !== u.id))) falha(404, 'Número não encontrado.');
+  if (n.funcao !== 'pessoal' && !podeCadastrar(u)) falha(403, 'Só quem cadastra números de WhatsApp lê o QR Code ou desconecta este número.');
   if (n.provedor !== 'baileys') falha(409, 'Este número não usa QR Code.');
+  return n;
+}
+// para a tela: a situação, o QR e o aviso certo para o tipo do número
+const doQr = (u, n) => ({ ...situacaoDoNumero(u.conta_id, n.id), ...(n.funcao === 'pessoal' ? {} : { aviso: AVISO_EXTRA }) });
+// desconectado sem nenhuma conversa (por exemplo, leu o WhatsApp errado): o número lido deixa de ficar preso a este cadastro
+async function soltarTelefone(id) {
+  // como rotina do servidor: o que ficou das conversas apagadas não aparece para a pessoa, e conta do mesmo jeito
+  if (!(await comoRotina(() => jaTeveConversa(id)))) await query('UPDATE wa_numeros SET telefone = NULL, telefone_conectado = NULL WHERE id = $1', [id]);
 }
 
 // O cadastro em si (vale para /numeros e para /meu-numero). conferir roda dentro da transação, antes de gravar.
@@ -202,11 +217,12 @@ async function desativarNumero(u, atual, req) {
   return { ok: true, ...(atual.provedor === 'baileys' ? await desconectarQr(u, atual.id, req) : {}) };
 }
 
-// liga o pessoal por QR: quem chama já conferiu que o número é da própria pessoa
-async function conectarPessoalQr(u, id) {
-  if (!qrPessoalLigado()) falha(409, 'O número pessoal por QR Code ainda não está liberado neste servidor.');
-  const s = await conectarNumero(u.conta_id, id, u);
-  return { ...s, detalhe: s.conectado ? null : s.erro || (s.situacao === 'aguardando_qr' ? 'Leia o QR Code com o celular deste número.' : 'Conectando...') };
+// liga por QR: quem chama já conferiu quem pode (a própria pessoa no pessoal; quem cadastra, no extra)
+async function ligarPorQr(u, n) {
+  if (!qrPessoalLigado()) falha(409, 'O número por QR Code ainda não está liberado neste servidor.');
+  await conectarNumero(u.conta_id, n.id, u);
+  const s = doQr(u, n);
+  return { ...s, detalhe: s.conectado ? null : s.erro || (s.situacao === 'aguardando_qr' ? 'Leia o QR Code com o WhatsApp deste número.' : 'Conectando...') };
 }
 
 // ---------- o próprio número pessoal (/api/whatsapp/meu-numero) ----------
@@ -218,12 +234,6 @@ export function podeLigarMeuWhatsapp(u) {
 }
 function exigirPoderLigar(u) {
   if (!podeLigarMeuWhatsapp(u)) falha(403, 'Seu acesso não permite ligar um número próprio. O responsável pelo escritório pode liberar no seu cargo.');
-}
-// um pessoal por QR ativo para cada pessoa, por este caminho (dentro da transação, depois da trava do limite)
-async function conferirSemOutro(u, menos = 0) {
-  if (await linha("SELECT 1 FROM wa_numeros WHERE usuario_id = $1 AND funcao = 'pessoal' AND provedor = 'baileys' AND ativo AND id <> $2", [u.id, menos])) {
-    falha(409, 'Você já tem um WhatsApp ligado por QR Code. Desative o anterior antes de ligar outro.');
-  }
 }
 // a mesma resposta para número que não existe e para o de outra pessoa
 async function meuNumero(id, u) {
@@ -245,13 +255,13 @@ async function rotasMeuNumero(req, caminho, corpo, u) {
   }
   if (caminho === '/api/whatsapp/meu-numero' && m === 'POST') {
     exigirPoderLigar(u);
-    if (!qrPessoalLigado()) falha(409, 'O número pessoal por QR Code ainda não está liberado neste servidor.');
+    if (!qrPessoalLigado()) falha(409, 'O número por QR Code ainda não está liberado neste servidor.');
     await conferirMaximo();
     // só nome e cor vêm da tela; o resto é sempre este (e o telefone vem do celular que ler o QR)
     const numero = await inserirNumero(u, req, {
       nome: texto(corpo.nome, { campo: 'o nome do número', max: 60, obrigatorio: true }), cor: corValida(corpo.cor, '#3f3f46'),
       telefone: null, prov: 'baileys', fn: { funcao: 'pessoal', limite: null, iguais: null }, campos: {},
-      conferir: async () => { await travarPessoais(); await conferirSemOutro(u); await conferirLimitePessoais(); },
+      conferir: () => conferirLimitePessoais(),
     });
     return [201, { numero: await verNumero(u, numero.id, req, false) }];
   }
@@ -264,7 +274,7 @@ async function rotasMeuNumero(req, caminho, corpo, u) {
     const reativar = corpo.ativo !== undefined && !atual.ativo;
     if (reativar) await conferirMaximo();
     await transacao(async () => {
-      if (reativar) { await travarPessoais(); await conferirSemOutro(u, id); await conferirLimitePessoais(id); }
+      if (reativar) await conferirLimitePessoais(id);
       await query('UPDATE wa_numeros SET nome = $2, cor = $3, ativo = $4 WHERE id = $1', [id, nome, corValida(corpo.cor, atual.cor), atual.ativo || reativar])
         .catch((e) => { if (e.code === '23505') falha(409, 'Já existe um número com esse nome.'); throw e; });
     });
@@ -275,7 +285,7 @@ async function rotasMeuNumero(req, caminho, corpo, u) {
     exigirPoderLigar(u);
     const n = await meuNumero(Number(r[1]), u);
     if (!n.ativo) falha(409, 'Ligue o número antes de conectar.');
-    return [200, await conectarPessoalQr(u, n.id)];
+    return [200, await ligarPorQr(u, n)];
   }
   // desativar o próprio vale mesmo sem a permissão (quem a perdeu precisa poder desligar)
   if ((r = caminho.match(/^\/api\/whatsapp\/meu-numero\/(\d+)$/)) && m === 'DELETE') {
@@ -363,6 +373,7 @@ export async function rotasNumeros(req, caminho, corpo, u) {
     const fn = lerFuncao(corpo);
     await conferirPessoal(corpo, fn.funcao, null, u);
     conferirQr(prov, fn.funcao);
+    await conferirTelefone(u.conta_id, telefone);
     const numero = await inserirNumero(u, req, { nome, cor, telefone, prov, fn, campos: corpo.campos, setores: corpo.setores,
       conferir: prov === 'baileys' ? () => conferirLimitePessoais() : null });
     return [201, { numero: await verNumero(u, numero.id, req) }];
@@ -396,13 +407,15 @@ export async function rotasNumeros(req, caminho, corpo, u) {
     const fn = lerFuncao(corpo, atual);
     await conferirPessoal(corpo, fn.funcao, atual, u);
     conferirQr(prov, fn.funcao);
+    if (atual.provedor === 'baileys' && atual.funcao !== 'pessoal' && fn.funcao === 'pessoal') falha(409, 'Número ligado por QR Code não vira pessoal. Desative este e ligue o seu em "Ligar meu WhatsApp".');
+    if (ativo && (telefone !== atual.telefone || !atual.ativo) && prov !== 'baileys') await conferirTelefone(u.conta_id, telefone, id);
     const eraQr = atual.provedor === 'baileys' && atual.ativo;
     const ficaQr = prov === 'baileys' && ativo;
     await transacao(async () => {
       if (ficaQr && !eraQr) await conferirLimitePessoais(id);
       await query(`UPDATE wa_numeros SET nome = $2, cor = $3, telefone = $4, ativo = $5, provedor = $6, config = $7,
         funcao = $8, limite_hora = $9, max_textos_iguais = $10,
-        envia_automacao = CASE WHEN $8 = 'pessoal' THEN false ELSE envia_automacao END, usuario_id = CASE WHEN $8 = 'pessoal' AND funcao <> 'pessoal' THEN $11::int ELSE usuario_id END,
+        envia_automacao = CASE WHEN $8 = 'pessoal' OR $6 = 'baileys' THEN false ELSE envia_automacao END, usuario_id = CASE WHEN $8 = 'pessoal' AND funcao <> 'pessoal' THEN $11::int ELSE usuario_id END,
         conectado = CASE WHEN $6 <> provedor OR NOT $5 THEN false ELSE conectado END, situacao = CASE WHEN $6 = 'baileys' THEN situacao END,
         ultimo_erro = CASE WHEN $6 = 'baileys' THEN ultimo_erro END WHERE id = $1`,
       [id, nome, cor, telefone, ativo, prov, JSON.stringify(config), fn.funcao, fn.limite, fn.iguais, u.id])
@@ -425,16 +438,16 @@ export async function rotasNumeros(req, caminho, corpo, u) {
     return [200, await desativarNumero(u, atual, req)]; // para voltar: PATCH { ativo: true }
   }
 
-  // QR Code do número pessoal: só a própria pessoa, com qualquer cargo. POST até para consultar: a resposta traz o QR, que não
-  // pode ficar em cache nem ao alcance de token de API.
+  // QR Code: no pessoal, só a própria pessoa, com qualquer cargo; no extra da Organização, quem cadastra números. POST até
+  // para consultar: a resposta traz o QR, que não pode ficar em cache nem ao alcance de token de API.
   if ((r = caminho.match(/^\/api\/whatsapp\/numeros\/(\d+)\/qr\/consultar$/)) && m === 'POST') {
-    await exigirMeuQr(Number(r[1]), u);
-    return [200, situacaoDoNumero(u.conta_id, Number(r[1]))];
+    return [200, doQr(u, await exigirQr(Number(r[1]), u))];
   }
   if ((r = caminho.match(/^\/api\/whatsapp\/numeros\/(\d+)\/sair$/)) && m === 'POST') {
-    await exigirMeuQr(Number(r[1]), u);
-    const saida = await desconectarQr(u, Number(r[1]), req);
-    return [200, { ...situacaoDoNumero(u.conta_id, Number(r[1])), ...saida }];
+    const n = await exigirQr(Number(r[1]), u);
+    const saida = await desconectarQr(u, n.id, req);
+    await soltarTelefone(n.id);
+    return [200, { ...doQr(u, n), ...saida }];
   }
 
   // conectar: o simulador liga na hora; os gateways são conferidos no provedor; por QR, devolve o QR ou a sessão que religou
@@ -447,10 +460,7 @@ export async function rotasNumeros(req, caminho, corpo, u) {
     const pessoal = await numeroPessoal(id);
     if (pessoal && pessoal.usuario_id !== u.id) falha(403, 'Este é o número pessoal de outra pessoa: só ela conecta.');
     if (!n.ativo) falha(409, 'Ligue o número antes de conectar.');
-    if (n.provedor === 'baileys') {
-      if (!pessoal) falha(409, 'O número pessoal por QR Code ainda não está liberado neste servidor.');
-      return [200, await conectarPessoalQr(u, id)];
-    }
+    if (n.provedor === 'baileys') return [200, await ligarPorQr(u, { id, funcao: pessoal ? 'pessoal' : 'geral' })];
     let st = { conectado: true };
     if (n.provedor !== 'simulador') {
       try { st = await situacao(n.provedor, n.cfg); } catch (e) { st = { conectado: false, detalhe: e.message }; }

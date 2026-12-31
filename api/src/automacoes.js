@@ -579,6 +579,7 @@ const PASSOS = {
     if (e.evento.recuperada) return { texto: 'Não enviou: a mensagem do contato chegou com o Rito fora do ar, e uma resposta automática sairia atrasada. A conversa está na fila da equipe.' };
     const numero = await linha('SELECT id, nome, principal, provedor, ativo, envia_automacao, funcao, limite_hora, max_textos_iguais FROM wa_numeros WHERE id = $1', [a.numero_id]);
     if (numero?.funcao === 'pessoal') falha(409, 'O número pessoal nunca envia por automação nem por IA.');
+    if (numero?.provedor === 'baileys' && !numero.principal) falha(409, 'Por este número (QR Code) nada é enviado automaticamente.');
     if (!numero?.ativo || !numero.envia_automacao) falha(409, 'O número escolhido está desligado ou não está liberado para envio automático.');
     // a Organização usa o provedor de Conexões
     if (numero.principal) numero.provedor = (await provedorDaConta(contaId)).modo;
