@@ -141,6 +141,9 @@ cliente, processo, responsavel, acoes }`. O front **não** reordena. A regra est
 | `PUT /api/whatsapp/numeros/limite` | `{ limite_pessoais_qr }` (0 a 30; padrão 3). Só o dono. Baixar não desconecta ninguém |
 | `GET /api/whatsapp/meu-numero` · `POST` | o próprio WhatsApp: se o servidor liberou (`liberado`), se o cargo pode (`pode`) e os números da pessoa · cria o número pessoal por QR (`{ nome, cor? }`; o telefone vem do celular) |
 | `PATCH /api/whatsapp/meu-numero/:id` · `POST .../:id/conectar` · `DELETE .../:id` | renomeia ou religa · conecta e devolve o QR · desativa. Desativar vale mesmo para quem perdeu a permissão |
+| `PUT /api/whatsapp/numeros/:id/destino` | onde entram os contatos novos deste número: `{ fluxo_id, fase_id, auto }` (`null` = usar o geral do CRM; `auto`: `true`, `false` ou `null`). **Só o dono.** A lista de números traz `destino` (o que foi escolhido, onde o contato entra de verdade e `aviso` se o quadro ou a fase deixaram de servir). Nenhuma mensagem é enviada por isto |
+| `PUT /api/whatsapp/meu-numero/:id/destino` | o mesmo, no número pessoal e só pela própria pessoa. É **sugestão** para o botão "Criar cartão": `auto: true` é recusado (409), o cartão nunca nasce sozinho |
+| `GET /api/whatsapp/inbox/:id/card` · `POST` | os cartões da conversa, a `sugestao` de quadro e fase, se pode escolher o responsável e, no pessoal, quantos `audios` podem ser transcritos · cria o cartão (`{ fluxo_id, fase_id?, responsavel_id?, transcrever_audios? }`). Escolher outra pessoa pede permissão de editar cartões. `transcrever_audios: true` vale só no número pessoal e na criação: até 30 áudios recebidos por vez, os mais novos; o cartão nasce mesmo se a transcrição falhar |
 | `GET /api/whatsapp/inbox?numero=<id>` | só as conversas de um número; a resposta traz `por_numero` (quantas esperam em cada número que a pessoa vê) |
 | `GET /api/whatsapp/inbox?busca=<texto>[&numero=<id>]` | procura no texto das mensagens e dos áudios transcritos, no nome e no telefone (3 a 100 letras, sem ligar para acento). Devolve até 200 conversas com o `trecho` e `mais: true` se houver outras. O termo não vai para registro de erro nem auditoria |
 | `PUT /api/whatsapp/inbox/:id/fixar` | `{ fixada }` fixa a conversa no alto **só para quem pediu** (até 10) |
@@ -1116,6 +1119,13 @@ estão no ar.
   e documentos, gera o `.ritobkp`, **apaga o banco e a pasta de documentos**, restaura tudo do zero e verifica RLS,
   triggers de imutabilidade (`auditoria` e `documentos_arquivos`), sequências e SHA-256 — o ciclo completo leva cerca de
   **2 segundos** em base pequena (em produção escala com o tamanho do banco e dos documentos).
+
+## Voltar atrás da etapa 8 (migração 842)
+
+Volte o código para a versão anterior (`e2fd32f`); ela funciona sem mexer no banco, ignorando as três colunas novas. Para tirar
+também as colunas, **com o Rito parado e o backup feito**, rode `scripts/voltar-842.sql`. Perde-se só o quadro e a fase que
+tinham sido escolhidos em cada número; cartões, conversas e áudios transcritos ficam. Antes de voltar as etapas anteriores, rode
+este roteiro primeiro.
 
 ## Voltar atrás dos números extras por QR (migração 841)
 

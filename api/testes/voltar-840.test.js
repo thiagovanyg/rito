@@ -81,9 +81,11 @@ test('etapa 6 num PostgreSQL de verdade', { skip: !temFerramentas && 'ferramenta
     assert.fail(`linha ${i}: "${x[i]}" em vez de "${y[i]}"`);
   };
   const roteiro = (banco, n) => psql(banco, ['-f', path.join(API, `scripts/voltar-${n}.sql`)]);
-  // a mais nova primeiro: a 841 (depois da etapa 6), quando aplicada
+  // as mais novas primeiro: a 842 (etapa 8) e a 841 (extras por QR), quando aplicadas
+  const aplicada = (banco, versao) => sql(banco, `SELECT 1 FROM schema_migracoes WHERE versao = '${versao}.sql'`) === '1';
   const voltar = (banco) => {
-    if (sql(banco, "SELECT 1 FROM schema_migracoes WHERE versao = '841_wa_qr_extras.sql'") === '1') roteiro(banco, 841);
+    if (aplicada(banco, '842_wa_destino_numero')) roteiro(banco, 842);
+    if (aplicada(banco, '841_wa_qr_extras')) roteiro(banco, 841);
     return roteiro(banco, 840);
   };
   for (const c of ['CREATE ROLE rito_app NOLOGIN', 'CREATE ROLE dono LOGIN BYPASSRLS IN ROLE rito_app', 'CREATE DATABASE passo OWNER dono', 'CREATE DATABASE rito OWNER dono', 'CREATE DATABASE volta OWNER dono']) sql('postgres', c);
