@@ -38,7 +38,7 @@ import { gravarArquivo } from './wa-midia.js';
 import { garantirPrincipal, idPrincipal } from './wa-principal.js';
 import { falha } from './http.js';
 import { exigirPessoaDoNumero, naoPessoal, numeroPessoal, soPelaPessoa } from './wa-pessoal.js';
-import { lerConfig, tratarRespostaLembrete, processosConsultaveis, agendaDoCliente, foraDoExpediente, expedienteTexto, preencher, textoSaudacao, definirEnvio } from './secretaria.js';
+import { lerConfig, tratarRespostaLembrete, processosConsultaveis, agendaDoCliente, foraDoExpediente, expedienteTexto, preencher, textoSaudacao, textoComNome, definirEnvio } from './secretaria.js';
 import { resumoParaCliente, RODAPE } from './resumo.js';
 import { ehJuridico, veTodosProcessos } from './auth.js';
 import { atenderNovoContato, iaDoAssistente } from './triagem.js';
@@ -392,7 +392,7 @@ async function atenderEntrada(contaId, { texto, canal = 'whatsapp', recuperada =
     // o "recebemos sua mensagem" não é atendimento
     await paraEquipe(conv.id);
     if (!reg.lead.avisar) return { acao: 'lead', lead_id: reg.lead.lead_id };
-    // o escritório pode desligar a saudação (Avisos aos clientes › Saudação do WhatsApp): a conversa fica na fila e nada sai sozinho
+    // o escritório pode desligar a saudação (WhatsApp › Mensagens automáticas): a conversa fica na fila e nada sai sozinho
     if (cfg.saudacao_lead?.ativo === false) return { acao: 'lead', lead_id: reg.lead.lead_id, saudacao: 'desligada' };
     const fora = foraDoExpediente(cfg) ? ` ${preencher(cfg.modelos.fora_expediente, { expediente: expedienteTexto(cfg) })}` : '';
     const saudacao = textoSaudacao(cfg.modelos.saudacao_lead, { escritorio: await nomeEscritorio(), nome: primeiroNome(conv.nome) });
@@ -423,19 +423,22 @@ async function atenderEntrada(contaId, { texto, canal = 'whatsapp', recuperada =
   const nomeCli = primeiroNome(cliente.nome);
   const fora = foraDoExpediente(cfg) ? `\n\n${preencher(cfg.modelos.fora_expediente, { expediente: expedienteTexto(cfg) })}` : '';
   const consultaveis = await processosConsultaveis(cliente.id, cfg);
+  // textos que o dono edita em WhatsApp › Mensagens automáticas (sem edição, o padrão de src/secretaria.js)
+  const escritorio = await nomeEscritorio();
+  const textoCliente = (chave, extra = {}) => textoComNome(cfg.modelos[chave], { escritorio, nome: nomeCli, ...extra });
   if (pedido === 'atendente') {
     await paraEquipe(conv.id, true);
-    return { acao: 'atendente', resposta: await responder(contaId, conv, `Certo${nomeCli ? `, ${nomeCli}` : ''}! Avisei a equipe, que vai responder por aqui assim que possível.${fora}`, { autor: 'sistema' }) };
+    return { acao: 'atendente', resposta: await responder(contaId, conv, textoCliente('cliente_atendente') + fora, { autor: 'sistema' }) };
   }
   if (pedido === 'menu') {
     const opcoes = [consultaveis.length && '1 - Andamento do seu processo', '2 - Falar com a equipe', '3 - Seus próximos compromissos'].filter(Boolean);
-    return { acao: 'menu', resposta: await responder(contaId, conv, `Olá${nomeCli ? `, ${nomeCli}` : ''}! Aqui é a secretaria virtual do ${await nomeEscritorio()}.\nPosso ajudar com:\n${opcoes.join('\n')}\nResponda com o número.${fora}`, { autor: 'sistema' }) };
+    return { acao: 'menu', resposta: await responder(contaId, conv, textoCliente('cliente_menu', { opcoes: opcoes.join('\n') }) + fora, { autor: 'sistema' }) };
   }
-  if (pedido === 'agenda') return { acao: 'agenda', resposta: await responder(contaId, conv, await agendaDoCliente(cliente.id, cfg.fuso), { autor: 'sistema' }) };
+  if (pedido === 'agenda') return { acao: 'agenda', resposta: await responder(contaId, conv, await agendaDoCliente(cliente.id, cfg.fuso, textoCliente('cliente_sem_compromisso')), { autor: 'sistema' }) };
   if (pedido === 'processo') {
     if (!consultaveis.length) {
       await paraEquipe(conv.id);
-      return { acao: 'equipe', motivo: 'consulta não liberada', resposta: await responder(contaId, conv, `A consulta do andamento por aqui não está liberada para o seu cadastro. Avisei a equipe, que vai responder por aqui.${fora}`, { autor: 'sistema' }) };
+      return { acao: 'equipe', motivo: 'consulta não liberada', resposta: await responder(contaId, conv, textoCliente('cliente_sem_consulta') + fora, { autor: 'sistema' }) };
     }
     // resumos demais na mesma hora: a equipe assume, sem mais uma mensagem automática
     if (feitas.resumos >= limiteResumosHora()) {
@@ -459,7 +462,7 @@ async function atenderEntrada(contaId, { texto, canal = 'whatsapp', recuperada =
   }
   // pergunta livre: a secretaria não responde dúvida jurídica
   await paraEquipe(conv.id);
-  return { acao: 'equipe', resposta: await responder(contaId, conv, `Recebi sua mensagem e passei para a equipe, que vai responder por aqui.${consultaveis.length ? ' Se quiser o resumo do andamento do seu processo, responda 1.' : ''}${fora}`, { autor: 'sistema' }) };
+  return { acao: 'equipe', resposta: await responder(contaId, conv, `${textoCliente('cliente_recebida')}${consultaveis.length ? ' Se quiser o resumo do andamento do seu processo, responda 1.' : ''}${fora}`, { autor: 'sistema' }) };
 }
 
 async function enviarResumos(contaId, conv, cliente, processos, { fetchFn } = {}) {
@@ -482,14 +485,14 @@ async function enviarResumos(contaId, conv, cliente, processos, { fetchFn } = {}
 // Fica quieto quando a equipe assumiu ou respondeu há pouco, e respeita o teto de respostas automáticas por hora.
 async function assistenteDeAtendimento(contaId, conv, texto, { fetchFn } = {}) {
   const pausado = conv.ia_pausada || (conv.pausado_ate && new Date(conv.pausado_ate) > new Date());
-  const desligado = (await linha('SELECT ia_ligada FROM wa_conexoes'))?.ia_ligada === false;
-  // desligado por padrão: só atende quando o escritório ligou o assistente (dados.ativo = true)
+  // desligado por padrão: só atende quando o escritório ligou o assistente (dados.ativo = true). As respostas a clientes
+  // (wa_conexoes.ia_ligada) têm botão próprio e não travam este aqui
   const ligado = (await linha("SELECT (dados->>'ativo')::boolean AS ativo FROM triagem_config"))?.ativo === true;
   if (!ligado) return null;
-  if (pausado || desligado) {
+  if (pausado) {
     await query('UPDATE wa_conversas SET com_assistente = false WHERE id = $1', [conv.id]);
     await paraEquipe(conv.id);
-    return { acao: 'equipe', motivo: conv.ia_pausada ? 'equipe assumiu a conversa' : pausado ? 'a equipe respondeu há pouco' : 'assistente desligado' };
+    return { acao: 'equipe', motivo: conv.ia_pausada ? 'equipe assumiu a conversa' : 'a equipe respondeu há pouco' };
   }
   if ((await automaticasNaHora(conv.id)).todas >= limiteAutomaticasHora()) {
     await paraEquipe(conv.id);

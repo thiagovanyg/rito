@@ -5,6 +5,7 @@ import { conversaVisivel } from './leads-visiveis.js';
 import { linha, linhas, query } from './db.js';
 import { falha } from './http.js';
 import { exigirDono } from './auth.js';
+import { registrarAuditoria } from './auditoria.js';
 import { lerConfigTriagem, validarConfig, mesclarConfig, passo, horariosParaArea, temperatura, iaDoAssistente, CONFIG_PADRAO } from './triagem.js';
 import { lerIa, PROVEDORES } from './ia.js';
 
@@ -46,10 +47,14 @@ export async function rotasTriagem(req, caminho, corpo, u) {
 
   if (caminho === '/api/whatsapp/assistente' && m === 'PUT') {
     exigirDono(u);
-    const novo = validarConfig(corpo, await lerConfigTriagem());
+    const antes = await lerConfigTriagem();
+    const novo = validarConfig(corpo, antes);
     const ids = new Set((await linhas(`SELECT id FROM usuarios WHERE ativo AND papel IN ('dono', 'advogado')`)).map((x) => x.id));
     for (const a of novo.areas) if (a.responsavel_id && !ids.has(a.responsavel_id)) falha(400, `O responsável de "${a.nome}" não é advogado ativo da equipe.`);
     await query(`INSERT INTO triagem_config (dados) VALUES ($1) ON CONFLICT (conta_id) DO UPDATE SET dados = EXCLUDED.dados, atualizado_em = now()`, [JSON.stringify(novo)]);
+    // quem ligou, desligou ou mudou o assistente: os campos que mudaram (nomes), sem repetir os textos
+    const mudou = Object.keys(novo).filter((k) => JSON.stringify(antes[k]) !== JSON.stringify(novo[k]));
+    if (mudou.length) await registrarAuditoria({ usuario: u, acao: 'whatsapp.assistente', entidade: 'triagem_config', antes: { ativo: antes.ativo }, depois: { ativo: novo.ativo, mudou }, req });
     return [200, { config: novo }];
   }
 

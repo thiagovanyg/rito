@@ -32,6 +32,12 @@ export const MODELOS_PADRAO = {
   // saudação ao contato novo (lead), sem IA: variáveis {escritorio} e {nome} (primeiro nome do contato); também vale {{escritorio}}
   saudacao_lead: 'Olá! Recebemos sua mensagem no {escritorio}. Uma pessoa da equipe vai responder por aqui assim que possível.',
   fora_expediente: 'Nosso atendimento é {expediente}. Sua mensagem ficou registrada e respondemos assim que abrirmos.',
+  // respostas automáticas ao cliente cadastrado (src/atendimento.js). {opcoes} = a lista numerada do menu, montada na hora
+  cliente_menu: 'Olá, {nome}! Aqui é a secretaria virtual do {escritorio}.\nPosso ajudar com:\n{opcoes}\nResponda com o número.',
+  cliente_atendente: 'Certo, {nome}! Avisei a equipe, que vai responder por aqui assim que possível.',
+  cliente_sem_consulta: 'A consulta do andamento por aqui não está liberada para o seu cadastro. Avisei a equipe, que vai responder por aqui.',
+  cliente_sem_compromisso: 'Não encontrei compromisso marcado para você. Se quiser marcar um atendimento, responda 2 que a equipe fala com você.',
+  cliente_recebida: 'Recebi sua mensagem e passei para a equipe, que vai responder por aqui.',
 };
 
 export const CONFIG_PADRAO = {
@@ -67,20 +73,32 @@ export async function lerConfig() {
   return cfg;
 }
 
-// saudação do contato novo: até 500 caracteres, não pode ficar vazia e só aceita {escritorio} e {nome}
-export const VARIAVEIS_SAUDACAO = ['escritorio', 'nome'];
-export function validarSaudacao(v) {
-  const t = texto(v, { campo: 'texto da saudação', max: 500, obrigatorio: true });
-  for (const [, k] of t.matchAll(/\{\{?(\w+)\}?\}/g)) {
-    if (!VARIAVEIS_SAUDACAO.includes(k)) falha(400, `Variável desconhecida na saudação: {${k}}. Use só {escritorio} e {nome}.`);
-  }
+// Saudação e respostas ao cliente: textos que o dono edita em WhatsApp › Mensagens automáticas. Não podem ficar vazios,
+// têm tamanho máximo e só aceitam as variáveis listadas. O menu precisa de {opcoes}, senão o cliente não sabe o que responder.
+export const TEXTOS_EDITAVEIS = {
+  saudacao_lead: { campo: 'texto da saudação', max: 500, variaveis: ['escritorio', 'nome'] },
+  cliente_menu: { campo: 'texto do menu', max: 1000, variaveis: ['escritorio', 'nome', 'opcoes'], obrigatorias: ['opcoes'] },
+  cliente_atendente: { campo: 'texto de quem pede para falar com alguém', max: 1000, variaveis: ['escritorio', 'nome'] },
+  cliente_sem_consulta: { campo: 'texto do andamento não liberado', max: 1000, variaveis: ['escritorio', 'nome'] },
+  cliente_sem_compromisso: { campo: 'texto de quando não há compromisso', max: 1000, variaveis: ['escritorio', 'nome'] },
+  cliente_recebida: { campo: 'texto de "mensagem recebida"', max: 1000, variaveis: ['escritorio', 'nome'] },
+};
+export function validarTexto(chave, v) {
+  const { campo, max, variaveis, obrigatorias = [] } = TEXTOS_EDITAVEIS[chave];
+  const t = texto(v, { campo, max, obrigatorio: true });
+  const usadas = [...t.matchAll(/\{\{?(\w+)\}?\}/g)].map(([, k]) => k);
+  const estranha = usadas.find((k) => !variaveis.includes(k));
+  if (estranha) falha(400, `Variável desconhecida no ${campo}: {${estranha}}. Use só ${variaveis.map((x) => `{${x}}`).join(', ')}.`);
+  const falta = obrigatorias.find((k) => !usadas.includes(k));
+  if (falta) falha(400, `O ${campo} precisa ter {${falta}}, que é onde entra a lista de opções.`);
   return t;
 }
 // monta o texto que sai; {{x}} e {x} valem igual. Sem nome, o "{nome}" some junto com a vírgula/espaço que vinha antes.
-export function textoSaudacao(modelo, { escritorio, nome }) {
-  const m = String(modelo || MODELOS_PADRAO.saudacao_lead).replace(/\{\{(\w+)\}\}/g, '{$1}');
-  return preencher(m.replace(/[ ,]*\{nome\}/g, /\p{L}/u.test(nome || '') ? (x) => x : ''), { escritorio, nome }).replace(/ {2,}/g, ' ').trim();
+export function textoComNome(modelo, vars) {
+  const m = String(modelo).replace(/\{\{(\w+)\}\}/g, '{$1}');
+  return preencher(m.replace(/[ ,]*\{nome\}/g, /\p{L}/u.test(vars.nome || '') ? (x) => x : ''), vars).replace(/ {2,}/g, ' ').trim();
 }
+export const textoSaudacao = (modelo, { escritorio, nome }) => textoComNome(modelo || MODELOS_PADRAO.saudacao_lead, { escritorio, nome });
 
 function validarConfig(corpo, atual) {
   const novo = structuredClone(atual);
@@ -114,7 +132,7 @@ function validarConfig(corpo, atual) {
   if (corpo.modelos) {
     for (const [k, v] of Object.entries(corpo.modelos)) {
       if (!(k in MODELOS_PADRAO)) falha(400, `Modelo desconhecido: ${k}.`);
-      if (k === 'saudacao_lead') { novo.modelos[k] = v === null ? MODELOS_PADRAO[k] : validarSaudacao(v); continue; }
+      if (Object.hasOwn(TEXTOS_EDITAVEIS, k)) { novo.modelos[k] = v === null ? MODELOS_PADRAO[k] : validarTexto(k, v); continue; }
       novo.modelos[k] = v === null || v === '' ? MODELOS_PADRAO[k] : texto(v, { campo: `modelo ${k}`, max: 2000, obrigatorio: true });
     }
   }
@@ -231,6 +249,9 @@ export async function enviarProxima(contaId, { agora = new Date(), ignorarJanela
     const cancelar = (motivo) => linha(`UPDATE wa_fila SET situacao = 'cancelada', erro = $2 WHERE id = $1 RETURNING *`, [item.id, motivo]);
     // aviso de novidade do processo: o cliente ainda está vinculado, autoriza e tem a consulta liberada?
     if (item.tipo === 'atualizacao') {
+      // o escritório desligou os avisos, ou passou a revisar antes, depois de este entrar na fila
+      if (cfg.atualizar_cliente?.modo === 'desligado') return cancelar('Os avisos ao cliente foram desligados pelo escritório.');
+      if (cfg.atualizar_cliente?.modo === 'revisar' && !item.revisado_por) return linha(`UPDATE wa_fila SET situacao = 'revisao' WHERE id = $1 RETURNING *`, [item.id]);
       const dest = await avisoAindaVale(item, cfg);
       if (!dest) return cancelar('O cliente não pode mais receber avisos deste processo.');
       // telefone corrigido depois do aviso entrar na fila: vai para o número de agora, nunca para o antigo
@@ -241,6 +262,8 @@ export async function enviarProxima(contaId, { agora = new Date(), ignorarJanela
     if (item.compromisso_id) {
       // destinatário e texto conferidos AGORA (o compromisso pode ter mudado de cliente, local ou telefone)
       const c = await linha(`${SELECT_COMP} WHERE c.id = $1`, [item.compromisso_id]);
+      // desligado depois de entrar na fila: não sai (volta a entrar sozinho se religarem a tempo)
+      if ((item.tipo === 'confirmacao' && !cfg.confirmar_atendimento.ativo) || (item.tipo === 'instrucoes' && !cfg.instrucoes_audiencia.ativo)) return cancelar('Este lembrete foi desligado pelo escritório.');
       if (!c || c.situacao !== 'agendado') return cancelar('O compromisso mudou de situação.');
       if (new Date(c.inicio) <= agora) return cancelar('O compromisso já passou.');
       if (c.cliente_id !== item.cliente_id) return cancelar('O compromisso mudou de cliente.');
@@ -307,10 +330,10 @@ export async function tratarRespostaLembrete(cliente, mensagem, { mensagemId = n
 }
 
 // próximos compromissos do cliente, para "3 - meus compromissos"
-export async function agendaDoCliente(clienteId, fuso = fusoAtual()) {
+export async function agendaDoCliente(clienteId, fuso = fusoAtual(), semCompromisso = MODELOS_PADRAO.cliente_sem_compromisso) {
   const cs = await linhas(`SELECT * FROM compromissos WHERE cliente_id = $1 AND situacao IN ('agendado', 'confirmado', 'remarcar') AND inicio > now()
     ORDER BY inicio LIMIT 3`, [clienteId]);
-  if (!cs.length) return 'Não encontrei compromisso marcado para você. Se quiser marcar um atendimento, responda 2 que a equipe fala com você.';
+  if (!cs.length) return semCompromisso;
   return `Seus próximos compromissos:\n${cs.map((c) => `• ${ROTULO_TIPO[c.tipo][0].toUpperCase()}${ROTULO_TIPO[c.tipo].slice(1)} ${quandoTexto(c.inicio, undefined, fuso)}${c.modalidade === 'online' ? ' (on-line)' : c.local ? ` – ${c.local}` : ''}${c.situacao === 'confirmado' ? ' ✅' : c.situacao === 'remarcar' ? ' (remarcação pedida)' : ''}`).join('\n')}`;
 }
 
@@ -406,7 +429,10 @@ export async function rotasSecretaria(req, caminho, corpo, u, params) {
       await query(`INSERT INTO wa_conexoes (provedor, config) VALUES ($1, $2) ON CONFLICT (conta_id) DO UPDATE SET config = EXCLUDED.config, atualizado_em = now()`, [provedor(), JSON.stringify(gravar)]);
       // quem recebe informação de processo (consulta e aviso automático) é decisão sensível: fica na auditoria
       const { registrarAuditoria } = await import('./auditoria.js');
-      const resumo = (c) => ({ consulta_processos: c.consulta_processos, atualizar_cliente: c.atualizar_cliente, janela: c.janela, limite_dia: c.limite_dia, saudacao_lead: c.saudacao_lead, saudacao_texto: c.modelos.saudacao_lead });
+      // textos das mensagens: só os que mudaram, com o de antes e o de depois
+      const editados = Object.keys(MODELOS_PADRAO).filter((k) => antes.modelos[k] !== novo.modelos[k]);
+      const resumo = (c) => ({ consulta_processos: c.consulta_processos, atualizar_cliente: c.atualizar_cliente, janela: c.janela, limite_dia: c.limite_dia, saudacao_lead: c.saudacao_lead, saudacao_texto: c.modelos.saudacao_lead,
+        confirmar_atendimento: c.confirmar_atendimento, instrucoes_audiencia: c.instrucoes_audiencia, textos: Object.fromEntries(editados.map((k) => [k, c.modelos[k]])) });
       await registrarAuditoria({ usuario: u, acao: 'whatsapp.config', entidade: 'wa_conexao', antes: resumo(antes), depois: resumo(novo), req });
       return [200, { config: novo }];
     }

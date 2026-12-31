@@ -2,6 +2,8 @@
 import { linha, linhas, query } from './db.js';
 import { falha, texto, inteiro, booleano } from './http.js';
 import { exigirAdvogado } from './auth.js';
+import { registrarAuditoria } from './auditoria.js';
+import { lerConfig } from './secretaria.js';
 import * as wa from './whatsapp.js';
 import { receber, respostaDaEquipe, responder, conversaDoCliente, apresentarMensagem, ultimaMensagemVisivel, avisoDeFalha } from './atendimento.js';
 import { resumoParaCliente, RODAPE } from './resumo.js';
@@ -25,7 +27,12 @@ export async function rotasWhatsapp(req, caminho, corpo, u, params) {
     const ia = await lerIa();
     // os números cadastrados além do principal (que já vem em conexao) contam para o aviso do topo
     const numeros = await linha('SELECT count(*)::int AS total, count(*) FILTER (WHERE conectado)::int AS conectados FROM wa_numeros WHERE ativo AND NOT principal');
-    return [200, { conexao: await wa.status(u.conta_id), numeros, assistente: { ligado: cfg?.ia_ligada !== false, ia: ia.provedor === 'nenhum' ? 'sem IA (texto-modelo)' : `${PROVEDORES[ia.provedor].nome} · ${ia.modelo}` } }];
+    // a bolinha da aba "Mensagens automáticas": há alguma mensagem que pode sair sozinha?
+    const auto = await lerConfig();
+    const triagem = (await linha("SELECT (dados->>'ativo')::boolean AS ativo FROM triagem_config"))?.ativo === true;
+    const automaticas_ligadas = cfg?.ia_ligada !== false || triagem || auto.saudacao_lead?.ativo !== false
+      || auto.confirmar_atendimento.ativo || auto.instrucoes_audiencia.ativo || auto.atualizar_cliente?.modo !== 'desligado';
+    return [200, { automaticas_ligadas, conexao: await wa.status(u.conta_id), numeros, assistente: { ligado: cfg?.ia_ligada !== false, ia: ia.provedor === 'nenhum' ? 'sem IA (texto-modelo)' : `${PROVEDORES[ia.provedor].nome} · ${ia.modelo}` } }];
   }
 
   // ---------- IA do assistente: Ollama, Claude API, ChatGPT API, Gemini API ou nenhuma ----------
@@ -132,7 +139,9 @@ export async function rotasWhatsapp(req, caminho, corpo, u, params) {
     exigirDono(u);
     const ligada = booleano(corpo.ia_ligada);
     if (ligada === null) falha(400, 'Envie { "ia_ligada": true|false }.');
+    const antes = (await linha('SELECT ia_ligada FROM wa_conexoes'))?.ia_ligada !== false;
     await query(`INSERT INTO wa_conexoes (ia_ligada) VALUES ($1) ON CONFLICT (conta_id) DO UPDATE SET ia_ligada = EXCLUDED.ia_ligada, atualizado_em = now()`, [ligada]);
+    if (antes !== ligada) await registrarAuditoria({ usuario: u, acao: 'whatsapp.respostas_clientes', entidade: 'wa_conexao', antes: { ligadas: antes }, depois: { ligadas: ligada }, req });
     return [200, { assistente: { ligado: ligada } }];
   }
   if (caminho === '/api/whatsapp/qr/iniciar' && m === 'POST') { exigirDono(u); return [200, await wa.iniciarQr(u.conta_id)]; }

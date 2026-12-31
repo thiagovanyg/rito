@@ -283,7 +283,19 @@ linha do tempo, prazos, o que pede atenção) com o que cada ato significa e a l
   A IA do escritório deixa o texto natural (descartada se inventar algo). Modo em `PATCH /api/whatsapp/config
   { atualizar_cliente: { modo: automatico|revisar|desligado, ia } }` (padrão: automático). No modo revisar, o aviso espera:
   `GET /api/whatsapp/avisos?situacao=revisao`, `POST /api/whatsapp/avisos/:id/aprovar { texto? }` (advogado; pode editar) e
-  `.../descartar`. No painel: botão **Avisos aos clientes** na tela do WhatsApp.
+  `.../descartar`. No painel: **WhatsApp › Mensagens automáticas**, bloco "Novidades do processo". `desligado` e
+  `revisar` valem também para o aviso que já estava na fila.
+- **Mensagens automáticas** (painel: WhatsApp › Mensagens automáticas; só o responsável muda, cada mudança vai para a
+  auditoria). Vale para o número principal e os da API oficial; no pessoal e nos extras por QR Code nada sai sozinho.
+  - Respostas a clientes: `PATCH /api/whatsapp { ia_ligada }` (auditoria `whatsapp.respostas_clientes`). Desligadas, a
+    conversa vai para a fila da equipe; SAIR e resposta a lembrete continuam valendo.
+  - Assistente de contatos novos: `PUT /api/whatsapp/assistente` (`whatsapp.assistente`); não depende do botão acima.
+  - Saudação, lembretes e avisos: `PATCH /api/whatsapp/config` (`whatsapp.config`). Lembrete desligado também cancela o
+    que estava na fila.
+  - Textos em `modelos`: `saudacao_lead` (até 500), `cliente_menu` (precisa de `{opcoes}`), `cliente_recebida`,
+    `cliente_atendente`, `cliente_sem_consulta`, `cliente_sem_compromisso` (até 1000). Marcadores `{nome}` e
+    `{escritorio}`; `null` volta ao texto padrão.
+  - `GET /api/whatsapp` traz `automaticas_ligadas` (a bolinha da aba).
 
 ## Como o WhatsApp funciona
 
