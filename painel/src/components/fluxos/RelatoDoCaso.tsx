@@ -234,7 +234,7 @@ function Rascunho({ tela, r, cardId, ocupado, fazer, onSujo, onMudou, onVerMensa
           {pode && editando === null && <Botao className="k-botao-mini" icone={Plus} disabled={ocupado} onClick={() => setEditando('novo')}>Acrescentar fato</Botao>}
           <section className="rl-notas">
             <h3 id="rl-notas">Apontamentos e apurações</h3>
-            <p className="rl-texto">Texto livre da equipe, sem data. A IA não lê nem escreve aqui.</p>
+            <p className="rl-texto">Texto livre da equipe, sem data. A IA não escreve aqui.</p>
             {pode ? (
               <>
                 <textarea className="k-textarea" aria-labelledby="rl-notas" rows={Math.min(14, Math.max(4, notas.split('\n').length + 2))} placeholder="Escreva o que você apurou, impressões, dúvidas e o que conferir" value={notas} onChange={(e) => setNotas(e.target.value)} />
