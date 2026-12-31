@@ -2,7 +2,7 @@
 // passo a passo. A consulta é uma de cada vez, a cada 2 s, só com a aba à vista, e para ao conectar, dar erro ou fechar.
 // A imagem do QR fica só na memória desta janela: não vai para o navegador guardar, para registro nem para a auditoria.
 import { useEffect, useRef, useState } from 'react';
-import { Lock, QrCode, RefreshCw } from 'lucide-react';
+import { Lock, QrCode, RefreshCw, TriangleAlert } from 'lucide-react';
 import { ErroApi, meuNumeroApi, numerosApi, type RespostaConectar } from '../lib/api';
 import { passoDaConsulta, segundosRestantes, type RespostaQr } from '../lib/numeros-whatsapp';
 import { Botao, Campo, Modal } from '../ui/kit';
@@ -137,7 +137,7 @@ export function LigarMeuWhatsapp({ nomeSugerido, onFechar, onMudou, onConectado 
         <ul className="space-y-2 text-[13.5px]">
           <li className="flex gap-2"><Lock className="w-4 h-4 mt-0.5 shrink-0" /><span><b>Só você vê estas conversas no Rito.</b> Nem o responsável pelo escritório vê. Quem administra o servidor e tem as chaves do backup consegue, tecnicamente, chegar aos dados.</span></li>
           <li>Todas as conversas individuais que chegarem a partir de agora aparecem aqui, inclusive de família e amigos. Use <b>Excluir conversa</b> para tirar o que não é do escritório: sai do Rito, não do celular.</li>
-          <li>⚠ A ligação por QR Code <b>não é oficial</b> do WhatsApp. O número pode ser bloqueado.</li>
+          <li className="flex gap-2"><TriangleAlert className="w-4 h-4 mt-0.5 shrink-0" aria-hidden /><span>A ligação por QR Code <b>não é oficial</b> do WhatsApp. O número pode ser bloqueado.</span></li>
         </ul>
       </div>
     </Modal>
