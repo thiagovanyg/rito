@@ -6,14 +6,28 @@ import { linhas, query } from './db.js';
 import { falha } from './http.js';
 import { ehJuridico } from './auth.js';
 import { radarDe } from './radar.js';
+import { buscarCard } from './rotas-fluxos.js';
 
 const MAX_ITENS = 60;
 export const chaveDe = (i) => `${i.id}|${i.quando || ''}`.slice(0, 200);
 
+// análise de conversa que terminou (src/relato-analise.js): avisa só quem pediu, nos últimos 7 dias
+const FIM_DA_ANALISE = { pronta: ['O rascunho do relato está pronto', 'media'], falhou: ['A análise da conversa não terminou', 'alta'], interrompida: ['A análise da conversa foi interrompida', 'alta'] };
+async function analisesTerminadas(u) {
+  const itens = [];
+  for (const a of await linhas(`SELECT id, card_id, situacao, terminado_em FROM relato_analises WHERE usuario_id = $1 AND situacao IN ('pronta', 'falhou', 'interrompida')
+    AND terminado_em > now() - interval '7 days' ORDER BY terminado_em DESC LIMIT 10`, [u.id])) {
+    let card; try { card = await buscarCard(a.card_id, u); } catch (e) { if (e.status) continue; throw e; } // o cartão saiu do alcance
+    const [titulo, nivel] = FIM_DA_ANALISE[a.situacao];
+    itens.push({ id: `relato:${a.id}`, tipo: 'relato', titulo, motivo: card.titulo, nivel, quando: a.terminado_em, card_id: a.card_id, aba: 'relato', acoes: ['abrir'] });
+  }
+  return itens;
+}
+
 async function itensDe(u, req) {
   const radar = await radarDe(u, req, { de: 'todos', dias: 7 });
   // secretaria não vê prazos: o sino não afirma nada sobre eles ("vencido há 5 dias")
-  return radar.itens.filter((i) => ehJuridico(u) || i.tipo !== 'prazo').slice(0, MAX_ITENS);
+  return [...await analisesTerminadas(u), ...radar.itens.filter((i) => ehJuridico(u) || i.tipo !== 'prazo')].slice(0, MAX_ITENS);
 }
 
 export async function rotasNotificacoes(req, caminho, corpo, u) {

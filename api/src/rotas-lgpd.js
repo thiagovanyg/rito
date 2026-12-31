@@ -7,6 +7,7 @@ import { exigirDono } from './auth.js';
 import { registrarAuditoria } from './auditoria.js';
 import { caminhoArquivo } from './wa-midia.js';
 import { naoPessoal } from './wa-pessoal.js';
+import { apagarRelatosDoTitular } from './relato.js';
 import fs from 'node:fs/promises';
 
 // cartões do titular: ligados ao cliente, aos leads dele ou às conversas dele
@@ -76,6 +77,10 @@ export async function rotasLgpd(req, caminho, corpo, u) {
       [cartoesIds],
     );
 
+    // relatos aprovados desses cartões, com os apontamentos da equipe (rascunho não é documento do escritório ainda)
+    const relatos = await linhas(`SELECT card_id, versao, aprovado_em, conteudo->'fatos' AS fatos, conteudo->'faltas' AS faltas, apontamentos FROM relatos
+      WHERE card_id = ANY($1::int[]) AND situacao = 'aprovado' ORDER BY card_id, versao`, [cartoesIds]);
+
     // contratos de antes do Rito: a lista só guarda o nome
     const contratos_anteriores = await linhas(`SELECT parte_contraria, tipo, area, contrato_em::text, protocolo_em::text, processo FROM contratos_historico
       WHERE lower(cliente) = lower($1) ORDER BY id`, [cliente.nome]);
@@ -94,6 +99,7 @@ export async function rotasLgpd(req, caminho, corpo, u) {
       termos_monitorados,
       cartoes,
       contratos_anteriores,
+      relatos: relatos.map((x) => ({ ...x, fatos: x.fatos.map(({ data, texto }) => ({ data, texto })) })),
     };
     await registrarAuditoria({
       usuario: u,
@@ -141,6 +147,7 @@ export async function rotasLgpd(req, caminho, corpo, u) {
         await query(`UPDATE tarefas SET titulo = '[anonimizado LGPD]', descricao = NULL WHERE card_id = ANY($1::int[])`, [cartoesIds]);
         await query(`UPDATE card_eventos SET de = NULL, para = NULL, dados = NULL WHERE card_id = ANY($1::int[]) AND tipo IN ('campo', 'tarefa', 'arquivo')`, [cartoesIds]);
       }
+      const relatosApagados = await apagarRelatosDoTitular(cartoesIds, convIds);
       // leads do cliente e os que vieram pelas conversas dele (WhatsApp, Instagram, anúncio: ligados só pela conversa)
       const leadsUpd = await query(
         `UPDATE leads SET nome = $2, telefone = NULL, email = NULL, mensagem = '[anonimizado LGPD]', respostas = NULL
@@ -195,6 +202,7 @@ export async function rotasLgpd(req, caminho, corpo, u) {
           termos_monitorados: termosUpd.rowCount || 0,
           consultas_registro: consultasUpd.rowCount || 0,
           cartoes: cartoesIds.length,
+          relatos: relatosApagados,
         },
         req,
         obrigatoria: true,
@@ -210,6 +218,7 @@ export async function rotasLgpd(req, caminho, corpo, u) {
           termos_monitorados: termosUpd.rowCount || 0,
           consultas_registro: consultasUpd.rowCount || 0,
           cartoes: cartoesIds.length,
+          relatos: relatosApagados,
         },
       };
     }));

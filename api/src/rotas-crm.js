@@ -30,7 +30,7 @@ const apresentarCrm = (c) => ({ ativo: !!c.ativo, fluxo_id: c.fluxo_id, fase_id:
 // que veem a do escritório, se houver), e mesmo para ela só entra se não houver outra.
 const CONVERSA_DO_CONTATO = (coluna) => `SELECT c.* FROM wa_conversas c LEFT JOIN wa_numeros n ON n.id = c.numero_id WHERE c.${coluna} = $1
   ORDER BY (n.funcao IS NOT DISTINCT FROM 'pessoal'), GREATEST(c.ultima_entrada_em, c.ultima_saida_em, c.criado_em) DESC, c.id DESC LIMIT 1`;
-async function conversaDoCartao(card, u) {
+export async function conversaDoCartao(card, u) {
   let conv = null;
   if (card.conversa_id) conv = await linha('SELECT * FROM wa_conversas WHERE id = $1', [card.conversa_id]);
   if (!conv && card.lead_id) conv = await linha(CONVERSA_DO_CONTATO('lead_id'), [card.lead_id]);
@@ -206,10 +206,15 @@ export async function rotasCrm(req, caminho, corpo, u) {
     const card = await buscarCard(Number(r[1]), u);
     const conv = await conversaDoCartao(card, u);
     if (!conv) return [200, { conversa: null, mensagens: [] }];
-    const msgs = await linhas(`SELECT w.*, us.nome AS usuario_nome, ${MIDIA_DA_MENSAGEM} FROM (SELECT * FROM wa_mensagens WHERE conversa_id = $1 ORDER BY criado_em DESC, id DESC LIMIT 200) w
-      LEFT JOIN usuarios us ON us.id = w.usuario_id LEFT JOIN wa_midias md ON md.id = w.midia_id ORDER BY w.criado_em, w.id`, [conv.id]);
+    // ?mensagem=ID: o trecho em volta dela (a origem de um fato do relato pode ser antiga); senão, as 200 mais recentes
+    const alvo = Number(new URL(req.url, 'http://x').searchParams.get('mensagem')) || null;
+    const marco = alvo ? await linha(`SELECT criado_em, id, (SELECT count(*) FROM wa_mensagens d WHERE d.conversa_id = m.conversa_id AND (d.criado_em, d.id) > (m.criado_em, m.id))::int AS depois
+      FROM wa_mensagens m WHERE id = $1 AND conversa_id = $2`, [alvo, conv.id]) : null;
+    const pular = marco ? Math.max(0, marco.depois - 100) : 0;
+    const msgs = await linhas(`SELECT w.*, us.nome AS usuario_nome, ${MIDIA_DA_MENSAGEM} FROM (SELECT * FROM wa_mensagens WHERE conversa_id = $1 ORDER BY criado_em DESC, id DESC LIMIT 200 OFFSET $2) w
+      LEFT JOIN usuarios us ON us.id = w.usuario_id LEFT JOIN wa_midias md ON md.id = w.midia_id ORDER BY w.criado_em, w.id`, [conv.id, pular]);
     const numero = conv.numero_id ? await linha('SELECT id, nome, funcao, provedor FROM wa_numeros WHERE id = $1', [conv.numero_id]) : null;
-    return [200, { conversa: { id: conv.id, nome: conv.nome, numero: conv.numero, numero_wa: numero, nao_lidas: conv.nao_lidas }, mensagens: msgs.map((x) => apresentarMensagem(x, u)) }];
+    return [200, { conversa: { id: conv.id, nome: conv.nome, numero: conv.numero, numero_wa: numero, nao_lidas: conv.nao_lidas }, mensagens: msgs.map((x) => apresentarMensagem(x, u)), trecho_antigo: pular > 0 }];
   }
   if ((r = caminho.match(/^\/api\/cards\/(\d+)\/conversa\/mensagens$/)) && m === 'POST') {
     const card = await buscarCard(Number(r[1]), u);

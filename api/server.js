@@ -54,6 +54,8 @@ import { rotasLgpd } from './src/rotas-lgpd.js';
 import { rotasConexoes } from './src/rotas-conexoes.js';
 import { rotaWebhookWhatsapp } from './src/webhook-whatsapp.js';
 import { rotasCrm } from './src/rotas-crm.js';
+import { rotasRelato } from './src/rotas-relato.js';
+import { encerrarAnalisesInterrompidas } from './src/relato-analise.js';
 import { rotasGoogle } from './src/rotas-google.js';
 import { rotasAgentes } from './src/rotas-agentes.js';
 import { acharWebhookZapsign, receberWebhookZapsign } from './src/zapsign.js';
@@ -100,7 +102,7 @@ function enviarHud(res, arquivo = 'index.html') {
   fs.createReadStream(path.join(PASTA, 'hud', arquivo)).on('error', () => res.destroy()).pipe(res);
 }
 
-const ROTAS_LOGADO = [rotasMcp, rotasAgentes, rotasCrm, rotasGoogle, rotasCargos, rotasNumeros, rotasChat, rotasCronograma, rotasNotificacoes, rotasSite, rotasCerebro, rotasAutos, rotasAcervo, rotasPeticoes, rotasMeta, rotasConta, rotasIntegracoes, rotasRadar, rotasJurimetria, rotasJurimetriaJuridica, rotasPaineis, rotasRelatorios, rotasIntimacoes, rotasSecretaria, rotasConexoes, rotasTriagem, rotasLixeira, rotasAtendimentoWhatsapp, rotasWhatsapp, rotasConsultas, rotasWebhooks, rotasCertificado, rotasMni, rotasColetor, rotasHonorarios, rotasDocumentos, rotasAuditoria, rotasLgpd, rotasCasos, rotasCobranca, rotasApontamentos, rotasDespesas, rotasCatalogos, rotasFaturas, rotasPecas, rotasLegislacao, rotasEquipes, rotasAfazeres, rotasProcessos, rotasEscritorio, rotasAjustes, rotasIdentidade, rotasModeloQuadros, rotasPublicacoes, rotasCardJuridico, rotasFluxos, rotasAutomacoes, rotasBases];
+const ROTAS_LOGADO = [rotasMcp, rotasAgentes, rotasRelato, rotasCrm, rotasGoogle, rotasCargos, rotasNumeros, rotasChat, rotasCronograma, rotasNotificacoes, rotasSite, rotasCerebro, rotasAutos, rotasAcervo, rotasPeticoes, rotasMeta, rotasConta, rotasIntegracoes, rotasRadar, rotasJurimetria, rotasJurimetriaJuridica, rotasPaineis, rotasRelatorios, rotasIntimacoes, rotasSecretaria, rotasConexoes, rotasTriagem, rotasLixeira, rotasAtendimentoWhatsapp, rotasWhatsapp, rotasConsultas, rotasWebhooks, rotasCertificado, rotasMni, rotasColetor, rotasHonorarios, rotasDocumentos, rotasAuditoria, rotasLgpd, rotasCasos, rotasCobranca, rotasApontamentos, rotasDespesas, rotasCatalogos, rotasFaturas, rotasPecas, rotasLegislacao, rotasEquipes, rotasAfazeres, rotasProcessos, rotasEscritorio, rotasAjustes, rotasIdentidade, rotasModeloQuadros, rotasPublicacoes, rotasCardJuridico, rotasFluxos, rotasAutomacoes, rotasBases];
 
 const LIMITE_UPLOAD_JSON = 8 * 1024 * 1024;
 // petição com anexos: até 15 MB de PDF (≈ 20 MB em base64), ver src/rotas-peticoes.js
@@ -528,4 +530,5 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   iniciarFotos();
   encerrarColetasInterrompidas().catch((e) => console.error('Coletas:', e.message));
   retomarTranscricoes().catch((e) => console.error('Transcrição:', e.message));
+  encerrarAnalisesInterrompidas().catch((e) => console.error('Análises:', e.message));
 }

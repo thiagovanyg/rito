@@ -3,6 +3,7 @@
 //   /api/agentes/:id              ver · editar (advogado; conteúdo novo = versão nova) · /versoes · /execucoes
 //   /api/agentes/:id/testar       roda a versão atual como TESTE (advogado; gasta crédito do Claude)
 //   /api/agentes/:id/rodar        roda de verdade (jurídico; o agente precisa estar ligado)
+//   /api/agentes/limite           limite de gasto por dia da análise de conversas (só o dono muda)
 //   /api/jusratio                 configuração (a chave nunca volta; só o responsável muda) · /testar
 // A IA só gera RASCUNHO: aprovar e protocolar continuam sendo da E08 (advogado inscrito).
 import { linha, linhas } from './db.js';
@@ -13,6 +14,7 @@ import { ACOES_ATENDIMENTO, MODELOS_ATENDIMENTO, MODULOS_PECA, TAREFAS_ANALISE, 
   execucoesDoAgente, listarAgentes, lerAgente, nomesDoContexto, versoesDoAgente } from './agentes.js';
 import { ESFORCOS } from './ia.js';
 import { PROVEDORES_AGENTE, listarProvedores, salvarProvedor, testarProvedor } from './ia-provedores.js';
+import { limiteDoDia, salvarLimite } from './ia-gastos.js';
 import { apresentarConfigJusratio, lerConfigJusratio, salvarConfigJusratio, testarJusratio } from './jusratio.js';
 
 async function entradaDoCorpo(corpo) {
@@ -71,6 +73,9 @@ export async function rotasAgentes(req, caminho, corpo, u) {
       jusratio: apresentarConfigJusratio(await lerConfigJusratio()),
     }];
   }
+
+  if (caminho === '/api/agentes/limite' && m === 'GET') { exigirJuridico(u); return [200, { limite: await limiteDoDia() }]; }
+  if (caminho === '/api/agentes/limite' && m === 'PUT') { exigirDono(u); return [200, { limite: await salvarLimite(u, corpo.teto_dia_usd, req) }]; }
 
   if (caminho === '/api/agentes/provedores' && m === 'GET') { exigirJuridico(u); return [200, { provedores: await listarProvedores() }]; }
   if ((r = caminho.match(/^\/api\/agentes\/provedores\/([a-z]+)(\/testar)?$/))) {
