@@ -17,6 +17,7 @@ import { arquivoEmBase64, CamposFormulario, paraRascunho, Vinculo, type Opcao } 
 import { ResumoDoCaso } from './ResumoDoCaso';
 import { CardJuridico } from './CardJuridico';
 import { CardConversa } from './CardConversa';
+import { RelatoDoCaso } from './RelatoDoCaso';
 import { CardContrato } from './CardContrato';
 import { CardDocumentos } from './CardDocumentos';
 import { EnviarAoDrive, PastaNoDrive, SeloDrive } from '../EnviarAoDrive';
@@ -25,7 +26,7 @@ import { confirmar } from '../../ui/perguntas';
 import { useAba, useTextoNaoSalvo } from '../../lib/endereco';
 import { TrocaSuave } from '../../ui/troca';
 
-type Aba = 'dados' | 'juridico' | 'conversa' | 'contrato' | 'documentos' | 'tarefas' | 'comentarios' | 'historico' | 'arquivos';
+type Aba = 'dados' | 'juridico' | 'relato' | 'conversa' | 'contrato' | 'documentos' | 'tarefas' | 'comentarios' | 'historico' | 'arquivos';
 
 const quando = (iso: string) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: fusoDoEscritorio() });
 
@@ -55,15 +56,16 @@ function descrever(e: EventoCard): string {
   }
 }
 
-export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou }: {
-  cardId: number; fluxos: FluxoComFases[]; pessoas: Opcao[]; sessao: SessaoRito; onFechar: () => void; onMudou: () => void;
+export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou, analisar = false }: {
+  /** veio do "Criar cartão" com "Analisar com IA depois de criar": abre o relato já no pedido */
+  analisar?: boolean; cardId: number; fluxos: FluxoComFases[]; pessoas: Opcao[]; sessao: SessaoRito; onFechar: () => void; onMudou: () => void;
 }) {
   const [dados, setDados] = useState<DetalheCard | null>(null);
   const [detalhe, setDetalhe] = useState<DetalheFluxo | null>(null);
   const [rascunho, setRascunho] = useState<Valores>({});
   const [original, setOriginal] = useState<Valores>({});
   const [base, setBase] = useState({ titulo: '', responsavel_id: 0, tags: '', cliente_id: 0, processo_id: 0, caso_id: 0 });
-  const [aba, setAba] = useAba<Aba>(['dados', 'juridico', 'conversa', 'contrato', 'documentos', 'tarefas', 'comentarios', 'historico', 'arquivos'], 'dados', 'parte');
+  const [aba, setAba] = useAba<Aba>(['dados', 'juridico', 'relato', 'conversa', 'contrato', 'documentos', 'tarefas', 'comentarios', 'historico', 'arquivos'], 'dados', 'parte');
   const [janela, setJanela] = useState<'mover' | 'enviar' | null>(null);
   const [destino, setDestino] = useState<number | undefined>(undefined);
   const [erro, setErro] = useState('');
@@ -71,6 +73,10 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
   const [comentario, setComentario] = useState('');
   const [foiPara, setFoiPara] = useState(''); // uma automação levou o cartão a outro lugar
   const [verOutros, setVerOutros] = useState(false);
+  const [pedirAnalise, setPedirAnalise] = useState(analisar);
+  const [relatoSujo, setRelatoSujo] = useState(false);
+  const [mensagemAlvo, setMensagemAlvo] = useState<number | null>(null);
+  useEffect(() => { if (analisar) setAba('relato'); }, []);
   const outrosRef = useRef<HTMLDetailsElement>(null);
 
   // onde o cartão estava e para onde a pessoa o mandou: qualquer outro lugar foi uma automação que escolheu
@@ -138,9 +144,9 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
   useEffect(() => { if (verOutros) outrosRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, [verOutros]);
 
   const descartar = () => confirmar({ titulo: 'Descartar as mudanças deste cartão?', texto: 'Há mudanças não salvas. Elas se perdem.', botao: 'Descartar', cancelar: 'Continuar editando' });
-  const podeSair = async () => !sujo || descartar();
+  const podeSair = async () => !(sujo || relatoSujo) || descartar();
   const descartado = useRef(false); // já aceitou perder: não pergunta de novo
-  useTextoNaoSalvo((novo) => sujo && !descartado.current && new URL(novo).searchParams.get('cartao') !== String(cardId), descartar);
+  useTextoNaoSalvo((novo) => (sujo || relatoSujo) && !descartado.current && new URL(novo).searchParams.get('cartao') !== String(cardId), descartar);
 
   if (!dados || !detalhe) {
     return <Modal titulo="Cartão" onFechar={onFechar} largura={820}>{erro ? <p className="k-modal-erro">{erro}</p> : <Blocos linhas={5} />}</Modal>;
@@ -154,6 +160,9 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
 
   const juridico = sessao.permissoes.juridico;
   const temConversa = !!(card.conversa_id || card.lead_id) && cargoPode(sessao, 'whatsapp', 'ver');
+  // o texto do relato por salvar vive dentro da aba: sair dela pergunta antes (o do formulário fica guardado aqui)
+  const irParaAba = (v: Aba) => { if (v === aba) return; if (!relatoSujo) setAba(v); else void descartar().then((ok) => { if (ok) { setRelatoSujo(false); setAba(v); } }); };
+  const verMensagem = (id: number) => { if (!relatoSujo) { setMensagemAlvo(id); setAba('conversa'); } else void descartar().then((ok) => { if (ok) { setRelatoSujo(false); setMensagemAlvo(id); setAba('conversa'); } }); };
   // o prazo fatal e o palpite da IA ficam no topo do cartão, não no formulário
   const doTopo = new Set(detalhe.campos.filter((c) => CAMPOS_DO_TOPO.includes(c.chave)).map((c) => c.id));
   const daFase = itensDeSaida(detalhe, card.fase_id).filter((i) => !doTopo.has(i.campo_id));
@@ -255,8 +264,8 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
         ? <p className="k-campo-dica fx-texto" style={{ marginBottom: 12 }}>{fase.descricao}</p>
         : <details key={`fase-${fase.id}`} className="fx-sobre"><summary>Como funciona esta fase</summary><p className="k-campo-dica fx-texto">{fase.descricao}</p></details>)}
 
-      <Abas<Aba> valor={aba} onChange={setAba} opcoes={[
-        { id: 'dados', rotulo: 'Formulário' }, ...(juridico && cargoPode(sessao, 'pecas') ? [{ id: 'juridico' as const, rotulo: 'Peça e protocolo' }] : []), ...(temConversa ? [{ id: 'conversa' as const, rotulo: 'Conversa' }] : []), ...(detalhe.fluxo.setor === 'comercial' && cargoPode(sessao, 'fluxos', 'editar') ? [{ id: 'contrato' as const, rotulo: 'Contrato' }] : []),
+      <Abas<Aba> valor={aba} onChange={(v) => { setMensagemAlvo(null); irParaAba(v); }} opcoes={[
+        { id: 'dados', rotulo: 'Formulário' }, ...(juridico && cargoPode(sessao, 'pecas') ? [{ id: 'juridico' as const, rotulo: 'Peça e protocolo' }] : []), ...(temConversa || dados.tem_relato ? [{ id: 'relato' as const, rotulo: 'Relato do caso' }] : []), ...(temConversa ? [{ id: 'conversa' as const, rotulo: 'Conversa' }] : []), ...(detalhe.fluxo.setor === 'comercial' && cargoPode(sessao, 'fluxos', 'editar') ? [{ id: 'contrato' as const, rotulo: 'Contrato' }] : []),
         ...(dados.card.caso_id ? [{ id: 'documentos' as const, rotulo: 'Documentos pedidos' }] : []),
         { id: 'tarefas', rotulo: 'Tarefas', qtd: dados.tarefas.filter((t) => t.situacao === 'aberta').length },
         { id: 'comentarios', rotulo: 'Comentários', qtd: dados.comentarios.length }, { id: 'historico', rotulo: 'Histórico' },
@@ -308,7 +317,8 @@ export function CardDetalhe({ cardId, fluxos, pessoas, sessao, onFechar, onMudou
           <CardJuridico cardId={card.id} sessao={sessao} numeroProcesso={String(card.valores.numero_processo ?? '')} onMudou={() => { void carregar(true); onMudou(); }} />
         )}
 
-        {aba === 'conversa' && <CardConversa cardId={card.id} podeResponder={cargoPode(sessao, 'whatsapp', 'criar')} />}
+        {aba === 'relato' && <RelatoDoCaso cardId={card.id} pedir={pedirAnalise} onPediu={() => setPedirAnalise(false)} onVerMensagem={verMensagem} onSujo={setRelatoSujo} onMudou={() => { void carregar(true); onMudou(); }} />}
+        {aba === 'conversa' && <CardConversa cardId={card.id} podeResponder={cargoPode(sessao, 'whatsapp', 'criar')} alvo={mensagemAlvo} onSoltarAlvo={() => setMensagemAlvo(null)} />}
         {aba === 'contrato' && <CardContrato cardId={card.id} onMudou={() => { void carregar(true); onMudou(); }} />}
         {aba === 'documentos' && <CardDocumentos cardId={card.id} onMudou={() => { void carregar(true); onMudou(); }} />}
         {aba === 'tarefas' && (

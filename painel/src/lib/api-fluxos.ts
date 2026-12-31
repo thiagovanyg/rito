@@ -160,6 +160,8 @@ export interface DetalheCard {
   /** o que propor ao criar a tarefa do prazo (dias antes do fatal) */
   vencimento_sugerido?: string | null;
   anexos: AnexoCard[];
+  /** há relato aprovado: a aba aparece mesmo para quem não abre a conversa */
+  tem_relato?: boolean;
 }
 
 export interface DadosCard {

@@ -20,8 +20,9 @@ export function CartaoDaConversa({ conversaId, sessao, pessoas }: { conversaId: 
   const [fluxos, setFluxos] = useState<FluxoComFases[]>([]);
   const [veio, setVeio] = useState(false);
   const [aberto, setAberto] = useState<number | null>(null);
+  const [analisar, setAnalisar] = useState(false); // abre o cartão novo já no "Analisar com IA"
   const [criando, setCriando] = useState<DadosCartaoConversa | null>(null);
-  const [escolha, setEscolha] = useState({ fluxo: 0, fase: 0, responsavel: eu, transcrever: true });
+  const [escolha, setEscolha] = useState({ fluxo: 0, fase: 0, responsavel: eu, transcrever: true, analisar: false });
   const [erro, setErro] = useState('');
   const [ocupado, setOcupado] = useState(false);
   // a resposta que chegar depois de trocar de conversa é de outra: não abre painel nem cartão
@@ -50,7 +51,7 @@ export function CartaoDaConversa({ conversaId, sessao, pessoas }: { conversaId: 
       setCards(r.cards);
       if (r.cards.length) return;
       const sugerido = fluxos.find((f) => f.id === r.sugestao?.fluxo_id);
-      setEscolha({ fluxo: (sugerido || fluxos[0])?.id || 0, fase: sugerido ? r.sugestao!.fase_id : 0, responsavel: eu, transcrever: true });
+      setEscolha({ fluxo: (sugerido || fluxos[0])?.id || 0, fase: sugerido ? r.sugestao!.fase_id : 0, responsavel: eu, transcrever: true, analisar: false });
       setCriando(r);
     } catch (e) { await avisar({ titulo: 'Não foi possível abrir', texto: mensagem(e) }); }
   }
@@ -67,7 +68,7 @@ export function CartaoDaConversa({ conversaId, sessao, pessoas }: { conversaId: 
       if (!r.criado) await avisar({ titulo: 'Este contato já tem cartão', texto: 'Já existia um cartão deste contato neste quadro. Ele foi aberto, sem criar outro.' });
       else if (r.audios?.motivo) await avisar({ titulo: 'Cartão criado, sem transcrever os áudios', texto: r.audios.motivo });
       else if (temAudio && r.audios?.fora) await avisar({ titulo: 'Cartão criado', texto: `${r.audios.pedidos} áudios entraram na fila de transcrição e ${r.audios.fora} ficaram de fora. Os demais continuam com o botão "Tentar transcrever".` });
-      if (daTela.current === conversaId) setAberto(r.card_id);
+      if (daTela.current === conversaId) { setAnalisar(escolha.analisar && !!criando.pode_analisar); setAberto(r.card_id); }
     } catch (e) { setErro(mensagem(e)); } finally { setOcupado(false); }
   }
 
@@ -80,7 +81,7 @@ export function CartaoDaConversa({ conversaId, sessao, pessoas }: { conversaId: 
   return (
     <>
       {cards.length > 0
-        ? <Botao className="k-botao-mini" icone={KanbanSquare} onClick={() => setAberto(cards[0].id)}>Ver cartão{cards.length > 1 ? ` (${cards.length})` : ''}</Botao>
+        ? <Botao className="k-botao-mini" icone={KanbanSquare} onClick={() => { setAnalisar(false); setAberto(cards[0].id); }}>Ver cartão{cards.length > 1 ? ` (${cards.length})` : ''}</Botao>
         : fluxos.length > 0 && <Botao className="k-botao-mini" icone={KanbanSquare} onClick={() => void abrirCriar()}>Criar cartão</Botao>}
       {criando && (
         <Modal lateral titulo="Criar cartão" sub="O cartão nasce com o nome e o telefone da conversa e fica ligado a ela." onFechar={() => setCriando(null)} largura={420}
@@ -118,10 +119,16 @@ export function CartaoDaConversa({ conversaId, sessao, pessoas }: { conversaId: 
             ) : (
               <p className="k-campo-dica">{audios.motivo} O cartão é criado do mesmo jeito, e os áudios continuam com o botão "Tentar transcrever".</p>
             ))}
+            {criando.pode_analisar && (
+              <label className="flex items-start gap-2 text-[14px]">
+                <input type="checkbox" className="mt-1" checked={escolha.analisar} onChange={(e) => setEscolha({ ...escolha, analisar: e.target.checked })} />
+                <span><b>Analisar com IA depois de criar</b><span className="k-campo-dica block">Antes de começar, você confere o que será lido e quanto custa.</span></span>
+              </label>
+            )}
           </div>
         </Modal>
       )}
-      {aberto && <CardDetalhe cardId={aberto} fluxos={fluxos} pessoas={pessoas} sessao={sessao} onFechar={() => { setAberto(null); trocarNoEndereco('parte', null); }} onMudou={() => void carregar()} />}
+      {aberto && <CardDetalhe cardId={aberto} fluxos={fluxos} pessoas={pessoas} sessao={sessao} analisar={analisar} onFechar={() => { setAberto(null); trocarNoEndereco('parte', null); }} onMudou={() => void carregar()} />}
     </>
   );
 }

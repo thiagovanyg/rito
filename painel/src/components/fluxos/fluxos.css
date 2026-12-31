@@ -225,3 +225,83 @@ main:has(.fx-colunas) { max-width: none; padding-left: 14px; padding-right: 14px
 .fx-salvar { position: sticky; bottom: -22px; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: 8px -22px -22px; padding: 12px 22px;
   background: var(--rito-solido); border-top: 1px solid var(--rito-linha); font-size: 14px; }
 @media (max-width: 767px) { .fx-salvar { bottom: -16px; margin: 8px -16px -16px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); } }
+
+/* relato do caso e "Analisar com IA" (WhatsApp, etapa 9) */
+.rl-texto { color: var(--sl-suave); font-size: 14px; margin-bottom: 12px; max-width: 68ch; }
+.rl-fila { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
+.rl-fila h3, .rl-fila .rl-fila { margin: 0; }
+.rl-entre { justify-content: space-between; }
+.rl-fim { justify-content: flex-end; margin: 6px 0 0; }
+.rl-fila small, .rl-rodape small, .rl-linha small, .rl-caixa small, .rl-passos small, .rl-origem small, .rl-troca small { font-size: 13px; color: var(--sl-suave); }
+.rl-linha small, .rl-caixa small, .rl-passos small, .rl-troca small { display: block; }
+.rl-bloco { margin-bottom: 22px; }
+.rl-grupo h3, .rl-lado h3, .rl-colunas h3 { font-size: 15px; font-weight: 600; margin-bottom: 8px; }
+.rl-caixa { display: flex; gap: 10px; align-items: flex-start; padding: 5px 0; font-size: 14px; cursor: pointer; }
+.rl-caixa input { margin-top: 3px; width: 16px; height: 16px; flex: none; accent-color: var(--sl-tinta); }
+.rl-caixa span, .rl-linha span { min-width: 0; overflow-wrap: anywhere; }
+.rl-caixa b, .rl-linha b { font-weight: 500; }
+.rl-linha { display: flex; gap: 10px; padding: 5px 0; font-size: 14px; }
+.rl-linha svg { width: 16px; height: 16px; margin-top: 2px; flex: none; }
+.rl-dados { display: grid; grid-template-columns: 1fr auto; gap: 6px 16px; align-items: center; margin: 0; font-size: 14px; }
+.rl-dados dt { color: var(--sl-suave); }
+.rl-dados dd { margin: 0; text-align: right; }
+.rl-aviso, .rl-alerta { display: flex; gap: 10px; align-items: flex-start; padding: 11px 13px; border-radius: 12px; background: var(--rito-recuo); font-size: 14px; line-height: 1.45; }
+.rl-aviso svg, .rl-alerta > svg { width: 16px; height: 16px; margin-top: 2px; flex: none; }
+.rl-aviso[data-ok] svg { color: var(--sem-verde); }
+.rl-aviso + .rl-fila { margin-top: 14px; }
+.rl-alerta { background: color-mix(in srgb, var(--sem-amarelo) 15%, transparent); margin-bottom: 16px; }
+.rl-alerta > svg { color: var(--sem-amarelo); }
+.rl-alerta > span { flex: 1; min-width: 0; }
+.rl-alerta b { display: block; font-weight: 600; }
+.rl-alerta[data-neutro] { background: var(--rito-recuo); flex-wrap: wrap; }
+.rl-alerta[data-neutro] > svg { color: inherit; }
+.rl-alerta[data-neutro] > span { flex-basis: 240px; }
+.rl-colunas { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 34px; }
+.rl-lado { display: grid; gap: 22px; align-content: start; }
+.rl-fatos { list-style: none; margin: 0 0 10px; padding: 0; }
+.rl-fatos li { display: flex; gap: 14px; padding: 11px 0; border-bottom: 1px solid var(--sl-linha); font-size: 15px; line-height: 1.45; }
+.rl-fatos time { flex: 0 0 104px; font-size: 14px; font-weight: 600; }
+.rl-fatos li > div { flex: 1; min-width: 0; }
+.rl-escrito { white-space: pre-line; overflow-wrap: anywhere; font-size: 15px; line-height: 1.5; }
+.rl-origem { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: center; margin-top: 4px; }
+.rl-origem small, .rl-elo { display: inline-flex; gap: 6px; align-items: center; text-align: left; }
+.rl-origem svg, .rl-elo svg { width: 14px; height: 14px; flex: none; }
+.rl-elo { font-size: 13px; text-decoration: underline; text-underline-offset: 3px; color: var(--sl-suave); cursor: pointer; overflow-wrap: anywhere; }
+.rl-elo:hover { color: var(--sl-tinta); }
+.rl-texto-ia { margin-top: 6px; padding: 8px 10px; border-radius: 10px; background: var(--rito-recuo); font-size: 14px; }
+.rl-acoes { display: flex; gap: 2px; flex: none; }
+.rl-fatos .rl-editando { display: block; background: var(--rito-recuo); border: 0; border-radius: 12px; padding: 14px; margin: 8px 0; }
+.rl-editando .k-input, .rl-editando .k-textarea { background: var(--sl-interno); }
+.rl-fatos .rl-apagado { color: var(--sl-suave); align-items: center; font-size: 14px; }
+.rl-notas { margin-top: 24px; }
+.rl-notas .rl-texto { margin-bottom: 8px; }
+.rl-lista { margin: 0 0 6px; padding-left: 18px; list-style: disc; font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+.rl-rodape { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--sl-linha); }
+.rl-rodape small { flex: 1; min-width: 220px; }
+.rl-passos { list-style: none; padding: 0; margin: 0 0 18px; display: grid; gap: 12px; font-size: 15px; }
+.rl-passos li { display: flex; gap: 12px; }
+.rl-passos svg, .rl-passos i { width: 18px; height: 18px; margin-top: 3px; flex: none; }
+.rl-passos i { border: 2px solid var(--rito-contorno); border-radius: 50%; }
+.rl-passos [data-estado='ok'] svg { color: var(--sem-verde); }
+.rl-passos [data-estado='erro'] svg { color: var(--sem-vermelho); }
+.rl-passos [data-estado='agora'] { font-weight: 600; }
+.rl-passos [data-estado='agora'] small { font-weight: 400; }
+.rl-passos [data-estado='agora'] svg { color: var(--sem-azul); }
+.rl-passos [data-estado='depois'] { color: var(--sl-suave); }
+.rl-mensagem-alvo { outline: 2px solid var(--sem-azul); outline-offset: 2px; }
+.rl-tres { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.rl-troca { display: flex; gap: 20px; align-items: center; justify-content: space-between; padding: 4px 0; font-size: 14px; }
+.rl-troca > span:first-child { flex: 1; min-width: 0; }
+.rl-troca b { font-weight: 600; }
+.rl-dolar { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.rl-dolar .k-input { width: 92px; }
+@media (max-width: 767px) {
+  .rl-colunas, .rl-tres { grid-template-columns: minmax(0, 1fr); }
+  .rl-fatos li { flex-wrap: wrap; gap: 0 10px; align-items: center; }
+  .rl-fatos time { flex: 1; order: -2; }
+  .rl-fatos li > .rl-acoes { order: -1; margin-left: auto; }
+  .rl-fatos li > div { flex: 1 0 100%; }
+  .rl-rodape small { flex: 1 0 100%; }
+  .rl-rodape .k-botao { flex: 1; min-height: 40px; justify-content: center; }
+  .rl-elo { min-height: 32px; }
+}

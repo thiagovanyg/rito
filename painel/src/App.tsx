@@ -22,7 +22,7 @@ import { Notificacoes } from './components/Notificacoes';
 import { Inicio } from './components/Inicio';
 import { CartaoAberto, EVENTO_PRAZOS_MUDARAM } from './components/afazeres/Comum';
 import { PrazoAberto } from './components/PrazoAberto';
-import { abrirItem, anotarEndereco, EVENTO_TELA, fecharItem, irParaTela, numeroDoEndereco, semItens, sePuder, useItem } from './lib/endereco';
+import { abrirItem, anotarEndereco, EVENTO_TELA, fecharItem, irParaTela, numeroDoEndereco, semItens, sePuder, trocarNoEndereco, useItem } from './lib/endereco';
 import { AbasDaArea } from './components/AbasDaArea';
 import { PaginaJurimetria } from './pages/Jurimetria';
 import { EVENTO_MENSAGENS, PaginaMensagensAutomaticas } from './pages/MensagensAutomaticas';
@@ -233,7 +233,7 @@ export function App() {
     const clienteId = typeof i.cliente === 'object' && i.cliente ? i.cliente.id : null;
     const numero = Number(String(i.id).split(':')[1]) || null;
     if (i.destino) return irPara(i.destino);
-    if (i.card_id) return abrirItem('cartao', i.card_id);
+    if (i.card_id) { abrirItem('cartao', i.card_id); if (i.tipo === 'relato') trocarNoEndereco('parte', 'relato'); return; }
     if (i.tipo === 'whatsapp' && numero) {
       sessionStorage.setItem('rito-abrir-conversa', String(numero));
       irPara('whatsapp');

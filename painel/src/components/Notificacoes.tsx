@@ -2,7 +2,7 @@
 // Clicar num item marca como lido e leva exatamente para ele (o processo, a conversa, o cliente…).
 import { useEffect, useRef, useState } from 'react';
 import {
-  Bell, BellOff, Briefcase, CalendarClock, CheckCheck, FileText, Gavel, Hourglass, MessageCircle, Receipt, UserPlus, X,
+  Bell, BellOff, Briefcase, CalendarClock, CheckCheck, FileText, Gavel, Hourglass, MessageCircle, Receipt, Sparkles, UserPlus, X,
 } from 'lucide-react';
 import { type Notificacao } from '../lib/api';
 import { diffDiasIso, fusoDoEscritorio } from '../lib/format';
@@ -13,7 +13,7 @@ import { Blocos } from '../ui/kit';
 const ICONE: Record<string, typeof Bell> = {
   prazo: Hourglass, intimacao: Gavel, movimentacao: Gavel, tarefa: CalendarClock, compromisso: CalendarClock,
   whatsapp: MessageCircle, lead: UserPlus, documento: FileText, processo: Briefcase, novo_processo: Briefcase,
-  compartilhado: Briefcase, faturamento: Receipt,
+  compartilhado: Briefcase, faturamento: Receipt, relato: Sparkles,
 };
 
 function quandoTexto(q?: string | null): string {
