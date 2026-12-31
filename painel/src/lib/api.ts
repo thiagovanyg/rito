@@ -67,7 +67,14 @@ export interface CatalogoCargos {
 }
 export type ModeloCargo = Omit<Cargo, 'id' | 'pessoas' | 'descricao'> & { descricao: string };
 
+/** Onde entram os contatos novos de um número (WhatsApp, etapa 8). Os campos vazios significam "usar o geral". */
+export interface DestinoNumero {
+  fluxo_id: number | null; fase_id: number | null; auto: boolean | null;
+  cria: boolean; onde: string | null; proprio: boolean; aviso: string | null;
+  geral: { cria: boolean; onde: string | null };
+}
 export interface NumeroWhatsapp {
+  destino?: DestinoNumero; // não vem no número pessoal de outra pessoa
   id: number;
   principal?: boolean; // a "Organização": o número principal, conectado em Integrações › WhatsApp
   nome: string;
@@ -1075,6 +1082,7 @@ export const numerosApi = {
   desativar: (id: number) => api<{ ok: boolean } & SaidaNumero>(`/api/whatsapp/numeros/${id}`, { method: 'DELETE' }), // as conversas ficam
   conectar: (id: number) => api<RespostaConectar>(`/api/whatsapp/numeros/${id}/conectar`, { method: 'POST' }),
   limite: (limite_pessoais_qr: number) => api<{ limite_pessoais_qr: number; pessoais_qr_em_uso: number }>('/api/whatsapp/numeros/limite', { method: 'PUT', body: { limite_pessoais_qr } }),
+  destino: (id: number, dados: Record<string, unknown>) => api<{ numero: NumeroWhatsapp }>(`/api/whatsapp/numeros/${id}/destino`, { method: 'PUT', body: dados }),
   // POST também para consultar: a resposta traz o QR Code, que não pode ficar guardado em lugar nenhum
   consultarQr: (id: number) => api<RespostaQr>(`/api/whatsapp/numeros/${id}/qr/consultar`, { method: 'POST' }),
   sair: (id: number) => api<RespostaQr & SaidaNumero>(`/api/whatsapp/numeros/${id}/sair`, { method: 'POST' }),
@@ -1085,6 +1093,7 @@ export const meuNumeroApi = {
   ver: () => api<MeuNumero>('/api/whatsapp/meu-numero'),
   criar: (dados: { nome: string; cor: string }) => api<{ numero: NumeroWhatsapp }>('/api/whatsapp/meu-numero', { method: 'POST', body: dados }),
   atualizar: (id: number, dados: { nome?: string; cor?: string; ativo?: true }) => api<{ numero: NumeroWhatsapp }>(`/api/whatsapp/meu-numero/${id}`, { method: 'PATCH', body: dados }),
+  destino: (id: number, dados: Record<string, unknown>) => api<{ numero: NumeroWhatsapp }>(`/api/whatsapp/meu-numero/${id}/destino`, { method: 'PUT', body: dados }),
   conectar: (id: number) => api<RespostaConectar>(`/api/whatsapp/meu-numero/${id}/conectar`, { method: 'POST' }),
   desativar: (id: number) => api<{ ok: boolean } & SaidaNumero>(`/api/whatsapp/meu-numero/${id}`, { method: 'DELETE' }),
 };

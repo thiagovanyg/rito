@@ -411,8 +411,10 @@ export function Tabela<T>({ colunas, linhas, chave, onLinha, ativo, vazio, porPa
 }
 
 // ---------- modal ----------
-export function Modal({ titulo, sub, onFechar, children, rodape, largura, semAviso }: {
+export function Modal({ titulo, sub, onFechar, children, rodape, largura, semAviso, lateral }: {
   titulo: ReactNode; sub?: ReactNode; onFechar: () => void; children: ReactNode; rodape?: ReactNode; largura?: number;
+  /** painel encostado na direita, com a tela à vista (no celular, tela cheia) */
+  lateral?: boolean;
   /** a janela já cuida sozinha do que foi digitado (ou não há o que perder) */
   semAviso?: boolean;
 }) {
@@ -444,7 +446,7 @@ export function Modal({ titulo, sub, onFechar, children, rodape, largura, semAvi
     return () => window.removeEventListener('keydown', k);
   }, []);
   return (
-    <div className="k-modal-fundo" onMouseDown={(e) => { if (e.target === e.currentTarget) void fechar(); }}>
+    <div className="k-modal-fundo" data-lateral={lateral || undefined} onMouseDown={(e) => { if (e.target === e.currentTarget) void fechar(); }}>
       <div {...janela} className="k-modal" onInput={anotar} style={largura ? { width: `min(${largura}px, 100%)` } : undefined}>
         <div className="k-modal-cab">
           <div className="flex-1 min-w-0"><h2 id={idTitulo}>{titulo}</h2>{sub && <p>{sub}</p>}</div>

@@ -359,6 +359,12 @@ button.k-kpi:hover { transform: translateY(-2px); border-color: color-mix(in srg
   box-shadow: inset 0 1px 0 var(--rito-brilho), 0 30px 80px -30px rgba(0, 0, 0, 0.55);
 }
 .k-modal:focus { outline: none; }
+/* painel lateral: encostado à direita, na altura toda, com a tela ainda legível ao lado */
+.k-modal-fundo[data-lateral] { display: flex; justify-content: flex-end; padding: 0; background: rgba(16, 18, 22, 0.2); backdrop-filter: none; }
+.k-modal-fundo[data-lateral] > .k-modal { display: flex; flex-direction: column; height: 100%; max-height: 100%; border-radius: 0; border-width: 0 0 0 1px; background: var(--rito-solido); }
+.k-modal-fundo[data-lateral] .k-modal-rodape { margin-top: auto; padding-top: 14px; }
+/* destino dos contatos novos, na edição de um número */
+.k-destino { display: flex; flex-direction: column; gap: 12px; border-top: 1px solid var(--sl-linha); padding-top: 14px; }
 .k-modal-cab { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 18px; }
 .k-modal-cab h2 { font-size: 20px; font-weight: 600; letter-spacing: -0.02em; }
 .k-modal-cab p { font-size: 14px; color: var(--sl-suave); margin-top: 4px; }
@@ -1448,6 +1454,10 @@ button.k-rank-nome:hover { text-decoration-color: currentColor; }
   .k-modal-cab { position: sticky; top: -16px; z-index: 5; margin: -16px -16px 12px; padding: 14px 16px 8px; background: var(--rito-solido); }
   .k-modal :is(.k-modal-rodape, .k-pe-preso, form > div.justify-end:last-child, form > div.justify-between:last-child) { position: sticky; bottom: -16px; z-index: 5; margin-inline: -16px; padding: 10px 16px; background: var(--rito-solido); border-top: 1px solid var(--sl-linha); }
   .k-modal form > button[type='submit']:last-child { position: sticky; bottom: -4px; z-index: 5; box-shadow: 0 0 0 6px var(--rito-solido); }
+  .k-modal-fundo[data-lateral] { padding: 0; }
+  .k-modal-fundo[data-lateral] > .k-modal { width: 100% !important; height: 100%; max-height: 100%; border-width: 0; }
+  /* aberto de dentro da conversa, o painel fica na mesma camada dela: termina acima da barra de baixo, que o cobriria */
+  .k-tela-conversa .k-modal-fundo[data-lateral] { bottom: calc(72px + env(safe-area-inset-bottom, 0px)); }
 
   /* opções lado a lado que não cabem descem para a linha de baixo, em vez de empurrar a janela para o lado */
   .k-segmento:not(.k-segmento-col) { flex-wrap: wrap; }

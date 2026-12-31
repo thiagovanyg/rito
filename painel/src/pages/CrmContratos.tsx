@@ -2,7 +2,7 @@
 // primeiro (rodízio) e o ZapSign (chave, modelo do contrato e como as variáveis se preenchem a partir do cartão).
 import { useEffect, useState } from 'react';
 import { Check, Copy, RefreshCw, Plus, Trash2 } from 'lucide-react';
-import { ativacaoApi, crmApi, type ConfigAtivacao, type ConfigCrm, type ConfigZapsign } from '../lib/api-crm';
+import { ativacaoApi, crmApi, type ConfigAtivacao, type ConfigCrm, type ConfigZapsign, type NumeroComDestino } from '../lib/api-crm';
 import { automacoesApi, type Opcoes } from '../lib/api-automacoes';
 import { Botao, Campo, Blocos } from '../ui/kit';
 import { mensagem } from '../components/fluxos/Modais';
@@ -25,13 +25,14 @@ export function AbaCrmContratos() {
   const [zap, setZap] = useState<ConfigZapsign | null>(null);
   const [ativ, setAtiv] = useState<ConfigAtivacao | null>(null);
   const [token, setToken] = useState('');
+  const [proprios, setProprios] = useState<NumeroComDestino[]>([]);
   const [modelos, setModelos] = useState<Array<{ token: string; nome: string }>>([]);
   const [msg, setMsg] = useState<{ tom: 'ok' | 'erro'; texto: string } | null>(null);
   const [copiado, setCopiado] = useState(false);
 
   useEffect(() => {
     automacoesApi.opcoes().then(setBase).catch(() => undefined);
-    crmApi.config().then((r) => setCrm(r.config)).catch((e) => setMsg({ tom: 'erro', texto: mensagem(e) }));
+    crmApi.config().then((r) => { setCrm(r.config); setProprios(r.numeros ?? []); }).catch((e) => setMsg({ tom: 'erro', texto: mensagem(e) }));
     ativacaoApi.config().then((r) => setAtiv(r.config)).catch((e) => setMsg({ tom: 'erro', texto: mensagem(e) }));
     crmApi.zapsign().then((r) => setZap(r.config)).catch((e) => setMsg({ tom: 'erro', texto: mensagem(e) }));
   }, []);
@@ -39,7 +40,11 @@ export function AbaCrmContratos() {
   async function salvarCrm() {
     if (!crm) return;
     setMsg(null);
-    try { setCrm((await crmApi.salvarConfig(crm)).config); setMsg({ tom: 'ok', texto: 'CRM salvo.' }); } catch (e) { setMsg({ tom: 'erro', texto: mensagem(e) }); }
+    try {
+      setCrm((await crmApi.salvarConfig(crm)).config);
+      setProprios((await crmApi.config()).numeros ?? []); // quem usa o geral pode ter mudado de lugar
+      setMsg({ tom: 'ok', texto: 'CRM salvo.' });
+    } catch (e) { setMsg({ tom: 'erro', texto: mensagem(e) }); }
   }
   async function salvarZap(extra: Record<string, unknown> = {}) {
     if (!zap) return;
@@ -79,6 +84,12 @@ export function AbaCrmContratos() {
       <section className={CAIXA}>
         <h3 className="font-medium">Leads do WhatsApp e dos anúncios</h3>
         <p className="k-campo-dica">Quando alguém que ainda não é cliente escreve para um dos números (ou chega um lead dos anúncios), o Rito cria um cartão na fase escolhida e entrega para a próxima pessoa do rodízio. O número pessoal nunca cria cartão sozinho.</p>
+        <p className="k-campo-dica">Este é o <b>destino geral</b>. Cada número pode ter o próprio, em Atendimento › Números do escritório{proprios.length ? ':' : '; hoje nenhum tem.'}</p>
+        {proprios.length > 0 && (
+          <ul className="k-campo-dica list-disc pl-5">
+            {proprios.map((n) => <li key={n.id}><b>{n.nome}</b>: {n.aviso || (n.cria && n.onde ? `entra em ${n.onde}` : 'não cria cartão sozinho')}</li>)}
+          </ul>
+        )}
         <label className="flex items-center gap-2 text-[14px]"><input type="checkbox" checked={crm.ativo} onChange={(e) => setCrm({ ...crm, ativo: e.target.checked })} />Criar cartão sozinho para cada lead novo</label>
         <div className="grid grid-cols-2 gap-3">
           <Campo rotulo="Quadro do CRM">

@@ -14,9 +14,19 @@ export interface ConfigZapsign {
 export interface ContratoCard { id: number; situacao: 'enviado' | 'assinado' | 'recusado' | 'expirado'; simulado: boolean; documento_id: number | null; criado_em: string; atualizado_em: string }
 export interface MensagemCard { id: number; direcao: 'entrada' | 'saida'; autor: string; texto: string; criado_em: string; usuario_nome?: string | null; pelo_celular?: boolean; editada_em?: string | null; erro?: string | null; envio_incerto?: boolean }
 export interface CardDaConversa { id: number; titulo: string; fluxo_id: number; fluxo_nome: string; fase_nome: string }
+/** O que o "Criar cartão" precisa saber sobre a conversa. audios: só no número pessoal. */
+export interface DadosCartaoConversa {
+  cards: CardDaConversa[];
+  pessoal?: boolean;
+  sugestao?: { fluxo_id: number; fase_id: number } | null;
+  pode_responsavel?: boolean;
+  so_primeira_fase?: boolean;
+  audios?: { quantos: number; por_vez: number; pronta: boolean; motivo: string | null } | null;
+}
+export interface NumeroComDestino { id: number; nome: string; cria: boolean; onde: string | null; aviso: string | null }
 
 export const crmApi = {
-  config: () => api<{ config: ConfigCrm }>('/api/crm/config'),
+  config: () => api<{ config: ConfigCrm; numeros?: NumeroComDestino[] }>('/api/crm/config'),
   salvarConfig: (d: Partial<ConfigCrm>) => api<{ config: ConfigCrm }>('/api/crm/config', { method: 'PUT', body: d }),
   zapsign: () => api<{ config: ConfigZapsign }>('/api/zapsign'),
   salvarZapsign: (d: Record<string, unknown>) => api<{ config: ConfigZapsign }>('/api/zapsign', { method: 'PUT', body: d }),
@@ -27,8 +37,9 @@ export const crmApi = {
   simularContrato: (card: number, acao: 'assinar' | 'recusar') => api<unknown>(`/api/cards/${card}/contrato/simular`, { method: 'POST', body: { acao } }),
   conversaDoCard: (card: number) => api<{ conversa: { id: number; nome: string | null; numero: string | null; numero_wa: { nome: string; funcao: string } | null } | null; mensagens: MensagemCard[] }>(`/api/cards/${card}/conversa`),
   enviarNoCard: (card: number, texto: string) => api<{ mensagem: MensagemCard }>(`/api/cards/${card}/conversa/mensagens`, { method: 'POST', body: { texto } }),
-  cardsDaConversa: (conversa: number) => api<{ cards: CardDaConversa[]; pessoal?: boolean }>(`/api/whatsapp/inbox/${conversa}/card`),
-  criarCardDaConversa: (conversa: number, d: { fluxo_id?: number; fase_id?: number }) => api<{ card_id: number; criado: boolean }>(`/api/whatsapp/inbox/${conversa}/card`, { method: 'POST', body: d }),
+  cardsDaConversa: (conversa: number) => api<DadosCartaoConversa>(`/api/whatsapp/inbox/${conversa}/card`),
+  criarCardDaConversa: (conversa: number, d: { fluxo_id?: number; fase_id?: number; responsavel_id?: number; transcrever_audios?: boolean }) =>
+    api<{ card_id: number; criado: boolean; audios?: { pedidos: number; fora: number; motivo: string | null } | null }>(`/api/whatsapp/inbox/${conversa}/card`, { method: 'POST', body: d }),
 };
 
 export interface ConfigAtivacao { campo_nome: string | null; campo_tipo_cliente: string | null; campo_cpf: string; campo_cnpj: string | null; campo_email: string | null; campo_telefone: string; campo_tipo_acao: string | null; campo_documentos: string | null; listas: Record<string, string[]> }
