@@ -35,7 +35,8 @@ async function contexto(u) {
     numeros: new Map((await linhas(`SELECT id, nome, CASE WHEN principal THEN $1 ELSE provedor END AS provedor, ativo, envia_automacao, funcao
       FROM wa_numeros ORDER BY principal DESC, id`, [modo])).map((n) => [n.id, n])),
     oabs: new Set((await linhas('SELECT id FROM oabs_monitoradas')).map((o) => o.id)),
-    agentes: new Map((await linhas('SELECT id, nome, tipo FROM agentes WHERE NOT arquivado ORDER BY nome')).map((g) => [g.id, g])),
+    agentes: new Map((await linhas(`SELECT a.id, a.nome, a.tipo FROM agentes a JOIN agentes_versoes v ON v.agente_id = a.id AND v.versao = a.versao_atual
+      WHERE NOT a.arquivado AND v.config->>'tarefa' IS DISTINCT FROM 'relato_conversa' ORDER BY a.nome`)).map((g) => [g.id, g])),
   };
 }
 

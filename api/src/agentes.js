@@ -24,7 +24,10 @@ import { responderComoEstaMeuProcesso } from './agente-processo.js';
 export const TIPOS = { peticionamento: 'Peticionamento', atendimento: 'Atendimento', analise: 'Análise' };
 export const MODULOS_PECA = { inaugurais: 'Inaugurais', defesa: 'Defesa', intermediarias: 'Intermediárias', recursos: 'Recursos' };
 export const ACOES_ATENDIMENTO = { consultar_processo: 'Consultar processo', marcar_reuniao: 'Marcar reunião', criar_card: 'Criar cartão', passar_humano: 'Passar para uma pessoa' };
-export const TAREFAS_ANALISE = { classificar_documento: 'Classificar documento', resumir_publicacao: 'Resumir publicação', preencher_campos: 'Preencher campos do cartão' };
+export const TAREFAS_ANALISE = { classificar_documento: 'Classificar documento', resumir_publicacao: 'Resumir publicação', preencher_campos: 'Preencher campos do cartão',
+  relato_conversa: 'Ler a conversa e montar o relato' };
+/** Só roda quando uma pessoa pede, no cartão ou na conversa (src/relato-analise.js): nem automação, nem "Testar". */
+export const TAREFA_RELATO = 'relato_conversa';
 export const MODELOS_ATENDIMENTO = { como_esta_meu_processo: 'Como está meu processo? (pós-venda)' };
 
 const MAX_TEXTO = 20000;
@@ -72,6 +75,11 @@ export async function validarConfig(tipo, c = {}, { atual = {} } = {}) {
   }
   const tarefa = opcao(c.tarefa ?? atual.tarefa, Object.keys(TAREFAS_ANALISE), { campo: 'a tarefa' });
   if (!tarefa) falha(400, 'Escolha a tarefa do agente de análise.');
+  if (tarefa === TAREFA_RELATO) {
+    return { ...base, tarefa, instrucoes: pegar('instrucoes', 8000, 'as instruções'), campos_saida: [],
+      // fotos e PDFs vão para a IA como estão; desligado, só o texto e os áudios transcritos
+      enviar_arquivos: c.enviar_arquivos === undefined ? atual.enviar_arquivos !== false : booleano(c.enviar_arquivos, true) };
+  }
   const camposBrutos = c.campos_saida === undefined ? atual.campos_saida || [] : c.campos_saida;
   if (!Array.isArray(camposBrutos) || camposBrutos.length > 30 || camposBrutos.some((k) => !chaveCampo.test(String(k)))) falha(400, 'Os campos de saída são uma lista de chaves de campos (até 30).');
   return { ...base, tarefa, instrucoes: pegar('instrucoes', 8000, 'as instruções'), campos_saida: camposBrutos };
@@ -355,6 +363,7 @@ const POR_TIPO = { peticionamento: executarPeticionamento, atendimento: executar
  */
 export async function executarAgente(id, entrada, { origem = 'manual', usuario = null, contaId, cardId = null, fetchFn = fetch, fetchJus = fetch, meta = {} } = {}) {
   const { a, v } = await lerAgente(id);
+  if (v.config.tarefa === TAREFA_RELATO) falha(409, 'Este agente lê uma conversa: peça a análise na aba "Relato do caso" do cartão.');
   if (a.arquivado) falha(409, 'Este agente está arquivado.');
   if (!a.ativo && origem !== 'teste') falha(409, 'Este agente está desligado. Teste e ligue na tela de Agentes de IA.');
   const ia = await iaDoEscritorio(v.config);

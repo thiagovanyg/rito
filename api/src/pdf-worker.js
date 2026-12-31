@@ -71,6 +71,14 @@ export async function lerPdfEmWorker(buf, { maxPaginas = 1500, tempoMs = TEMPO_P
 }
 
 // ---------- dentro do worker ----------
+/** Só conta as páginas, sem ler o texto. Lança ErroLeitura como a leitura inteira (senha, arquivo danificado). */
+export async function contarPaginasPdf(buf, { tempoMs = TEMPO_PADRAO_MS } = {}) {
+  const copia = new Uint8Array(buf);
+  const r = await _executarEmWorker(new URL(import.meta.url), { dados: { tipo: 'pdf', bytes: copia, maxPaginas: 0 }, transferir: [copia.buffer], tempoMs });
+  if (r?.ok) return r.total;
+  throw new ErroLeitura(r?.erro === 'senha' ? 'PDF protegido por senha.' : 'PDF inválido ou corrompido.');
+}
+
 async function extrair(bytes, maxPaginas) {
   let lib;
   try {
@@ -106,7 +114,7 @@ async function extrair(bytes, maxPaginas) {
       paginas.push(texto);
       p.cleanup();
     }
-    return { ok: true, paginas };
+    return { ok: true, paginas, total: doc.numPages };
   } catch {
     return { ok: false, erro: 'invalido' };
   } finally {

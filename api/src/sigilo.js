@@ -50,10 +50,10 @@ export const novoMapa = () => ({ porDado: new Map(), porMarcador: new Map(), con
 
 const chaveDoNome = (n) => String(n).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 
-function marcar(mapa, tipo, dado) {
+function marcar(mapa, tipo, dado, chavePropria = null) {
   // peças dos autos: "João", "João Pereira" e o nome inteiro são a mesma pessoa, com o mesmo marcador
   const igual = tipo === 'NOME' && mapa.apelidos ? chaveDoNome(dado) : null;
-  const chave = igual !== null ? `NOME:${mapa.apelidos.get(igual) ?? igual}` : `${tipo}:${['NOME', 'ENDERECO'].includes(tipo) ? dado.toLocaleLowerCase('pt-BR').replace(/\s+/g, ' ') : so(dado) || dado.toLowerCase()}`;
+  const chave = chavePropria ?? (igual !== null ? `NOME:${mapa.apelidos.get(igual) ?? igual}` : `${tipo}:${['NOME', 'ENDERECO'].includes(tipo) ? dado.toLocaleLowerCase('pt-BR').replace(/\s+/g, ' ') : so(dado) || dado.toLowerCase()}`);
   const ja = mapa.porDado.get(chave);
   if (ja) return ja;
   mapa.contagem[tipo] = (mapa.contagem[tipo] || 0) + 1;
@@ -149,6 +149,44 @@ export function ocultarPecas(texto, mapa = novoMapa(), { nomes = [] } = {}) {
     s = s.replace(new RegExp(`(?<![\\p{L}[_])${padraoDoNome(c)}(?![\\p{L}_])`, 'giu'), (m) => (/^\p{Lu}/u.test(m) ? marcar(mapa, 'NOME', m) : m));
   }
   return s;
+}
+
+// telefone escrito de qualquer jeito numa conversa ("92988887766", "98888-7766"): só o celular, que começa com 9
+const CELULAR_SOLTO = /(?<![\d.\-/_])(?:(?:\+?55\s?)?\(?[1-9]\d\)?[\s-]?)?9\d{4}[\s-]?\d{4}(?![\d_]|[.\-/]\d)/g;
+/**
+ * Como `ocultar`, para as mensagens de uma conversa: mais o celular sem pontuação e os nomes do contato (o da conversa, o do lead, o do
+ * cliente), inteiros ou em pedaços. Com inicial maiúscula ("Rosa"), o pedaço é a mesma pessoa e volta como o nome inteiro; em minúsculas
+ * ("rosa") também sai como marcador, mas volta como estava, porque pode ser a palavra comum. mapa.contato = os marcadores usados.
+ */
+export function ocultarConversa(texto, mapa = novoMapa(), { contato = [] } = {}) {
+  const nomes = [...new Set(contato.map((n) => String(n || '').replace(/\s+/g, ' ').trim()).filter((n) => n.length >= 3 && /\p{L}/u.test(n)))].sort((a, b) => b.length - a.length);
+  const pessoas = new Map(); // primeiro nome → o nome mais completo: "Rosana" e "Rosana Modelo" são a mesma pessoa
+  const donos = new Map(); // pedaço → de quem pode ser
+  for (const n of nomes) {
+    const partes = n.split(' ').filter((p) => /\p{L}/u.test(p));
+    const primeiro = chaveDoNome(partes[0]);
+    if (!pessoas.has(primeiro)) pessoas.set(primeiro, n);
+    for (const p of partes.filter((x) => x.length >= 3 && !/^(d[aeo]s?|e)$/i.test(x))) donos.set(p, (donos.get(p) || new Set()).add(chaveDoNome(pessoas.get(primeiro))));
+  }
+  mapa.apelidos = new Map([...(mapa.apelidos || []),
+    ...nomes.map((n) => [chaveDoNome(n), chaveDoNome(pessoas.get(chaveDoNome(n.split(' ').find((p) => /\p{L}/u.test(p)))))])]);
+  mapa.contato ??= new Set();
+  for (const n of pessoas.values()) mapa.contato.add(marcar(mapa, 'NOME', n));
+  let s = ocultar(texto, mapa, { nomes: nomes.filter((n) => n.includes(' ')) });
+  if (donos.size) {
+    // "Rosa", "Rosa Silva" e "ROSA DA SILVA" viram um marcador só
+    const alguma = `(?:${[...donos.keys()].sort((a, b) => b.length - a.length).map(padraoDoNome).join('|')})`;
+    const donoDe = new Map([...donos].map(([p, d]) => [chaveDoNome(p), d]));
+    s = s.replace(new RegExp(`(?<![\\p{L}[_])${alguma}(?:\\s+(?:d[aeo]s?\\s+)?${alguma})*(?![\\p{L}_])`, 'giu'), (m) => {
+      const partes = m.split(/\s+/).filter((x) => donoDe.has(chaveDoNome(x)));
+      const quem = new Set(partes.flatMap((x) => [...donoDe.get(chaveDoNome(x))]));
+      const mesma = quem.size === 1 && partes.every((x) => /^\p{Lu}/u.test(x));
+      const marcador = marcar(mapa, 'NOME', m, `NOME:${mesma ? [...quem][0] : `como estava:${m}`}`);
+      mapa.contato.add(marcador);
+      return marcador;
+    });
+  }
+  return s.replace(CELULAR_SOLTO, (m) => marcar(mapa, 'TELEFONE', m));
 }
 
 /** os marcadores que aparecem num texto, com ou sem colchetes */

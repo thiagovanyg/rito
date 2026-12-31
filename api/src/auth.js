@@ -161,6 +161,14 @@ export async function usuarioDaRequisicao(req) {
   return { ...u, permissoes: PAPEIS[u.papel] };
 }
 
+/** A pessoa como ela é AGORA (acesso, papel e cargo), para o trabalho em segundo plano que continua em nome dela. null = saiu. */
+export async function pessoaAtiva(contaId, usuarioId) {
+  const { rows: [u] } = await banco().query(`SELECT u.id, u.conta_id, u.nome, u.email, u.papel, u.oab, u.acesso_processos, u.permissoes_extras, u.ver_tarefas_equipe, u.cargo_id
+    FROM usuarios u JOIN contas c ON c.id = u.conta_id WHERE u.id = $1 AND u.conta_id = $2 AND u.ativo AND c.ativo`, [usuarioId, contaId]);
+  if (!u) return null;
+  return { ...u, permissoes: PAPEIS[u.papel], cargo: await (await import('./cargos.js')).cargoDoUsuario(u) };
+}
+
 const publico = (u) => ({
   usuario: { id: u.id, nome: u.nome, email: u.email, papel: u.papel, papel_rotulo: PAPEIS[u.papel].rotulo, oab: u.oab || null },
   // o fuso só vai dentro do escritório (/api/eu): no login ainda não se sabe qual é
