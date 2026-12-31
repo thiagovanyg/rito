@@ -20,7 +20,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { comConta, comLixeira, query, banco, foraDoContexto, linha, linhas } from './db.js';
+import { comConta, comLixeira, query, banco, foraDoContexto, linha, linhas, transacao } from './db.js';
 import { SQL_PRINCIPAL, ehPrincipal, garantirPrincipal } from './wa-principal.js';
 import { registrarAuditoria } from './auditoria.js';
 import { GATEWAYS, contextoProvedor, camposDecifrados, situacao as situacaoGateway, pegarQr, enviar as enviarGateway, enviarMidia as enviarMidiaGateway, enviarModelo as enviarModeloGateway } from './wa-provedores.js';
@@ -398,12 +398,16 @@ const numeroElegivel = (numeroId) => linha(`SELECT n.id, n.telefone_conectado FR
 export async function telefoneEmUso(contaId, menos, fone, { organizacao = true } = {}) {
   if (organizacao) {
     const salvo = await linha('SELECT numero FROM wa_conexoes');
-    if (mesmoTelefone(estado(contaId).numero, fone) || mesmoTelefone(salvo?.numero, fone)) return true;
+    if (mesmoTelefone(estado(contaId).numero, fone) || mesmoTelefone(salvo?.numero, fone)) return 'organizacao';
   }
   const outros = await linhas(`SELECT provedor, telefone, telefone_conectado FROM wa_numeros
     WHERE ativo AND NOT principal AND provedor <> 'simulador' AND id IS DISTINCT FROM $1::int`, [menos]);
-  return outros.some((n) => mesmoTelefone(n.provedor === 'baileys' ? n.telefone_conectado : n.telefone, fone));
+  return outros.some((n) => mesmoTelefone(n.provedor === 'baileys' ? n.telefone_conectado : n.telefone, fone)) && 'outro';
 }
+/** o que dizer a quem foi recusado (dono: o que telefoneEmUso devolveu). A Organização não se desativa: troca-se o número dela */
+export const recusaDeTelefone = (dono) => `Este número de WhatsApp já está ligado a outro número do Rito${dono === 'organizacao'
+  ? ': é o da Organização. Para usá-lo aqui, conecte antes a Organização com outro número, em Integrações › WhatsApp.'
+  : '. Se ele ficou num cadastro que você não usa mais, desative aquele primeiro.'}`;
 
 // Uma conferência por vez em cada escritório: dois números lidos ao mesmo tempo com o mesmo celular não passam os dois.
 const conferencias = new Map();
@@ -435,8 +439,14 @@ async function lerCelular(c, fone, atual) {
       return { erro: `Este número já tem conversas do telefone com final ${n.telefone_conectado.slice(-4)}. Leia o QR Code com o mesmo celular ou, para usar outro telefone, cadastre um número novo.` };
     }
   }
-  if (await telefoneEmUso(c.contaId, c.numeroId, fone, { organizacao: !ehOrganizacao(c) })) return { erro: 'Este número de WhatsApp já está ligado a outro número do Rito. Confira qual WhatsApp está aberto no celular. Se ele ficou num cadastro que você não usa mais, desative aquele primeiro.' };
-  if (!ehOrganizacao(c)) await query('UPDATE wa_numeros SET telefone_conectado = CASE WHEN $3 THEN $2 ELSE COALESCE(telefone_conectado, $2) END, telefone = $2 WHERE id = $1', [c.numeroId, fone, trocouCelular]);
+  // conferir e gravar com a mesma trava do cadastro e da reativação (838), para os dois não passarem ao mesmo tempo
+  const dono = await transacao(async () => {
+    await query('SELECT pg_advisory_xact_lock(838, conta_atual())');
+    const emUso = await telefoneEmUso(c.contaId, c.numeroId, fone, { organizacao: !ehOrganizacao(c) });
+    if (!emUso && !ehOrganizacao(c)) await query('UPDATE wa_numeros SET telefone_conectado = CASE WHEN $3 THEN $2 ELSE COALESCE(telefone_conectado, $2) END, telefone = $2 WHERE id = $1', [c.numeroId, fone, trocouCelular]);
+    return emUso;
+  });
+  if (dono) return { erro: `${recusaDeTelefone(dono)} Confira qual WhatsApp está aberto no celular.` };
   if (atual()) c.numero = fone; // já vale para a próxima conferência da fila
   return { ok: true };
 }

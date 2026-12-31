@@ -379,7 +379,8 @@ test('o mesmo celular em dois números é recusado, inclusive ao mesmo tempo e s
   for (const fone of [CEL.ana, CEL.ana.replace('55929', '5592'), CEL.org]) {
     await lerQr(EVA, ctx.eva, fone);
     const r = await ate(async () => { const x = await consultar(EVA, ctx.eva); return x.erro && x; }, 'recusa');
-    assert.match(r.erro, /já está ligado a outro número/); assert.ok(!/Ana|Organiza/.test(r.erro), 'não diz de quem é');
+    assert.match(r.erro, /já está ligado a outro número/); assert.ok(!/Ana/.test(r.erro), 'não diz de que pessoa é');
+    assert.equal(/é o da Organização.*em Integrações/.test(r.erro), fone === CEL.org, 'a Organização não se desativa: diz onde trocar');
     await ate(() => sockDe(ctx.eva).saiu === 1 && !fs.existsSync(caminhoDa(ctx.eva)), 'saiu do celular e apagou a sessão nova');
   }
   assert.equal((await linhaDe(ctx.eva)).telefone_conectado, null); assert.equal(sockDe(ctx.ana), anaFirme); assert.ok(!anaFirme.encerrado); await tresNoAr();
@@ -661,7 +662,7 @@ test('o mesmo número de WhatsApp não entra duas vezes, mesmo com o outro desco
 
   // leu o WhatsApp errado num número sem conversas: desconectar solta o número
   await lerQr(ANA, terceiro, EXTRA.livre); await conectado(terceiro);
-  await ok(ANA, 'POST', `${N}/${terceiro}/sair`);
+  assert.equal((await ok(ANA, 'POST', `${N}/${terceiro}/sair`)).preso, null);
   assert.equal((await linhaDe(terceiro)).telefone_conectado, null);
   await conectarPessoal(ANA, segundoDaAna, EXTRA.livre);
   // o segundo pessoal é só da Ana, como o primeiro
@@ -692,6 +693,57 @@ test('os extras voltam depois de reiniciar, sem QR; desativado, sai do celular',
   const s = sockDe(ctx.x2);
   await ok(ANA, 'DELETE', `${N}/${ctx.x2}`);
   assert.deepEqual([s.saiu, temSessao(ctx.x2), situacao(ctx.x2)], [1, false, 'desconectado']);
+});
+
+test('reativar um cadastro antigo não derruba o número que hoje usa aquele telefone', async () => {
+  const X = '5592981000078';
+  const antigo = await criarPessoal(ANA, 'Cadastro antigo');
+  await conectarPessoal(ANA, antigo, X);
+  await ok(ANA, 'DELETE', `${N}/${antigo}`);
+  const novo = await criarPessoal(ANA, 'Em uso');
+  await conectarPessoal(ANA, novo, X);
+  for (const caminho of [`${N}/${antigo}`, `/api/whatsapp/meu-numero/${antigo}`]) await recusa(ANA, 'PATCH', caminho, { ativo: true }, 409, /já está ligado a outro número/);
+  // nem trocando de provedor e voltando ao QR (o telefone que ele leu antes continua guardado)
+  await ok(ANA, 'PATCH', `${N}/${antigo}`, { provedor: 'simulador', telefone: null });
+  await recusa(ANA, 'PATCH', `${N}/${antigo}`, { provedor: 'baileys', ativo: true }, 409, /já está ligado a outro número/);
+  assert.equal((await linhaDe(antigo)).ativo, false);
+  // o que está em uso aguenta uma queda comum e um reinício
+  sockDe(novo).cair(428); await respiro(); await conectado(novo);
+  await wa.pausarWhatsapp(); await ligar(); await conectado(novo);
+  assert.ok(temSessao(novo));
+  // solto o telefone, o cadastro antigo volta
+  await ok(ANA, 'DELETE', `${N}/${novo}`);
+  await ok(ANA, 'PATCH', `${N}/${antigo}`, { provedor: 'baileys', ativo: true });
+  await ok(ANA, 'DELETE', `${N}/${antigo}`);
+});
+
+test('leu o WhatsApp errado e já entrou conversa: a tela é avisada de que o cadastro ficou preso', async () => {
+  for (const [funcao, frase] of [['geral', /visíveis para a equipe/], ['pessoal', /só você as vê/]]) {
+    const id = (await ok(ANA, 'POST', N, { nome: `Errado ${funcao}`, provedor: 'baileys', funcao })).numero.id;
+    await conectarPessoal(ANA, id, novoFone()); await chegaEm(id, novoFone());
+    const r = await ok(ANA, 'POST', `${N}/${id}/sair`);
+    assert.match(r.preso, frase); assert.match(r.preso, /não aceita outro número/);
+    assert.ok((await linhaDe(id)).telefone_conectado, 'continua preso');
+    await ok(ANA, 'DELETE', `${N}/${id}`);
+  }
+});
+
+test('número de QR não recebe agente de atendimento', async () => {
+  for (const id of [ctx.x1, ctx.segundo]) {
+    await recusa(ANA, 'POST', '/api/agentes', { tipo: 'atendimento', nome: `Agente ${id}`, config: { wa_numero_id: id, prompt: 'atenda bem', modelo_ia: 'claude-sonnet-5-5', esforco: 'low' } }, 400, /não tem agente/);
+  }
+});
+
+test('número de pessoa sem acesso não religa, mesmo que o cadastro continue ativo', async () => {
+  const id = await criarPessoal(EVA, 'Terceiro da Eva');
+  await conectarPessoal(EVA, id, novoFone());
+  await sql('UPDATE usuarios SET ativo = false WHERE id = $1', [ctx.ids.eva]); // direto no banco: sem a rota, que já desliga
+  try {
+    await wa.pausarWhatsapp(); const antes = falso.socks.length; await ligar();
+    assert.ok(!falso.socks.slice(antes).some((s) => s.pasta === pastaDe(id)));
+    assert.ok(falso.socks.slice(antes).some((s) => s.pasta === pastaDe(ctx.segundo)), 'os outros voltam');
+  } finally { await sql('UPDATE usuarios SET ativo = true WHERE id = $1', [ctx.ids.eva]); }
+  await ok(ANA, 'DELETE', `${N}/${id}`);
 });
 
 test('a Organização sai: os pessoais continuam', async () => {

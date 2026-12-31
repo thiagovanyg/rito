@@ -3,7 +3,7 @@ import { semAcento } from './busca.ts';
 
 export type SituacaoQr = 'desconectado' | 'aguardando_qr' | 'conectando' | 'conectado';
 /** o que a consulta do QR Code devolve (só para a própria pessoa) */
-export interface RespostaQr { situacao: SituacaoQr; conectado: boolean; erro: string | null; qr_png: string | null; qr_expira_em: string | null; aviso?: string | null; numero?: string | null }
+export interface RespostaQr { situacao: SituacaoQr; conectado: boolean; erro: string | null; qr_png: string | null; qr_expira_em: string | null; aviso?: string | null; numero?: string | null; preso?: string | null }
 
 /** O número que entrou, legível: "+55 92 98100-0011". Outros países e formatos saem só com o +. */
 export function telefoneNaTela(numero: string | null | undefined): string {

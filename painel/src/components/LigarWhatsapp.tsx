@@ -23,6 +23,7 @@ export function JanelaQr({ numeroId, nome, conectar, inicial, onConectado, onFec
   const [tentativa, setTentativa] = useState(0);
   const [agora, setAgora] = useState(() => Date.now());
   const [entrou, setEntrou] = useState<{ numero: string | null } | null>(null);
+  const [preso, setPreso] = useState<string | null>(null);
   const chamadas = useRef({ conectar, onConectado });
   chamadas.current = { conectar, onConectado };
 
@@ -72,11 +73,20 @@ export function JanelaQr({ numeroId, nome, conectar, inicial, onConectado, onFec
   const resta = segundosRestantes(qr?.qr_expira_em, agora);
   async function desfazer() {
     try {
-      await numerosApi.sair(numeroId);
-      setEntrou(null); setQr(null); setErro('Desconectado. Abra o WhatsApp do número certo no celular e gere outro código.');
+      const r = await numerosApi.sair(numeroId);
+      setEntrou(null); setQr(null);
+      if (r.preso) setPreso([r.preso, r.aviso].filter(Boolean).join(' '));
+      else setErro('Desconectado. Abra o WhatsApp do número certo no celular e gere outro código.');
     } catch (e) {
       setAviso(mensagemDe(e, 'Não foi possível desconectar.'));
     }
+  }
+  if (preso) {
+    return (
+      <Modal titulo={`${nome} desconectado`} onFechar={onFechar} largura={520} semAviso rodape={<Botao escuro onClick={onFechar}>Entendi</Botao>}>
+        <div className="k-aviso-linha" data-tom="urgente" role="status">{preso}</div>
+      </Modal>
+    );
   }
   if (entrou) {
     return (

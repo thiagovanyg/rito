@@ -60,9 +60,10 @@ export async function validarConfig(tipo, c = {}, { atual = {} } = {}) {
     const acoes = [...new Set(acoesBrutas.map((a) => opcao(a, Object.keys(ACOES_ATENDIMENTO), { campo: 'a ação permitida' })))];
     const numeroId = c.wa_numero_id === undefined ? atual.wa_numero_id ?? null : inteiro(c.wa_numero_id, { campo: 'o número de WhatsApp' });
     if (numeroId) {
-      const n = await linha('SELECT funcao FROM wa_numeros WHERE id = $1', [numeroId]);
+      const n = await linha('SELECT funcao, provedor, principal FROM wa_numeros WHERE id = $1', [numeroId]);
       if (!n) falha(400, 'Número de WhatsApp não encontrado.');
       if (n.funcao === 'pessoal') falha(400, 'O número pessoal não tem agente: nenhuma automação nem IA envia por ele.');
+      if (n.provedor === 'baileys' && !n.principal) falha(400, 'Este número (QR Code) não tem agente: nada é enviado automaticamente por ele, só a equipe responde.');
     }
     const modelo = c.modelo === undefined ? atual.modelo ?? null : (c.modelo ? opcao(c.modelo, Object.keys(MODELOS_ATENDIMENTO), { campo: 'o modelo do agente' }) : null);
     const prompt = pegar('prompt', 8000, 'o prompt');

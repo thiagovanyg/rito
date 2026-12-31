@@ -328,7 +328,8 @@ linha do tempo, prazos, o que pede atenção) com o que cada ato significa e a l
     - Ao ler o QR, o Rito confere o telefone. A trava é por **número de WhatsApp**, não por aparelho: o mesmo número em dois
       cadastros é recusado (a conexão nova sai), mesmo com o outro desconectado, desde que ativo; dois WhatsApps do mesmo celular
       entram. Um número com conversas não troca de telefone (cadastre outro). O que chegar antes da conferência espera por ela.
-      Por gateway ou API oficial, o telefone só é conferido se o campo estiver preenchido.
+      Por gateway ou API oficial, o telefone só é conferido se o campo estiver preenchido. A mesma conferência vale ao **reativar**
+      um cadastro antigo: se o telefone dele passou para outro, a reativação é recusada. Número extra por QR não recebe agente.
     - Na subida, as sessões religam uma de cada vez, a Organização primeiro. Ao desligar, todas fecham antes do banco, e o que
       já foi entregue é gravado, dentro do mesmo prazo de 5 segundos.
     - Desativar o número, trocar o provedor dele ou desativar a pessoa encerra a conexão na hora, tira o Rito dos aparelhos do
