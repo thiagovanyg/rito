@@ -41,7 +41,7 @@ export function NumerosWhatsapp({ sessao, onFechar, onMudou }: { sessao: SessaoR
   const [form, setForm] = useState<Form | null>(null);
   const [meuForm, setMeuForm] = useState<{ id: number; nome: string; cor: string } | null>(null);
   const [ligando, setLigando] = useState(false);
-  const [qr, setQr] = useState<{ id: number; nome: string; pelaPropria: boolean } | null>(null);
+  const [qr, setQr] = useState<{ id: number; nome: string; pelaPropria: boolean; daEquipe: boolean } | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -96,7 +96,7 @@ export function NumerosWhatsapp({ sessao, onFechar, onMudou }: { sessao: SessaoR
       if (!n.ativo || n.conectado || n.principal) return;
       if (n.provedor === 'baileys') {
         // o QR Code abre na própria janela; com o interruptor desligado não há o que ligar
-        if (meu?.liberado && (n.meu || n.funcao !== 'pessoal')) setQr({ id: n.id, nome: n.nome, pelaPropria: false });
+        if (meu?.liberado && (n.meu || n.funcao !== 'pessoal')) setQr({ id: n.id, nome: n.nome, pelaPropria: false, daEquipe: n.funcao !== 'pessoal' });
         return;
       }
       const c = await numerosApi.conectar(n.id);
@@ -183,7 +183,7 @@ export function NumerosWhatsapp({ sessao, onFechar, onMudou }: { sessao: SessaoR
     return <LigarMeuWhatsapp nomeSugerido={nomeSugeridoDoMeu(sessao.usuario.nome.split(' ')[0], numeros.map((n) => n.nome))} onFechar={() => { setLigando(false); void atualizarTudo(); }} onMudou={() => void atualizarTudo()} onConectado={conectouPorQr} />;
   }
   if (qr) {
-    return <JanelaQr numeroId={qr.id} nome={qr.nome} conectar={() => (qr.pelaPropria ? meuNumeroApi.conectar(qr.id) : numerosApi.conectar(qr.id))} onConectado={conectouPorQr} onFechar={() => { setQr(null); void atualizarTudo(); }} />;
+    return <JanelaQr numeroId={qr.id} nome={qr.nome} conectar={() => (qr.pelaPropria ? meuNumeroApi.conectar(qr.id) : numerosApi.conectar(qr.id))} daEquipe={qr.daEquipe} onConectado={conectouPorQr} onFechar={() => { setQr(null); void atualizarTudo(); }} />;
   }
   if (meuForm) {
     return (
@@ -364,9 +364,9 @@ export function NumerosWhatsapp({ sessao, onFechar, onMudou }: { sessao: SessaoR
                   {!deOutro && <>
                     {/* sair por QR é só da própria pessoa (a API recusa os outros) */}
                     {c.acao === 'desconectar' && (meuQr || (equipeQr && podeCadastrar)) && <Botao icone={PowerOff} disabled={ocupado} onClick={() => void desconectar(n)}>Desconectar</Botao>}
-                    {c.acao === 'mostrar-qr' && podeMexer && <Botao escuro icone={QrCode} onClick={() => setQr({ id: n.id, nome: n.nome, pelaPropria })}>Mostrar QR Code</Botao>}
+                    {c.acao === 'mostrar-qr' && podeMexer && <Botao escuro icone={QrCode} onClick={() => setQr({ id: n.id, nome: n.nome, pelaPropria, daEquipe: n.funcao !== 'pessoal' })}>Mostrar QR Code</Botao>}
                     {c.acao === 'conectar' && podeMexer && (meuQr || equipeQr
-                      ? <Botao icone={Plug} disabled={ocupado} onClick={() => setQr({ id: n.id, nome: n.nome, pelaPropria })}>Conectar</Botao>
+                      ? <Botao icone={Plug} disabled={ocupado} onClick={() => setQr({ id: n.id, nome: n.nome, pelaPropria, daEquipe: n.funcao !== 'pessoal' })}>Conectar</Botao>
                       : <Botao icone={Plug} disabled={ocupado} onClick={() => void conectar(n)}>Conectar</Botao>)}
                     {c.acao === 'reativar' && podeMexer && <Botao icone={RotateCcw} disabled={ocupado} onClick={() => void reativar(n)}>Reativar</Botao>}
                     {podeCadastrar ? (

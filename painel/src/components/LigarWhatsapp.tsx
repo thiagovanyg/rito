@@ -13,8 +13,10 @@ const mensagemDe = (e: unknown, padrao: string) => (e instanceof ErroApi ? e.mes
 
 /** O QR Code de um número (o próprio, ou um extra da Organização). conectar: pede (ou pede de novo) a ligação. Depois de ligar,
  *  a janela mostra qual número entrou; onConectado só quando a pessoa fecha. */
-export function JanelaQr({ numeroId, nome, conectar, inicial, onConectado, onFechar }: {
+export function JanelaQr({ numeroId, nome, conectar, inicial, daEquipe, onConectado, onFechar }: {
   numeroId: number; nome: string; conectar: () => Promise<RespostaConectar>; inicial?: RespostaConectar;
+  /** número atendido pela equipe (não é o pessoal de ninguém): quem lê precisa saber que a equipe vê o que chegar */
+  daEquipe?: boolean;
   onConectado: () => void; onFechar: () => void;
 }) {
   const [qr, setQr] = useState<Partial<RespostaQr> | null>(inicial ?? null);
@@ -118,7 +120,7 @@ export function JanelaQr({ numeroId, nome, conectar, inicial, onConectado, onFec
           <div className="space-y-3 text-center">
             <img src={qr.qr_png} alt="QR Code para ligar o WhatsApp" width={280} height={280} className="mx-auto rounded-[var(--rito-canto)] bg-white p-2" />
             {resta !== null && <p className="text-[13px] text-apoio">{resta > 0 ? `Este código vale por mais ${resta} s.` : 'Trocando o código…'}</p>}
-            <p className="k-aviso-linha text-left" data-tom="urgente">O celular tem mais de um WhatsApp (por exemplo, dois WhatsApp Business)? Antes de ler, confira se abriu o do número certo.</p>
+            <p className="k-aviso-linha text-left" data-tom="urgente">O celular tem mais de um WhatsApp (por exemplo, dois WhatsApp Business)? Antes de ler, confira se abriu o do número certo.{daEquipe && <b> A equipe vê tudo o que chegar neste número: não leia com o seu WhatsApp pessoal.</b>}</p>
             <ol className="text-left text-[14px] space-y-1 list-decimal pl-5">
               <li>No celular, abra o <b>WhatsApp deste número</b>.</li>
               <li>Toque em <b>Aparelhos conectados</b> e depois em <b>Conectar um aparelho</b>.</li>
