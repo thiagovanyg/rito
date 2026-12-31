@@ -395,6 +395,9 @@ function dadosCargo(c, parcial = false) {
   return out;
 }
 
+// Enquanto o número pessoal por QR não é liberado no servidor (WA_QR_PESSOAL), a tela de cargos não fala dele. É só o
+// catálogo: o que já estava marcado num cargo continua guardado.
+const especiaisDoCatalogo = () => ESPECIAIS.filter((e) => e.id !== 'conectar_meu_whatsapp' || process.env.WA_QR_PESSOAL === '1');
 const SELECT_CARGO = `SELECT c.*, (SELECT count(*)::int FROM usuarios u WHERE u.cargo_id = c.id AND u.ativo) AS pessoas FROM cargos c`;
 
 export async function rotasCargos(req, caminho, corpo, u) {
@@ -404,7 +407,7 @@ export async function rotasCargos(req, caminho, corpo, u) {
   if (caminho === '/api/cargos' && m === 'GET') {
     const cargos = await linhas(`${SELECT_CARGO} ORDER BY c.nivel, c.nome`);
     return [200, { cargos: cargos.map((c) => ({ ...c, permissoes: normalizarPermissoes(c.permissoes) })),
-      catalogo: { modulos: MODULOS, acoes: ACOES, especiais: ESPECIAIS, alcances: ALCANCES }, modelos: MODELOS }];
+      catalogo: { modulos: MODULOS, acoes: ACOES, especiais: especiaisDoCatalogo(), alcances: ALCANCES }, modelos: MODELOS }];
   }
   // criar, mudar, apagar e dar cargo: só o responsável pelo escritório (e nunca por token de API: server.js)
   exigirDono(u);

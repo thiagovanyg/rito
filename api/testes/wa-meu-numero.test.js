@@ -154,8 +154,6 @@ test('preparação: o escritório e uma pessoa de cada tipo', async () => {
     await ok(s, 'POST', '/api/auth/entrar', { email: `${quem}@m.test`, senha: r.senha_provisoria });
     PESSOAS[quem] = s;
   }
-  const catalogo = (await ok(ANA, 'GET', '/api/cargos')).catalogo.especiais;
-  assert.ok(catalogo.some((e) => e.id === 'conectar_meu_whatsapp' && e.nome === 'Ligar o próprio WhatsApp'));
 });
 
 test('interruptor desligado: nada a oferecer, e criar ou conectar é recusado', async () => {
@@ -163,7 +161,18 @@ test('interruptor desligado: nada a oferecer, e criar ou conectar é recusado', 
   assert.deepEqual([r.liberado, r.pode, r.limite_atingido, r.numeros], [false, true, false, []]);
   await recusa(ANA, 'POST', M, { nome: 'Meu' }, 409, /não está liberado/);
   assert.equal((await sql('SELECT count(*)::int AS n FROM wa_numeros WHERE provedor = $1', ['baileys']))[0].n, 0);
+  // a tela de cargos também não fala do número pessoal, mas o que já está marcado num cargo não se perde
+  const oferta = async () => (await ok(ANA, 'GET', '/api/cargos'));
+  const marcados = (r) => r.cargos.filter((c) => c.permissoes.especiais.includes('conectar_meu_whatsapp'));
+  const desligado = await oferta();
+  assert.ok(!desligado.catalogo.especiais.some((e) => e.id === 'conectar_meu_whatsapp'));
+  assert.ok(!JSON.stringify(desligado.catalogo).includes('Ligar o próprio WhatsApp'));
+  assert.ok(marcados(desligado).length > 0);
+  const [cargo] = marcados(desligado);
+  const salvo = await ok(ANA, 'PATCH', `/api/cargos/${cargo.id}`, { permissoes: cargo.permissoes });
+  assert.ok(salvo.cargo.permissoes.especiais.includes('conectar_meu_whatsapp'), 'salvar o cargo pela tela não apaga');
   process.env.WA_QR_PESSOAL = '1';
+  assert.ok((await oferta()).catalogo.especiais.some((e) => e.id === 'conectar_meu_whatsapp' && e.nome === 'Ligar o próprio WhatsApp'));
 });
 
 test('quem pode: cria só o próprio, como pessoal por QR, ignorando o que mais vier; quem não pode, recusado', async () => {
