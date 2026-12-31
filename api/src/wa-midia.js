@@ -270,3 +270,7 @@ export function prepararMidia(buf, nome, { recebida = false } = {}) {
   if (buf.length > LIMITE) throw erro(413, `Arquivo grande demais: ${d.tipo} vai até ${LIMITE / MB} MB.`);
   return { buf, ...d, nome: nomeSeguro(nome, d.ext) };
 }
+
+// a mídia de cada mensagem nas consultas que mostram uma conversa (caixa de entrada e cartão): md = LEFT JOIN wa_midias
+export const MIDIA_DA_MENSAGEM = `CASE WHEN md.id IS NOT NULL THEN json_build_object('id', md.id, 'tipo', md.tipo, 'mime', md.mime, 'nome', md.nome, 'tamanho', md.tamanho, 'voz', md.voz,
+  'transcricao', CASE WHEN md.transcricao_situacao IS NOT NULL THEN json_build_object('situacao', md.transcricao_situacao, 'texto', md.transcricao_texto, 'aviso', md.transcricao_aviso) END) END AS midia`;

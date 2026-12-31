@@ -19,6 +19,7 @@ import { apresentarMensagem } from './atendimento.js';
 import { exigirPessoaDoNumero, numeroPessoal } from './wa-pessoal.js';
 import { criarCartaoDoContato, destinoValido, lerConfigCrm, numeroDoDestino, resumoDoDestino } from './crm.js';
 import { audiosParaTranscrever, transcreverDaConversa } from './wa-transcricao.js';
+import { MIDIA_DA_MENSAGEM } from './wa-midia.js';
 import { documentosPedidos, lerConfigAtivacao, limparListas } from './ativacao.js';
 import { apresentarConfig, contratosDoCard, gerarContrato, lerConfigZapsign, listarModelos, novoWebhookZapsign, salvarConfigZapsign, simularSituacao } from './zapsign.js';
 
@@ -205,8 +206,8 @@ export async function rotasCrm(req, caminho, corpo, u) {
     const card = await buscarCard(Number(r[1]), u);
     const conv = await conversaDoCartao(card, u);
     if (!conv) return [200, { conversa: null, mensagens: [] }];
-    const msgs = await linhas(`SELECT w.*, us.nome AS usuario_nome FROM (SELECT * FROM wa_mensagens WHERE conversa_id = $1 ORDER BY criado_em DESC, id DESC LIMIT 200) w
-      LEFT JOIN usuarios us ON us.id = w.usuario_id ORDER BY w.criado_em, w.id`, [conv.id]);
+    const msgs = await linhas(`SELECT w.*, us.nome AS usuario_nome, ${MIDIA_DA_MENSAGEM} FROM (SELECT * FROM wa_mensagens WHERE conversa_id = $1 ORDER BY criado_em DESC, id DESC LIMIT 200) w
+      LEFT JOIN usuarios us ON us.id = w.usuario_id LEFT JOIN wa_midias md ON md.id = w.midia_id ORDER BY w.criado_em, w.id`, [conv.id]);
     const numero = conv.numero_id ? await linha('SELECT id, nome, funcao, provedor FROM wa_numeros WHERE id = $1', [conv.numero_id]) : null;
     return [200, { conversa: { id: conv.id, nome: conv.nome, numero: conv.numero, numero_wa: numero, nao_lidas: conv.nao_lidas }, mensagens: msgs.map((x) => apresentarMensagem(x, u)) }];
   }

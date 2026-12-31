@@ -6,7 +6,7 @@ import { crmApi, type MensagemCard } from '../../lib/api-crm';
 import { Botao, Pilula, Blocos } from '../../ui/kit';
 import { mensagem } from './Modais';
 import { fusoDoEscritorio } from '../../lib/format';
-import { FalhaDeEnvio } from '../MidiaWhatsapp';
+import { FalhaDeEnvio, MidiaNaMensagem, ehRotuloDeMidia } from '../MidiaWhatsapp';
 
 const quando = (iso: string) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: fusoDoEscritorio() });
 const AUTOR: Record<string, string> = { contato: 'Contato', equipe: 'Equipe', sistema: 'Mensagem automática', ia: 'Assistente', modelo: 'Resumo automático' };
@@ -22,7 +22,13 @@ export function CardConversa({ cardId, podeResponder }: { cardId: number; podeRe
     try { setDados(await crmApi.conversaDoCard(cardId)); } catch (e) { setErro(mensagem(e)); }
   }, [cardId]);
   useEffect(() => { void carregar(); }, [carregar]);
-  useEffect(() => { fim.current?.scrollIntoView({ block: 'end' }); }, [dados]);
+  useEffect(() => { fim.current?.scrollIntoView({ block: 'end' }); }, [dados?.mensagens.length]);
+  // há áudio na fila de transcrição (ex.: pedido ao criar o cartão): olha de novo até o texto chegar
+  useEffect(() => {
+    if (!dados?.mensagens.some((m) => m.midia?.transcricao?.situacao === 'pendente')) return;
+    const t = window.setTimeout(() => void carregar(), 5000);
+    return () => window.clearTimeout(t);
+  }, [dados, carregar]);
 
   async function enviar(e: FormEvent) {
     e.preventDefault();
@@ -45,7 +51,8 @@ export function CardConversa({ cardId, podeResponder }: { cardId: number; podeRe
         {dados.mensagens.length === 0 && <p className="fx-dica">Sem mensagens ainda.</p>}
         {dados.mensagens.map((m: MensagemCard) => (
           <div key={m.id} style={{ alignSelf: m.direcao === 'entrada' ? 'flex-start' : 'flex-end', maxWidth: '78%', background: m.direcao === 'entrada' ? 'var(--rito-recuo)' : 'var(--rito-recuo-forte)', borderRadius: 12, padding: '6px 10px' }}>
-            <div style={{ whiteSpace: 'pre-wrap', fontSize: 13.5 }}>{m.texto}</div>
+            {m.midia && <MidiaNaMensagem midia={m.midia} clara />}
+            {!(m.midia && ehRotuloDeMidia(m.texto)) && <div style={{ whiteSpace: 'pre-wrap', fontSize: 13.5 }}>{m.texto}</div>}
             <small className="k-campo-dica">{m.direcao === 'entrada' ? 'Contato' : (m.usuario_nome || AUTOR[m.autor] || m.autor)}{m.pelo_celular ? ' · pelo celular' : ''} · {quando(m.criado_em)}{m.editada_em ? ' · editada' : ''}</small>
             {m.erro && <FalhaDeEnvio motivo={m.erro} incerto={m.envio_incerto} />}
           </div>

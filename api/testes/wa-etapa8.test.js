@@ -347,6 +347,13 @@ test('pessoal: criar o cartão transcreve só aquela conversa, e nada disso vai 
   assert.deepEqual(trilha.map((x) => x.acao).sort(), ['crm.cartao.criar', 'crm.cartao.transcrever']);
   assert.doesNotMatch(JSON.stringify(trilha), /Zuleica|977770001|falado|reservado/);
 
+  // dentro do cartão, a própria pessoa vê o áudio e o texto dele (antes só aparecia o rótulo "mensagem sem texto")
+  const noCartao = (await ok(RUI, 'GET', `/api/cards/${r.card_id}/conversa`)).mensagens.filter((m) => m.midia);
+  assert.deepEqual(noCartao.map((m) => [m.midia.tipo, m.midia.transcricao.situacao, m.midia.transcricao.texto]),
+    [['audio', 'pronta', 'falado no audio reservado'], ['audio', 'pronta', 'falado no audio reservado']]);
+  assert.equal((await RUI('GET', `/api/whatsapp/midias/${noCartao[0].midia.id}`)).status, 200);
+  for (const s of [ANA, OUTROS.advogado]) assert.equal((await s('GET', `/api/whatsapp/midias/${noCartao[0].midia.id}`)).status, 404);
+
   // o que chegar depois continua esperando o botão; pedir de novo não duplica o cartão nem transcreve
   await chegarAudio(ids.pessoal, '5592977770001', { nome: 'Zuleica Reservada' });
   const de_novo = await ok(RUI, 'POST', `/api/whatsapp/inbox/${ctx.conv}/card`, { transcrever_audios: true }, 200);
@@ -409,6 +416,16 @@ test('na Organização o pedido de transcrever é ignorado, e a sugestão é o d
   const r = await ok(OUTROS.estagiario, 'POST', `/api/whatsapp/inbox/${id}/card`, { transcrever_audios: true }, 201);
   assert.equal(r.audios, null);
   assert.equal((await um('SELECT fase_id FROM cards WHERE id = $1', [r.card_id])).fase_id, ctx.trabalhista.fases[0]);
+});
+
+test('no cartão de um número do escritório, o áudio aparece com a transcrição', async () => {
+  const fone = '5592988880007';
+  await chegarAudio(ids.org, fone);
+  await transcricao.aguardarTranscricoes();
+  const [card] = (await ok(ANA, 'GET', `/api/whatsapp/inbox/${(await conversa(ids.org, fone)).id}/card`)).cards;
+  const [m] = (await ok(ANA, 'GET', `/api/cards/${card.id}/conversa`)).mensagens;
+  assert.deepEqual([m.midia?.tipo, m.midia?.transcricao?.situacao, m.midia?.transcricao?.texto], ['audio', 'pronta', 'falado no audio reservado']);
+  assert.equal((await BIA('GET', `/api/cards/${card.id}/conversa`)).status, 404, 'outro escritório');
 });
 
 test('responsável: quem pode trocar o responsável de um cartão escolhe outra pessoa; os demais ficam com o próprio nome', async () => {

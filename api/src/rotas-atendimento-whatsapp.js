@@ -11,7 +11,7 @@ import { ehJuridico, exigirDono, exigirAdvogado } from './auth.js';
 import * as wa from './whatsapp.js';
 import { receber, garantirSetoresPadrao, chaveTelefone, respostaMidiaDaEquipe, apresentarMensagem, ultimaMensagemVisivel, avisoDeFalha, falhaDaUltima, edicaoPossivel, editarDaEquipe } from './atendimento.js';
 import { garantirPrincipal } from './wa-principal.js';
-import { prepararMidia, caminhoArquivo } from './wa-midia.js';
+import { prepararMidia, caminhoArquivo, MIDIA_DA_MENSAGEM } from './wa-midia.js';
 import { registrarAuditoria } from './auditoria.js';
 import { numeroPessoal } from './wa-pessoal.js';
 import { excluiDoEscritorio } from './rotas-lixeira.js';
@@ -274,8 +274,7 @@ export async function rotasAtendimentoWhatsapp(req, caminho, corpo, u, params) {
     c.foto_versao = fotosLigadas() ? (await linha('SELECT versao FROM wa_fotos WHERE conversa_id = $1 AND foto IS NOT NULL', [id]))?.versao ?? null : null;
     const msgs = await linhas(
       `SELECT w.*, us.nome AS usuario_nome,
-         CASE WHEN md.id IS NOT NULL THEN json_build_object('id', md.id, 'tipo', md.tipo, 'mime', md.mime, 'nome', md.nome, 'tamanho', md.tamanho, 'voz', md.voz,
-           'transcricao', CASE WHEN md.transcricao_situacao IS NOT NULL THEN json_build_object('situacao', md.transcricao_situacao, 'texto', md.transcricao_texto, 'aviso', md.transcricao_aviso) END) END AS midia,
+         ${MIDIA_DA_MENSAGEM},
          CASE WHEN w.editada_em IS NOT NULL THEN (SELECT json_agg(json_build_object('texto', e.texto_anterior, 'trocado_em', e.criado_em, 'por', ue.nome) ORDER BY e.id)
            FROM wa_mensagens_edicoes e LEFT JOIN usuarios ue ON ue.id = e.editado_por WHERE e.mensagem_id = w.id) END AS edicoes
        FROM (SELECT * FROM wa_mensagens WHERE conversa_id = $1 ORDER BY criado_em DESC, id DESC LIMIT 200) w

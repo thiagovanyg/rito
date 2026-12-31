@@ -1,5 +1,6 @@
 // CRM, ZapSign e conversa dentro do cartão (E10). Rotas em api/src/rotas-crm.js.
 import { api } from './api';
+import type { WaMidia } from './api-atendimento';
 
 export interface ConfigCrm { ativo: boolean; fluxo_id: number | null; fase_id: number | null; rodizio_ids: number[]; campo_telefone: string; campo_origem: string | null }
 export interface ConfigZapsign {
@@ -12,7 +13,7 @@ export interface ConfigZapsign {
   pronto: boolean;
 }
 export interface ContratoCard { id: number; situacao: 'enviado' | 'assinado' | 'recusado' | 'expirado'; simulado: boolean; documento_id: number | null; criado_em: string; atualizado_em: string }
-export interface MensagemCard { id: number; direcao: 'entrada' | 'saida'; autor: string; texto: string; criado_em: string; usuario_nome?: string | null; pelo_celular?: boolean; editada_em?: string | null; erro?: string | null; envio_incerto?: boolean }
+export interface MensagemCard { id: number; direcao: 'entrada' | 'saida'; autor: string; texto: string; criado_em: string; usuario_nome?: string | null; pelo_celular?: boolean; editada_em?: string | null; erro?: string | null; envio_incerto?: boolean; midia?: WaMidia | null }
 export interface CardDaConversa { id: number; titulo: string; fluxo_id: number; fluxo_nome: string; fase_nome: string }
 /** O que o "Criar cartão" precisa saber sobre a conversa. audios: só no número pessoal. */
 export interface DadosCartaoConversa {
