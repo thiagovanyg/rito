@@ -213,6 +213,33 @@ export async function repetirTranscricao(contaId, midiaId, fetchFn = fetch) {
   return { ok: true };
 }
 
+// ---------- os áudios de uma conversa, a pedido (no "Criar cartão" do número pessoal) ----------
+export const AUDIOS_POR_VEZ = 30;
+// recebidos, sem transcrição e sem estar na fila; os mais novos primeiro
+const semTranscricao = (conversaId) => linhas(`SELECT md.id FROM wa_mensagens w JOIN wa_midias md ON md.id = w.midia_id
+  WHERE w.conversa_id = $1 AND w.direcao = 'entrada' AND md.tipo = 'audio' AND md.transcricao_situacao IN ('indisponivel', 'falhou')
+  ORDER BY w.criado_em DESC, w.id DESC`, [conversaId]);
+
+/** O que a tela mostra antes de pedir. Quem confere se a conversa é da pessoa é a rota. */
+export async function audiosParaTranscrever(conversaId) {
+  const quantos = (await semTranscricao(conversaId)).length;
+  const s = await situacaoDaTranscricao();
+  return { quantos, por_vez: AUDIOS_POR_VEZ, pronta: s.pronta, motivo: s.motivo };
+}
+
+/** Põe na fila os áudios da conversa (até o teto). { pedidos, fora, motivo }. Quem confere de quem é a conversa é a rota. */
+export async function transcreverDaConversa(contaId, conversaId, fetchFn = fetch) {
+  const todos = await semTranscricao(conversaId);
+  if (!todos.length) return { pedidos: 0, fora: 0, motivo: null };
+  const s = await situacaoDaTranscricao();
+  if (!s.pronta) return { pedidos: 0, fora: todos.length, motivo: s.motivo };
+  let pedidos = 0;
+  for (const { id } of todos.slice(0, AUDIOS_POR_VEZ)) {
+    try { await repetirTranscricao(contaId, id, fetchFn); pedidos++; } catch (e) { if (!e.status) throw e; } // já pedido por outro clique
+  }
+  return { pedidos, fora: Math.max(0, todos.length - AUDIOS_POR_VEZ), motivo: null };
+}
+
 /**
  * Ao subir a API: retoma os áudios que ficaram "pendente" (o serviço reiniciou no meio). Quem já gastou as 3 tentativas vira "falhou".
  * O áudio do número pessoal nunca é retomado sozinho: volta a esperar o pedido da pessoa.

@@ -1,5 +1,5 @@
 // Rotas do CRM, do ZapSign e da conversa dentro do cartão (E10 do plano).
-//   /api/crm/config                       quadro e fase do lead novo, rodízio (só o responsável muda)
+//   /api/crm/config                       destino geral do lead novo, rodízio (só o responsável muda) e números com destino próprio
 //   /api/zapsign                          configuração do ZapSign (a chave nunca volta) · /modelos · /trocar-endereco
 //   /api/cards/:id/contrato               contratos do cartão · gerar · simular (modo simulado)
 //   /api/cards/:id/conversa               conversa do WhatsApp ligada ao cartão · /mensagens (a equipe responde)
@@ -9,15 +9,16 @@
 // O endereço público do ZapSign (/api/zapsign/webhook/<token>) fica em server.js.
 import { linha, linhas, query, transacao } from './db.js';
 import { booleano, falha, inteiro, texto } from './http.js';
-import { ehAdvogado, exigirDono } from './auth.js';
+import { ehAdvogado, exigirDono, exigirMembro } from './auth.js';
 import { registrarAuditoria } from './auditoria.js';
 import { comCargo, conversaNoAlcance, pode } from './cargos.js';
 import { podeVerFluxo } from './fluxos.js';
 import { buscarCard, buscarFluxo, catalogo, fasesDe } from './rotas-fluxos.js';
 import { origemPublica } from './rotas-conexoes.js';
 import { apresentarMensagem } from './atendimento.js';
-import { numeroPessoal } from './wa-pessoal.js';
-import { criarCartaoDoContato, lerConfigCrm } from './crm.js';
+import { exigirPessoaDoNumero, numeroPessoal } from './wa-pessoal.js';
+import { criarCartaoDoContato, destinoValido, lerConfigCrm, numeroDoDestino, resumoDoDestino } from './crm.js';
+import { audiosParaTranscrever, transcreverDaConversa } from './wa-transcricao.js';
 import { documentosPedidos, lerConfigAtivacao, limparListas } from './ativacao.js';
 import { apresentarConfig, contratosDoCard, gerarContrato, lerConfigZapsign, listarModelos, novoWebhookZapsign, salvarConfigZapsign, simularSituacao } from './zapsign.js';
 
@@ -39,12 +40,39 @@ async function conversaDoCartao(card, u) {
   return conv;
 }
 
+// "Criar cartão": o destino do número da conversa; sem ele, o geral (fase sumida: a primeira). Só quadro que a pessoa vê.
+// null = a tela usa o primeiro quadro que a pessoa vê. Quem não é advogado cria só na primeira fase.
+async function sugestaoDoCartao(u, conv, cfg) {
+  const num = await numeroDoDestino(conv.numero_id);
+  for (const [fluxoId, faseId] of [[num?.destino_fluxo_id, num?.destino_fase_id], [cfg.fluxo_id, cfg.fase_id], [cfg.fluxo_id, null]]) {
+    const d = await destinoValido(fluxoId, faseId);
+    if (d && podeVerFluxo(u, d.fluxo.config)) return { fluxo_id: d.fluxo.id, fase_id: ehAdvogado(u) ? d.fase.id : d.fases[0].id };
+  }
+  return null;
+}
+// escolher outra pessoa como responsável é a mesma permissão de trocar o responsável de um cartão (editar nos quadros)
+const podeEscolherResponsavel = (u) => !comCargo(u) || pode(u.cargo.permissoes, 'fluxos', 'editar');
+
+// números que não seguem o destino geral, para a tela do CRM dizer quais são (só o dono; o pessoal nunca cria sozinho)
+async function numerosComDestino(u) {
+  if (u.papel !== 'dono') return [];
+  const cfg = await lerConfigCrm();
+  const lista = await linhas(`SELECT id, nome, funcao, destino_fluxo_id, destino_fase_id, destino_auto FROM wa_numeros
+    WHERE ativo AND funcao <> 'pessoal' AND (destino_fluxo_id IS NOT NULL OR destino_auto IS NOT NULL) ORDER BY principal DESC, id`);
+  const saida = [];
+  for (const n of lista) {
+    const d = await resumoDoDestino(n, u, cfg);
+    saida.push({ id: n.id, nome: n.nome, cria: d.cria, onde: d.onde, aviso: d.aviso });
+  }
+  return saida;
+}
+
 export async function rotasCrm(req, caminho, corpo, u) {
   const m = req.method;
   let r;
 
   // ---------- CRM ----------
-  if (caminho === '/api/crm/config' && m === 'GET') return [200, { config: apresentarCrm(await lerConfigCrm()) }];
+  if (caminho === '/api/crm/config' && m === 'GET') return [200, { config: apresentarCrm(await lerConfigCrm()), numeros: await numerosComDestino(u) }];
   if (caminho === '/api/crm/config' && m === 'PUT') {
     exigirDono(u);
     const atual = await lerConfigCrm();
@@ -204,23 +232,48 @@ export async function rotasCrm(req, caminho, corpo, u) {
     const cards = await linhas(`SELECT c.id, c.titulo, c.fluxo_id, f.nome AS fluxo_nome, fa.nome AS fase_nome, f.config AS fluxo_config
       FROM cards c JOIN fluxos f ON f.id = c.fluxo_id JOIN fluxo_fases fa ON fa.id = c.fase_id
       WHERE NOT c.arquivado AND (c.conversa_id = $1 OR ($2::int IS NOT NULL AND c.lead_id = $2)) ORDER BY c.id DESC LIMIT 5`, [conv.id, conv.lead_id]);
-    return [200, { cards: cards.filter((c) => podeVerFluxo(u, c.fluxo_config)).map(({ fluxo_config: _c, ...c }) => c), pessoal: !!(await numeroPessoal(conv.numero_id)) }];
+    const pessoal = await numeroPessoal(conv.numero_id);
+    if (pessoal) await exigirPessoaDoNumero(conv, u.id);
+    return [200, { cards: cards.filter((c) => podeVerFluxo(u, c.fluxo_config)).map(({ fluxo_config: _c, ...c }) => c), pessoal: !!pessoal,
+      sugestao: await sugestaoDoCartao(u, conv, await lerConfigCrm()), pode_responsavel: podeEscolherResponsavel(u), so_primeira_fase: !ehAdvogado(u),
+      audios: pessoal ? await audiosParaTranscrever(conv.id) : null }];
   }
   if ((r = caminho.match(/^\/api\/whatsapp\/inbox\/(\d+)\/card$/)) && m === 'POST') {
     const conv = await linha('SELECT * FROM wa_conversas WHERE id = $1', [Number(r[1])]);
     if (!conv) falha(404, 'Conversa não encontrada.');
+    const pessoal = await numeroPessoal(conv.numero_id);
+    if (pessoal) await exigirPessoaDoNumero(conv, u.id);
     const cfg = await lerConfigCrm();
-    const fluxoId = corpo.fluxo_id ? inteiro(corpo.fluxo_id, { campo: 'o quadro' }) : cfg.fluxo_id;
+    const sugestao = await sugestaoDoCartao(u, conv, cfg);
+    const fluxoId = corpo.fluxo_id ? inteiro(corpo.fluxo_id, { campo: 'o quadro' }) : sugestao?.fluxo_id;
     if (!fluxoId) falha(400, 'Escolha o quadro do cartão.');
     const fluxo = await buscarFluxo(fluxoId, u);
     if (comCargo(u) && !pode(u.cargo.permissoes, 'fluxos', 'criar')) falha(403, 'Seu cargo não permite criar cartões.');
-    const faseId = corpo.fase_id ? inteiro(corpo.fase_id, { campo: 'a fase' }) : (fluxoId === cfg.fluxo_id ? cfg.fase_id : null);
     const fases = (await fasesDe(fluxo.id)).filter((f) => f.ativo);
+    let faseId = corpo.fase_id ? inteiro(corpo.fase_id, { campo: 'a fase' }) : null;
     // mesma regra de criar cartão: quem não é advogado cria só na primeira fase
     if (faseId && faseId !== fases[0]?.id && !ehAdvogado(u)) falha(403, 'Seu acesso cria cartões só na primeira fase.');
-    const feito = await criarCartaoDoContato({ fluxoId, faseId, conversa: conv, leadId: conv.lead_id, origem: 'whatsapp', usuario: u });
+    // sem fase no pedido: a sugerida para este quadro (para quem não é advogado, fica a primeira)
+    if (!faseId && ehAdvogado(u) && fluxoId === sugestao?.fluxo_id) faseId = sugestao.fase_id;
+    let responsavelId = u.id;
+    if (corpo.responsavel_id && Number(corpo.responsavel_id) !== u.id) {
+      if (!podeEscolherResponsavel(u)) falha(403, 'Seu cargo não permite escolher outra pessoa como responsável.');
+      responsavelId = await exigirMembro(inteiro(corpo.responsavel_id, { campo: 'responsável' }), u.conta_id);
+    }
+    const feito = await criarCartaoDoContato({ fluxoId, faseId, conversa: conv, leadId: conv.lead_id, origem: 'whatsapp', usuario: u, responsavelId });
     await registrarAuditoria({ usuario: u, acao: 'crm.cartao.criar', entidade: 'card', entidadeId: feito.id, depois: { conversa_id: conv.id, criado: feito.criado }, req });
-    return [feito.criado ? 201 : 200, { card_id: feito.id, criado: feito.criado }];
+    // áudios do número pessoal: só a pedido da própria pessoa, e uma falha aqui não desfaz o cartão
+    let audios = null;
+    if (pessoal && feito.criado && corpo.transcrever_audios === true) {
+      try {
+        audios = await transcreverDaConversa(u.conta_id, conv.id);
+        if (audios.pedidos) await registrarAuditoria({ usuario: u, acao: 'crm.cartao.transcrever', entidade: 'wa_conversa', entidadeId: conv.id, depois: { audios: audios.pedidos }, req });
+      } catch (e) {
+        console.error('[crm] transcrição ao criar o cartão:', e.message);
+        audios = { pedidos: 0, fora: 0, motivo: 'Não consegui pedir a transcrição agora. Use o botão "Tentar transcrever" em cada áudio.' };
+      }
+    }
+    return [feito.criado ? 201 : 200, { card_id: feito.id, criado: feito.criado, audios }];
   }
   return null;
 }

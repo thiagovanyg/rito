@@ -24,6 +24,7 @@ import { hashDoToken } from './webhook-whatsapp.js';
 import { numeroDoJid, status as statusPrincipal, qrPessoalLigado, enviarPeloQrDoNumero, conectarNumero, situacaoDoNumero, resumoDoNumero, sairDoNumero, telefoneEmUso, recusaDeTelefone, jaTeveConversa, AVISO_EXTRA } from './whatsapp.js';
 import { registrarAuditoria } from './auditoria.js';
 import { numeroPessoal } from './wa-pessoal.js';
+import { lerConfigCrm, resumoDoDestino, salvarDestino } from './crm.js';
 
 // QR Code nos números pessoais e nos extras da Organização, e só com WA_QR_PESSOAL=1 no servidor. Quem já é por QR continua
 // editável com ele desligado.
@@ -91,7 +92,7 @@ function apresentar(n, req, podeCadastrar, u) {
   return {
     id: n.id, principal: n.principal, nome: n.nome, cor: n.cor, telefone: n.telefone, provedor: n.provedor, provedor_nome: def?.label || n.provedor,
     funcao: n.funcao || 'geral', limite_hora: n.limite_hora ?? null, limite_hora_efetivo: n.limite_hora ?? limiteHoraPadrao(n.funcao),
-    max_textos_iguais: n.max_textos_iguais ?? null, envia_automacao: !!n.envia_automacao,
+    max_textos_iguais: n.max_textos_iguais ?? null, envia_automacao: !!n.envia_automacao, ...(n.destino ? { destino: n.destino } : {}),
     ativo: n.ativo, conectado: qr ? qr.conectado : n.conectado, setores: n.setores || [], conversas_abertas: n.conversas_abertas, ...pessoa,
     ...(qr ? { situacao: qr.situacao, motivo: qr.conectado ? null : qr.erro || n.ultimo_erro || null, conectado_em: n.conectado_em } : {}),
     ...(podeCadastrar ? {
@@ -113,7 +114,14 @@ export async function comConexaoPrincipal(contaId, numeros) {
   const provedor_real = st.provedor === 'qr' ? 'baileys' : st.provedor;
   return numeros.map((n) => (n.principal ? { ...n, provedor_real, telefone: st.numero ?? null, conectado: st.conectado } : n));
 }
-const verNumero = async (u, id, req, podeCadastrar = true) => apresentar((await comConexaoPrincipal(u.conta_id, [await linha(`${SELECT_NUMERO} WHERE n.id = $1`, [id])]))[0], req, podeCadastrar, u);
+// onde entram os contatos novos de cada número (src/crm.js); o do pessoal de outra pessoa não vai
+async function comDestino(numeros, u) {
+  const cfg = await lerConfigCrm();
+  const saida = [];
+  for (const n of numeros) saida.push(deOutraPessoa(n, u) ? n : { ...n, destino: await resumoDoDestino(n, u, cfg) });
+  return saida;
+}
+const verNumero = async (u, id, req, podeCadastrar = true) => apresentar((await comDestino(await comConexaoPrincipal(u.conta_id, [await linha(`${SELECT_NUMERO} WHERE n.id = $1`, [id])]), u))[0], req, podeCadastrar, u);
 
 // quem cadastra número: o responsável; com cargo, quem tem "Cadastrar números de WhatsApp" (src/cargos.js já conferiu)
 function exigirCadastrar(u) {
@@ -259,7 +267,7 @@ async function rotasMeuNumero(req, caminho, corpo, u) {
     const liberado = qrPessoalLigado();
     const numeros = await linhas(`${SELECT_NUMERO} WHERE n.funcao = 'pessoal' AND n.usuario_id = $1 ORDER BY n.criado_em, n.id`, [u.id]);
     return [200, { liberado, pode: podeLigarMeuWhatsapp(u), limite_atingido: liberado && await pessoaisEmUso() >= await limitePessoais(),
-      numeros: numeros.map((n) => apresentar(n, req, false, u)) }];
+      numeros: (await comDestino(numeros, u)).map((n) => apresentar(n, req, false, u)) }];
   }
   if (caminho === '/api/whatsapp/meu-numero' && m === 'POST') {
     exigirPoderLigar(u);
@@ -291,6 +299,14 @@ async function rotasMeuNumero(req, caminho, corpo, u) {
         .catch((e) => { if (e.code === '23505') falha(409, 'Já existe um número com esse nome.'); throw e; });
     });
     await registrarAuditoria({ usuario: u, acao: 'whatsapp.numero.editar', entidade: 'wa_numero', entidadeId: id, req });
+    return [200, { numero: await verNumero(u, id, req, false) }];
+  }
+  // o destino do próprio número: só sugere o quadro no "Criar cartão". Vale para a pessoa dele, com qualquer cargo
+  if ((r = caminho.match(/^\/api\/whatsapp\/meu-numero\/(\d+)\/destino$/)) && m === 'PUT') {
+    const id = Number(r[1]);
+    const n = await linha("SELECT * FROM wa_numeros WHERE id = $1 AND funcao = 'pessoal'", [id]);
+    if (!n || n.usuario_id == null || n.usuario_id !== u.id) falha(404, 'Número não encontrado.');
+    await salvarDestino(u, n, corpo, req);
     return [200, { numero: await verNumero(u, id, req, false) }];
   }
   if ((r = caminho.match(/^\/api\/whatsapp\/meu-numero\/(\d+)\/conectar$/)) && m === 'POST') {
@@ -360,7 +376,7 @@ export async function rotasNumeros(req, caminho, corpo, u) {
     // o pessoal de outra pessoa só aparece para quem cadastra números
     if (!pode) numeros = numeros.filter((n) => !deOutraPessoa(n, u));
     const qr = qrPessoalLigado() && pode ? { limite_pessoais_qr: await limitePessoais(), pessoais_qr_em_uso: await pessoaisEmUso() } : {};
-    return [200, { numeros: numeros.map((n) => apresentar(n, req, pode, u)), provedores: lista, pode_cadastrar: pode, ...qr }];
+    return [200, { numeros: (await comDestino(numeros, u)).map((n) => apresentar(n, req, pode, u)), provedores: lista, pode_cadastrar: pode, ...qr }];
   }
 
   if (caminho === '/api/whatsapp/numeros/limite' && m === 'PUT') {
@@ -431,7 +447,10 @@ export async function rotasNumeros(req, caminho, corpo, u) {
       }
       await query(`UPDATE wa_numeros SET nome = $2, cor = $3, telefone = $4, ativo = $5, provedor = $6, config = $7,
         funcao = $8, limite_hora = $9, max_textos_iguais = $10,
-        envia_automacao = CASE WHEN $8 = 'pessoal' OR $6 = 'baileys' THEN false ELSE envia_automacao END, usuario_id = CASE WHEN $8 = 'pessoal' AND funcao <> 'pessoal' THEN $11::int ELSE usuario_id END,
+        envia_automacao = CASE WHEN $8 = 'pessoal' OR $6 = 'baileys' THEN false ELSE envia_automacao END,
+        destino_fluxo_id = CASE WHEN $8 = 'pessoal' AND funcao <> 'pessoal' THEN NULL ELSE destino_fluxo_id END,
+        destino_fase_id = CASE WHEN $8 = 'pessoal' AND funcao <> 'pessoal' THEN NULL ELSE destino_fase_id END,
+        destino_auto = CASE WHEN $8 = 'pessoal' AND funcao <> 'pessoal' THEN NULL ELSE destino_auto END, usuario_id = CASE WHEN $8 = 'pessoal' AND funcao <> 'pessoal' THEN $11::int ELSE usuario_id END,
         conectado = CASE WHEN $6 <> provedor OR NOT $5 THEN false ELSE conectado END, situacao = CASE WHEN $6 = 'baileys' THEN situacao END,
         ultimo_erro = CASE WHEN $6 = 'baileys' THEN ultimo_erro END WHERE id = $1`,
       [id, nome, cor, telefone, ativo, prov, JSON.stringify(config), fn.funcao, fn.limite, fn.iguais, u.id])
@@ -443,6 +462,17 @@ export async function rotasNumeros(req, caminho, corpo, u) {
     // desativou ou trocou de provedor: só depois de gravado, para a conexão não voltar sozinha
     const saida = atual.provedor === 'baileys' && !ficaQr ? await desconectarQr(u, id, req) : {};
     return [200, { numero: await verNumero(u, id, req), ...saida }];
+  }
+
+  // destino dos contatos novos da Organização e dos extras: muda o que o CRM faz sozinho, então é só do dono (a regra do CRM)
+  if ((r = caminho.match(/^\/api\/whatsapp\/numeros\/(\d+)\/destino$/)) && m === 'PUT') {
+    exigirDono(u);
+    const id = Number(r[1]);
+    const atual = await linha('SELECT * FROM wa_numeros WHERE id = $1', [id]);
+    if (!atual || deOutraPessoa(atual, u)) falha(404, 'Número não encontrado.');
+    if (atual.funcao === 'pessoal') falha(409, 'O destino do número pessoal é escolhido pela própria pessoa, em "Meu WhatsApp".');
+    await salvarDestino(u, atual, corpo, req);
+    return [200, { numero: await verNumero(u, id, req) }];
   }
 
   if ((r = caminho.match(/^\/api\/whatsapp\/numeros\/(\d+)$/)) && m === 'DELETE') {
