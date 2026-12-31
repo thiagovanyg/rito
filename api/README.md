@@ -1120,6 +1120,14 @@ estão no ar.
   triggers de imutabilidade (`auditoria` e `documentos_arquivos`), sequências e SHA-256 — o ciclo completo leva cerca de
   **2 segundos** em base pequena (em produção escala com o tamanho do banco e dos documentos).
 
+## Voltar atrás da etapa 9 (migração 843)
+
+Volte o código para a versão anterior (`c45fcbf`) e, **com o Rito parado e o backup feito**, rode `scripts/voltar-843.sql`.
+**Apaga todos os relatos** (rascunhos e aprovados), os apontamentos da equipe e o registro de gastos com a IA; se eles importam, copie
+antes. Ficam os cartões, as conversas e os documentos que já tinham ido para "Arquivos". Os agentes que montam relato são desligados e
+arquivados. Rode mesmo que pareça desnecessário: a versão anterior não conhece os relatos e não os apagaria num pedido de exclusão de
+dados (LGPD). Antes de voltar as etapas anteriores, rode este roteiro primeiro.
+
 ## Voltar atrás da etapa 8 (migração 842)
 
 Volte o código para a versão anterior (`e2fd32f`); ela funciona sem mexer no banco, ignorando as três colunas novas. Para tirar

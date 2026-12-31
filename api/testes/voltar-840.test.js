@@ -81,9 +81,10 @@ test('etapa 6 num PostgreSQL de verdade', { skip: !temFerramentas && 'ferramenta
     assert.fail(`linha ${i}: "${x[i]}" em vez de "${y[i]}"`);
   };
   const roteiro = (banco, n) => psql(banco, ['-f', path.join(API, `scripts/voltar-${n}.sql`)]);
-  // as mais novas primeiro: a 842 (etapa 8) e a 841 (extras por QR), quando aplicadas
+  // as mais novas primeiro: a 843 (etapa 9), a 842 (etapa 8) e a 841 (extras por QR), quando aplicadas
   const aplicada = (banco, versao) => sql(banco, `SELECT 1 FROM schema_migracoes WHERE versao = '${versao}.sql'`) === '1';
   const voltar = (banco) => {
+    if (aplicada(banco, '843_wa_relato')) roteiro(banco, 843);
     if (aplicada(banco, '842_wa_destino_numero')) roteiro(banco, 842);
     if (aplicada(banco, '841_wa_qr_extras')) roteiro(banco, 841);
     return roteiro(banco, 840);
