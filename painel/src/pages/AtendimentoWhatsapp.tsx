@@ -992,7 +992,7 @@ export function PaginaAtendimentoWhatsapp({
                           <span className="rounded-[var(--rito-canto-etiqueta)] bg-recuo text-apoio px-2 py-0.5 text-[13px]">
                             Humano
                           </span>
-                        ) : iaLigadaGlobal ? (
+                        ) : iaLigadaGlobal && c.cliente_id ? (
                           <span className="inline-flex items-center gap-0.5 rounded-[var(--rito-canto-etiqueta)] bg-azul/10 text-azul px-2 py-0.5 text-[13px]">
                             <Bot className="w-2.5 h-2.5" /> IA
                           </span>

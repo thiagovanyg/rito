@@ -164,7 +164,7 @@ const MODOS: Array<{ id: ModoAviso; rotulo: string; ajuda: string }> = [
 ];
 
 /** histórico dos avisos de novidade; os que esperam revisão abrem a lista sozinhos */
-function HistoricoAvisos({ versao }: { versao: number }) {
+function HistoricoAvisos({ versao, desligados }: { versao: number; desligados: boolean }) {
   const [avisos, setAvisos] = useState<AvisoCliente[] | null>(null);
   const [editando, setEditando] = useState<Record<number, string>>({});
   const [ocupado, setOcupado] = useState<number | null>(null);
@@ -214,7 +214,7 @@ function HistoricoAvisos({ versao }: { versao: number }) {
                     <b className="text-tinta">{a.cliente_nome || 'Cliente'}</b>
                     <span className="text-apoio">processo {a.numero_cnj}</span>
                   </div>
-                  {a.situacao === 'revisao' ? (
+                  {a.situacao === 'revisao' && !desligados ? (
                     <textarea rows={6} aria-label={`Texto do aviso para ${a.cliente_nome || 'cliente'}`} className="k-textarea text-[13px]!"
                       value={editando[a.id] ?? a.texto} onChange={(e) => setEditando((x) => ({ ...x, [a.id]: e.target.value }))} />
                   ) : (
@@ -226,9 +226,11 @@ function HistoricoAvisos({ versao }: { versao: number }) {
                       <button type="button" className="k-botao k-botao-mini" disabled={ocupado === a.id} onClick={() => void decidir(a, 'descartar')}>
                         <Trash2 className="h-3.5 w-3.5" /> Descartar
                       </button>
-                      <button type="button" className="k-botao k-botao-escuro k-botao-mini" disabled={ocupado === a.id} onClick={() => void decidir(a, 'aprovar')}>
-                        {ocupado === a.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />} Aprovar e enviar
-                      </button>
+                      {desligados ? <p className="order-first w-full text-[13px] text-apoio">Com os avisos desligados, este não pode ser enviado.</p> : (
+                        <button type="button" className="k-botao k-botao-escuro k-botao-mini" disabled={ocupado === a.id} onClick={() => void decidir(a, 'aprovar')}>
+                          {ocupado === a.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />} Aprovar e enviar
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>
@@ -298,6 +300,10 @@ export function PaginaMensagensAutomaticas({ sessao }: { sessao: SessaoRito }) {
         <b className="text-tinta">nada sai sozinho</b>. Pedido de SAIR e resposta a lembrete (1 ou 2) funcionam sempre.
         {!dono && ' Só o responsável pelo escritório liga, desliga ou edita.'}
       </p>
+      <p className="text-[13px] text-apoio">
+        Não aparecem aqui: as mensagens das automações que você criar (menu <b className="text-tinta">Quadros e automações</b>) e o aviso a quem
+        preenche um formulário de anúncio (<b className="text-tinta">Integrações › Instagram</b>).
+      </p>
       {erro && <p role="alert" className="rounded-[var(--rito-canto)] border border-vermelho/30 bg-vermelho/10 px-3 py-2 text-[13px] text-vermelho">{erro}</p>}
 
       {falha ? <FalhaAoCarregar oQue="as mensagens automáticas" motivo={falha} onTentar={() => void carregar()} /> : !dados ? <Blocos linhas={5} /> : (
@@ -357,7 +363,9 @@ export function PaginaMensagensAutomaticas({ sessao }: { sessao: SessaoRito }) {
 
             <section className={cartao} aria-labelledby="ma-lembretes">
               <h2 id="ma-lembretes" className="text-base font-semibold text-tinta">Lembretes de compromisso</h2>
-              <p className="text-[13px] text-apoio">Só para o cliente que autorizou mensagens</p>
+              <p className="text-[13px] text-apoio">
+                Só para o cliente que autorizou mensagens. Desligados, o botão “Enviar lembrete agora” da Agenda continua enviando.
+              </p>
               <Lembrete nome="Confirmação de atendimento" rotuloHoras="Sai" valor={dados.config.confirmar_atendimento} podeMudar={dono}
                 ocupado={ocupado === 'confirmacao'} estado={salvo('confirmacao')}
                 onSalvar={(v) => void mudarConfig('confirmacao', v.ativo !== false, { confirmar_atendimento: v })} />
@@ -390,7 +398,7 @@ export function PaginaMensagensAutomaticas({ sessao }: { sessao: SessaoRito }) {
                 ))}
               </div>
               <p className="mt-2 text-[13px] text-apoio">{MODOS.find((m) => m.id === modo)?.ajuda}</p>
-              <HistoricoAvisos versao={versaoAvisos} />
+              <HistoricoAvisos versao={versaoAvisos} desligados={modo === 'desligado'} />
             </section>
           </div>
         </div>

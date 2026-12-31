@@ -291,7 +291,9 @@ linha do tempo, prazos, o que pede atenção) com o que cada ato significa e a l
     conversa vai para a fila da equipe; SAIR e resposta a lembrete continuam valendo.
   - Assistente de contatos novos: `PUT /api/whatsapp/assistente` (`whatsapp.assistente`); não depende do botão acima.
   - Saudação, lembretes e avisos: `PATCH /api/whatsapp/config` (`whatsapp.config`). Lembrete desligado também cancela o
-    que estava na fila.
+    que estava na fila; o pedido à mão (`POST /api/compromissos/:id/lembrete`) sai mesmo assim. Com os avisos
+    desligados, aprovar um que esperava revisão responde 409.
+  - Fora desse conjunto: automações dos quadros e o aviso ao lead de formulário da Meta, que têm ajuste próprio.
   - Textos em `modelos`: `saudacao_lead` (até 500), `cliente_menu` (precisa de `{opcoes}`), `cliente_recebida`,
     `cliente_atendente`, `cliente_sem_consulta`, `cliente_sem_compromisso` (até 1000). Marcadores `{nome}` e
     `{escritorio}`; `null` volta ao texto padrão.

@@ -288,6 +288,10 @@ export async function rotasCerebro(req, caminho, corpo, u, params) {
         antes: { situacao: 'revisao' }, depois: { situacao: 'cancelada', processo_id: item.processo_id, cliente_id: item.cliente_id }, req });
       return [200, { ok: true, situacao: 'cancelada' }];
     }
+    const { lerConfig } = await import('./secretaria.js'); // import tardio: a secretaria já importa este módulo
+    if ((await lerConfig()).atualizar_cliente?.modo === 'desligado') {
+      return [409, { erro: 'Os avisos ao cliente estão desligados (WhatsApp › Mensagens automáticas). Ligue antes de aprovar, ou descarte este aviso.' }];
+    }
     const novoTexto = corpo?.texto !== undefined ? validarTexto(corpo.texto, { campo: 'o texto', max: 4000, obrigatorio: true }) : null;
     await query(`UPDATE wa_fila SET situacao = 'pendente', revisado_por = $2, texto = COALESCE($3, texto) WHERE id = $1`, [item.id, u.id, novoTexto]);
     // o texto não entra na auditoria (é dado do processo); fica o hash do antes e do depois para provar o que foi aprovado

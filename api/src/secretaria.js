@@ -262,8 +262,10 @@ export async function enviarProxima(contaId, { agora = new Date(), ignorarJanela
     if (item.compromisso_id) {
       // destinatário e texto conferidos AGORA (o compromisso pode ter mudado de cliente, local ou telefone)
       const c = await linha(`${SELECT_COMP} WHERE c.id = $1`, [item.compromisso_id]);
-      // desligado depois de entrar na fila: não sai (volta a entrar sozinho se religarem a tempo)
-      if ((item.tipo === 'confirmacao' && !cfg.confirmar_atendimento.ativo) || (item.tipo === 'instrucoes' && !cfg.instrucoes_audiencia.ativo)) return cancelar('Este lembrete foi desligado pelo escritório.');
+      // desligado depois de entrar na fila: não sai (volta a entrar sozinho se religarem a tempo). Com revisado_por é o
+      // "Enviar lembrete agora": clique de uma pessoa, não é automático e sai de qualquer jeito
+      const desligado = (item.tipo === 'confirmacao' && !cfg.confirmar_atendimento.ativo) || (item.tipo === 'instrucoes' && !cfg.instrucoes_audiencia.ativo);
+      if (desligado && !item.revisado_por) return cancelar('Este lembrete foi desligado pelo escritório.');
       if (!c || c.situacao !== 'agendado') return cancelar('O compromisso mudou de situação.');
       if (new Date(c.inicio) <= agora) return cancelar('O compromisso já passou.');
       if (c.cliente_id !== item.cliente_id) return cancelar('O compromisso mudou de cliente.');
@@ -510,7 +512,9 @@ export async function rotasSecretaria(req, caminho, corpo, u, params) {
       await query(`UPDATE wa_fila SET situacao = 'cancelada', erro = 'Substituído por um envio manual.' WHERE compromisso_id = $1 AND situacao IN ('pendente', 'erro', 'incerta')`, [id]);
       const item = await enfileirar(c, await lerConfig());
       if (!item) falha(409, 'Este lembrete já foi enviado, ou o telefone do cliente é inválido.');
-      return [202, { fila: item, aviso: 'Na fila: sai no próximo envio, dentro do horário permitido.' }];
+      // quem clicou fica no item: o lembrete pedido por uma pessoa sai mesmo com o automático desligado
+      await query('UPDATE wa_fila SET revisado_por = $2 WHERE id = $1', [item.id, u.id]);
+      return [202, { fila: { ...item, revisado_por: u.id }, aviso: 'Na fila: sai no próximo envio, dentro do horário permitido.' }];
     }
     const nova = { confirmar: 'confirmado', cancelar: 'cancelado', realizado: 'realizado', reabrir: 'agendado' }[r[2]];
     const novo = await linha(`UPDATE compromissos SET situacao = $2, atualizado_em = now(),

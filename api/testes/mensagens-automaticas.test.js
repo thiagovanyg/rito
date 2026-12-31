@@ -211,20 +211,44 @@ test('lembrete desligado depois de entrar na fila não sai; religado, volta para
 test('aviso do processo que já estava na fila: desligado cancela, "revisar antes" segura para o advogado', async () => {
   const c = await novoCliente('Rita Exemplo');
   const proc = (await sql('SELECT id FROM processos LIMIT 1'))[0].id;
+  // cliente vinculado e com a consulta liberada: sem as travas do escritório, este aviso SAIRIA
+  await ok('POST', `/api/processos/${proc}/clientes`, { cliente_id: c.id });
+  await ok('PATCH', '/api/whatsapp/config', { consulta_processos: 'todos' });
   const enfileirar = () => sql(`INSERT INTO wa_fila (conta_id, tipo, cliente_id, processo_id, jid, texto) VALUES (1, 'atualizacao', $1, $2, $3, 'Aviso fictício') RETURNING id`,
     [c.id, proc, `55${c.telefone}@s.whatsapp.net`]).then((x) => x[0].id);
-  const situacao = async (id) => (await sql('SELECT situacao FROM wa_fila WHERE id = $1', [id]))[0].situacao;
+  const item = async (id) => (await sql('SELECT situacao, erro FROM wa_fila WHERE id = $1', [id]))[0];
 
   await ok('PATCH', '/api/whatsapp/config', { atualizar_cliente: { modo: 'revisar' } });
   const segurado = await enfileirar();
   await ok('POST', '/api/whatsapp/fila/enviar', {});
-  assert.equal(await situacao(segurado), 'revisao');
+  assert.equal((await item(segurado)).situacao, 'revisao');
   await ok('PATCH', '/api/whatsapp/config', { atualizar_cliente: { modo: 'desligado' } });
   const cancelado = await enfileirar();
   await ok('POST', '/api/whatsapp/fila/enviar', {});
-  assert.equal(await situacao(cancelado), 'cancelada');
+  assert.deepEqual(await item(cancelado), { situacao: 'cancelada', erro: 'Os avisos ao cliente foram desligados pelo escritório.' });
+
+  // desligados, o aviso que esperava revisão não pode ser aprovado (seria cancelado sem ninguém saber); descartar pode
+  const aprovar = await dona('POST', `/api/whatsapp/avisos/${segurado}/aprovar`, {});
+  assert.equal(aprovar.status, 409, JSON.stringify(aprovar.dados));
+  assert.match(aprovar.dados.erro, /desligados/);
+  assert.equal((await item(segurado)).situacao, 'revisao');
   assert.equal((await sql('SELECT count(*)::int AS n FROM wa_mensagens WHERE texto = $1', ['Aviso fictício']))[0].n, 0, 'nada saiu');
+  await ok('POST', `/api/whatsapp/avisos/${segurado}/descartar`, {});
   await ok('PATCH', '/api/whatsapp/config', { atualizar_cliente: { modo: 'automatico' } });
+});
+
+test('"Enviar lembrete agora" (clique de uma pessoa) sai mesmo com o lembrete automático desligado', async () => {
+  await ok('PATCH', '/api/whatsapp/config', { confirmar_atendimento: { ativo: false }, instrucoes_audiencia: { ativo: false } });
+  for (const [tipo, naFila] of [['atendimento', 'confirmacao'], ['audiencia', 'instrucoes']]) {
+    const c = await novoCliente('Rita Exemplo');
+    const inicio = new Date(Date.now() + 3 * 3600000).toISOString();
+    const { compromisso } = await ok('POST', '/api/compromissos', { cliente_id: c.id, tipo, inicio });
+    const r = await dona('POST', `/api/compromissos/${compromisso.id}/lembrete`, {});
+    assert.equal(r.status, 202, JSON.stringify(r.dados));
+    await ok('POST', '/api/whatsapp/fila/enviar', {});
+    assert.deepEqual(await sql('SELECT tipo, situacao, erro FROM wa_fila WHERE cliente_id = $1', [c.id]), [{ tipo: naFila, situacao: 'enviada', erro: null }]);
+  }
+  await ok('PATCH', '/api/whatsapp/config', { confirmar_atendimento: { ativo: true }, instrucoes_audiencia: { ativo: true } });
 });
 
 test('só o dono liga, desliga e edita; a bolinha da aba apaga quando tudo está desligado', async () => {

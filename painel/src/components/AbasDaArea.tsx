@@ -22,7 +22,7 @@ export function AbasDaArea({ abas, atual, onTrocar }: {
           {a.ponto !== undefined && (
             <>
               <span aria-hidden="true" className={`ml-2 inline-block h-2 w-2 rounded-full ${a.ponto ? 'bg-verde' : 'bg-contorno'}`} />
-              <span className="sr-only">{a.ponto ? ' (há mensagens ligadas)' : ' (tudo desligado)'}</span>
+              <span className="sr-only">{a.ponto ? ' (há mensagens ligadas)' : ' (nenhuma ligada nesta tela)'}</span>
             </>
           )}
         </button>
