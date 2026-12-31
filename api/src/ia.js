@@ -68,34 +68,81 @@ export const json = (r) => r.json().catch(() => ({}));
 export async function falhaHttp(r, quem) {
   const corpo = await r.text().catch(() => '');
   const motivo = r.status === 401 || r.status === 403 ? 'chave inválida ou sem acesso ao modelo' : r.status === 429 ? 'limite de uso atingido' : r.status === 404 ? 'modelo não encontrado' : `erro ${r.status}`;
-  throw Object.assign(new Error(`${quem}: ${motivo}`), { detalhe: corpo.slice(0, 300) });
+  throw Object.assign(new Error(`${quem}: ${motivo}`), { detalhe: corpo.slice(0, 300), http: r.status });
 }
 
 // ---------- Claude (Messages API), por HTTP, sem SDK ----------
 // Modelos 5.x: pensamento adaptativo (sempre ligado, sem budget_tokens), esforço em output_config.effort e NADA de
 // temperature/top_p/top_k (a versão 2026-10-21 da API recusa). Modelos padrão: claude-opus-5-5; opção mais barata: claude-sonnet-5-5.
-export const MODELOS_CLAUDE = { 'claude-opus-5-5': 'Claude Opus 5.5 (mais capaz)', 'claude-sonnet-5-5': 'Claude Sonnet 5.5 (mais barato)' };
+// Os 5.6 aceitam os mesmos parâmetros (fallbacks, esforço, pensamento adaptativo), conferido na documentação em 31/12/2026.
+export const MODELOS_CLAUDE = { 'claude-opus-5-6': 'Claude Opus 5.6 (mais capaz)', 'claude-sonnet-5-6': 'Claude Sonnet 5.6 (mais barato)',
+  'claude-opus-5-5': 'Claude Opus 5.5', 'claude-sonnet-5-5': 'Claude Sonnet 5.5' };
 export const ESFORCOS = ['low', 'medium', 'high'];
 const urlClaude = () => (process.env.NODE_ENV !== 'production' && process.env.ANTHROPIC_URL_TESTE) || 'https://api.anthropic.com/v1/messages';
 
-/** Devolve { texto, recusou, parou, uso }. Recusa do modelo (stop_reason "refusal") não vira texto: quem chamou decide. */
-export async function chamarClaude(cfg, { sistema, usuario, esforco = 'low', maxTokens = 4000, modelo = null }, fetchFn = fetch) {
+const sinalDe = (tempoMs, sinal) => (sinal ? AbortSignal.any([AbortSignal.timeout(tempoMs), sinal]) : AbortSignal.timeout(tempoMs));
+
+/** Lê uma resposta em pedaços (SSE) e chama `cada` com o JSON de cada evento. Devolve false se a conexão acabou sem nenhum evento. */
+export async function lerEventos(r, cada) {
+  const decodificar = new TextDecoder();
+  let resto = ''; let algum = false;
+  const tratar = (linhaSse) => {
+    const m = /^data:\s?(.*)$/.exec(linhaSse);
+    if (!m || !m[1].trim() || m[1].trim() === '[DONE]') return;
+    let j; try { j = JSON.parse(m[1]); } catch { return; }
+    algum = true; cada(j);
+  };
+  for await (const pedaco of r.body) {
+    resto += decodificar.decode(pedaco, { stream: true });
+    const l = resto.split(/\r?\n/); resto = l.pop();
+    l.forEach(tratar);
+  }
+  tratar(resto + decodificar.decode());
+  return algum;
+}
+
+// foto e PDF no formato do Claude; o rótulo (D1, D2...) vai logo antes de cada arquivo
+const blocoClaude = (a) => [{ type: 'text', text: a.rotulo }, a.tipo === 'pdf'
+  ? { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: a.base64 } }
+  : { type: 'image', source: { type: 'base64', media_type: a.mime, data: a.base64 } }];
+
+/**
+ * Devolve { texto, recusou, parou, uso }. Recusa do modelo (stop_reason "refusal") não vira texto: quem chamou decide.
+ * anexos: [{ tipo: 'imagem'|'pdf', mime, base64, rotulo }]. fluxo: recebe a resposta aos poucos (chamada longa não cai por silêncio).
+ */
+export async function chamarClaude(cfg, { sistema, usuario, esforco = 'low', maxTokens = 4000, modelo = null, anexos = [], fluxo = false, sinal = null }, fetchFn = fetch) {
   const m = modelo || cfg.modelo;
-  const comFallback = /^claude-(fable-5-[12]|opus-5|sonnet-5-5)/.test(m);
+  const comFallback = /^claude-(fable-5-[12]|opus-5|sonnet-5-[56])/.test(m);
   const comEsforco = /^claude-(fable|opus-5|opus-4-[678]|sonnet-5|haiku-5)/.test(m);
+  const conteudo = anexos.length ? [...anexos.flatMap(blocoClaude), { type: 'text', text: usuario }] : usuario;
   const r = await fetchFn(urlClaude(), {
-    method: 'POST', signal: AbortSignal.timeout(cfg.tempoMs),
+    method: 'POST', signal: sinalDe(cfg.tempoMs, sinal),
     headers: { 'Content-Type': 'application/json', 'x-api-key': cfg.chave, 'anthropic-version': '2026-10-21',
       ...(comFallback ? { 'anthropic-beta': 'server-side-fallback-2026-07-01' } : {}) },
-    body: JSON.stringify({ model: m, max_tokens: maxTokens, system: sistema, messages: [{ role: 'user', content: usuario }],
-      thinking: { type: 'adaptive' },
+    body: JSON.stringify({ model: m, max_tokens: maxTokens, system: sistema, messages: [{ role: 'user', content: conteudo }],
+      thinking: { type: 'adaptive' }, ...(fluxo ? { stream: true } : {}),
       ...(comEsforco ? { output_config: { effort: ESFORCOS.includes(esforco) ? esforco : 'low' } } : {}), ...(comFallback ? { fallbacks: 'default' } : {}) }),
   });
   if (!r.ok) await falhaHttp(r, 'Claude API');
+  if (fluxo) return lerFluxoClaude(r);
   const j = await json(r);
   if (j.stop_reason === 'refusal') return { texto: '', recusou: true, parou: j.stop_reason, uso: j.usage || null };
   const texto = (j.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
   return { texto, recusou: false, parou: j.stop_reason || null, uso: j.usage || null };
+}
+
+async function lerFluxoClaude(r) {
+  let texto = ''; let parou = null; let uso = null; let erro = null; let acabou = false;
+  await lerEventos(r, (e) => {
+    if (e.type === 'message_start') uso = e.message?.usage || null;
+    else if (e.type === 'content_block_delta' && e.delta?.type === 'text_delta') texto += e.delta.text;
+    else if (e.type === 'message_delta') { parou = e.delta?.stop_reason ?? parou; uso = { ...uso, ...e.usage }; } // o uso do fim já é o total
+    else if (e.type === 'message_stop') acabou = true;
+    else if (e.type === 'error') erro = e.error?.type || 'erro';
+  });
+  if (erro) throw new Error(`Claude API: ${erro === 'overloaded_error' ? 'o serviço está sobrecarregado agora' : 'o serviço parou no meio da resposta'}`);
+  if (!acabou) throw new Error('Claude API: a resposta foi interrompida antes do fim');
+  return parou === 'refusal' ? { texto: '', recusou: true, parou, uso } : { texto, recusou: false, parou, uso };
 }
 
 const CHAMADAS = {

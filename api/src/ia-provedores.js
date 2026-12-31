@@ -8,7 +8,8 @@ import { linha, query, ctx } from './db.js';
 import { falha } from './http.js';
 import { cifrar, decifrar, CONTEXTO, podeGuardarSegredos } from './segredos.js';
 import { registrarAuditoria } from './auditoria.js';
-import { chamarClaude, falhaHttp, json, lerIa, iaDoAmbiente, MODELOS_CLAUDE } from './ia.js';
+import { chamarClaude, falhaHttp, json, lerEventos, lerIa, iaDoAmbiente, MODELOS_CLAUDE } from './ia.js';
+import { leituraDoModelo, precoConhecido } from './ia-modelos.js';
 import { ipInterno } from './webhooks.js';
 import { requisitar, ErroProvedor } from './wa-provedores.js';
 
@@ -17,7 +18,7 @@ const modoTeste = () => process.env.NODE_ENV !== 'production';
 export const PROVEDORES_AGENTE = {
   claude: { nome: 'Claude (Anthropic)', nuvem: true, modelo: 'claude-opus-5-5', modelos: Object.keys(MODELOS_CLAUDE), url: 'https://api.anthropic.com/v1/messages',
     ondeChave: 'platform.claude.com' },
-  openai: { nome: 'ChatGPT (OpenAI)', nuvem: true, modelo: 'gpt-5-mini', modelos: ['gpt-5', 'gpt-5-mini'], url: 'https://api.openai.com/v1/chat/completions',
+  openai: { nome: 'ChatGPT (OpenAI)', nuvem: true, modelo: 'gpt-5-mini', modelos: ['gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna', 'gpt-5', 'gpt-5-mini'], url: 'https://api.openai.com/v1/chat/completions',
     ondeChave: 'platform.openai.com' },
   gemini: { nome: 'Gemini (Google)', nuvem: true, modelo: 'gemini-2.5-flash', modelos: ['gemini-2.5-pro', 'gemini-2.5-flash'], ondeChave: 'aistudio.google.com',
     aviso: 'No plano gratuito o Google pode usar o conteúdo para melhorar os produtos dele.' },
@@ -84,7 +85,10 @@ export function apresentarProvedor(cfg) {
   const p = PROVEDORES_AGENTE[cfg.provedor];
   const temChave = !!cfg.chave;
   const completo = p.semChave || (temChave && (!p.precisaUrl || !!cfg.url));
-  return { id: cfg.provedor, nome: p.nome, nuvem: p.nuvem, aviso: p.aviso || null, modelo_padrao: p.modelo, modelos: p.modelos, sem_chave: !!p.semChave,
+  return { id: cfg.provedor, nome: p.nome, nuvem: p.nuvem, aviso: p.aviso || null, modelo_padrao: p.modelo, modelos: p.modelos,
+    // o que cada modelo da lista lê e se o custo aparece; fora da lista = só texto e custo não calculado
+    modelos_info: Object.fromEntries(p.modelos.map((m) => [m, { nome: cfg.provedor === 'claude' ? MODELOS_CLAUDE[m] : m, ...leituraDoModelo(cfg.provedor, m), preco: precoConhecido(cfg.provedor, m) }])),
+    sem_chave: !!p.semChave,
     precisa_url: !!p.precisaUrl, onde_chave: p.ondeChave || null, chave: p.semChave ? null : mascara(cfg), url: p.precisaUrl ? cfg.url : null,
     aceite_nuvem: !p.nuvem || cfg.aceite_nuvem, pronto: completo && (!p.nuvem || cfg.aceite_nuvem) };
 }
@@ -150,10 +154,12 @@ export async function provedorPronto(provedor) {
 // ---------- chamada ----------
 const urlTeste = (provedor) => (modoTeste() && process.env[`IA_URL_TESTE_${provedor.toUpperCase()}`]) || null;
 
+// `semEnvio`: o pedido nem chegou ao provedor (não há o que cobrar)
+const semEnvio = (e) => ['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN'].includes(e?.cause?.code || e?.code) || /ECONNREFUSED|ENOTFOUND/.test(e?.message || '');
 function mensagemRede(e, nome) {
   if (e.name === 'TimeoutError' || e.name === 'AbortError') return new Error(`${nome}: demorou demais para responder.`);
   if (e instanceof ErroProvedor) return new Error(`${nome}: ${e.message}`);
-  if (e instanceof TypeError || /fetch failed|ECONNREFUSED|ENOTFOUND/.test(e.message)) return new Error(`${nome}: sem conexão com o serviço.`);
+  if (e instanceof TypeError || /fetch failed|ECONNREFUSED|ENOTFOUND/.test(e.message)) return Object.assign(new Error(`${nome}: sem conexão com o serviço.`), { semEnvio: semEnvio(e) });
   return e;
 }
 
@@ -166,22 +172,47 @@ function lerChatCompletions(j, nome) {
   return { texto, recusou: false, parou: escolha.finish_reason === 'length' ? 'max_tokens' : escolha.finish_reason || null, uso: j.usage || null };
 }
 
+/** A mesma resposta, recebida aos poucos (stream): o uso vem no último pedaço. */
+async function lerFluxoChat(r, nome) {
+  let texto = ''; let fim = null; let uso = null; let recusa = false; let erro = false;
+  await lerEventos(r, (j) => {
+    if (j.error) { erro = true; return; }
+    if (j.usage) uso = j.usage;
+    const c = j.choices?.[0];
+    if (c?.delta?.content) texto += c.delta.content;
+    if (c?.delta?.refusal) recusa = true;
+    if (c?.finish_reason) fim = c.finish_reason;
+  });
+  if (erro || !fim) throw new Error(`${nome}: a resposta foi interrompida antes do fim.`);
+  return lerChatCompletions({ choices: [{ message: { content: texto, refusal: recusa || null }, finish_reason: fim }], usage: uso }, nome);
+}
+
+// foto e PDF no formato do ChatGPT; o nome do arquivo que sai é o rótulo curto (D1.pdf), nunca o nome verdadeiro
+const partesChat = (a) => [{ type: 'text', text: a.rotulo }, a.tipo === 'pdf'
+  ? { type: 'file', file: { filename: `${a.id}.pdf`, file_data: `data:application/pdf;base64,${a.base64}` } }
+  : { type: 'image_url', image_url: { url: `data:${a.mime};base64,${a.base64}` } }];
+
 /**
  * Chamada única para os agentes. Devolve { texto, recusou, parou ('max_tokens' = cortou), uso }. Recusa e corte são tratados
  * do jeito de cada provedor; quem chamou decide o que fazer (mensagem clara para a pessoa).
+ * anexos (fotos e PDFs): só para modelo que está em src/ia-modelos.js como leitor deles; aos outros, recusa antes de enviar.
+ * fluxo: resposta aos poucos, para a chamada longa. sinal: AbortSignal de quem quer poder cancelar.
  */
-export async function chamarModelo(cfg, { sistema, usuario, esforco = 'low', maxTokens = 4000, modelo = null }, fetchFn = fetch) {
+export async function chamarModelo(cfg, { sistema, usuario, esforco = 'low', maxTokens = 4000, modelo = null, anexos = [], fluxo = false, sinal = null }, fetchFn = fetch) {
   const p = PROVEDORES_AGENTE[cfg.provedor];
   const nome = p.nome;
   const m = modelo || cfg.modelo || p.modelo;
   if (!m) throw new Error(`${nome}: escolha o modelo do agente.`);
+  const le = leituraDoModelo(cfg.provedor, m);
+  if (anexos.some((a) => !(a.tipo === 'pdf' ? le.pdf : le.imagens))) throw Object.assign(new Error(`${nome}: este modelo não lê fotos nem PDFs.`), { semEnvio: true });
+  const prazo = () => (sinal ? AbortSignal.any([AbortSignal.timeout(cfg.tempoMs), sinal]) : AbortSignal.timeout(cfg.tempoMs));
   try {
-    if (cfg.provedor === 'claude') return await chamarClaude({ ...cfg, modelo: m }, { sistema, usuario, esforco, maxTokens, modelo: m }, fetchFn);
+    if (cfg.provedor === 'claude') return await chamarClaude({ ...cfg, modelo: m }, { sistema, usuario, esforco, maxTokens, modelo: m, anexos, fluxo, sinal }, fetchFn);
 
     if (cfg.provedor === 'gemini') {
       const base = urlTeste('gemini') || 'https://generativelanguage.googleapis.com/v1beta/models';
       const r = await fetchFn(`${base}/${encodeURIComponent(m)}:generateContent`, {
-        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(cfg.tempoMs),
+        method: 'POST', redirect: 'error', signal: prazo(),
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.chave },
         body: JSON.stringify({ systemInstruction: { parts: [{ text: sistema }] }, contents: [{ role: 'user', parts: [{ text: usuario }] }],
           generationConfig: { maxOutputTokens: maxTokens } }),
@@ -198,7 +229,7 @@ export async function chamarModelo(cfg, { sistema, usuario, esforco = 'low', max
 
     if (cfg.provedor === 'ollama') {
       const r = await fetchFn(`${urlTeste('ollama') || cfg.url}/api/chat`, {
-        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(cfg.tempoMs), headers: { 'Content-Type': 'application/json' },
+        method: 'POST', redirect: 'error', signal: prazo(), headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ model: m, stream: false, think: false, options: { temperature: 0.2, num_predict: maxTokens },
           messages: [{ role: 'system', content: sistema }, { role: 'user', content: usuario }] }),
       });
@@ -209,8 +240,10 @@ export async function chamarModelo(cfg, { sistema, usuario, esforco = 'low', max
     }
 
     // formato ChatGPT: openai, deepseek, grok e "compatível"
-    const corpo = { model: m, messages: [{ role: 'system', content: sistema }, { role: 'user', content: usuario }],
-      ...(cfg.provedor === 'openai' ? { max_completion_tokens: maxTokens } : { max_tokens: maxTokens }) };
+    const corpo = { model: m, messages: [{ role: 'system', content: sistema },
+      { role: 'user', content: anexos.length ? [...anexos.flatMap(partesChat), { type: 'text', text: usuario }] : usuario }],
+      ...(cfg.provedor === 'openai' ? { max_completion_tokens: maxTokens } : { max_tokens: maxTokens }),
+      ...(fluxo && cfg.provedor === 'openai' ? { stream: true, stream_options: { include_usage: true } } : {}) };
     const cabecalhos = { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.chave}` };
     if (cfg.provedor === 'compativel') {
       // endereço do dono: só https, sem IP interno (conferido também na conexão), sem seguir redirecionamento
@@ -219,12 +252,13 @@ export async function chamarModelo(cfg, { sistema, usuario, esforco = 'low', max
       const r = await requisitar(url, { method: 'POST', headers: cabecalhos, corpo, prazoMs: cfg.tempoMs });
       if (r.status < 200 || r.status >= 300) {
         const motivo = r.status >= 300 && r.status < 400 ? 'o endereço mandou seguir para outro lugar (redirecionamento), o que o Rito não faz' : r.status === 401 || r.status === 403 ? 'chave inválida ou sem acesso ao modelo' : r.status === 429 ? 'limite de uso atingido' : r.status === 404 ? 'modelo ou endereço não encontrado' : `erro ${r.status}`;
-        throw new Error(`${nome}: ${motivo}`);
+        throw Object.assign(new Error(`${nome}: ${motivo}`), { http: r.status });
       }
       return lerChatCompletions(r.json, nome);
     }
-    const r = await fetchFn(urlTeste(cfg.provedor) || p.url, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(cfg.tempoMs), headers: cabecalhos, body: JSON.stringify(corpo) });
+    const r = await fetchFn(urlTeste(cfg.provedor) || p.url, { method: 'POST', redirect: 'error', signal: prazo(), headers: cabecalhos, body: JSON.stringify(corpo) });
     if (!r.ok) await falhaHttp(r, nome);
+    if (corpo.stream) return await lerFluxoChat(r, nome);
     return lerChatCompletions(await json(r), nome);
   } catch (e) { throw mensagemRede(e, nome); }
 }
