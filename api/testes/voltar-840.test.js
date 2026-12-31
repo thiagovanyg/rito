@@ -80,7 +80,12 @@ test('etapa 6 num PostgreSQL de verdade', { skip: !temFerramentas && 'ferramenta
     const [x, y] = [a.split('\n'), b.split('\n')]; const i = x.findIndex((l, k) => l !== y[k]);
     assert.fail(`linha ${i}: "${x[i]}" em vez de "${y[i]}"`);
   };
-  const voltar = (banco) => psql(banco, ['-f', path.join(API, 'scripts/voltar-840.sql')]);
+  const roteiro = (banco, n) => psql(banco, ['-f', path.join(API, `scripts/voltar-${n}.sql`)]);
+  // a mais nova primeiro: a 841 (depois da etapa 6), quando aplicada
+  const voltar = (banco) => {
+    if (sql(banco, "SELECT 1 FROM schema_migracoes WHERE versao = '841_wa_qr_extras.sql'") === '1') roteiro(banco, 841);
+    return roteiro(banco, 840);
+  };
   for (const c of ['CREATE ROLE rito_app NOLOGIN', 'CREATE ROLE dono LOGIN BYPASSRLS IN ROLE rito_app', 'CREATE DATABASE passo OWNER dono', 'CREATE DATABASE rito OWNER dono', 'CREATE DATABASE volta OWNER dono']) sql('postgres', c);
   const ENTRAR = `const eu = await servidor(); const e = await eu('POST', '/api/auth/entrar', { email: 'ana@v.test', senha: 'SenhaForte123' }); if (e.status !== 200) throw new Error(JSON.stringify(e));`;
   const MSG = `const msg = (texto, id) => ({ key: { remoteJid: '5592981110001@s.whatsapp.net', fromMe: false, id }, pushName: 'Fictícia', messageTimestamp: Math.floor(Date.now() / 1000), message: { conversation: texto } });
@@ -141,6 +146,10 @@ test('etapa 6 num PostgreSQL de verdade', { skip: !temFerramentas && 'ferramenta
     assert.deepEqual(comCodigo(api, 'rito', USAR('na versão anterior', 'O2')), [200, 1, 200, 200, 200]);
     assert.equal(sql('rito', CONTAGEM), '1|1|ffd8ffe0696e76656e74616461', 'a versão anterior não toca nas tabelas novas');
     const antes = sql('rito', CONVERSAS);
+    // com um extra por QR Code ativo, o roteiro da 841 se recusa
+    sql('rito', "INSERT INTO wa_numeros (conta_id, nome, provedor, funcao) VALUES (1, 'Extra por QR', 'baileys', 'geral')");
+    assert.throws(() => voltar('rito'), /Desative antes/);
+    sql('rito', "DELETE FROM wa_numeros WHERE nome = 'Extra por QR'");
     voltar('rito');
     assert.equal(sql('rito', CONVERSAS), antes);
     assert.equal(sql('rito', `SELECT count(*) FROM pg_tables WHERE tablename IN ('wa_fixadas', 'wa_fotos')`), '0');

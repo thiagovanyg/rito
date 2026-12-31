@@ -1104,8 +1104,9 @@ estão no ar.
 
 ## Voltar atrás dos números extras por QR (migração 841)
 
-Primeiro desative (em Números) os extras por QR Code, para saírem dos celulares; depois volte o código para a versão anterior
-(`9c0f03e`). Não há roteiro de banco: a regra nova da 841 pode ficar. A versão anterior só conecta por QR os números pessoais.
+Primeiro desative (em Números) os extras por QR Code, para saírem dos celulares. Depois volte o código para a versão anterior
+(`9c0f03e`); ela funciona sem mexer no banco e só conecta por QR os números pessoais. Se for voltar também a etapa 6, rode antes,
+**com o Rito parado e o backup feito**, `scripts/voltar-841.sql` (e então o `voltar-840.sql`).
 
 ## Voltar atrás da etapa 6 (migrações 839 e 840)
 

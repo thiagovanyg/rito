@@ -232,7 +232,7 @@ export function NumerosWhatsapp({ sessao, onFechar, onMudou }: { sessao: SessaoR
             <div className="k-abas">
               {FUNCOES.filter((f) => !pessoalSalvo || f.id === 'pessoal').map((f) => <button key={f.id} type="button" data-ativo={form.funcao === f.id} onClick={() => setForm({ ...form, funcao: f.id, provedor: f.id === 'campanhas' && form.provedor === 'baileys' ? provedorPadrao(provedores) : form.provedor })}>{f.nome}</button>)}
             </div>
-            <small className="k-campo-dica">{FUNCOES.find((f) => f.id === form.funcao)?.texto}</small>
+            <small className="k-campo-dica">{porQrDaEquipe && form.funcao === 'posvenda' ? 'Acompanhamento de quem já é cliente.' : FUNCOES.find((f) => f.id === form.funcao)?.texto}</small>
             {form.funcao === 'campanhas' && form.provedor !== 'meta' && <small className="k-campo-dica">Atenção: para campanhas, a decisão do escritório é usar a API oficial da Meta.</small>}
           </div>
           {form.funcao !== 'pessoal' && form.funcao !== 'geral' && !porQrDaEquipe && (

@@ -656,6 +656,8 @@ export function PaginaAtendimentoWhatsapp({
   const vendo = celular && selecionadaId !== null;
   // número pessoal: a API só entrega a conversa para a pessoa dele; a tela avisa que ninguém mais vê
   const pessoal = !!conv?.numero_id && numeros.find((n) => n.id === conv.numero_id)?.funcao === 'pessoal';
+  // número extra por QR Code: nada automático sai por ele, então não há assistente para mostrar nem para pausar
+  const soEquipe = (numeroId?: number | null) => numeros.some((n) => n.id === numeroId && n.provedor === 'baileys' && !n.principal);
 
   return (
     <div className="space-y-4">
@@ -1003,7 +1005,7 @@ export function PaginaAtendimentoWhatsapp({
                             {c.ultima_falha === 'falhou' ? 'Não enviada' : 'Envio não confirmado'}
                           </span>
                         )}
-                        {c.pessoal ? null : c.com_assistente ? (
+                        {c.pessoal || soEquipe(c.numero_id) ? null : c.com_assistente ? (
                           <span className="inline-flex items-center gap-0.5 rounded-[var(--rito-canto-etiqueta)] bg-azul/10 text-azul px-2 py-0.5 text-[13px]">
                             <Bot className="w-2.5 h-2.5" /> Assistente
                           </span>
@@ -1169,7 +1171,7 @@ export function PaginaAtendimentoWhatsapp({
                     <CartaoDaConversa conversaId={conv.id} sessao={sessao} pessoas={equipe.map((m) => ({ id: m.id, nome: m.nome }))} />
                   )}
 
-                  {!pessoal && <button
+                  {!pessoal && !soEquipe(conv.numero_id) && <button
                     type="button"
                     onClick={() => void alternarIaConversa(conv.ia_pausada)}
                     className={`k-botao k-botao-mini ${conv.ia_pausada ? 'text-azul!' : ''}`}
