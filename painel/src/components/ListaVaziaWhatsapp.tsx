@@ -16,7 +16,7 @@ export function ListaVazia({ numero, convite, meu, onLigar, onConectar, onNumero
         <p className="text-[14px] font-semibold text-tinta">Conecte seu WhatsApp</p>
         <p className={texto}>Só você verá as suas conversas no Rito.</p>
         <Botao escuro icone={QrCode} disabled={meu.limite_atingido} onClick={onLigar}>Ligar meu WhatsApp</Botao>
-        {meu.limite_atingido && <p className={texto}>O escritório já usa todos os números pessoais. O responsável pode aumentar o limite.</p>}
+        {meu.limite_atingido && <p className={texto}>O escritório já usa todos os números por QR Code. O responsável pode aumentar o limite.</p>}
       </div>
     );
   }

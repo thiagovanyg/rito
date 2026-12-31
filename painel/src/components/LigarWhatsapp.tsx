@@ -2,16 +2,17 @@
 // passo a passo. A consulta é uma de cada vez, a cada 2 s, só com a aba à vista, e para ao conectar, dar erro ou fechar.
 // A imagem do QR fica só na memória desta janela: não vai para o navegador guardar, para registro nem para a auditoria.
 import { useEffect, useRef, useState } from 'react';
-import { Lock, QrCode, RefreshCw, TriangleAlert } from 'lucide-react';
+import { Check, Lock, QrCode, RefreshCw, TriangleAlert } from 'lucide-react';
 import { ErroApi, meuNumeroApi, numerosApi, type RespostaConectar } from '../lib/api';
-import { passoDaConsulta, segundosRestantes, type RespostaQr } from '../lib/numeros-whatsapp';
+import { passoDaConsulta, segundosRestantes, telefoneNaTela, type RespostaQr } from '../lib/numeros-whatsapp';
 import { Botao, Campo, Modal } from '../ui/kit';
 
 export const CORES_NUMERO = ['#27272a', '#3f3f46', '#52525b', '#71717a', '#3f6212', '#1f3b57'];
 const INTERVALO_MS = 2000;
 const mensagemDe = (e: unknown, padrao: string) => (e instanceof ErroApi ? e.message : padrao);
 
-/** O QR Code de um número da própria pessoa. conectar: pede (ou pede de novo) a ligação. */
+/** O QR Code de um número (o próprio, ou um extra da Organização). conectar: pede (ou pede de novo) a ligação. Depois de ligar,
+ *  a janela mostra qual número entrou; onConectado só quando a pessoa fecha. */
 export function JanelaQr({ numeroId, nome, conectar, inicial, onConectado, onFechar }: {
   numeroId: number; nome: string; conectar: () => Promise<RespostaConectar>; inicial?: RespostaConectar;
   onConectado: () => void; onFechar: () => void;
@@ -21,6 +22,7 @@ export function JanelaQr({ numeroId, nome, conectar, inicial, onConectado, onFec
   const [aviso, setAviso] = useState<string | null>(null);
   const [tentativa, setTentativa] = useState(0);
   const [agora, setAgora] = useState(() => Date.now());
+  const [entrou, setEntrou] = useState<{ numero: string | null } | null>(null);
   const chamadas = useRef({ conectar, onConectado });
   chamadas.current = { conectar, onConectado };
 
@@ -34,10 +36,12 @@ export function JanelaQr({ numeroId, nome, conectar, inicial, onConectado, onFec
       if (!vivo) return;
       if (document.hidden) { timer = window.setTimeout(consultar, INTERVALO_MS); return; }
       let passo;
+      let numero: string | null = null;
       try {
         const r = await numerosApi.consultarQr(numeroId);
         if (!vivo) return;
         setQr(r);
+        numero = r.numero ?? null;
         passo = passoDaConsulta(falhas, r);
       } catch (e) {
         if (!vivo) return;
@@ -46,14 +50,14 @@ export function JanelaQr({ numeroId, nome, conectar, inicial, onConectado, onFec
       falhas = passo.falhas;
       setAviso(passo.aviso);
       if (passo.erro) setErro(passo.erro);
-      if (passo.fim === 'conectado') { chamadas.current.onConectado(); return; }
+      if (passo.fim === 'conectado') { setEntrou({ numero }); return; }
       if (!passo.parar) timer = window.setTimeout(consultar, INTERVALO_MS);
     };
     const comecar = async () => {
       try {
         const r = tentativa === 0 && inicial ? inicial : await chamadas.current.conectar();
         if (!vivo) return;
-        if (r.conectado) { chamadas.current.onConectado(); return; }
+        if (r.conectado) { setEntrou({ numero: r.numero ?? null }); return; }
         setQr(r);
         if (r.situacao === 'desconectado') { setErro(r.erro || r.detalhe || 'Não foi possível abrir a ligação. Tente de novo.'); return; }
         timer = window.setTimeout(consultar, INTERVALO_MS);
@@ -66,6 +70,30 @@ export function JanelaQr({ numeroId, nome, conectar, inicial, onConectado, onFec
   }, [numeroId, tentativa]);
 
   const resta = segundosRestantes(qr?.qr_expira_em, agora);
+  async function desfazer() {
+    try {
+      await numerosApi.sair(numeroId);
+      setEntrou(null); setQr(null); setErro('Desconectado. Abra o WhatsApp do número certo no celular e gere outro código.');
+    } catch (e) {
+      setAviso(mensagemDe(e, 'Não foi possível desconectar.'));
+    }
+  }
+  if (entrou) {
+    return (
+      <Modal titulo={`${nome} conectado`} onFechar={() => chamadas.current.onConectado()} largura={520} semAviso
+        rodape={<>
+          <Botao className="mr-auto" onClick={() => void desfazer()}>Não é este: desconectar</Botao>
+          <Botao escuro icone={Check} onClick={() => chamadas.current.onConectado()}>Concluir</Botao>
+        </>}>
+        <div className="space-y-2 text-center py-4" role="status">
+          {aviso && <div className="k-aviso-linha" data-tom="urgente">{aviso}</div>}
+          <p className="text-[14px] text-apoio">Entrou o WhatsApp do número</p>
+          <p className="text-[22px] font-semibold">{telefoneNaTela(entrou.numero)}</p>
+          <p className="text-[13px] text-apoio">Confira se é o número que você queria ligar aqui.</p>
+        </div>
+      </Modal>
+    );
+  }
   return (
     <Modal titulo={`Ligar ${nome}`} sub="Se fechar esta janela, nada é desligado: o código apenas vence sozinho." onFechar={onFechar} largura={520} semAviso
       rodape={<Botao onClick={onFechar}>Fechar</Botao>}>
@@ -80,8 +108,9 @@ export function JanelaQr({ numeroId, nome, conectar, inicial, onConectado, onFec
           <div className="space-y-3 text-center">
             <img src={qr.qr_png} alt="QR Code para ligar o WhatsApp" width={280} height={280} className="mx-auto rounded-[var(--rito-canto)] bg-white p-2" />
             {resta !== null && <p className="text-[13px] text-apoio">{resta > 0 ? `Este código vale por mais ${resta} s.` : 'Trocando o código…'}</p>}
+            <p className="k-aviso-linha text-left" data-tom="urgente">O celular tem mais de um WhatsApp (por exemplo, dois WhatsApp Business)? Antes de ler, confira se abriu o do número certo.</p>
             <ol className="text-left text-[14px] space-y-1 list-decimal pl-5">
-              <li>No celular, abra o <b>WhatsApp</b>.</li>
+              <li>No celular, abra o <b>WhatsApp deste número</b>.</li>
               <li>Toque em <b>Aparelhos conectados</b> e depois em <b>Conectar um aparelho</b>.</li>
               <li>Aponte a câmera do celular para este código.</li>
             </ol>

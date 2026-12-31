@@ -49,7 +49,7 @@ import { Avatar } from '../components/Avatar';
 import { SeletorNumeros } from '../components/SeletorNumeros';
 import { JanelaQr, LigarMeuWhatsapp } from '../components/LigarWhatsapp';
 import { ListaVazia } from '../components/ListaVaziaWhatsapp';
-import { chaveDaEscolha, criarSequencia, escolhaValida, itensDoSeletor, meuPessoal, mostrarSeletor, ordenarComFixadas, type EscolhaNumero } from '../lib/numeros-whatsapp';
+import { chaveDaEscolha, criarSequencia, escolhaValida, itensDoSeletor, meuPessoal, mostrarSeletor, nomeSugeridoDoMeu, ordenarComFixadas, type EscolhaNumero } from '../lib/numeros-whatsapp';
 import { GerenciarRespostas, SeletorRespostas, filtrarRespostas } from '../components/RespostasRapidas';
 import { AvisosClientes } from '../components/AvisosClientes';
 import { DetalheContato } from '../components/DetalheContato';
@@ -838,7 +838,7 @@ export function PaginaAtendimentoWhatsapp({
 
       {comSeletor && <SeletorNumeros itens={itensNumero} escolhido={numeroFiltro} onEscolher={escolherNumero} />}
       </div>
-      {ligandoMeu && <LigarMeuWhatsapp nomeSugerido={`WhatsApp de ${sessao.usuario.nome.split(' ')[0]}`} onMudou={carregarNumeros} onConectado={conectouMeu} onFechar={() => { setLigandoMeu(false); carregarNumeros(); }} />}
+      {ligandoMeu && <LigarMeuWhatsapp nomeSugerido={nomeSugeridoDoMeu(sessao.usuario.nome.split(' ')[0], numeros.map((n) => n.nome))} onMudou={carregarNumeros} onConectado={conectouMeu} onFechar={() => { setLigandoMeu(false); carregarNumeros(); }} />}
       {qrDoMeu && <JanelaQr numeroId={qrDoMeu.id} nome={qrDoMeu.nome} conectar={() => meuNumeroApi.conectar(qrDoMeu.id)} onConectado={conectouMeu} onFechar={() => { setQrDoMeu(null); carregarNumeros(); }} />}
       {numerosAberto && <NumerosWhatsapp sessao={sessao} onFechar={() => setNumerosAberto(false)} onMudou={() => { carregarNumeros(); void carregarInbox(); }} />}
 
@@ -1345,9 +1345,9 @@ export function PaginaAtendimentoWhatsapp({
                   {modoComposer === 'mensagem' && (
                     <div className="flex flex-wrap items-center gap-1.5 text-[13px]">
                       <span className="text-apoio">
-                        {assinarEquipe ? `Sai como "*${(eu?.nome || '').replace(/^((dr|dra|sr|sra)\.?\s+)+/i, '').split(' ')[0]}:* ..."` : 'Sai sem o seu nome'}
+                        {assinarEquipe && !pessoal ? `Sai como "*${(eu?.nome || '').replace(/^((dr|dra|sr|sra)\.?\s+)+/i, '').split(' ')[0]}:* ..."` : 'Sai sem o seu nome'}
                       </span>
-                      {eu?.dono && (
+                      {eu?.dono && !pessoal && (
                         <button type="button" onClick={() => void alternarAssinatura()} className="font-medium text-tinta hover:underline cursor-pointer">
                           {assinarEquipe ? 'tirar o nome' : 'assinar com o nome'}
                         </button>

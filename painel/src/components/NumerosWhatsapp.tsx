@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react';
 import { Check, Copy, Phone, Plug, Plus, PowerOff, QrCode, RotateCcw, Lock } from 'lucide-react';
 import { equipesApi } from '../lib/api-equipes';
 import { ErroApi, meuNumeroApi, numerosApi, type MeuNumero, type NumeroWhatsapp, type ProvedorNumero, type SaidaNumero, type SessaoRito } from '../lib/api';
-import { situacaoDoCartao } from '../lib/numeros-whatsapp';
+import { nomeSugeridoDoMeu, situacaoDoCartao } from '../lib/numeros-whatsapp';
 import { avisar, confirmar } from '../ui/perguntas';
 import { Botao, Campo, Modal, Pilula, Vazio } from '../ui/kit';
 import { CORES_NUMERO as CORES, JanelaQr, LigarMeuWhatsapp } from './LigarWhatsapp';
@@ -15,7 +15,7 @@ type Equipe = { id: number; nome: string; cor: string };
 type Funcao = 'geral' | 'pessoal' | 'campanhas' | 'posvenda';
 type Form = { id?: number; principal?: boolean; nome: string; cor: string; telefone: string; provedor: string; setores: number[]; campos: Record<string, string>; ativo: boolean; funcao: Funcao; limite: string; iguais: string };
 
-// o primeiro provedor de verdade: o simulador não existe em produção, e o QR Code é só do número pessoal
+// o primeiro provedor de verdade: o simulador não existe em produção, e o QR Code é escolhido por quem cadastra
 const provedorPadrao = (provedores: ProvedorNumero[]) => provedores.find((p) => p.id !== 'simulador' && p.id !== 'baileys')?.id ?? 'simulador';
 const novo = (provedor: string): Form => ({ nome: '', cor: '#3f3f46', telefone: '', provedor, setores: [], campos: {}, ativo: true, funcao: 'geral', limite: '', iguais: '' });
 // o que sobrou a fazer no celular depois de desconectar: numa janela que a pessoa fecha
@@ -26,7 +26,7 @@ const FUNCOES: Array<{ id: Funcao; nome: string; texto: string }> = [
   { id: 'geral', nome: 'Geral', texto: 'Sem regra especial.' },
   { id: 'pessoal', nome: 'Pessoal', texto: 'As conversas são só suas: ninguém mais do escritório vê nem responde, nem o dono. Entra todo contato que escrever, sem virar lead nem cartão sozinho. Nenhuma automação nem IA envia mensagem por ele. Fica no seu nome e não muda depois.' },
   { id: 'campanhas', nome: 'Campanhas (anúncios)', texto: 'Recebe os contatos dos anúncios e vira lead no CRM. Use a API oficial da Meta; depois de 24 horas só vai modelo aprovado pela Meta.' },
-  { id: 'posvenda', nome: 'Pós-venda', texto: 'Acompanhamento de quem já é cliente. Envios espaçados, limite por hora e nada de texto igual para muita gente. Se for por QR Code, o número pode ser bloqueado: tenha um plano B.' },
+  { id: 'posvenda', nome: 'Pós-venda', texto: 'Acompanhamento de quem já é cliente. Envios espaçados, limite por hora e nada de texto igual para muita gente.' },
 ];
 const NOME_FUNCAO: Record<string, string> = { pessoal: 'pessoal', campanhas: 'campanhas', posvenda: 'pós-venda' };
 
@@ -96,7 +96,7 @@ export function NumerosWhatsapp({ sessao, onFechar, onMudou }: { sessao: SessaoR
       if (!n.ativo || n.conectado || n.principal) return;
       if (n.provedor === 'baileys') {
         // o QR Code abre na própria janela; com o interruptor desligado não há o que ligar
-        if (meu?.liberado && n.meu) setQr({ id: n.id, nome: n.nome, pelaPropria: false });
+        if (meu?.liberado && (n.meu || n.funcao !== 'pessoal')) setQr({ id: n.id, nome: n.nome, pelaPropria: false });
         return;
       }
       const c = await numerosApi.conectar(n.id);
@@ -176,10 +176,11 @@ export function NumerosWhatsapp({ sessao, onFechar, onMudou }: { sessao: SessaoR
   const nomeEquipe = (id: number) => equipes.find((e) => e.id === id);
   const liberado = !!meu?.liberado;
   const temMeuQr = !!meu?.numeros.some((n) => n.provedor === 'baileys' && n.ativo);
-  const podeLigar = !!meu && meu.liberado && meu.pode && !temMeuQr;
+  const podeLigar = !!meu && meu.liberado && meu.pode;
+  const porQrDaEquipe = form?.provedor === 'baileys' && form.funcao !== 'pessoal';
 
   if (ligando) {
-    return <LigarMeuWhatsapp nomeSugerido={`WhatsApp de ${sessao.usuario.nome.split(' ')[0]}`} onFechar={() => { setLigando(false); void atualizarTudo(); }} onMudou={() => void atualizarTudo()} onConectado={conectouPorQr} />;
+    return <LigarMeuWhatsapp nomeSugerido={nomeSugeridoDoMeu(sessao.usuario.nome.split(' ')[0], numeros.map((n) => n.nome))} onFechar={() => { setLigando(false); void atualizarTudo(); }} onMudou={() => void atualizarTudo()} onConectado={conectouPorQr} />;
   }
   if (qr) {
     return <JanelaQr numeroId={qr.id} nome={qr.nome} conectar={() => (qr.pelaPropria ? meuNumeroApi.conectar(qr.id) : numerosApi.conectar(qr.id))} onConectado={conectouPorQr} onFechar={() => { setQr(null); void atualizarTudo(); }} />;
@@ -229,12 +230,12 @@ export function NumerosWhatsapp({ sessao, onFechar, onMudou }: { sessao: SessaoR
           <div className="k-campo">
             <span>Para que serve este número</span>
             <div className="k-abas">
-              {FUNCOES.filter((f) => !pessoalSalvo || f.id === 'pessoal').map((f) => <button key={f.id} type="button" data-ativo={form.funcao === f.id} onClick={() => setForm({ ...form, funcao: f.id, provedor: f.id !== 'pessoal' && form.provedor === 'baileys' ? provedorPadrao(provedores) : form.provedor })}>{f.nome}</button>)}
+              {FUNCOES.filter((f) => !pessoalSalvo || f.id === 'pessoal').map((f) => <button key={f.id} type="button" data-ativo={form.funcao === f.id} onClick={() => setForm({ ...form, funcao: f.id, provedor: f.id === 'campanhas' && form.provedor === 'baileys' ? provedorPadrao(provedores) : form.provedor })}>{f.nome}</button>)}
             </div>
             <small className="k-campo-dica">{FUNCOES.find((f) => f.id === form.funcao)?.texto}</small>
             {form.funcao === 'campanhas' && form.provedor !== 'meta' && <small className="k-campo-dica">Atenção: para campanhas, a decisão do escritório é usar a API oficial da Meta.</small>}
           </div>
-          {form.funcao !== 'pessoal' && form.funcao !== 'geral' && (
+          {form.funcao !== 'pessoal' && form.funcao !== 'geral' && !porQrDaEquipe && (
             <div className="grid grid-cols-2 gap-3">
               <Campo rotulo="Mensagens automáticas por hora (vazio = padrão)"><input className="k-input" type="number" min={1} max={500} value={form.limite} placeholder={form.funcao === 'posvenda' ? '20' : '40'} onChange={(e) => setForm({ ...form, limite: e.target.value })} /></Campo>
               <Campo rotulo="Mesmo texto para quantas pessoas por dia (vazio = 3)"><input className="k-input" type="number" min={1} max={50} value={form.iguais} placeholder="3" onChange={(e) => setForm({ ...form, iguais: e.target.value })} /></Campo>
@@ -257,9 +258,10 @@ export function NumerosWhatsapp({ sessao, onFechar, onMudou }: { sessao: SessaoR
           <div className="k-campo">
             <span>Como conecta</span>
             <div className="k-abas">
-              {provedores.filter((p) => p.id !== 'baileys' || form.funcao === 'pessoal').map((p) => <button key={p.id} type="button" data-ativo={form.provedor === p.id} onClick={() => setForm({ ...form, provedor: p.id, campos: {} })}>{p.nome}</button>)}
+              {provedores.filter((p) => p.id !== 'baileys' || form.funcao !== 'campanhas').map((p) => <button key={p.id} type="button" data-ativo={form.provedor === p.id} onClick={() => setForm({ ...form, provedor: p.id, campos: {} })}>{p.nome}</button>)}
             </div>
             {prov && <small className="k-campo-dica">{prov.dica}</small>}
+            {porQrDaEquipe && <small className="k-campo-dica">Por este número nada é enviado automaticamente (saudação, assistente, avisos e automações): só a equipe responde. O QR Code não é oficial e o número pode ser bloqueado.</small>}
           </div>
           {prov && prov.campos.length > 0 && (
             <div className="grid grid-cols-2 gap-3">
@@ -296,14 +298,14 @@ export function NumerosWhatsapp({ sessao, onFechar, onMudou }: { sessao: SessaoR
   return (
     <Modal titulo="Números do escritório" sub="A Organização é o número principal e conecta em Integrações › WhatsApp. Os outros são os números de cada equipe." onFechar={onFechar} largura={720}
       rodape={podeCadastrar || podeLigar ? <>
-        {podeLigar && <Botao icone={QrCode} disabled={meu!.limite_atingido} title={meu!.limite_atingido ? 'O escritório já usa todos os números pessoais' : undefined} onClick={() => { setErro(null); setOk(null); setLigando(true); }}>Ligar meu WhatsApp</Botao>}
+        {podeLigar && <Botao icone={QrCode} disabled={meu!.limite_atingido} title={meu!.limite_atingido ? 'O escritório já usa todos os números por QR Code' : undefined} onClick={() => { setErro(null); setOk(null); setLigando(true); }}>{temMeuQr ? 'Ligar outro WhatsApp meu' : 'Ligar meu WhatsApp'}</Botao>}
         {podeCadastrar && <Botao escuro icone={Plus} onClick={() => { setErro(null); setOk(null); setForm(novo(provedorPadrao(provedores))); }}>Novo número</Botao>}
       </> : undefined}>
       {erro && <div className="k-aviso-linha mb-3" data-tom="urgente">{erro}</div>}
       {ok && <div className="k-aviso-linha mb-3" role="status">{ok}</div>}
       {liberado && limite && (
         <div className="mb-3 flex flex-wrap items-center gap-2 text-[13px] text-apoio">
-          <span className="mr-auto">{limite.emUso} de {limite.total} números pessoais em uso</span>
+          <span className="mr-auto">{limite.emUso} de {limite.total} números por QR Code em uso</span>
           {dono && <>
             <label className="flex items-center gap-2">Limite
               <input type="number" min={0} max={30} className="k-input k-input-mini w-[80px]!" value={limiteNovo} onChange={(e) => setLimiteNovo(e.target.value)} />
@@ -312,7 +314,7 @@ export function NumerosWhatsapp({ sessao, onFechar, onMudou }: { sessao: SessaoR
           </>}
         </div>
       )}
-      {podeLigar && meu!.limite_atingido && <p className="mb-3 text-[13px] text-apoio">O escritório já usa todos os números pessoais. O responsável pode aumentar o limite ou desativar um deles.</p>}
+      {podeLigar && meu!.limite_atingido && <p className="mb-3 text-[13px] text-apoio">O escritório já usa todos os números por QR Code. O responsável pode aumentar o limite ou desativar um deles.</p>}
       {numeros.length === 0 ? (
         <Vazio icone={Phone} titulo="Só o número principal por enquanto">
           Cadastre um número por equipe: cada equipe vê só as conversas do número dela.
@@ -322,10 +324,11 @@ export function NumerosWhatsapp({ sessao, onFechar, onMudou }: { sessao: SessaoR
           {numeros.map((n) => {
             const deOutro = n.meu === false;
             const meuQr = !!n.meu && n.provedor === 'baileys';
+            const equipeQr = n.provedor === 'baileys' && n.funcao !== 'pessoal';
             const c = situacaoDoCartao(n, liberado);
             // quem não pode ligar o próprio nem cadastra números não tem o que fazer com "Conectar" e "Reativar"
             const podeMexer = meuQr ? !!meu?.pode || podeCadastrar : podeCadastrar;
-            const pelaPropria = !!meu?.pode;
+            const pelaPropria = meuQr && !!meu?.pode;
             return (
               <div key={n.id} className="k-numero flex-wrap" data-ativo={n.ativo}>
                 <span className="k-numero-icone" style={{ background: n.cor }}><Phone className="w-4 h-4" /></span>
@@ -360,9 +363,9 @@ export function NumerosWhatsapp({ sessao, onFechar, onMudou }: { sessao: SessaoR
                   {podeCadastrar && deOutro && n.ativo && <Botao icone={PowerOff} disabled={ocupado} onClick={() => void desativarDeOutro(n)}>Desativar</Botao>}
                   {!deOutro && <>
                     {/* sair por QR é só da própria pessoa (a API recusa os outros) */}
-                    {c.acao === 'desconectar' && meuQr && <Botao icone={PowerOff} disabled={ocupado} onClick={() => void desconectar(n)}>Desconectar</Botao>}
+                    {c.acao === 'desconectar' && (meuQr || (equipeQr && podeCadastrar)) && <Botao icone={PowerOff} disabled={ocupado} onClick={() => void desconectar(n)}>Desconectar</Botao>}
                     {c.acao === 'mostrar-qr' && podeMexer && <Botao escuro icone={QrCode} onClick={() => setQr({ id: n.id, nome: n.nome, pelaPropria })}>Mostrar QR Code</Botao>}
-                    {c.acao === 'conectar' && podeMexer && (meuQr
+                    {c.acao === 'conectar' && podeMexer && (meuQr || equipeQr
                       ? <Botao icone={Plug} disabled={ocupado} onClick={() => setQr({ id: n.id, nome: n.nome, pelaPropria })}>Conectar</Botao>
                       : <Botao icone={Plug} disabled={ocupado} onClick={() => void conectar(n)}>Conectar</Botao>)}
                     {c.acao === 'reativar' && podeMexer && <Botao icone={RotateCcw} disabled={ocupado} onClick={() => void reativar(n)}>Reativar</Botao>}

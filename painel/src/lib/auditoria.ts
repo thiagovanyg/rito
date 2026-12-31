@@ -181,7 +181,7 @@ const FRASES: Record<string, string> = {
   'whatsapp.numero.desativar': 'Desativou o número de WhatsApp',
   'whatsapp.numero.conectar': 'Conectou por QR Code o número de WhatsApp',
   'whatsapp.numero.desconectar': 'Desconectou o número de WhatsApp',
-  'whatsapp.numero.limite': 'Mudou o limite de números pessoais por QR Code',
+  'whatsapp.numero.limite': 'Mudou o limite de números por QR Code',
   'whatsapp.conversa_atualizar': 'Atualizou a conversa com',
   'whatsapp.conversa_puxar': 'Assumiu a conversa com',
   'whatsapp.conversa_soltar': 'Devolveu à fila a conversa com',

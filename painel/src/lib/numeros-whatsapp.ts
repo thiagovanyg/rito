@@ -3,7 +3,24 @@ import { semAcento } from './busca.ts';
 
 export type SituacaoQr = 'desconectado' | 'aguardando_qr' | 'conectando' | 'conectado';
 /** o que a consulta do QR Code devolve (só para a própria pessoa) */
-export interface RespostaQr { situacao: SituacaoQr; conectado: boolean; erro: string | null; qr_png: string | null; qr_expira_em: string | null; aviso?: string | null }
+export interface RespostaQr { situacao: SituacaoQr; conectado: boolean; erro: string | null; qr_png: string | null; qr_expira_em: string | null; aviso?: string | null; numero?: string | null }
+
+/** O número que entrou, legível: "+55 92 98100-0011". Outros países e formatos saem só com o +. */
+export function telefoneNaTela(numero: string | null | undefined): string {
+  const d = String(numero || '').replace(/\D/g, '');
+  if (!d) return 'não informado';
+  const br = d.match(/^55(\d{2})(\d{4,5})(\d{4})$/);
+  return br ? `+55 ${br[1]} ${br[2]}-${br[3]}` : `+${d}`;
+}
+
+/** nome sugerido para o próximo número da própria pessoa, sem repetir um que já existe */
+export function nomeSugeridoDoMeu(primeiroNome: string, existentes: string[]): string {
+  const usado = new Set(existentes.map((n) => n.trim().toLowerCase()));
+  for (let i = 1; ; i++) {
+    const nome = i === 1 ? `WhatsApp de ${primeiroNome}` : `WhatsApp ${i} de ${primeiroNome}`;
+    if (!usado.has(nome.toLowerCase())) return nome;
+  }
+}
 
 // ---------- cartão de um número: texto, cor e botão conforme a situação ----------
 export interface NumeroNaTela { ativo: boolean; conectado: boolean | null; provedor: string; principal?: boolean; situacao?: SituacaoQr; motivo?: string | null }

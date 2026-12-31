@@ -136,8 +136,8 @@ cliente, processo, responsavel, acoes }`. O front **não** reordena. A regra est
 | `GET /api/whatsapp/numeros` | os números do escritório; o primeiro é a "Organização" (`principal: true`), o número principal |
 | `POST /api/whatsapp/numeros` · `PATCH /api/whatsapp/numeros/:id` · `POST .../:id/conectar` | cadastra, altera e conecta os outros números. Na Organização mudam só nome, cor, função (nunca pessoal) e limites. Com `funcao: "pessoal"`, o número fica no nome de quem cadastra (`pessoa`, `meu`), sem equipe, e não muda mais de função nem de pessoa; só essa pessoa altera e conecta |
 | `DELETE /api/whatsapp/numeros/:id` | **desativa** o número (as conversas ficam; `PATCH { ativo: true }` religa). A Organização é recusada (409). No número pessoal de outra pessoa, é a única coisa que quem cadastra números pode fazer |
-| `POST /api/whatsapp/numeros/:id/conectar` no pessoal por QR | devolve `situacao` (`aguardando_qr`, `conectando`, `conectado`, `desconectado`), `qr_png`, `qr_expira_em` e `erro`. Só a própria pessoa |
-| `POST /api/whatsapp/numeros/:id/qr/consultar` · `POST .../:id/sair` | situação e QR do momento · desconecta, tira o Rito dos aparelhos do celular e apaga a sessão (`aparelho_encerrado: false` = o WhatsApp não confirmou; tirar pelo celular). Só a própria pessoa, com qualquer cargo |
+| `POST /api/whatsapp/numeros/:id/conectar` no número por QR | devolve `situacao` (`aguardando_qr`, `conectando`, `conectado`, `desconectado`), `qr_png`, `qr_expira_em`, `erro` e, conectado, `numero` (o que entrou). No pessoal, só a própria pessoa; no extra da Organização, quem cadastra números |
+| `POST /api/whatsapp/numeros/:id/qr/consultar` · `POST .../:id/sair` | situação e QR do momento · desconecta, tira o Rito dos aparelhos do celular e apaga a sessão (`aparelho_encerrado: false` = o WhatsApp não confirmou; tirar pelo celular). No pessoal, só a própria pessoa, com qualquer cargo; no extra, quem cadastra números. Sem nenhuma conversa, o telefone lido fica livre de novo |
 | `PUT /api/whatsapp/numeros/limite` | `{ limite_pessoais_qr }` (0 a 30; padrão 3). Só o dono. Baixar não desconecta ninguém |
 | `GET /api/whatsapp/meu-numero` · `POST` | o próprio WhatsApp: se o servidor liberou (`liberado`), se o cargo pode (`pode`) e os números da pessoa · cria o número pessoal por QR (`{ nome, cor? }`; o telefone vem do celular) |
 | `PATCH /api/whatsapp/meu-numero/:id` · `POST .../:id/conectar` · `DELETE .../:id` | renomeia ou religa · conecta e devolve o QR · desativa. Desativar vale mesmo para quem perdeu a permissão |
@@ -313,15 +313,22 @@ linha do tempo, prazos, o que pede atenção) com o que cada ato significa e a l
       arquivo (`painel/src/lib/aviso-lgpd.ts`). A anonimização alcança a lixeira do escritório, mas não
       as conversas de outras pessoas. Os cartões ligados a elas entram, porque são do escritório.
     - A cópia de segurança (`npm run backup`) inclui essas conversas, cifradas, como tudo: quem tem o servidor e a chave as abre.
-  - **Várias conexões por QR Code** (migração 838, `src/whatsapp.js`): a Organização e cada número **pessoal** por QR têm conexão,
-    pasta, fila e religamento próprios. A queda de uma não mexe nas outras.
-    - Ligado por `WA_QR_PESSOAL=1` no `.env` (**desligado por padrão**). A Organização não depende disso. Desligar de novo só
-      deixa os pessoais desconectados, com a sessão guardada; desconectar e desativar continuam funcionando.
+  - **Várias conexões por QR Code** (migrações 838 e 841, `src/whatsapp.js`): a Organização, cada número **pessoal** e cada número
+    **extra** da Organização por QR têm conexão, pasta, fila e religamento próprios. A queda de uma não mexe nas outras.
+    - Ligado por `WA_QR_PESSOAL=1` no `.env` (**desligado por padrão**; vale para pessoais e extras). A conexão principal da
+      Organização não depende disso. Desligar de novo só os deixa desconectados, com a sessão guardada; desconectar e desativar
+      continuam funcionando.
+    - O limite (padrão 3, só o dono muda) conta pessoais e extras juntos. A mesma pessoa pode ter mais de um pessoal.
+    - **Pelo extra por QR nada é enviado sozinho**: nem saudação, nem assistente, nem aviso de ausência, lembrete ou automação
+      (o banco recusa `envia_automacao`). Só a equipe responde. Campanhas não podem ser por QR: usam a API oficial.
+    - Pelo número pessoal a mensagem sai **sem o nome** de quem responde; nos da Organização vale o botão `assinar_equipe`.
     - Pastas: `conta-<id>` (Organização, a de sempre) e `conta-<id>-n<numero>`. Contêm as credenciais: nunca copiar, abrir em dois
       lugares nem pôr no Git. O backup não as leva: depois de restaurar em outro servidor, cada um lê o QR de novo.
-    - O QR só vai para a própria pessoa, em resposta a POST (não fica em cache, em registro nem ao alcance de token de API).
-    - Ao ler o QR, o Rito confere o telefone: o mesmo celular em dois números do escritório é recusado (a conexão nova sai), e o
-      pessoal não troca de telefone (cadastre outro número). O que chegar antes da conferência espera por ela.
+    - O QR só vai para quem pode (a própria pessoa, ou quem cadastra números), em resposta a POST (não fica em cache, em registro nem ao alcance de token de API).
+    - Ao ler o QR, o Rito confere o telefone. A trava é por **número de WhatsApp**, não por aparelho: o mesmo número em dois
+      cadastros é recusado (a conexão nova sai), mesmo com o outro desconectado, desde que ativo; dois WhatsApps do mesmo celular
+      entram. Um número com conversas não troca de telefone (cadastre outro). O que chegar antes da conferência espera por ela.
+      Por gateway ou API oficial, o telefone só é conferido se o campo estiver preenchido.
     - Na subida, as sessões religam uma de cada vez, a Organização primeiro. Ao desligar, todas fecham antes do banco, e o que
       já foi entregue é gravado, dentro do mesmo prazo de 5 segundos.
     - Desativar o número, trocar o provedor dele ou desativar a pessoa encerra a conexão na hora, tira o Rito dos aparelhos do
@@ -1094,6 +1101,11 @@ estão no ar.
   e documentos, gera o `.ritobkp`, **apaga o banco e a pasta de documentos**, restaura tudo do zero e verifica RLS,
   triggers de imutabilidade (`auditoria` e `documentos_arquivos`), sequências e SHA-256 — o ciclo completo leva cerca de
   **2 segundos** em base pequena (em produção escala com o tamanho do banco e dos documentos).
+
+## Voltar atrás dos números extras por QR (migração 841)
+
+Primeiro desative (em Números) os extras por QR Code, para saírem dos celulares; depois volte o código para a versão anterior
+(`9c0f03e`). Não há roteiro de banco: a regra nova da 841 pode ficar. A versão anterior só conecta por QR os números pessoais.
 
 ## Voltar atrás da etapa 6 (migrações 839 e 840)
 

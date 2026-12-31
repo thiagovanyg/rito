@@ -136,12 +136,12 @@ export function AbaAutomacoes({ detalhe }: { detalhe: DetalheFluxo }) {
             <div className="fx-opcoes" data-vertical="true">
               {opcoes.numeros.map((n) => (
                 <label key={n.id}>
-                  <input type="checkbox" checked={n.envia_automacao} onChange={(e) => {
+                  <input type="checkbox" checked={n.envia_automacao} disabled={n.provedor === 'baileys'} onChange={(e) => {
                     const liberar = e.target.checked;
                     void (!liberar ? Promise.resolve(true) : confirmar({ titulo: `Liberar o número “${n.nome}”?`, texto: 'As automações passam a enviar mensagens por ele, sem ninguém clicar.', botao: 'Liberar' }))
                       .then((ok) => { if (ok) tentar(() => automacoesApi.liberarNumero(n.id, liberar)); });
                   }} />
-                  {n.nome}{n.ativo ? '' : ' (desligado)'}
+                  {n.nome}{n.ativo ? '' : ' (desligado)'}{n.provedor === 'baileys' && <span className="k-campo-dica"> (QR Code: só a equipe envia)</span>}
                 </label>
               ))}
             </div>
