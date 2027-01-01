@@ -42,3 +42,9 @@ Tudo que o Rito incorpora de outros projetos e APIs. Adicione uma linha ao pluga
 | Plus Jakarta Sans (fonte) | https://github.com/tokotype/PlusJakartaSans | SIL OFL 1.1 | reserva; o texto do painel passou a ser Inter Tight (`painel/public/fontes/plus-jakarta-sans*.woff2`) |
 | Josefin Sans (fonte) | https://github.com/googlefonts/josefinsans | SIL OFL 1.1 | título de cada tela do painel (`painel/public/fontes/josefin-sans.woff2`) |
 | Fundo de fumaça (imagem própria) | — | gerada por programa nosso (ruído matemático), sem imagem de terceiros | fundo das telas do painel (`painel/public/fundo/`) |
+| shadcn/ui (peças copiadas) | https://github.com/shadcn-ui/ui | MIT | botões, janelas, menus e campos da tela Publicações (`painel/src/ui/novo/`) |
+| Radix UI (`radix-ui`) | https://github.com/radix-ui/primitives | MIT | base acessível dessas peças |
+| Sonner | https://github.com/emilkowalski/sonner | MIT | avisos com "Desfazer" na tela Publicações |
+| clsx · tailwind-merge · tw-animate-css | https://github.com/lukeed/clsx · https://github.com/dcastil/tailwind-merge · https://github.com/Wombosvideo/tw-animate-css | MIT | classes de estilo e animações curtas das peças |
+| class-variance-authority | https://github.com/joe-bell/cva | Apache-2.0 | variações de estilo das peças |
+| Instrument Sans (fonte) | https://github.com/Instrument/instrument-sans | SIL OFL 1.1 | letra da tela Publicações, servida pelo Rito (`painel/src/pages/publicacoes/fonte/`, licença junto) |
