@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { custo, dataDoFato, dolar, lerData, levarApontamentos, passosDaAnalise } from './relato.ts';
+import { custo, dataDoFato, dolar, etapaDaPeticao, lerData, levarApontamentos, passosDaAnalise } from './relato.ts';
 
 test('apontamentos por salvar: vão para o rascunho atual sem apagar o que outra pessoa salvou', () => {
   assert.equal(levarApontamentos('salvo e mais', 'salvo', 'salvo'), 'salvo e mais');
@@ -36,4 +36,10 @@ test('passos: andamento e parada na parte certa', () => {
   assert.deepEqual(parou.map((p) => p.estado), ['ok', 'ok', 'erro']);
   assert.equal(parou[2].sub, 'Parou na parte 2 de 3');
   assert.deepEqual(passosDaAnalise({ ...base, etapa: 'fila', transcrever: false, situacao: 'fila' }, agora).map((p) => p.estado), ['depois', 'depois', 'depois']);
+});
+
+test('petição: cada etapa tem frase, e etapa desconhecida não quebra a tela', () => {
+  const frases = ['fila', 'preparo', 'tese', 'pesquisa', 'redacao', 'gravacao'].map(etapaDaPeticao);
+  assert.equal(new Set(frases).size, 6);
+  assert.equal(etapaDaPeticao('nova'), 'Escrevendo o rascunho da peça');
 });

@@ -2,7 +2,7 @@
 // acrescenta e aprova. O rascunho só chega aqui para quem pode abrir a conversa (a API garante).
 import { useCallback, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import {
-  Check, CircleDollarSign, FileText, History, Image as Foto, LoaderCircle, Lock, MessageCircle, Mic, Pencil, Plus, RotateCcw, Sparkles, Trash2, TriangleAlert, Undo2, UserRound, X,
+  Check, CircleDollarSign, FilePenLine, FileText, History, Image as Foto, LoaderCircle, Lock, MessageCircle, Mic, Pencil, Plus, RotateCcw, Sparkles, Trash2, TriangleAlert, Undo2, UserRound, X,
 } from 'lucide-react';
 import { relatoApi, type AnaliseRelato, type FatoRelato, type OrigemFato, type TelaRelato, type VersaoRelato } from '../../lib/api-relato';
 import { custo, dataDoFato, dolar, lerData, levarApontamentos, passosDaAnalise } from '../../lib/relato';
@@ -12,6 +12,7 @@ import { ErroApi } from '../../lib/api';
 import { avisar, confirmar } from '../../ui/perguntas';
 import { urlDaMidia } from '../MidiaWhatsapp';
 import { AnalisarConversa, Caixa, juntarNaoLidos } from './AnalisarConversa';
+import { EstadoDaPeticao, UsarNaPeticao, escrevendoPeca } from './UsarNaPeticao';
 import { mensagem } from './Modais';
 
 const quando = (iso: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: fusoDoEscritorio() }).replace(/(\d\d):(\d\d)$/, '$1h$2') : '');
@@ -29,7 +30,7 @@ export function RelatoDoCaso({ cardId, pedir, onPediu, onVerMensagem, onSujo, on
   const [tela, setTela] = useState<TelaRelato | null>(null);
   const [erro, setErro] = useState('');
   const [aviso, setAviso] = useState('');
-  const [janela, setJanela] = useState<'pedir' | 'versoes' | null>(null);
+  const [janela, setJanela] = useState<'pedir' | 'versoes' | 'peticao' | null>(null);
   const [ocupado, setOcupado] = useState(false);
   // o que ainda não foi salvo nunca some sozinho: se o rascunho mudar no servidor (análise nova ou outra pessoa), o aberto fica preso na tela
   const [preso, setPreso] = useState<VersaoRelato | null>(null);
@@ -52,11 +53,15 @@ export function RelatoDoCaso({ cardId, pedir, onPediu, onVerMensagem, onSujo, on
 
   // análise em andamento: olha de novo a cada 4 s, até terminar
   const andando = tela?.analise?.situacao === 'fila' || tela?.analise?.situacao === 'rodando';
+  const escrevendo = escrevendoPeca(tela?.peticao);
   useEffect(() => {
-    if (!andando) return undefined;
+    if (!andando && !escrevendo) return undefined;
     const t = window.setInterval(() => void carregar(), 4000);
     return () => window.clearInterval(t);
-  }, [andando, carregar]);
+  }, [andando, escrevendo, carregar]);
+  // a peça ficou pronta com o cartão aberto: o histórico e a aba "Peça e protocolo" mudaram
+  const escrevia = useRef(false);
+  useEffect(() => { if (escrevia.current && !escrevendo && tela?.peticao?.peca) onMudou(); escrevia.current = escrevendo; }, [escrevendo]);
 
   async function fazer(f: () => Promise<TelaRelato>, ok = ''): Promise<boolean> {
     setErro(''); setAviso(''); setOcupado(true); vez.current += 1;
@@ -66,9 +71,9 @@ export function RelatoDoCaso({ cardId, pedir, onPediu, onVerMensagem, onSujo, on
       return false;
     } finally { setOcupado(false); }
   }
-  async function cancelar() {
+  async function cancelar(f = relatoApi.cancelar) {
     setErro(''); setAviso(''); setOcupado(true);
-    try { receber(await relatoApi.cancelar(cardId)); } catch (e) { setErro(mensagem(e)); } finally { setOcupado(false); }
+    try { receber(await f(cardId)); } catch (e) { setErro(mensagem(e)); } finally { setOcupado(false); }
   }
   const mudouSujo = (s: boolean) => {
     sujo.current = s; onSujo(s);
@@ -81,6 +86,7 @@ export function RelatoDoCaso({ cardId, pedir, onPediu, onVerMensagem, onSujo, on
   const rascunho = preso ?? tela.rascunho;
   mostrado.current = rascunho;
   const abrirPedido = async () => { if (!antesDeAnalisar.current || await antesDeAnalisar.current()) setJanela('pedir'); };
+  const peticao = tela.peticao && <EstadoDaPeticao p={tela.peticao} pode={tela.pode_usar_na_peticao} ocupado={ocupado} onCancelar={() => void cancelar(relatoApi.cancelarPeticao)} />;
   const abrirAtual = (l: Levar) => { sujo.current = false; setMontagem((x) => ({ n: x.n + 1, id: tela.rascunho?.id, levar: l })); setPreso(null); };
   return (
     <div className="fx-secao" data-livre>
@@ -88,12 +94,20 @@ export function RelatoDoCaso({ cardId, pedir, onPediu, onVerMensagem, onSujo, on
       {aviso && <p className="k-texto-ok" role="status" style={{ marginBottom: 12 }}>{aviso}</p>}
       {analise && andando && <Andamento a={analise} pode={tela.pode_analisar} ocupado={ocupado} onCancelar={() => void cancelar()} />}
       {analise && !andando && <Parou a={analise} pode={tela.pode_analisar} onDeNovo={() => void abrirPedido()} />}
+      {rascunho && escrevendo && <section className="rl-bloco"><h3>Petição a partir do relato aprovado</h3>{peticao}</section>}
       {rascunho ? (
         <Rascunho key={`${rascunho.id}-${montagem.n}`} tela={tela} r={rascunho} cardId={cardId} ocupado={ocupado} fazer={fazer} inicio={montagem.id === rascunho.id ? montagem.levar : undefined}
           preso={!!preso} onAbrirAtual={abrirAtual} antesDeAnalisar={antesDeAnalisar} onSujo={mudouSujo} onMudou={onMudou} onVerMensagem={onVerMensagem}
           onDeNovo={tela.pode_analisar && !andando && !preso ? () => void abrirPedido() : undefined} onVersoes={tela.versoes.length > 1 ? () => setJanela('versoes') : undefined} />
       ) : aprovado ? (
         <Aprovado tela={tela} r={aprovado} onVerMensagem={onVerMensagem} onDeNovo={tela.pode_analisar && !andando ? () => void abrirPedido() : undefined}
+          peticao={(tela.pode_usar_na_peticao || peticao) && (
+            <section><h3>Usar na petição</h3>
+              {!escrevendo && tela.pode_usar_na_peticao && <p className="rl-texto">Estes fatos entram no agente de petição, que escreve só o rascunho da peça.</p>}
+              {peticao}
+              {!escrevendo && tela.pode_usar_na_peticao && <Botao escuro={!tela.peticao?.peca} icone={FilePenLine} disabled={ocupado} onClick={() => setJanela('peticao')}>{tela.peticao?.peca ? 'Gerar outro rascunho' : 'Usar este relato na petição'}</Botao>}
+            </section>
+          )}
           rodape={(
             <div className="rl-rodape">
               <small>{tela.pode_editar_aprovado ? `Editar cria a versão ${Math.max(...tela.versoes.map((v) => v.versao)) + 1}, que precisa ser aprovada de novo. ` : ''}Quem não pode abrir a conversa vê a origem, mas sem o link.</small>
@@ -110,6 +124,7 @@ export function RelatoDoCaso({ cardId, pedir, onPediu, onVerMensagem, onSujo, on
         </>
       )}
       {janela === 'pedir' && <AnalisarConversa cardId={cardId} onFechar={() => setJanela(null)} onPediu={() => { setJanela(null); setAviso(''); void carregar(); }} />}
+      {janela === 'peticao' && aprovado && <UsarNaPeticao cardId={cardId} r={aprovado} onFechar={() => setJanela(null)} onPediu={(t) => { setJanela(null); setAviso(''); setErro(''); vez.current += 1; receber(t); }} />}
       {janela === 'versoes' && <Versoes tela={tela} cardId={cardId} onVerMensagem={onVerMensagem} onFechar={() => setJanela(null)} />}
     </div>
   );
@@ -351,7 +366,7 @@ function Novas({ n, onDeNovo }: { n: number; onDeNovo?: () => void }) {
 }
 
 // ---------- aprovado (e versões antigas, só para ler) ----------
-function Aprovado({ tela, r, rodape, onVerMensagem, onDeNovo, antiga }: { tela: TelaRelato; r: VersaoRelato; rodape?: ReactNode; onVerMensagem: (id: number) => void; onDeNovo?: () => void; antiga?: boolean }) {
+function Aprovado({ tela, r, rodape, peticao, onVerMensagem, onDeNovo, antiga }: { tela: TelaRelato; r: VersaoRelato; rodape?: ReactNode; peticao?: ReactNode; onVerMensagem: (id: number) => void; onDeNovo?: () => void; antiga?: boolean }) {
   return (
     <>
       <div className="rl-fila rl-entre">
@@ -367,6 +382,7 @@ function Aprovado({ tela, r, rodape, onVerMensagem, onDeNovo, antiga }: { tela: 
           {r.apontamentos && <section className="rl-notas"><h3>Apontamentos e apurações</h3><p className="rl-escrito">{r.apontamentos}</p>{r.apontamentos_por && <div className="rl-origem"><small><UserRound />Por {r.apontamentos_por}, em {quando(r.apontamentos_em)}</small></div>}</section>}
         </section>
         <div className="rl-lado">
+          {peticao}
           {!!r.faltas.length && <section><h3>Ainda falta</h3><ul className="rl-lista">{r.faltas.map((x, i) => <li key={i}>{x}</li>)}</ul></section>}
           {!!r.documentos.length && <section><h3>Documentos em Arquivos</h3>{r.documentos.map((d, i) => <p key={i} className="rl-linha"><FileText /><span>{d.nome}{d.tipo && <small>{d.tipo}</small>}</span></p>)}</section>}
         </div>

@@ -7,7 +7,7 @@ import { corDaPeca, TOM_DA_COR } from '../../lib/semaforo';
 import { mensagem } from './Modais';
 import { dataDoMomento } from '../../lib/format';
 
-interface PecaDoCard { id: number; titulo: string; situacao: string; aprovada: boolean; aprovada_por: string | null; aprovada_em: string | null }
+interface PecaDoCard { id: number; titulo: string; situacao: string; aprovada: boolean; aprovada_por: string | null; aprovada_em: string | null; relato_versao: number | null }
 interface Resumo {
   pecas: PecaDoCard[];
   protocolos: Array<{ id: number; origem: 'rito' | 'fora'; numero: string; por: string | null; criado_em: string; data_protocolo: string | null; acao_nova: boolean }>;
@@ -60,7 +60,7 @@ export function CardJuridico({ cardId, sessao, numeroProcesso, onMudou }: {
         <div key={p.id} className="fx-item">
           <div>
             <button type="button" className="underline cursor-pointer" onClick={() => abrirPeca(p.id)}>{p.titulo}</button>
-            <small>{p.aprovada ? `aprovada por ${p.aprovada_por || 'advogado'}${p.aprovada_em ? ` em ${dataDoMomento(p.aprovada_em)}` : ''}` : 'sem aprovação'}</small>
+            <small>{p.aprovada ? `aprovada por ${p.aprovada_por || 'advogado'}${p.aprovada_em ? ` em ${dataDoMomento(p.aprovada_em)}` : ''}` : 'sem aprovação'}{p.relato_versao ? ` · escrita pela IA a partir do relato, versão ${p.relato_versao}` : ''}</small>
           </div>
           <Pilula tom={TOM_DA_COR[corDaPeca(p.situacao === 'protocolada' ? 'protocolada' : p.aprovada ? 'pronta' : p.situacao)]}>{SITUACAO[p.situacao] || p.situacao}</Pilula>
         </div>

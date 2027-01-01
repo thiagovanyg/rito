@@ -349,13 +349,15 @@ test('limite do dia: barra o que não cabe e conta o que está em andamento', as
 test('dois cliques não geram duas peças; cancelar corta a chamada e não grava nada', async () => {
   const c = await caso();
   const antes = paraIa.length;
-  await comResposta(() => new Promise((r) => { setTimeout(() => r({ texto: PECA }), 600); }), async () => {
+  await comResposta(() => new Promise((r) => { setTimeout(() => r({ texto: PECA }), 2000); }), async () => {
     const [a, b] = await Promise.all([ANA('POST', rota(c), corpoDe(c)), LIA('POST', rota(c), corpoDe(c))]);
     assert.deepEqual([a.status, b.status].sort(), [200, 409]);
     while (paraIa.length === antes) await new Promise((r) => { setTimeout(r, 10); });
     const t = (await ok(LIA, 'POST', rota(c, '/cancelar'), {})).peticao;
     assert.equal(t.situacao, 'cancelada');
+    const inicio = Date.now();
     await fila.aguardarFila();
+    assert.ok(Date.now() - inicio < 1200, 'a chamada em curso foi cortada, sem esperar a IA terminar');
   });
   const t = (await ver(ANA, c)).peticao;
   assert.deepEqual([t.situacao, t.cobrada, (await pecasDe(c)).length, paraIa.length], ['cancelada', true, 0, antes + 1]);
@@ -364,7 +366,7 @@ test('dois cliques não geram duas peças; cancelar corta a chamada e não grava
 
 test('falhas: recusa, fora do ar e resposta vazia não viram peça; cortada vira, com campo a completar que trava a aprovação', async () => {
   const c = await caso();
-  for (const [f, motivo] of [[() => ({ texto: '', motivo: 'refusal' }), /recusou escrever/], [(_c, _r, json) => json({ error: { message: 'x' } }, 500), /Claude/], [() => ({ texto: ' ' }), /não devolveu texto/]]) {
+  for (const [f, motivo] of [[() => ({ texto: '', motivo: 'refusal' }), /recusou escrever/], [(_c, _r, json) => json({ error: { message: 'x' } }, 500), /^Claude.* está fora do ar/], [() => ({ texto: ' ' }), /não devolveu texto/]]) {
     const antes = paraIa.length;
     const t = await comResposta(f, () => gerar(ANA, c));
     assert.equal(t.situacao, 'falhou'); assert.match(t.motivo, motivo);

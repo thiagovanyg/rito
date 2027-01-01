@@ -233,7 +233,7 @@ export function App() {
     const clienteId = typeof i.cliente === 'object' && i.cliente ? i.cliente.id : null;
     const numero = Number(String(i.id).split(':')[1]) || null;
     if (i.destino) return irPara(i.destino);
-    if (i.card_id) { abrirItem('cartao', i.card_id); if (i.tipo === 'relato') trocarNoEndereco('parte', 'relato'); return; }
+    if (i.card_id) { abrirItem('cartao', i.card_id); if (i.tipo === 'relato') trocarNoEndereco('parte', i.aba || 'relato'); return; }
     if (i.tipo === 'whatsapp' && numero) {
       sessionStorage.setItem('rito-abrir-conversa', String(numero));
       irPara('whatsapp');

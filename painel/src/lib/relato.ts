@@ -56,3 +56,7 @@ export function passosDaAnalise(a: Pick<AnaliseRelato, 'situacao' | 'etapa' | 'p
   });
   return viva ? passos : passos.filter((p) => p.estado !== 'depois');
 }
+
+const ETAPAS_DA_PETICAO: Record<string, string> = { fila: 'Na fila: a IA atende um pedido por vez', preparo: 'Separando os fatos e escondendo os dados pessoais', tese: 'Definindo a tese para pesquisar',
+  pesquisa: 'Pesquisando julgados no Jusratio', redacao: 'Escrevendo o rascunho da peça', gravacao: 'Gravando o rascunho no cartão' };
+export const etapaDaPeticao = (etapa: string) => ETAPAS_DA_PETICAO[etapa] || 'Escrevendo o rascunho da peça';

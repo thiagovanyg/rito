@@ -164,6 +164,8 @@ export interface Cronograma {
 }
 
 export interface ItemRadar {
+  /** aba do cartão que o aviso abre, quando não é a primeira */
+  aba?: string;
   id: string;
   tipo: string;
   urgencia: 'critica' | 'alta' | 'media' | 'baixa';

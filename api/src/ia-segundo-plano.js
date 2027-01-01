@@ -36,6 +36,7 @@ export async function chamarCobrando({ contaId, provedor, modelo, cfg, sinal, ga
   try { r = await chamarModelo({ ...cfg, tempoMs: tempoMs(provedor) }, { ...pedido, modelo, fluxo: true, sinal }); } catch (e) {
     if (e.http || e.semEnvio) await naConta(() => desfazerGasto(id)); // o provedor não aceitou: não cobra
     if (sinal.aborted) throw new Parou('Cancelada.', 'cancelada');
+    if (e.http >= 500) throw new Parou(`${PROVEDORES_AGENTE[provedor].nome} está fora do ar ou com excesso de pedidos agora. Espere alguns minutos e peça de novo.`);
     throw new Parou(String(e.message || 'A IA não respondeu.').slice(0, 200));
   }
   await naConta(() => fecharGasto(id, { custo: custoDoUso(provedor, modelo, r.uso), tokens: tokensDoUso(provedor, r.uso) }));
