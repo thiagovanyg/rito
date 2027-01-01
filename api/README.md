@@ -215,6 +215,7 @@ vêm de um catálogo do escritório; moeda é guardada em centavos e CPF/CNPJ/te
 | `POST /api/cards/:id/relato/previa` · `…/analisar` · `…/cancelar` | o que será lido e o custo, sem chamar a IA · pede a análise, em segundo plano · cancela. Só dono, advogado e assistente |
 | `POST /api/cards/:id/relato/fatos` · `PATCH …/fatos/:fato` | acrescentar fato · corrigir, apagar e desfazer (`{ relato_id, revisao, data?, texto?, apagado? }`). Toda ação sobre o rascunho leva `relato_id` e `revisao` do que está na tela; se já não for o atual, 409 |
 | `POST /api/cards/:id/relato/aprovar` · `…/descartar` · `…/editar` · `GET …/versoes/:id` | aprovar (leva os documentos marcados para Arquivos) · apagar o rascunho · abrir versão nova do aprovado · ler uma versão |
+| `POST /api/cards/:id/relato/peticao/previa` · `…/peticao` · `…/peticao/cancelar` | usar o relato **aprovado** na petição: custo, sem chamar a IA · pede o rascunho da peça, em segundo plano · cancela. Corpo: `{ agente_id, relato_id, fatos: [ids], apontamentos?, tese? }`; o texto sai do banco, nunca da tela. Os apontamentos só vão com `apontamentos: true`. Só dono, advogado e assistente que criam peças |
 | `GET`/`PUT /api/agentes/limite` | limite de gasto com IA por dia, em dólares (só o dono muda) |
 | `GET /api/fluxos/:id/duplicados` | mesmo título, telefone ou CPF/CNPJ |
 | `POST /api/fluxos/:id/importar` | planilha CSV (só o responsável; `simular: true` confere sem gravar; não dispara automações) |
@@ -1124,6 +1125,12 @@ estão no ar.
   e documentos, gera o `.ritobkp`, **apaga o banco e a pasta de documentos**, restaura tudo do zero e verifica RLS,
   triggers de imutabilidade (`auditoria` e `documentos_arquivos`), sequências e SHA-256 — o ciclo completo leva cerca de
   **2 segundos** em base pequena (em produção escala com o tamanho do banco e dos documentos).
+
+## Voltar atrás da petição a partir do relato (migração 844)
+
+Volte o código para a versão anterior (`bc64f7e`); ela funciona sem mexer no banco. Para tirar também a tabela e as colunas, **com o
+Rito parado e o backup feito**, rode `scripts/voltar-844.sql`. As peças já geradas ficam, ligadas ao cartão; perde-se só o registro dos
+pedidos e de qual versão do relato cada peça nasceu. Antes de voltar as etapas anteriores, rode este roteiro primeiro.
 
 ## Voltar atrás da etapa 9 (migração 843)
 

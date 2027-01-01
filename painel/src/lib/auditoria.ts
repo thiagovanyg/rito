@@ -113,6 +113,8 @@ const FRASES: Record<string, string> = {
   'relato.aprovar': 'Aprovou o relato do caso',
   'relato.descartar': 'Descartou o rascunho do relato',
   'relato.editar': 'Abriu uma versão nova do relato para corrigir',
+  'relato.usar_na_peticao': 'Usou o relato aprovado para a IA escrever o rascunho de uma peça',
+  'relato.cancelar_peticao': 'Cancelou o rascunho de peça feito a partir do relato',
   'agente.limite_do_dia': 'Mudou o limite de gasto por dia da IA',
   'agente.criar': 'Criou o agente de IA',
   'agente.editar': 'Alterou o agente de IA',

@@ -163,7 +163,7 @@ const REGRAS = [
 // excluir conversa: a própria rota decide (src/rotas-lixeira.js), porque no número pessoal vale para a pessoa dele com qualquer cargo
 const LIXEIRA_WA = /^\/api\/whatsapp\/(lixeira|ignorados)(\/|$)/;
 const POST_DE_LEITURA = [/^\/api\/bases\/(importar-infinitum\/previa|oab\/buscar)$/, /^\/api\/whatsapp\/assistente\/simular$/, /^\/api\/processos\/\d+\/(perguntar|autos\/perguntar|sincronizar|mni)$/, /^\/api\/legislacao\//, /^\/api\/consultas$/];
-const POST_DE_EDICAO = [/^\/api\/whatsapp\/inbox\/\d+\/(puxar|soltar)$/, /^\/api\/cards\/\d+\/(mover|enviar|arquivar|desarquivar|conferir-prazo|desfazer-cumprir)$/, /^\/api\/cards\/\d+\/relato\/(previa|analisar|cancelar|fatos|aprovar|descartar|editar)$/, /\/concluir$/, /\/reabrir$/, /\/desfazer-reabertura$/, /\/(ler|lida|vista|vistas|cumprir|adiar)$/,
+const POST_DE_EDICAO = [/^\/api\/whatsapp\/inbox\/\d+\/(puxar|soltar)$/, /^\/api\/cards\/\d+\/(mover|enviar|arquivar|desarquivar|conferir-prazo|desfazer-cumprir)$/, /^\/api\/cards\/\d+\/relato\/(previa|analisar|cancelar|fatos|aprovar|descartar|editar|peticao(\/(previa|cancelar))?)$/, /\/concluir$/, /\/reabrir$/, /\/desfazer-reabertura$/, /\/(ler|lida|vista|vistas|cumprir|adiar)$/,
   /^\/api\/honorarios\/\d+\/(parcelas|encerrar)$/,
   /^\/api\/(intimacoes\/\d+\/(juntar|separar|nao-repetida|data-conferida)|publicacoes\/(recebidas\/\d+\/(reprocessar|resolver)|consultar-agora))$/];
 // despesa: quem só pode criar mexe na que ela mesma lançou (rotas-despesas.js confere a autoria, a situação e o cargo)

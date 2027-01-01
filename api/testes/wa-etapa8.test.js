@@ -470,7 +470,7 @@ test('a migração 842 volta atrás e sobe de novo sem mexer em cartões, conver
   const colunas = async () => (await pglite.query(`SELECT column_name FROM information_schema.columns WHERE table_name = 'wa_numeros' AND column_name LIKE 'destino%' ORDER BY 1`)).rows.map((x) => x.column_name);
   const conta = async () => (await pglite.query('SELECT (SELECT count(*) FROM cards) AS c, (SELECT count(*) FROM wa_conversas) AS w, (SELECT count(*) FROM wa_numeros) AS n')).rows[0];
   const antes = await conta();
-  await pglite.exec(fs.readFileSync(path.join(AQUI, '..', 'scripts', 'voltar-843.sql'), 'utf8')); // a mais nova primeiro
+  for (const n of [844, 843]) await pglite.exec(fs.readFileSync(path.join(AQUI, '..', 'scripts', `voltar-${n}.sql`), 'utf8')); // a mais nova primeiro
   const voltar = fs.readFileSync(path.join(AQUI, '..', 'scripts', 'voltar-842.sql'), 'utf8');
   await pglite.exec(voltar);
   assert.deepEqual(await colunas(), []);

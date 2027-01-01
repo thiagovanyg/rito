@@ -6,15 +6,18 @@
 //   PATCH /api/cards/:id/relato                   o que falta, documentos marcados e apontamentos
 //   POST  /api/cards/:id/relato/aprovar · /descartar · /editar (o aprovado vira versão nova)
 //   GET   /api/cards/:id/relato/versoes/:relato   uma versão
+//   POST  /api/cards/:id/relato/peticao/previa    quanto custa usar o relato aprovado na petição (não chama IA)
+//   POST  /api/cards/:id/relato/peticao           pede o rascunho da peça, em segundo plano · /peticao/cancelar
 import { falha } from './http.js';
 import { ehAdvogado } from './auth.js';
 import { buscarCard } from './rotas-fluxos.js';
 import { conversaDoCartao } from './rotas-crm.js';
 import { acrescentarFato, aprovar, descartar, editarAprovado, lerRelato, lerVersao, mudarFato, mudarRascunho } from './relato.js';
 import { cancelar, pedir, previa } from './relato-analise.js';
+import * as peticao from './relato-peticao.js';
 
 export async function rotasRelato(req, caminho, corpo, u) {
-  const r = /^\/api\/cards\/(\d+)\/relato(?:\/(previa|analisar|cancelar|fatos|aprovar|descartar|editar|versoes)(?:\/([a-z0-9]{1,20}))?)?$/.exec(caminho);
+  const r = /^\/api\/cards\/(\d+)\/relato(?:\/(previa|analisar|cancelar|fatos|aprovar|descartar|editar|versoes|peticao)(?:\/([a-z0-9]{1,20}))?)?$/.exec(caminho);
   if (!r) return null;
   const [, id, acao, item] = r;
   const m = req.method;
@@ -22,7 +25,7 @@ export async function rotasRelato(req, caminho, corpo, u) {
   // quem não pode abrir a conversa segue vendo o relato aprovado, sem saber que ela existe
   const conversa = async () => { try { return await conversaDoCartao(card, u); } catch (e) { if ([403, 404].includes(e.status)) return null; throw e; } };
   const exigirConversa = async () => (await conversaDoCartao(card, u)) || falha(404, 'Conversa não encontrada.');
-  const tela = async () => [200, await lerRelato(card, await conversa(), u)];
+  const tela = async () => [200, { ...await lerRelato(card, await conversa(), u), peticao: await peticao.peticaoParaTela(card, u), pode_usar_na_peticao: peticao.podeUsar(u) && !card.arquivado }];
 
   if (!acao && m === 'GET') return tela();
   if (acao === 'versoes' && item && m === 'GET') return [200, { relato: await lerVersao(card, Number(item) || 0, u) }];
@@ -33,6 +36,13 @@ export async function rotasRelato(req, caminho, corpo, u) {
   }
   if (acao === 'analisar' && m === 'POST') { await pedir(card, await exigirConversa(), u, corpo, req); return tela(); }
   if (acao === 'cancelar' && m === 'POST') { await cancelar(card.id, await exigirConversa(), u, req); return tela(); }
+  // o relato aprovado é do cartão: quem o usa na petição não precisa alcançar a conversa
+  if (acao === 'peticao' && m === 'POST') {
+    if (item === 'previa') return [200, await peticao.previa(card, u, corpo)];
+    if (item === 'cancelar') { await peticao.cancelar(card, u, req); return tela(); }
+    if (!item) { await peticao.pedir(card, u, corpo, req); return tela(); }
+    return null;
+  }
   if (!acao && m === 'PATCH') { await mudarRascunho(card, u, corpo); return tela(); }
   if (acao === 'fatos' && !item && m === 'POST') { await acrescentarFato(card, u, corpo); return tela(); }
   if (acao === 'fatos' && item && m === 'PATCH') { await mudarFato(card, u, item, corpo); return tela(); }

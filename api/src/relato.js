@@ -3,7 +3,8 @@
 //   • aprovado: quem vê o cartão vê. O texto original da IA, os fatos apagados, o que a IA não leu e os arquivos que não foram para o
 //     cartão ficam em relatos_privado, que só abre para quem abre a conversa;
 //   • mexer num relato aprovado cria uma versão nova, a aprovar de novo; o aprovado nunca muda;
-//   • "Apontamentos e apurações" é texto só de gente: nada daqui vai para a IA (relato-analise.js não lê esta tabela).
+//   • "Apontamentos e apurações" é texto só de gente: a IA da análise nunca o lê (relato-analise.js não abre esta tabela). Só vai para o
+//     agente de petição se a pessoa marcar a caixa (src/relato-peticao.js).
 import crypto from 'node:crypto';
 import { comoRotina, linha, linhas, query, transacao } from './db.js';
 import { falha } from './http.js';

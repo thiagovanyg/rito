@@ -13,7 +13,7 @@ import { linha, linhas, query, transacao } from './db.js';
 import { falha, inteiro, opcao, texto as lerTexto, booleano } from './http.js';
 import { ESFORCOS } from './ia.js';
 import { PROVEDORES_AGENTE, IDS_PROVEDOR, modeloValido, provedorPronto, chamarModelo } from './ia-provedores.js';
-import { ocultar, revelar, novoMapa, resumoDoMapa, AVISO_MARCADORES } from './sigilo.js';
+import { ocultar, revelar, novoMapa, resumoDoMapa, semMarcadores, AVISO_MARCADORES } from './sigilo.js';
 import { validarDoc } from './pecas-doc.js';
 import { conferirPeca } from './pecas.js';
 import { extrairCitacoes } from './legislacao-citacoes.js';
@@ -150,18 +150,18 @@ export async function nomesDoContexto({ cliente_id: clienteId, processo_id: proc
 // O provedor vem da versão do agente (sem o campo = Claude). Chave e aceite do dono são por provedor.
 const iaDoEscritorio = (config) => provedorPronto(config.provedor || 'claude');
 
-async function perguntar(ia, { sistema, usuario, modelo, esforco, maxTokens }, mapa, fetchFn) {
+async function perguntar(ia, { sistema, usuario, modelo, esforco, maxTokens }, mapa, fetchFn, chamar = (pedido) => chamarModelo(ia, pedido, fetchFn)) {
   // o que sai daqui já foi passado pelo sigilo; o aviso dos marcadores vai junto
-  const r = await chamarModelo(ia, { sistema: `${sistema}\n\n${AVISO_MARCADORES}`, usuario, modelo, esforco, maxTokens }, fetchFn);
+  const r = await chamar({ sistema: `${sistema}\n\n${AVISO_MARCADORES}`, usuario, modelo, esforco, maxTokens });
   if (r.recusou) return { recusou: true, texto: '', uso: r.uso };
-  if (r.parou === 'max_tokens') return { texto: revelar(r.texto, mapa), cortado: true, uso: r.uso };
+  if (['max_tokens', 'model_context_window_exceeded'].includes(r.parou)) return { texto: revelar(r.texto, mapa), cortado: true, uso: r.uso };
   return { texto: revelar(r.texto, mapa), uso: r.uso };
 }
 
 // ---------- peticionamento ----------
 const textoDoDoc = (doc) => (doc?.blocos || []).map((b) => (b.t === 'lista' ? (b.itens || []).map((i) => i.map((x) => x.x).join('')).join('\n') : (b.c || []).map((x) => x.x).join(''))).join('\n\n');
 
-async function estiloDoAgente(config) {
+export async function estiloDoAgente(config) {
   if (config.modelo_estilo_texto) return config.modelo_estilo_texto;
   if (config.modelo_estilo_id) {
     const m = await linha('SELECT conteudo FROM pecas_modelos WHERE id = $1', [config.modelo_estilo_id]);
@@ -230,41 +230,54 @@ export function aplicarJulgados(doc, julgados) {
   return { doc: { versao: 1, blocos: marcados }, naoVerificados: nao };
 }
 
-async function executarPeticionamento(ctx) {
-  const { config, entrada, ia, fetchFn, execId } = ctx;
-  const mapa = novoMapa();
-  const nomes = entrada.nomes || [];
-  const fatos = ocultar(String(entrada.texto || '').slice(0, 30000), mapa, { nomes });
+// quantas letras entram e quanto a IA pode escrever. Quem chama com mais confere o tamanho ANTES: aqui o excesso é cortado
+const LIMITES_PECA = { fatos: 30000, fatosDaTese: 6000, saidaDaTese: 800, saida: 16000 };
+
+/**
+ * Pesquisa e redação, sem gravar a peça. A petição a partir do relato (src/relato-peticao.js) usa as mesmas regras, em segundo plano:
+ * ela troca como o banco é aberto (noBanco), como a IA é chamada (chamar), o sigilo (mapa e esconder) e os limites, e acompanha as etapas.
+ */
+export async function redigirPeca(ctx) {
+  const { config, entrada, ia, fetchFn, execId, noBanco = (fn) => fn(), etapa = async () => {} } = ctx;
+  const mapa = ctx.mapa || novoMapa();
+  const esconder = ctx.esconder || ((t) => ocultar(t, mapa, { nomes: entrada.nomes || [] }));
+  const limites = { ...LIMITES_PECA, ...ctx.limites };
+  const fatos = esconder(String(entrada.texto || '').slice(0, limites.fatos));
   if (!fatos.trim()) falha(400, 'Informe os fatos do caso para o agente redigir a peça.');
 
   // 1. a tese jurídica (só ela vai ao Jusratio): a que a pessoa escreveu, ou uma que a IA formula SEM dado do caso
   let julgados = []; let avisoJus = null; let consultas = 0;
-  const cfgJus = await lerConfigJusratio();
+  const cfgJus = await noBanco(lerConfigJusratio);
   if (config.usar_jurisprudencia && cfgJus.ativo) {
     let tese = lerTexto(entrada.tese, { campo: 'a tese', max: 600 }) || '';
     if (!tese) {
+      await etapa('tese');
       const t = await perguntar(ia, { sistema: 'Você resume, em até 2 frases, a TESE JURÍDICA genérica de um caso (o tema de direito a pesquisar), sem nomes, datas, valores, números nem fatos pessoais. Responda só com a tese.',
-        usuario: fatos.slice(0, 6000), modelo: config.modelo_ia, esforco: 'low', maxTokens: 800 }, mapa, fetchFn);
+        usuario: fatos.slice(0, limites.fatosDaTese), modelo: config.modelo_ia, esforco: 'low', maxTokens: limites.saidaDaTese }, mapa, fetchFn, ctx.chamar);
       tese = t.recusou ? '' : t.texto.slice(0, 500);
     }
+    // só o tema de direito sai para o Jusratio: nome ou documento que tenha entrado na tese é retirado
+    tese = semMarcadores(esconder(tese)).replace(/\s+/g, ' ').trim();
     if (tese) {
+      await etapa('pesquisa');
       const orc = novoOrcamento(cfgJus.teto_por_peca);
-      const pesq = await pesquisarJulgados(ctx.contaId, tese, { orcamento: orc, fetchFn: ctx.fetchJus });
+      const pesq = await pesquisarJulgados(ctx.contaId, tese, { orcamento: orc, fetchFn: ctx.fetchJus, cfg: cfgJus });
       avisoJus = pesq.aviso;
-      julgados = await conferirSuperacao(ctx.contaId, pesq.julgados, tese, { orcamento: orc, fetchFn: ctx.fetchJus });
+      julgados = await conferirSuperacao(ctx.contaId, pesq.julgados, tese, { orcamento: orc, fetchFn: ctx.fetchJus, cfg: cfgJus });
       consultas = orc.usadas;
     } else avisoJus = 'Não consegui formular a tese para pesquisar.';
   } else if (config.usar_jurisprudencia) avisoJus = 'A pesquisa no Jusratio está desligada: nenhum julgado foi usado.';
 
   const superados = julgados.filter((j) => j.superado === true);
   const usaveis = julgados.filter((j) => j.superado !== true).map((j, i) => ({ ...j, ident: `J${i + 1}` }));
-  for (const j of usaveis) {
+  if (usaveis.length) await noBanco(async () => { for (const j of usaveis) {
     await query(`INSERT INTO pecas_jurisprudencia (execucao_id, ident, tribunal, numero, data_julgamento, ementa, link, fonte_id, superado) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
       [execId, j.ident, j.tribunal, j.numero, j.data_julgamento, j.ementa, j.link, j.fonte_id, j.superado]);
-  }
+  } });
 
   // 2. a redação
-  const estilo = ocultar(await estiloDoAgente(config), mapa, { nomes });
+  const estilo = esconder(await noBanco(() => estiloDoAgente(config)));
+  const apontamentos = entrada.apontamentos ? esconder(entrada.apontamentos) : '';
   const sistema = [
     `Você é redator(a) jurídico(a) de um escritório de advocacia brasileiro. Escreva um RASCUNHO de peça (módulo: ${MODULOS_PECA[config.modulo]}), em português do Brasil, no estilo do modelo do escritório. Um advogado vai revisar tudo antes de qualquer uso.`,
     'Regras obrigatórias:',
@@ -274,31 +287,47 @@ async function executarPeticionamento(ctx) {
       ? '- Jurisprudência: cite SOMENTE os julgados da lista "JULGADOS PESQUISADOS", escrevendo apenas o identificador entre colchetes duplos, como [[J1]], no ponto do texto. Nunca escreva por conta própria número de processo, súmula, tema, ementa ou nome de relator.'
       : '- Jurisprudência: não há julgados pesquisados. NÃO cite nenhum julgado, súmula, tema nem ação de controle.',
     '- Formato: "# " antes de um título de seção; "> " antes de uma citação longa; "- " antes de cada item de lista; parágrafos separados por linha em branco. Sem negrito, sem outro markdown.',
-    config.instrucoes ? `Instruções do escritório:\n${ocultar(config.instrucoes, mapa, { nomes })}` : '',
+    ...(ctx.regras || []),
+    config.instrucoes ? `Instruções do escritório:\n${esconder(config.instrucoes)}` : '',
   ].filter(Boolean).join('\n');
   const usuario = [
     estilo ? `MODELO DE ESTILO DO ESCRITÓRIO (imite a estrutura e o tom, não os fatos):\n${estilo}` : '',
     usaveis.length ? `JULGADOS PESQUISADOS (cite só estes):\n${usaveis.map((j) => `${j.ident}: ${referencia(j)}\nEmenta: ${(j.ementa || '').slice(0, 900)}`).join('\n\n')}` : '',
     `FATOS DO CASO:\n${fatos}`,
+    apontamentos ? `APONTAMENTOS INTERNOS DA EQUIPE:\n${apontamentos}` : '',
   ].filter(Boolean).join('\n\n');
-  const r = await perguntar(ia, { sistema, usuario, modelo: config.modelo_ia, esforco: config.esforco, maxTokens: 16000 }, mapa, fetchFn);
+  await etapa('redacao');
+  const r = await perguntar(ia, { sistema, usuario, modelo: config.modelo_ia, esforco: config.esforco, maxTokens: limites.saida }, mapa, fetchFn, ctx.chamar);
   if (r.recusou) return { recusou: true, detalhes: { consultas_jusratio: consultas } };
   if (!r.texto.trim()) throw Object.assign(new Error('A IA não devolveu texto.'), { status: 502 });
 
   // 3. o rascunho: julgados trocados pelo dado guardado e o que não veio da pesquisa marcado
   const { doc, naoVerificados } = aplicarJulgados(validarDoc(marcacaoParaDoc(r.texto)), usaveis);
+  return { doc, naoVerificados, usaveis, superados, avisoJus, cortado: !!r.cortado,
+    detalhes: { marcadores: resumoDoMapa(mapa), consultas_jusratio: consultas, julgados: usaveis.length, superados: superados.length, aviso_jusratio: avisoJus, uso: r.uso } };
+}
+
+const TIPO_DA_PECA = { recursos: 'recurso', defesa: 'contestacao', inaugurais: 'inicial' };
+/** A peça nasce SEMPRE rascunho (o padrão da tabela): aprovar e protocolar são atos de gente, em outro lugar. */
+export const gravarPeca = ({ titulo, modulo, processoId, clienteId, cardId = null, doc, usuarioId, execId, relato = null }) => linha(`INSERT INTO pecas
+    (titulo, tipo, processo_id, cliente_id, card_id, conteudo, criado_por, atualizado_por, agente_execucao_id, relato_id, relato_versao)
+  VALUES ($1, $2, $3, $4, $5, $6, $7, $7, $8, $9, $10) RETURNING id, situacao`,
+[titulo, TIPO_DA_PECA[modulo] || 'manifestacao', processoId || null, clienteId || null, cardId, JSON.stringify(doc), usuarioId ?? null, execId, relato?.id ?? null, relato?.versao ?? null]);
+
+async function executarPeticionamento(ctx) {
+  const { config, entrada, execId } = ctx;
+  const p = await redigirPeca(ctx);
+  if (p.recusou) return p;
+  const { doc, naoVerificados, usaveis, superados, avisoJus } = p;
   const titulo = lerTexto(entrada.titulo, { campo: 'o título', max: 200 }) || `${ctx.nomeAgente} (rascunho)`;
-  const peca = await linha(`INSERT INTO pecas (titulo, tipo, processo_id, cliente_id, conteudo, criado_por, atualizado_por, agente_execucao_id)
-    VALUES ($1, $2, $3, $4, $5, $6, $6, $7) RETURNING id, situacao`,
-  [titulo, config.modulo === 'recursos' ? 'recurso' : config.modulo === 'defesa' ? 'contestacao' : config.modulo === 'inaugurais' ? 'inicial' : 'manifestacao',
-    entrada.processo_id || null, entrada.cliente_id || null, JSON.stringify(doc), ctx.usuario?.id ?? null, execId]);
+  const peca = await gravarPeca({ titulo, modulo: config.modulo, processoId: entrada.processo_id, clienteId: entrada.cliente_id, doc, usuarioId: ctx.usuario?.id, execId });
   const conferencia = await conferirPeca(doc);
   return {
     saidaTipo: 'peca', pecaId: peca.id, texto: textoDoDoc(doc).slice(0, 4000),
     resultado: { peca_id: peca.id, situacao: peca.situacao, nao_verificadas: [...naoVerificados, ...conferencia.nao_verificadas],
       julgados: usaveis.map((j) => ({ ident: j.ident, tribunal: j.tribunal, numero: j.numero, data_julgamento: j.data_julgamento, link: j.link, superado: j.superado })),
-      superados: superados.map((j) => ({ tribunal: j.tribunal, numero: j.numero })), aviso_jusratio: avisoJus, cortado: !!r.cortado },
-    detalhes: { marcadores: resumoDoMapa(mapa), consultas_jusratio: consultas, julgados: usaveis.length, superados: superados.length, aviso_jusratio: avisoJus, uso: r.uso },
+      superados: superados.map((j) => ({ tribunal: j.tribunal, numero: j.numero })), aviso_jusratio: avisoJus, cortado: p.cortado },
+    detalhes: p.detalhes,
   };
 }
 

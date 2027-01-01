@@ -156,15 +156,16 @@ const PENDENTE = /^(pending|queued|running|processing|pendente|processando|em_an
 /** Orçamento de consultas de UMA peça: pesquisa e conferência de superação gastam do mesmo teto. */
 export const novoOrcamento = (teto) => ({ teto, usadas: 0 });
 
-async function comSessao(contaId, fn, fetchFn) {
-  const cfg = await lerConfigJusratio();
+// dada: a configuração já lida por quem chama sem conexão aberta (segundo plano)
+async function comSessao(contaId, fn, fetchFn, dada = null) {
+  const cfg = dada || await lerConfigJusratio();
   const token = tokenDe(contaId, cfg);
   if (!cfg.ativo || !token) throw new ErroJusratio('A pesquisa no Jusratio está desligada neste escritório.');
   return fn(await abrirSessao(token, fetchFn), cfg);
 }
 
 /** Pesquisa a TESE (nunca dado do cliente). Nunca lança: devolve { julgados, aviso } e o aviso explica por que veio vazio. */
-export async function pesquisarJulgados(contaId, tese, { orcamento, fetchFn = fetch, max = 6 } = {}) {
+export async function pesquisarJulgados(contaId, tese, { orcamento, fetchFn = fetch, max = 6, cfg: dada } = {}) {
   try {
     return await comSessao(contaId, async (s, cfg) => {
       const o = orcamento || novoOrcamento(cfg.teto_por_peca);
@@ -182,7 +183,7 @@ export async function pesquisarJulgados(contaId, tese, { orcamento, fetchFn = fe
         dado = await s.chamar('obter_resultado_pesquisa', { job_id: jobId, espera: 25 });
       }
       return { julgados: extrairJulgados(dado, max), aviso: null };
-    }, fetchFn);
+    }, fetchFn, dada);
   } catch (e) {
     if (!(e instanceof ErroJusratio)) console.warn(`Jusratio: ${e.message}`);
     return { julgados: [], aviso: e instanceof ErroJusratio ? e.message : 'Não consegui falar com o Jusratio agora.', semCredito: !!e.semCredito };
@@ -192,7 +193,7 @@ export async function pesquisarJulgados(contaId, tese, { orcamento, fetchFn = fe
 const soDigitos = (v) => String(v || '').replace(/\D/g, '');
 
 /** Pergunta ao Jusratio quais precedentes do tema foram superados (overruling) e marca os julgados. superado: true | false | null (não deu para conferir). */
-export async function conferirSuperacao(contaId, julgados, tese, { orcamento, fetchFn = fetch } = {}) {
+export async function conferirSuperacao(contaId, julgados, tese, { orcamento, fetchFn = fetch, cfg: dada } = {}) {
   if (!julgados.length) return julgados;
   try {
     return await comSessao(contaId, async (s, cfg) => {
@@ -207,7 +208,7 @@ export async function conferirSuperacao(contaId, julgados, tese, { orcamento, fe
         const n = soDigitos(j.numero);
         return { ...j, superado: n.length >= 5 && digitos.includes(n) ? true : false };
       });
-    }, fetchFn);
+    }, fetchFn, dada);
   } catch {
     return julgados.map((j) => ({ ...j, superado: null }));
   }

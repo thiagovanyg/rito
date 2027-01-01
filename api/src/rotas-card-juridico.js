@@ -28,7 +28,7 @@ const ligarCampoProcesso = async (card, processoId) => {
 
 async function resumo(card) {
   const pecas = await linhas(`SELECT p.id, p.titulo, p.situacao, (${APROVADA}) AS aprovada, a.nome AS aprovada_por, p.aprovada_em,
-      p.atualizado_em FROM pecas p LEFT JOIN usuarios a ON a.id = p.aprovada_por
+      p.atualizado_em, p.relato_versao FROM pecas p LEFT JOIN usuarios a ON a.id = p.aprovada_por
     WHERE p.card_id = $1 AND p.situacao <> 'arquivada' ORDER BY p.atualizado_em DESC`, [card.id]);
   const protocolos = await linhas(`SELECT c.id, c.origem, c.numero, c.anexo_id, c.peticao_id, c.criado_em, c.data_protocolo::text AS data_protocolo, c.acao_nova, us.nome AS por
     FROM card_protocolos c LEFT JOIN usuarios us ON us.id = c.usuario_id WHERE c.card_id = $1 ORDER BY c.id DESC`, [card.id]);

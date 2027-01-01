@@ -5,14 +5,15 @@
 //   • nunca repete sozinha: cada tentativa custa dinheiro. Reiniciou no meio = "interrompida".
 // O texto passa por src/sigilo.js; fotos e PDFs vão como estão (aceite do dono + interruptor do agente).
 import fs from 'node:fs/promises';
-import { banco, comConta, foraDoContexto, fusoAtual, linha, linhas, query, transacao } from './db.js';
+import { banco, comConta, fusoAtual, linha, linhas, query, transacao } from './db.js';
 import { falha } from './http.js';
 import { contextoProcessos, ehAdvogado, pessoaAtiva } from './auth.js';
 import { registrarAuditoria } from './auditoria.js';
 import { TAREFA_RELATO } from './agentes.js';
-import { PROVEDORES_AGENTE, chamarModelo, nomeDoModelo, provedorPronto } from './ia-provedores.js';
-import { custoDoUso, custoEstimado, leituraDoModelo, tokensDoUso } from './ia-modelos.js';
-import { abrirGasto, cabeNoLimite, desfazerGasto, exigirLimite, fecharGasto, gastoDaAnalise, limiteDoDia } from './ia-gastos.js';
+import { PROVEDORES_AGENTE, nomeDoModelo, provedorPronto } from './ia-provedores.js';
+import { custoEstimado, leituraDoModelo } from './ia-modelos.js';
+import { cabeNoLimite, exigirLimite, gastoDaAnalise, limiteDoDia } from './ia-gastos.js';
+import { Parou, agendar as porNaFila, chamarCobrando, cortar } from './ia-segundo-plano.js';
 import { AVISO_MARCADORES, novoMapa, ocultarConversa, resumoDoMapa, revelar } from './sigilo.js';
 import { audiosParaTranscrever, transcreverDaConversa } from './wa-transcricao.js';
 import { caminhoArquivo } from './wa-midia.js';
@@ -22,8 +23,6 @@ import { alvoDaTrilha, conversaAberta, dataDoFato, gravarRascunho } from './rela
 
 const SAIDA = { low: 12000, medium: 16000, high: 24000 }; // o que a IA pode escrever, contando o raciocínio
 const LETRAS_DO_ANTERIOR = 12000; // estimativa do que cada parte já lida acrescenta ao pedido seguinte
-// com resposta aos poucos a chamada longa não cai por silêncio; sem ela, o limite é o do Node (5 min sem resposta)
-const tempoMs = (provedor) => (['claude', 'openai'].includes(provedor) ? Number(process.env.IA_ANALISE_TEMPO_MS) || 600000 : 290000);
 
 // ---------- agentes que montam relato ----------
 export const agentesDeRelato = () => linhas(`SELECT a.id, a.nome, a.versao_atual AS versao, v.config FROM agentes a JOIN agentes_versoes v ON v.agente_id = a.id AND v.versao = a.versao_atual
@@ -66,8 +65,6 @@ FIM DA CONVERSA
 
 Escreva o JSON do relato, conforme as regras.`;
 }
-
-export class Parou extends Error { constructor(motivo, situacao = 'falhou') { super(motivo); this.situacao = situacao; } }
 
 /** A resposta da IA → fatos, faltas, tipos e ilegíveis. Lança Parou se não for o combinado. */
 export function lerResposta(textoIa) {
@@ -152,21 +149,12 @@ export async function cancelar(cardId, conv, u, req) {
   const a = await linha(`UPDATE relato_analises SET situacao = 'cancelada', motivo = 'Cancelada por quem pediu ou pela equipe.', terminado_em = now()
     WHERE card_id = $1 AND conversa_id = $2 AND situacao IN ('fila', 'rodando') RETURNING id`, [cardId, conv.id]);
   if (!a) falha(409, 'A análise já terminou.');
-  controles.get(a.id)?.abort(new Parou('Cancelada.', 'cancelada'));
+  cortar(`relato:${a.id}`);
   await registrarAuditoria({ usuario: u, acao: 'relato.cancelar_analise', ...(await alvoDaTrilha(conv, cardId)), depois: { analise_id: a.id }, req });
 }
 
 // ---------- segundo plano ----------
-let fila = Promise.resolve(); // uma por vez no servidor
-const emAndamento = new Set();
-const controles = new Map(); // análise → AbortController
-export const aguardarAnalises = async () => { while (emAndamento.size) await Promise.allSettled([...emAndamento]); };
-function agendar(contaId, analiseId) {
-  controles.set(analiseId, new AbortController());
-  const p = foraDoContexto(() => (fila = fila.then(() => rodar(contaId, analiseId)).catch((e) => console.error('Análise:', e.message))));
-  emAndamento.add(p);
-  p.finally(() => { emAndamento.delete(p); controles.delete(analiseId); });
-}
+const agendar = (contaId, analiseId) => porNaFila(`relato:${analiseId}`, (sinal) => rodar(contaId, analiseId, sinal));
 
 const naConta = (contaId, fn) => comConta(contaId, fn); // rotina: só a situação da própria análise e os gastos
 async function etapa(contaId, id, campos) {
@@ -206,23 +194,14 @@ async function esperarAudios(a, sinal) {
 }
 
 async function chamarParte(a, cfg, pedidoIa, estimado, sinal) {
-  const gasto = await naConta(a.conta_id, () => abrirGasto({ uso: TAREFA_RELATO, analiseId: a.id, provedor: a.provedor, modelo: a.modelo, previsto: estimado }));
-  let r;
-  try { r = await chamarModelo({ ...cfg, tempoMs: tempoMs(a.provedor) }, { ...pedidoIa, modelo: a.modelo, fluxo: true, sinal }); } catch (e) {
-    if (e.http || e.semEnvio) await naConta(a.conta_id, () => desfazerGasto(gasto)); // o provedor não aceitou: não cobra
-    if (sinal.aborted) throw new Parou('Cancelada.', 'cancelada');
-    throw new Parou(String(e.message || 'A IA não respondeu.').slice(0, 200));
-  }
-  await naConta(a.conta_id, () => fecharGasto(gasto, { custo: custoDoUso(a.provedor, a.modelo, r.uso), tokens: tokensDoUso(a.provedor, r.uso) }));
-  if (r.recusou) throw new Parou(`${PROVEDORES_AGENTE[a.provedor].nome} recusou ler esta conversa.`, 'recusada');
+  const r = await chamarCobrando({ contaId: a.conta_id, provedor: a.provedor, modelo: a.modelo, cfg, sinal, estimado, gasto: { uso: TAREFA_RELATO, analiseId: a.id }, recusa: 'recusou ler esta conversa.' }, pedidoIa);
   if (['max_tokens', 'model_context_window_exceeded'].includes(r.parou)) throw new Parou('A resposta da IA veio cortada, e um relato pela metade não é gravado. Tente com menos arquivos ou com o esforço menor no agente.');
   return lerResposta(r.texto);
 }
 
-async function rodar(contaId, analiseId) {
+async function rodar(contaId, analiseId, sinal) {
   const a = await naConta(contaId, () => linha('SELECT * FROM relato_analises WHERE id = $1', [analiseId]));
   if (!a || a.situacao !== 'fila') return;
-  const sinal = controles.get(analiseId)?.signal || new AbortController().signal;
   let exec = null; let detalhes = { provedor: a.provedor, modelo: a.modelo };
   try {
     await etapa(contaId, a.id, { situacao: 'rodando', etapa: a.pedido.transcrever ? 'audios' : 'preparo' });
@@ -311,9 +290,11 @@ function origemDe(id, pagina, itens, arquivos, fuso) {
 export async function encerrarAnalisesInterrompidas() {
   for (const { id } of (await banco().query('SELECT id FROM contas WHERE ativo')).rows) {
     await comConta(id, async () => {
-      const l = await linhas(`UPDATE relato_analises SET situacao = 'interrompida', motivo = 'O Rito foi reiniciado no meio da análise.', terminado_em = now() WHERE situacao IN ('fila', 'rodando') RETURNING execucao_id`);
-      const execs = l.map((x) => x.execucao_id).filter(Boolean);
-      if (execs.length) await query(`UPDATE agentes_execucoes SET situacao = 'erro', erro = 'Interrompida: o Rito foi reiniciado.' WHERE id = ANY($1::int[]) AND situacao = 'rodando'`, [execs]);
+      for (const [tabela, meio] of [['relato_analises', 'da análise'], ['relato_peticoes', 'do rascunho da peça']]) {
+        const l = await linhas(`UPDATE ${tabela} SET situacao = 'interrompida', motivo = $1, terminado_em = now() WHERE situacao IN ('fila', 'rodando') RETURNING execucao_id`, [`O Rito foi reiniciado no meio ${meio}.`]);
+        const execs = l.map((x) => x.execucao_id).filter(Boolean);
+        if (execs.length) await query(`UPDATE agentes_execucoes SET situacao = 'erro', erro = 'Interrompida: o Rito foi reiniciado.' WHERE id = ANY($1::int[]) AND situacao = 'rodando'`, [execs]);
+      }
     }).catch((e) => console.error(`Análises (conta ${id}):`, e.message));
   }
 }
