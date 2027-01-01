@@ -291,6 +291,18 @@ test('conversa longa: lida em partes, nada se perde, e um fato por parte continu
   assert.equal(t.rascunho.custo_usd, Number((CUSTO * partes.length).toFixed(6)));
 });
 
+test('conversa em partes: o que faltava nas primeiras vai no pedido seguinte, com o sigilo de sempre', async () => {
+  const c = await caso({ mensagens: Array.from({ length: 45 }, (_, i) => `#${i + 1}# ${'detalhe '.repeat(440)}`) });
+  const n = paraIa.length; let k = 0;
+  const t = await comResposta((b) => { k += 1; // a IA devolve a lista atualizada: o que recebeu mais o que achou nesta parte
+    const recebidas = [...textoEnviado(b).matchAll(/^FALTA: (.*)$/gm)].map((x) => JSON.parse(x[1]));
+    return { ...RELATO, fatos: [], faltas: [...recebidas, k === 1 ? 'Procuração de Rosana Modelo, CPF 529.982.247-25' : `Item da parte ${k}`] }; }, () => analisar(LIA, c));
+  assert.ok(k >= 3, `${k} partes`);
+  assert.deepEqual(t.rascunho.faltas, ['Procuração de Rosana Modelo, CPF 529.982.247-25', ...Array.from({ length: k - 1 }, (_, i) => `Item da parte ${i + 2}`)]);
+  for (const p of paraIa.slice(n)) assert.doesNotMatch(p.bruto, /Rosana|529\.982/);
+  assert.match(textoEnviado(paraIa[n + 1].corpo), /FALTA: "Procuração de /);
+});
+
 test('origem inventada pela IA, ou de outra conversa, aparece sem origem', async () => {
   const c = await caso();
   const t = await comResposta(() => ({ ...RELATO, fatos: ['M99', 'D1', '', null, 'M1'].map((id, i) => ({ data: `2024-01-0${i + 1}`, texto: `fato ${i}`, origem: id === null ? null : { id } })).concat([{ data: '31/02/2024', texto: 'data ruim', origem: { id: 'M1' } }]) }), () => analisar(LIA, c));
