@@ -87,6 +87,8 @@ async function publicacao(n) {
 }
 
 // simula o que a IA e a automação "prazo do cartão = prazo sugerido" fariam
+// a fonte destes testes não diz o que a data é: sem alguém confirmar, a API não cria prazo
+const confirmarData = (intimacao) => ok(ADV, 'POST', `/api/intimacoes/${intimacao}/data-conferida`, {});
 const sugerir = (card, data) => sql(`UPDATE cards SET prazo = $2::date, valores = valores || jsonb_build_object('data_prazo_ia', $2::text) WHERE id = $1`, [card, data]);
 
 async function manual(titulo, prazo, fase = ctx.ordem) {
@@ -241,6 +243,7 @@ test('estagiário preenchendo o prazo da petição não confere; advogado confer
 
 test('prazo criado a partir da publicação conta como conferido e aparece no cartão', async () => {
   const pub = await publicacao(5);
+  await confirmarData(pub.intimacao);
   const { prazo } = await ok(ADV, 'POST', `/api/intimacoes/${pub.intimacao}/prazo`, { dias: 15 });
   const c = await ver(pub.card);
   assert.equal(c.prazo_a_conferir, false);
@@ -287,6 +290,7 @@ test('fase de perda também exige a conferência', async () => {
 test('prazo criado vale no lugar da data da IA, e cumprido deixa de pesar no cartão', async () => {
   const pub = await publicacao(9);
   await sugerir(pub.card, dia(-1));
+  await confirmarData(pub.intimacao);
   const { prazo } = await ok(ADV, 'POST', `/api/intimacoes/${pub.intimacao}/prazo`, { dias: 15 });
   assert.equal((await ver(pub.card)).prazo_efetivo, prazo.vencimento);
   await ok(ADV, 'POST', `/api/prazos/${prazo.id}/cumprir`, {});
@@ -298,6 +302,7 @@ test('prazo criado vale no lugar da data da IA, e cumprido deixa de pesar no car
 
   // a data que uma pessoa confirmou no cartão continua valendo, se for anterior
   const p2 = await publicacao(10);
+  await confirmarData(p2.intimacao);
   await sugerir(p2.card, dia(1));
   await ok(ADV, 'POST', `/api/cards/${p2.card}/conferir-prazo`, { prazo: dia(1) });
   const z = (await ok(ADV, 'POST', `/api/intimacoes/${p2.intimacao}/prazo`, { dias: 15 })).prazo;
@@ -330,8 +335,9 @@ test('corrigir a data da publicação faz o cartão pedir conferência de novo, 
   assert.equal(r.prazo_sugerido, dia(7));
 
   const com = await publicacao(12);
-  await marcar(com.intimacao);
+  await confirmarData(com.intimacao);
   const { prazo } = await ok(ADV, 'POST', `/api/intimacoes/${com.intimacao}/prazo`, { dias: 15 });
+  await marcar(com.intimacao); // a dúvida sobre a data apareceu depois do prazo
   await ok(ADV, 'POST', `/api/intimacoes/${com.intimacao}/data-conferida`, { data: dia(-3) });
   const c = await ver(com.card);
   assert.equal(c.prazo_a_conferir, true);
