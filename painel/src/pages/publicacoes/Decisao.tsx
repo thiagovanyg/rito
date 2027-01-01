@@ -22,6 +22,8 @@ export interface Acao {
   aviso: string;
   /** a publicação continua aberta (não pula para a próxima) */
   fica?: boolean;
+  /** a ação deixa outra publicação no lugar desta (juntar): a tela vai para ela */
+  segue?: number;
   mais?: boolean;
   /** o botão que vira "certo" quando a API confirma */
   tipo?: 'prazo' | 'lida';
@@ -204,7 +206,7 @@ function Comparar({ p, pode, agir, salvando }: Props) {
         </div>
         <DialogFooter>
           <DialogClose asChild><Button variant="outline" onClick={() => void agir(p, { fica: true, aviso: 'Mantida como publicação separada.', fazer: async () => { await publicacoesApi.naoRepetida(p.id); return () => filaApi.voltarRepetida(p.id, com); } })}>Não, manter separadas</Button></DialogClose>
-          <DialogClose asChild><Button disabled={!lados} onClick={() => void agir(p, { aviso: 'Juntada com a outra publicação.', fazer: async () => {
+          <DialogClose asChild><Button disabled={!lados} onClick={() => void agir(p, { aviso: 'Juntada com a outra publicação.', segue: com, fazer: async () => {
             await publicacoesApi.juntar(p.id, com);
             return async () => { await publicacoesApi.separar(p.id); await filaApi.voltarRepetida(p.id, com).catch(() => undefined); };
           } })}>Sim, juntar</Button></DialogClose>

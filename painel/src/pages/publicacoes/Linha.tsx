@@ -162,7 +162,7 @@ export function Linha({ p, saindo, aberta, alternar, barrar, abrirForm, ...c }: 
   const Icone = s?.[0];
   return (
     <Collapsible data-saindo={saindo} open={aberta} onOpenChange={(v) => alternar(v ? p.id : null)} className={aberta ? 'pub-aberta my-1.5' : 'border-b'}>
-      <CollapsibleTrigger id={`pub-linha-${p.id}`} className="pub-linha group min-h-[66px] w-full rounded-lg px-3.5 py-2.5 text-start outline-none hover:bg-card focus-visible:ring-[3px] focus-visible:ring-ring">
+      <CollapsibleTrigger id={`pub-linha-${p.id}`} className="pub-linha group min-h-[66px] scroll-mt-24 w-full rounded-lg px-3.5 py-2.5 text-start outline-none hover:bg-card focus-visible:ring-[3px] focus-visible:ring-ring">
         <Vence p={p} hoje={c.hoje} />
         <span className="pub-cli font-semibold">{nomeDe(p)}</span>
         <span className="pub-diz text-muted-foreground">

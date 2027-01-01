@@ -183,7 +183,19 @@ function Tela({ sessao, buscaGlobal }: { sessao: SessaoRito; buscaGlobal: string
   const guarda = useRef<{ x: number; y: number; ate: number } | null>(null);
 
   const focar = (id: number | null) => setTimeout(() => (id ? document.getElementById(`pub-linha-${id}`) : null)?.focus({ preventScroll: true }), 80);
+  const linhaDe = (id: number) => document.getElementById(`pub-linha-${id}`);
+  /** onde o cartão está na página (não na janela): muda só quando ele anda na lista */
+  const lugarDe = (id: number) => { const el = linhaDe(id); return el ? el.getBoundingClientRect().top + window.scrollY : null; };
+  const semAndar = (antes: number | null) => (el: HTMLElement) => antes === null || Math.abs(el.getBoundingClientRect().top + window.scrollY - antes) >= 4;
+  const foraDaVista = (el: HTMLElement) => { const { top } = el.getBoundingClientRect(); return top < 60 || top > window.innerHeight * 0.6; };
+  /** o cartão aberto não se perde de vista: quando `precisa`, a tela vai até ele */
+  const mostrar = (id: number, precisa: (el: HTMLElement) => boolean = () => true) => setTimeout(() => {
+    const el = linhaDe(id);
+    if (el && precisa(el)) el.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }, 80);
   const alternar = (id: number | null) => {
+    // abrir um cartão fecha o de cima, e o novo pode subir para fora da tela
+    if (id !== null) mostrar(id, semAndar(lugarDe(id)));
     setErro(null);
     setMaisUm(null);
     vista.current = id;
@@ -201,6 +213,7 @@ function Tela({ sessao, buscaGlobal }: { sessao: SessaoRito; buscaGlobal: string
     const k = itens.findIndex((x) => x.id === p.id);
     const proxima = (itens[k + 1] ?? itens[k - 1])?.id ?? null;
     const veio = { ...ponto.current };
+    const antes = lugarDe(p.id);
     let volta: void | (() => Promise<unknown>);
     try {
       volta = await acao.fazer();
@@ -229,13 +242,16 @@ function Tela({ sessao, buscaGlobal }: { sessao: SessaoRito; buscaGlobal: string
     setConfirmado(null);
     setSaindo(null);
     setMaisUm(acao.mais ? p.id : null);
-    const foiPara = () => { if (novas && !recorte) setAba(novas.b.itens.some((x) => x.id === p.id) ? 'resolvidas' : 'publicacoes'); };
-    if (acao.fica) { foiPara(); vista.current = p.id; trocarNoEndereco('publicacao', String(p.id)); } else {
-      vista.current = proxima;
-      trocarNoEndereco('publicacao', proxima ? String(proxima) : null);
-      guarda.current = { ...veio, ate: Date.now() + 1000 };
-      focar(proxima);
-    }
+    // quem continua aberta: a própria, a que ficou no lugar dela ou, resolvida, a seguinte
+    const fica = acao.segue ?? (acao.fica ? p.id : null);
+    const alvo = fica ?? proxima;
+    if (fica && novas && !recorte) setAba(novas.b.itens.some((x) => x.id === fica) ? 'resolvidas' : 'publicacoes');
+    vista.current = alvo;
+    trocarNoEndereco('publicacao', alvo ? String(alvo) : null);
+    if (!fica) guarda.current = { ...veio, ate: Date.now() + 1000 };
+    focar(alvo);
+    // a que continua aberta só puxa a tela se andou; juntada puxa sempre; a seguinte, só se estiver fora da vista
+    if (alvo) mostrar(alvo, acao.segue ? undefined : fica ? semAndar(antes) : foraDaVista);
     if (avisos.current[p.id]) toast.dismiss(avisos.current[p.id]);
     const desf = volta && (async () => {
       desfazer.current = null;
@@ -248,6 +264,7 @@ function Tela({ sessao, buscaGlobal }: { sessao: SessaoRito; buscaGlobal: string
         vista.current = p.id;
         trocarNoEndereco('publicacao', String(p.id));
         focar(p.id);
+        mostrar(p.id);
       } catch (e) { toast.error(`Não deu para desfazer. ${motivo(e)}`); }
     });
     desfazer.current = desf ? () => void desf() : null;
@@ -323,7 +340,9 @@ function Tela({ sessao, buscaGlobal }: { sessao: SessaoRito; buscaGlobal: string
       if (!traco.current) return;
       traco.current.style.translate = `${ativa?.offsetLeft ?? 0}px 0`;
       traco.current.style.width = `${ativa?.offsetWidth ?? 0}px`;
-      ativa?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      // só o menu de abas anda para o lado: `scrollIntoView` rolaria a página até ele a cada atualização da lista
+      const menu = listaAbas.current;
+      if (ativa && menu) menu.scrollLeft = Math.min(ativa.offsetLeft, Math.max(menu.scrollLeft, ativa.offsetLeft + ativa.offsetWidth - menu.clientWidth));
     };
     medir();
     void document.fonts.ready.then(medir);
