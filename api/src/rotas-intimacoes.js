@@ -184,7 +184,7 @@ export async function rotasIntimacoes(req, caminho, corpo, u, params) {
     return [200, { marcadas: n, saiu_do_radar: true }];
   }
 
-  if ((r = caminho.match(/^\/api\/intimacoes\/(\d+)(?:\/(lida|nao-lida|prazo|cadastrar-processo|certidao))?$/))) {
+  if ((r = caminho.match(/^\/api\/intimacoes\/(\d+)(?:\/(lida|nao-lida|prazo|cadastrar-processo|certidao|analise-conferida))?$/))) {
     const id = Number(r[1]);
     // não lê o PDF da certidão (bytea pesado) no detalhe: só diz se já foi arquivada (tem_certidao)
     const i = await linha(`SELECT ${await colunasSemCertidao()}, certidao IS NOT NULL AS tem_certidao FROM intimacoes WHERE id = $1`, [id]);
@@ -218,6 +218,18 @@ export async function rotasIntimacoes(req, caminho, corpo, u, params) {
       const n = (await query('UPDATE intimacoes SET lida_em = now(), lida_por = $2 WHERE id = $1 AND lida_em IS NULL', [id, u.id])).rowCount;
       if (n) await registrarAuditoria({ usuario: u, acao: 'publicacao.lida', entidade: 'intimacao', entidadeId: id, req });
       return [200, { id, saiu_do_radar: true }];
+    }
+    // "Marcar como conferida" da Análise da IA, e o desfazer
+    if (r[2] === 'analise-conferida' && m === 'POST') {
+      exigirAdvogado(u);
+      const desfazer = booleano(corpo.desfazer, false);
+      if (!i.ia_sugestao || i.ia_sugestao.erro) falha(409, 'Esta publicação não tem análise para conferir.');
+      await query(desfazer
+        ? 'UPDATE intimacoes SET ia_conferida_em = NULL, ia_conferida_por = NULL WHERE id = $1'
+        : 'UPDATE intimacoes SET ia_conferida_em = coalesce(ia_conferida_em, now()), ia_conferida_por = coalesce(ia_conferida_por, $2::int) WHERE id = $1',
+      desfazer ? [id] : [id, u.id]);
+      await registrarAuditoria({ usuario: u, acao: desfazer ? 'publicacao.analise_desfeita' : 'publicacao.analise_conferida', entidade: 'intimacao', entidadeId: id, req });
+      return [200, { id, conferida: !desfazer }];
     }
     if (r[2] === 'nao-lida' && m === 'POST') {
       if (i.lida_por !== u.id) exigirAdvogado(u); // desfazer o que outra pessoa marcou é de advogado

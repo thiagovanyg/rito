@@ -8,6 +8,8 @@ import { textoParaLer } from './publicacoes-regras.js';
 import { calcularPrazo } from './prazo-calculo.js';
 import { dataPublicacao } from './intimacoes.js';
 import { lerAjustes } from './ajustes.js';
+import { lerConfig } from './controladoria.js';
+import { lerIa } from './ia.js';
 import { hoje as hojeLocal, somarDias, diasEntre } from './datas.js';
 
 export const MAXIMO_NA_FILA = 500;
@@ -39,7 +41,8 @@ export const tribunalDa = (processoTribunal, sigla) => processoTribunal || Strin
 const COLUNAS = `i.id, i.numero_limpo, i.numero_cnj, i.sigla_tribunal, i.tipo_comunicacao, i.tipo_documento, i.nome_orgao, i.nome_classe,
   i.data_disponibilizacao, i.data_publicacao, i.processo_id, i.oab_id, i.cancelada, i.fontes, i.possivel_repetida_de, i.juntada_por,
   i.principal_id, i.data_a_conferir, i.lida_em, i.lida_por, i.link, i.destinatarios, i.ia_sugestao, i.ia_conferida_em, i.ia_conferida_por,
-  i.certidao IS NOT NULL AS tem_certidao, p.tribunal AS processo_tribunal, p.responsavel_id AS processo_responsavel`;
+  i.certidao IS NOT NULL AS tem_certidao, p.tribunal AS processo_tribunal, p.responsavel_id AS processo_responsavel,
+  i.card_id, coalesce(i.texto, '') <> '' AS tem_texto`;
 const DE = 'FROM intimacoes i LEFT JOIN processos p ON p.id = i.processo_id';
 const PENDENTE = 'i.lida_em IS NULL AND i.principal_id IS NULL AND NOT i.cancelada';
 
@@ -126,6 +129,8 @@ async function completar(escolhidas) {
   const oabs = new Map((await linhas('SELECT id, numero, uf FROM oabs_monitoradas')).map((o) => [o.id, `${o.numero}/${o.uf}`]));
   const pessoas = [...new Set(escolhidas.flatMap((x) => [x.i.lida_por, x.i.ia_conferida_por]).filter(Boolean))];
   const nomes = new Map(pessoas.length ? (await linhas('SELECT id, nome FROM usuarios WHERE id = ANY($1::int[])', [pessoas])).map((p) => [p.id, p.nome]) : []);
+  const config = await lerConfig();
+  const iaLigada = !!(config?.fluxo_id && config.usar_ia) && (await lerIa()).provedor !== 'nenhum';
 
   const leituras = new Map();
   for (const x of escolhidas) if (x.i.data_a_conferir) leituras.set(x.i.id, await leiturasDaData(x.i, x.sugerido));
@@ -142,7 +147,6 @@ async function completar(escolhidas) {
       : [];
     if (outro && !contra.length) contra.push(...dest.filter((d) => polo(d.polo) === outro).map((d) => d.nome));
     const situacao = i.data_a_conferir ? 'data' : i.possivel_repetida_de && !i.juntada_por ? 'repetida' : !i.processo_id ? 'processo' : null;
-    const ia = i.ia_sugestao && !i.ia_sugestao.erro ? i.ia_sugestao : null;
     return {
       id: i.id, numero_cnj: i.numero_cnj || i.numero_limpo, sigla_tribunal: i.sigla_tribunal, tribunal: sugerido?.tribunal ?? null,
       tipo_comunicacao: i.tipo_comunicacao, tipo_documento: i.tipo_documento, nome_orgao: i.nome_orgao, nome_classe: i.nome_classe,
@@ -156,10 +160,23 @@ async function completar(escolhidas) {
       partes: [...dest].sort((a, b) => polo(a.polo).localeCompare(polo(b.polo))).map((d) => d.nome),
       prazos: prazos || [], prazo_sugerido: sugerido,
       republicada: rep?.republicada ? { primeira_disponibilizacao: rep.primeira_disponibilizacao, primeira_publicacao: rep.primeira_publicacao } : null,
-      ia: ia ? { titulo: ia.titulo || null, resumo: ia.resumo || null, tem_prazo: !!ia.tem_prazo, dias: ia.dias ?? null, dias_uteis: ia.dias_uteis !== false,
-        conferida_em: i.ia_conferida_em, conferida_por: nomes.get(i.ia_conferida_por) || null } : null,
+      ia: analiseDa(i, iaLigada, nomes),
     };
   });
+}
+
+/**
+ * O que a tela mostra em "Análise da IA": desligada, aguardando, pronta, falhou; ou "sem", quando a IA está ligada
+ * mas esta publicação não entra na leitura (sem cartão na Controladoria, cópia juntada, cancelada ou sem texto).
+ */
+export function analiseDa(i, ligada, nomes) {
+  const a = i.ia_sugestao;
+  if (a && !a.erro) {
+    return { estado: 'pronta', titulo: a.titulo || null, resumo: a.resumo || null, destinatario: a.destinatario || null, analise: a.analise || null,
+      acoes: a.acoes || [], atencao: a.atencao || [], conferida_em: i.ia_conferida_em, conferida_por: nomes.get(i.ia_conferida_por) || null };
+  }
+  const estado = a?.erro ? 'falhou' : !ligada ? 'desligada' : i.card_id && !i.principal_id && !i.cancelada && i.tem_texto ? 'aguardando' : 'sem';
+  return { estado };
 }
 
 function periodo(filtros, vals) {

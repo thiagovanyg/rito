@@ -54,6 +54,8 @@ const FRASES: Record<string, string> = {
   'publicacao.consultar_agora': 'Consultou as publicações na hora',
   'publicacao.lida': 'Marcou como lida uma publicação do processo',
   'publicacao.nao_lida': 'Voltou para pendente uma publicação do processo',
+  'publicacao.analise_conferida': 'Conferiu a análise da IA de uma publicação',
+  'publicacao.analise_desfeita': 'Desfez a conferência da análise da IA de uma publicação',
   'publicacao.limpar_fila': 'Marcou como lidas as publicações antigas da fila',
   'prazo.desfazer_criacao': 'Desfez a criação do prazo',
   'publicacao.juntar': 'Juntou publicações repetidas do processo',

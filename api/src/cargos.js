@@ -165,7 +165,7 @@ const LIXEIRA_WA = /^\/api\/whatsapp\/(lixeira|ignorados)(\/|$)/;
 const POST_DE_LEITURA = [/^\/api\/bases\/(importar-infinitum\/previa|oab\/buscar)$/, /^\/api\/whatsapp\/assistente\/simular$/, /^\/api\/processos\/\d+\/(perguntar|autos\/perguntar|sincronizar|mni)$/, /^\/api\/legislacao\//, /^\/api\/consultas$/];
 const POST_DE_EDICAO = [/^\/api\/whatsapp\/inbox\/\d+\/(puxar|soltar)$/, /^\/api\/cards\/\d+\/(mover|enviar|arquivar|desarquivar|conferir-prazo|desfazer-cumprir)$/, /^\/api\/cards\/\d+\/relato\/(previa|analisar|cancelar|fatos|aprovar|descartar|editar|peticao(\/(previa|cancelar))?)$/, /\/concluir$/, /\/reabrir$/, /\/desfazer-reabertura$/, /\/(ler|lida|vista|vistas|cumprir|adiar)$/,
   /^\/api\/honorarios\/\d+\/(parcelas|encerrar)$/,
-  /^\/api\/(intimacoes\/\d+\/(juntar|separar|nao-repetida|data-conferida|nao-lida)|publicacoes\/(recebidas\/\d+\/(reprocessar|resolver)|consultar-agora))$/];
+  /^\/api\/(intimacoes\/\d+\/(juntar|separar|nao-repetida|data-conferida|nao-lida|analise-conferida)|publicacoes\/(recebidas\/\d+\/(reprocessar|resolver)|consultar-agora))$/];
 // despesa: quem só pode criar mexe na que ela mesma lançou (rotas-despesas.js confere a autoria, a situação e o cargo)
 const DESPESA = /^\/api\/despesas\/\d+$/;
 const DELETE_DA_PROPRIA_AUTORIA = [/^\/api\/chat\/mensagens\/\d+$/, DESPESA];

@@ -1,24 +1,23 @@
 // Controladoria (E07): cada publicação nova vira um cartão no quadro escolhido, a IA do escritório (se ligada) sugere
 // resumo e prazo, a conferência mostra o que só uma fonte captou e, às 7h, um cartão avisa as diferenças.
 import { banco, comConta, transacao, linha, linhas, query } from './db.js';
-import { somarDias, diaUtil, hoje as hojeLocal, calcularVencimento, dataValida } from './datas.js';
-import { calendarioDoTribunal, anosDoPrazo } from './calendarios.js';
+import { somarDias, diaUtil, hoje as hojeLocal } from './datas.js';
 import { lerAjustes } from './ajustes.js';
 import { lerNumeroCnj } from './cnj.js';
 import { validarValor, aoMudarCard } from './fluxos.js';
 import { catalogo, fasesDe, inserirCard, gravar } from './rotas-fluxos.js';
 import { lerIa, gerarTexto } from './ia.js';
-import { ocultar, revelar, novoMapa, AVISO_MARCADORES } from './sigilo.js';
+import { ocultar, novoMapa, AVISO_MARCADORES } from './sigilo.js';
 import { travarPublicacoes, processarRecebida, contarFalha } from './publicacoes.js';
 import { textoLimpo, normalizar } from './publicacoes-regras.js';
-import { republicacaoDa } from './rotas-intimacoes.js';
+import { guardarAnalise } from './analise-publicacao.js';
 
 export const lerConfig = () => linha('SELECT fluxo_id, fase_id, criar_processo, usar_ia, ativada_em, relatorio_em::text AS relatorio_em FROM controladoria');
 
 const br = (d) => String(d || '').split('-').reverse().join('/');
 
 // só preenche o campo que existe no quadro e aceita o valor; o resto fica na própria publicação
-function valoresDoCartao(cat, pares) {
+export function valoresDoCartao(cat, pares) {
   const valores = {};
   for (const [chave, bruto] of Object.entries(pares)) {
     const campo = cat.porChave.get(chave);
@@ -122,17 +121,6 @@ const SISTEMA = [
   AVISO_MARCADORES,
 ].join('\n');
 
-export function lerResposta(gerado) {
-  try {
-    const j = JSON.parse(String(gerado).match(/\{[\s\S]*\}/)[0]);
-    const t = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
-    const dias = Number.isInteger(j.dias) && j.dias > 0 && j.dias <= 180 ? j.dias : null;
-    if (!t(j.resumo, 600)) return null;
-    return { titulo: t(j.titulo, 100), resumo: t(j.resumo, 600), tipo_ato: t(j.tipo_ato, 80), tem_prazo: !!j.tem_prazo || !!dias, dias,
-      dias_uteis: j.dias_uteis !== false, fase: t(j.fase, 40) };
-  } catch { return null; }
-}
-
 /** Sugestão da IA para até `maximo` publicações com cartão. Só com a opção ligada e a IA aceita pelo responsável. */
 export async function analisarPendentes(contaId, { fetchFn, maximo = 10 } = {}) {
   const prep = await comConta(contaId, async () => {
@@ -158,43 +146,11 @@ export async function analisarPendentes(contaId, { fetchFn, maximo = 10 } = {}) 
     const mapa = novoMapa();
     const texto = ocultar(textoLimpo(dados.i.texto).slice(0, 12000), mapa, { nomes: dados.nomes });
     const gerado = await gerarTexto({ sistema: SISTEMA, usuario: `Publicação:\n${texto}` }, { fetchFn, cfg: prep.cfg });
-    const r = lerResposta(gerado);
-    if (await comConta(contaId, () => guardarSugestao(dados.i, r && { ...r, titulo: revelar(r.titulo, mapa), resumo: revelar(r.resumo, mapa) }))) n++;
+    const r = await comConta(contaId, () => guardarAnalise(id, gerado, { mapa }));
+    if (r) n++;
     if (!r) break; // IA fora do ar: tenta na próxima rodada
   }
   return n;
-}
-
-async function guardarSugestao(i, r) {
-  if (!r) {
-    await query(`UPDATE intimacoes SET ia_sugestao = jsonb_build_object('erro', true, 'tentativas', coalesce((ia_sugestao ->> 'tentativas')::int, 0) + 1) WHERE id = $1`, [i.id]);
-    return false;
-  }
-  // o vencimento é conta do Rito (calendário forense), não da IA; republicada conta da 1ª publicação
-  const inicio = (await republicacaoDa(i)).primeira_publicacao;
-  let vencimento = null;
-  if (r.dias && dataValida(String(inicio))) {
-    const tribunal = i.tribunal_processo || String(i.sigla_tribunal || '').toLowerCase() || null;
-    const calendario = tribunal ? await calendarioDoTribunal(tribunal, anosDoPrazo(inicio, r.dias)) : null;
-    vencimento = calcularVencimento(inicio, r.dias, { diasUteis: r.dias_uteis, feriados: (await lerAjustes()).feriados, calendario });
-  }
-  const sugestao = { ...r, vencimento, inicio };
-  await query('UPDATE intimacoes SET ia_sugestao = $2 WHERE id = $1', [i.id, JSON.stringify(sugestao)]);
-  const aviso = i.data_a_conferir ? '\nATENÇÃO: a data desta publicação ainda não foi conferida.' : '';
-  const card = i.card_id && await linha('SELECT id, fluxo_id, valores FROM cards WHERE id = $1 AND NOT arquivado', [i.card_id]);
-  if (card) {
-    const prazo = r.tem_prazo ? (vencimento ? `Prazo sugerido: ${r.dias} dias ${r.dias_uteis ? 'úteis' : 'corridos'}, até ${br(vencimento)}.` : 'Há prazo, mas não deu para sugerir a data: confira.') : 'Não identificou prazo: confira.';
-    const novos = valoresDoCartao(await catalogo(), {
-      data_prazo_ia: vencimento, titulo_resumo_ato: r.titulo, resumo_do_texto: `[Sugerido pela IA] ${r.resumo}`,
-      analise_ia: `[Sugerido pela IA, ainda não conferido]\nAto: ${r.tipo_ato || '—'}\n${prazo}\nFase sugerida: ${r.fase || '—'}${aviso}`,
-    });
-    // o que uma pessoa já preencheu não é trocado
-    for (const k of Object.keys(novos)) if (card.valores[k] !== undefined) delete novos[k];
-    await gravar(card.id, { valores: { ...card.valores, ...novos } });
-    await aoMudarCard(Object.keys(novos).map((chave) => ({ tipo: 'campo', card_id: card.id, fluxo_id: card.fluxo_id, dados: { chave } })))
-      .catch((e) => console.error('Controladoria (automação):', e.message));
-  }
-  return true;
 }
 
 // ---------- conferência entre as fontes ----------

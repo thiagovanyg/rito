@@ -133,6 +133,10 @@ export async function rotasConsultas(req, caminho, corpo, u, params) {
     const a = await linha(`SELECT a.*, t.cliente_id FROM termo_aparicoes a JOIN termos_monitorados t ON t.id = a.termo_id WHERE a.id = $1`, [Number(r[1])]);
     if (!a) falha(404, 'Aparição não encontrada.');
     if (r[2] === 'ignorar') {
+      if (corpo.desfazer === true) { // "Desfazer" do "não é meu cliente": a aparição volta para a lista
+        await query('UPDATE termo_aparicoes SET vista_em = NULL WHERE id = $1 AND processo_id IS NULL', [a.id]);
+        return [200, { ok: true, saiu_do_radar: false }];
+      }
       await query('UPDATE termo_aparicoes SET vista_em = now() WHERE id = $1', [a.id]);
       return [200, { ok: true, saiu_do_radar: true }];
     }
