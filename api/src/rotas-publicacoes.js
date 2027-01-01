@@ -13,6 +13,8 @@ import { hashDoToken, novoToken, processarRecebida, juntar, separar, confirmarDa
 import { CAMPOS_DO_MAPA } from './publicacoes-regras.js';
 import { conferencia, datasAConferir, lerConfig } from './controladoria.js';
 import { consultarAgora, consultandoDjen, estadoDjen, DIAS_PRIMEIRA_OAB } from './intimacoes.js';
+import { disponibilizacaoDe } from './publicacoes-fila.js';
+import { lerAjustes } from './ajustes.js';
 
 const exigirDono = (u) => { if (u.papel !== 'dono') falha(403, 'Só o responsável pelo escritório muda isto.'); };
 
@@ -52,7 +54,16 @@ export async function rotasPublicacoes(req, caminho, corpo, u, params) {
       if (!(await linha('SELECT 1 FROM intimacoes WHERE id = $1', [outra]))) falha(404, 'Publicação não encontrada.');
       resposta = await juntar(id, outra, u.id);
     } else if (decisao[2] === 'separar') resposta = await separar(id);
-    else if (decisao[2] === 'data-conferida') resposta = await confirmarData(id, data(corpo.data, { campo: 'data' }), u.id);
+    else if (decisao[2] === 'data-conferida') {
+      // a tela pode informar o dia da publicação (o que aparece no site do tribunal), em vez do da disponibilização
+      let dia = data(corpo.data, { campo: 'data' });
+      const publicacao = data(corpo.publicacao, { campo: 'publicação' });
+      if (publicacao) {
+        dia = disponibilizacaoDe(publicacao, (await lerAjustes()).feriados);
+        if (!dia) falha(400, 'Nesse dia não há publicação: o tribunal não tem expediente. Confira a data.');
+      }
+      resposta = await confirmarData(id, dia, u.id);
+    }
     else if (booleano(corpo.desfazer, false)) { // "Desfazer" do "não é repetida": volta a marca, para a mesma publicação
       const com = inteiro(corpo.com, { campo: 'com', obrigatorio: true });
       if (com === id || !(await linha(`SELECT 1 FROM intimacoes a JOIN intimacoes b ON b.numero_limpo = a.numero_limpo

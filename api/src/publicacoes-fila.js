@@ -6,6 +6,7 @@ import { lerNumeroCnj } from './cnj.js';
 import { sugerirPrazo } from './movimentos.js';
 import { textoParaLer } from './publicacoes-regras.js';
 import { calcularPrazo } from './prazo-calculo.js';
+import { dataPublicacao } from './intimacoes.js';
 import { lerAjustes } from './ajustes.js';
 import { hoje as hojeLocal, somarDias, diasEntre } from './datas.js';
 
@@ -81,6 +82,28 @@ async function sugestoes(itens) {
   return saida;
 }
 
+/** O dia de disponibilização que faz a publicação cair em `publicacao`; null se esse dia não tem expediente. */
+export function disponibilizacaoDe(publicacao, feriados = []) {
+  for (let n = 1; n <= 45; n++) {
+    const d = somarDias(publicacao, -n);
+    const p = dataPublicacao(d, feriados);
+    if (p === publicacao) return d;
+    if (p < publicacao) return null;
+  }
+  return null;
+}
+
+// "Data a conferir": o que vence em cada uma das duas leituras da data que a fonte mandou
+async function leiturasDaData(i, sugerido) {
+  const { feriados } = await lerAjustes();
+  const vence = async (inicio) => (await calcularPrazo({ inicio, dias: sugerido.dias, diasUteis: sugerido.dias_uteis, tribunal: sugerido.tribunal, feriados })).vencimento;
+  const informada = String(i.data_disponibilizacao).slice(0, 10);
+  return {
+    disponibilizacao: i.data_publicacao ? { publicacao: i.data_publicacao, vencimento: await vence(i.data_publicacao) } : null,
+    publicacao: disponibilizacaoDe(informada, feriados) ? { publicacao: informada, vencimento: await vence(informada) } : null,
+  };
+}
+
 /** A data que ordena a linha: a do prazo criado ou a sugerida. Palpite genérico não é data. */
 const diaDa = (prazos, sugerido) => prazos?.[0]?.vencimento ?? (sugerido?.certeza === 'generica' ? null : sugerido?.vencimento ?? null);
 
@@ -104,6 +127,9 @@ async function completar(escolhidas) {
   const pessoas = [...new Set(escolhidas.flatMap((x) => [x.i.lida_por, x.i.ia_conferida_por]).filter(Boolean))];
   const nomes = new Map(pessoas.length ? (await linhas('SELECT id, nome FROM usuarios WHERE id = ANY($1::int[])', [pessoas])).map((p) => [p.id, p.nome]) : []);
 
+  const leituras = new Map();
+  for (const x of escolhidas) if (x.i.data_a_conferir) leituras.set(x.i.id, await leiturasDaData(x.i, x.sugerido));
+
   return escolhidas.map(({ i, prazos, rep, sugerido }) => {
     const texto = textos.get(i.id) || '';
     const linhaDoTexto = texto.replace(/\s+/g, ' ');
@@ -123,7 +149,7 @@ async function completar(escolhidas) {
       data_disponibilizacao: i.data_disponibilizacao, data_publicacao: i.data_publicacao, processo_id: i.processo_id,
       processo_responsavel: i.processo_responsavel, oab_id: i.oab_id, oab: oabs.get(i.oab_id) || null, cancelada: i.cancelada,
       fontes: i.fontes, possivel_repetida_de: i.possivel_repetida_de, juntada_por: i.juntada_por, principal_id: i.principal_id,
-      data_a_conferir: i.data_a_conferir, link: i.link, tem_certidao: i.tem_certidao,
+      data_a_conferir: i.data_a_conferir, leituras: leituras.get(i.id) || null, link: i.link, tem_certidao: i.tem_certidao,
       lida_em: i.lida_em, lida_por: i.lida_por, lida_por_nome: nomes.get(i.lida_por) || null, situacao,
       resumo: linhaDoTexto.slice(0, 300), busca: linhaDoTexto.slice(0, 1500),
       clientes: cli, contraria: [...new Set(contra)].join(', ') || null,
@@ -144,8 +170,17 @@ function periodo(filtros, vals) {
 }
 
 /** `situacao`: 'pendentes' ou 'resolvidas'; `desde`/`ate` filtram pela data de disponibilização. */
-export async function lerFila({ situacao = 'pendentes', desde = null, ate = null } = {}) {
+export async function lerFila({ situacao = 'pendentes', desde = null, ate = null, id = null } = {}) {
   const hoje = hojeLocal();
+  // uma publicação só (o endereço ?publicacao=ID), esteja onde estiver
+  if (id) {
+    const i = await linha(`SELECT ${COLUNAS}, coalesce(i.lida_em, (SELECT max(z.criado_em) FROM prazos z WHERE z.intimacao_id = i.id)) AS resolvida_ts
+      ${DE} WHERE i.id = $1`, [id]);
+    if (!i) return { hoje, situacao, total: 0, itens: [] };
+    const x = { i, prazos: (await prazosDe([i.id])).get(i.id), ...(await sugestoes([i])).get(i.id) };
+    const [item] = await completar([x]);
+    return { hoje, situacao, total: 1, itens: [{ ...item, resolvida_em: i.resolvida_ts ? hojeLocal(new Date(i.resolvida_ts)) : null }] };
+  }
   const vals = [];
   if (situacao === 'pendentes') {
     const f = [PENDENTE, ...periodo({ desde, ate }, vals)];

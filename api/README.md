@@ -110,6 +110,7 @@ cliente, processo, responsavel, acoes }`. O front **não** reordena. A regra est
 | `GET /api/intimacoes?tudo=1&desde=&ate=` | linha do tempo do Monitoramento: tudo do período (`desde` obrigatório, no máximo 1 ano) e o resumo do que ficou antes |
 | `GET /api/jurimetria/juridica?oab=` | advogado com Relatórios, Processos e Intimações: "atenção agora" e gráficos jurídicos (nomes nunca de processos em sigilo) |
 | `GET /api/intimacoes/fila?situacao=pendentes\|resolvidas&desde=&ate=` | a tela Publicações: pendentes de qualquer data (ou resolvidas), com cliente, prazo sugerido (`certeza` `regra` ou `generica`) e vencimento; até 500, já ordenadas, com `total` |
+  (`?id=N` devolve só aquela publicação, pendente ou resolvida).
 | `GET` · `POST /api/intimacoes/fila-antiga` `{ antes }` | só o dono: prévia e marcação como lidas das disponibilizadas antes da data (ficam as que pedem atenção) |
 | `GET /api/intimacoes/:id` | texto completo (sem código de página), link oficial, `prazo_sugerido` (com `inicio` = data de publicação e `vencimento`) e `tem_certidao` |
 | `GET /api/intimacoes/:id/certidao` | baixa a **certidão oficial em PDF** da comunicação (CNJ) e a arquiva; depois serve o arquivo |
@@ -1273,7 +1274,7 @@ endereço secreto (`POST /api/entrada/publicacoes/<token>`, sem login) para cada
   `mapa` da fonte (`PATCH /api/publicacoes/fontes/<id>`, ex.: `{"mapa":{"numero":"proc.cnj"}}`) e use "Tentar ler de novo".
 - **Data a conferir:** quando a fonte manda só um campo `data` (não diz se é disponibilização ou publicação), ou um
   horário com fuso que cai em outro dia em Brasília, a publicação entra marcada, na tela e no cartão, até um advogado
-  confirmar ou corrigir (`POST /api/intimacoes/<id>/data-conferida`).
+  confirmar ou corrigir (`POST /api/intimacoes/<id>/data-conferida`; `{data}` é a disponibilização certa ou `{publicacao}` o dia da publicação visto no tribunal).
 - Envios de até **16 MB**. Acima disso são recusados, e a recusa aparece na lista dos que não deram para ler. Envio que
   falha 5 vezes na rotina sai da fila e vai para a mesma lista.
 - Controladoria (`/api/controladoria`): quadro e fase dos cartões, cadastro automático do processo e sugestão da IA.

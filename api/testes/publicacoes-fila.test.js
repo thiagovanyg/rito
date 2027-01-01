@@ -218,6 +218,23 @@ test('travas: data a conferir e possível repetida não viram prazo', async () =
   ctx.duvida = duvida; ctx.repetida = dois;
 });
 
+test('data a conferir: a fila mostra as duas leituras, e dá para informar o dia da publicação', async () => {
+  const id = await nova(13, { data_a_conferir: true });
+  const x = await item(id);
+  assert.equal(x.leituras.disponibilizacao.publicacao, x.data_publicacao);
+  assert.equal(x.leituras.disponibilizacao.vencimento, x.prazo_sugerido.vencimento);
+  if (x.leituras.publicacao) {
+    assert.equal(x.leituras.publicacao.publicacao, x.data_disponibilizacao);
+    assert.equal((await A('POST', `/api/intimacoes/${id}/data-conferida`, { publicacao: x.data_disponibilizacao })).status, 200);
+    const depois = await item(id);
+    assert.equal(depois.data_publicacao, x.data_disponibilizacao);
+    assert.equal(depois.prazo_sugerido.vencimento, x.leituras.publicacao.vencimento);
+  }
+  // sábado não tem publicação
+  const outra = await nova(14, { data_a_conferir: true });
+  assert.equal((await A('POST', `/api/intimacoes/${outra}/data-conferida`, { publicacao: '2026-09-12' })).status, 400);
+});
+
 test('marcar como lida e desfazer', async () => {
   const id = await nova(12);
   assert.equal((await EST('POST', `/api/intimacoes/${id}/lida`)).status, 200);
@@ -338,6 +355,17 @@ test('resolvidas: cancelada com prazo aberto aparece sinalizada, e o período fi
   const r = (await fila(A, '?situacao=resolvidas')).itens.find((i) => i.id === id);
   assert.ok(r.cancelada && r.prazos[0].situacao === 'aberto');
   assert.ok(!(await fila(A, `?situacao=resolvidas&desde=${dia(-1)}`)).itens.some((i) => i.id === id));
+});
+
+test('uma publicação só, pelo id, pendente ou resolvida, e só do próprio escritório', async () => {
+  const id = await nova(51);
+  let r = await fila(A, `?id=${id}`);
+  assert.equal(r.itens[0].id, id);
+  assert.equal(r.itens[0].resolvida_em, null);
+  await A('POST', `/api/intimacoes/${id}/lida`);
+  r = await fila(A, `?id=${id}`);
+  assert.equal(r.itens[0].resolvida_em, HOJE());
+  assert.deepEqual((await fila(B, `?id=${id}`)).itens, []);
 });
 
 test('cargos e outro escritório', async () => {
