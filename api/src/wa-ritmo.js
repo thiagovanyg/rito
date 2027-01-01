@@ -41,6 +41,7 @@ const GUARDAR_DIAS = 30;                   // as linhas terminadas (sem conteúd
 // o teste troca o relógio (trocarRelogio): nenhum espera de verdade
 const dormindo = new Set(); // para acordar quem dorme quando o servidor vai parar
 const dormir = (ms) => new Promise((r) => {
+  if (parando) { r(); return; }
   const acordar = () => { clearTimeout(t); dormindo.delete(acordar); r(); };
   const t = setTimeout(acordar, ms);
   dormindo.add(acordar);
@@ -85,8 +86,10 @@ async function porQueNao(conv, e) {
   if (conv.excluida_em || conv.exclusao_pedida_em) return 'excluida';
   if (conv.status === 'resolvida') return 'resolvida';
   // vale a hora de cada mensagem; a do celular vem sem fração de segundo, e aí decide a ordem de chegada
-  if (await linha(`SELECT 1 FROM wa_mensagens s JOIN wa_mensagens p ON p.id = $2 WHERE s.conversa_id = $1 AND s.direcao = 'saida' AND s.autor = 'equipe'
-    AND (s.criado_em > p.criado_em OR (s.criado_em >= date_trunc('second', p.criado_em) AND s.id > p.id)) LIMIT 1`, [conv.id, Math.min(...e.mensagens)])) return 'respondida';
+  const daEquipe = await linhas(`SELECT s.erro FROM wa_mensagens s JOIN wa_mensagens p ON p.id = $2 WHERE s.conversa_id = $1 AND s.direcao = 'saida' AND s.autor = 'equipe'
+    AND (s.criado_em > p.criado_em OR (s.criado_em >= date_trunc('second', p.criado_em) AND s.id > p.id))`, [conv.id, Math.min(...e.mensagens)]);
+  // a que falhou com certeza não chegou ao contato: não conta
+  if (daEquipe.some((s) => !s.erro || envioIncerto(s.erro))) return 'respondida';
   if (conv.ia_pausada && !e.ja_pausada) return 'assumida';
   if (conv.responsavel_id && conv.responsavel_id !== e.responsavel_id) return 'assumida';
   if ((conv.cliente_id ?? null) !== (e.cliente_id ?? null)) return 'cadastro';
@@ -99,7 +102,7 @@ async function terminar(e, situacao, motivo = null) {
     const r = await linha(`UPDATE wa_esperas SET situacao = $2, motivo = COALESCE($3, motivo), terminou_em = now() WHERE id = $1 AND situacao IN ('esperando', 'enviando') RETURNING *`, [e.id, situacao, m?.texto ?? motivo]);
     if (!r) return null;
     // a saudação que não saiu não conta como enviada. Ela também não volta na mensagem seguinte: a equipe já está com a conversa
-    if (r.saudacao && ['cancelada', 'vencida'].includes(situacao)) await query('UPDATE wa_conversas SET aviso_lead_em = NULL WHERE id = $1', [r.conversa_id]);
+    if (r.saudacao && !r.saindo && ['cancelada', 'vencida'].includes(situacao)) await query('UPDATE wa_conversas SET aviso_lead_em = NULL WHERE id = $1', [r.conversa_id]);
     if (m?.fila) await query('UPDATE wa_conversas SET aguardando_equipe_desde = COALESCE(aguardando_equipe_desde, now()), com_assistente = false WHERE id = $1 AND excluida_em IS NULL', [r.conversa_id]);
     return r;
   });
@@ -118,8 +121,7 @@ export async function entrarNaEspera({ contaId, conv, atendente = 'atendimento',
   const motivo = aberta && await porQueNao(conv, aberta);
   if (motivo) await terminar(aberta, 'cancelada', motivo);
   // "digitando…" na tela e nada saiu ainda: esta mensagem entra na mesma resposta (juntarComANova), e a espera recomeça
-  const digitandoAgora = !aberta && await linha(`SELECT 1 FROM wa_esperas e WHERE e.conversa_id = $1 AND e.situacao = 'enviando'
-    AND NOT EXISTS (SELECT 1 FROM wa_mensagens m WHERE m.conversa_id = $1 AND m.direcao = 'saida' AND m.criado_em >= e.reservada_em)`, [conv.id]);
+  const digitandoAgora = !aberta && await linha(`SELECT 1 FROM wa_esperas e WHERE e.conversa_id = $1 AND e.situacao = 'enviando' AND NOT e.saindo`, [conv.id]);
   if ((!aberta || motivo) && !digitandoAgora && !(await abrir())) return null;
   const agora = relogio.agora();
   const sair = agora + entre(ritmo.espera_min_s, ritmo.espera_max_s) * 1000;
@@ -135,7 +137,7 @@ export async function entrarNaEspera({ contaId, conv, atendente = 'atendimento',
   return e;
 }
 
-/** A conversa passou para a equipe por outro caminho (ex.: mensagem recuperada): o que esperava não sai. */
+/** O que ainda não saiu não sai mais. Devolve a linha (saindo = uma mensagem já estava a caminho: não diga que cancelou), ou null. */
 export async function cancelarEspera(conversaId, motivo) {
   const e = await linha("SELECT * FROM wa_esperas WHERE conversa_id = $1 AND situacao IN ('esperando', 'enviando') ORDER BY id DESC LIMIT 1", [conversaId]);
   return e ? terminar(e, 'cancelada', motivo) : null;
@@ -270,6 +272,8 @@ async function atender(contaId, e, { fetchFn } = {}) {
         if (parando) { await terminar(e, 'cancelada', 'parou'); return { fim: 'cancelada' }; }
         const c = await conferir(contaId, e);
         if (c.fim) return c;
+        // daqui não tem volta. Quem cancelou um instante antes ganha; quem cancelar depois fica sabendo que já estava saindo
+        if (!(await linha("UPDATE wa_esperas SET saindo = true WHERE id = $1 AND situacao = 'enviando' RETURNING id", [e.id]))) return { fim: 'cancelada' };
         const m = await responder(contaId, c.conv, texto, opcoes);
         await query('UPDATE wa_numeros SET ultimo_envio_auto = $2 WHERE id = $1', [c.conv.numero_id, hora(relogio.agora())]);
         if (!m.erro) return {};

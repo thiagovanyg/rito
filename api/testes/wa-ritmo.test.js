@@ -228,6 +228,27 @@ test('"1" e depois "obrigado" é o pedido 1; dois pedidos têm as duas respostas
   assert.equal(enviados(d.fone).length, 1); assert.match(enviados(d.fone)[0], /compromisso/i);
 });
 
+test('assistente de contatos novos LIGADO: pedido de pessoa, cumprimentos e respostas curtas não se perdem na junção', async () => {
+  const ligar = (ativo) => ok(ANA, 'PUT', '/api/whatsapp/assistente', { ativo });
+  const juntas = async (...textos) => { const fone = novoFone(); for (const t of textos) await escreve(fone, t); avancar(60); await rodada();
+    return { fone, sai: enviados(fone), conv: await conversa(fone), tr: await um('SELECT t.* FROM triagens t JOIN wa_conversas c ON c.id = t.conversa_id WHERE c.numero = $1', [fone]) }; };
+  await ligar(true);
+  try {
+    for (const textos of [['Oi', 'atendente'], ['advogado', 'Oi'], ['Oi', 'quero falar com uma pessoa', 'obrigado']]) {
+      const r = await juntas(...textos);
+      assert.equal(r.sai.length, 1, textos.join()); assert.equal(r.tr.etapa, 'equipe', textos.join()); assert.equal(r.tr.motivo_equipe, 'pediu para falar com a equipe');
+      assert.equal(r.conv.ia_pausada, true); assert.ok(r.conv.aguardando_equipe_desde);
+    }
+    const relato = await juntas('Oi', 'Fui demitido sem receber', 'atendente');
+    assert.equal(relato.tr.etapa, 'equipe'); assert.deepEqual(relato.tr.estado.relatos, ['Fui demitido sem receber'], 'o que contou fica para a equipe');
+    const oi = await juntas('Oi', 'Boa tarde', 'Tudo bem?');
+    assert.equal(oi.sai.length, 1); assert.deepEqual(oi.tr.estado.relatos, [], 'cumprimento não é relato'); assert.doesNotMatch(oi.sai[0], /sinto muito|chato/i);
+    const livre = await juntas('Oi', 'Fui demitido ontem', 'Não me pagaram nada', 'obrigada');
+    assert.deepEqual(livre.tr.estado.relatos, ['Fui demitido ontem\nNão me pagaram nada']); assert.notEqual(livre.tr.etapa, 'equipe');
+    const parar = await juntas('Oi', 'sair'); assert.equal(parar.tr.estado.relatos.length, 0); assert.ok(parar.sai.length <= 1);
+  } finally { await ligar(false); }
+});
+
 // ---------- a equipe ----------
 test('a equipe respondeu antes, pelo Rito ou pelo celular: a automática não sai, e a da equipe sai na hora', async () => {
   const a = novoFone(); await escreve(a, 'Oi');
@@ -242,6 +263,18 @@ test('a equipe respondeu antes, pelo Rito ou pelo celular: a automática não sa
   const c = novoFone(); await escreve(c, 'Oi'); avancar(60);
   aoDormir = async () => { aoDormir = null; await ok(ANA, 'POST', `/api/whatsapp/conversas/${(await conversa(c)).id}/responder`, { texto: 'Cheguei' }); };
   await rodada(); assert.equal(enviados(c).length, 1); assert.match(enviados(c)[0], /Cheguei/);
+});
+
+test('a resposta da equipe falhou: não conta como resposta, e o contato não fica esquecido', async () => {
+  const { fone } = await cliente(); await escreve(fone, 'Oi'); const { id } = await conversa(fone);
+  falso.falhaAoEnviar = new Error('recusada'); await ANA('POST', `/api/whatsapp/conversas/${id}/responder`, { texto: 'Bom dia' });
+  avancar(60); await rodada();
+  assert.ok(enviados(fone).length === 1 || (await conversa(fone)).aguardando_equipe_desde, 'ou responde, ou vai para a fila');
+  assert.notEqual((await espera(fone)).motivo, 'A equipe respondeu antes.');
+  // a que pode ter chegado conta
+  const b = novoFone(); await escreve(b, 'Oi');
+  await sql(`INSERT INTO wa_mensagens (conversa_id, direcao, autor, texto, erro) VALUES ($1, 'saida', 'equipe', 'x', 'O WhatsApp não respondeu a tempo')`, [(await conversa(b)).id]);
+  avancar(60); await rodada(); assert.deepEqual(enviados(b), []); assert.equal((await espera(b)).motivo, 'A equipe respondeu antes.');
 });
 
 test('o que mudou durante a espera cancela a resposta', async () => {
@@ -293,6 +326,26 @@ test('botão Cancelar: quem vê a conversa cancela; vai para a fila da equipe e 
   assert.equal((await BIA('POST', `/api/whatsapp/inbox/${id}/cancelar-resposta`, {})).status, 404);
   assert.equal((await sql('SELECT 1 FROM wa_esperas', [], ctx.beta)).length, 0);
   avancar(60); await rodada(); assert.equal(enviados(fone).length, 1);
+});
+
+test('Cancelar com a mensagem já saindo: não diz que cancelou; a seguinte não sai', async () => {
+  const { fone } = await cliente(); await escreve(fone, '3'); await escreve(fone, 'atendente'); const { id } = await conversa(fone); avancar(60);
+  const cancelar = () => ok(ANA, 'POST', `/api/whatsapp/inbox/${id}/cancelar-resposta`, {}, 200);
+  const auditado = async () => (await um("SELECT acao FROM auditoria WHERE entidade_id::text = $1 AND acao LIKE 'whatsapp.resposta%' ORDER BY id DESC LIMIT 1", [String(id)])).acao;
+  let r; aoDormir = async () => { if (enviados(fone).length === 1 && !r) r = await cancelar(); };
+  await rodada();
+  assert.equal(r.ja_saindo, true); assert.equal(enviados(fone).length, 1, 'a segunda não sai'); assert.equal(await auditado(), 'whatsapp.resposta_cancelar_tarde');
+  // durante o "digitando…" nada saiu: cancela de verdade
+  await sql('UPDATE wa_conversas SET ia_pausada = false WHERE id = $1', [id]); await escreve(fone, '3'); avancar(120); r = null; aoDormir = async () => { r ??= await cancelar(); };
+  await rodada();
+  assert.equal(r.ja_saindo, false); assert.equal(enviados(fone).length, 1); assert.equal(await auditado(), 'whatsapp.resposta_cancelar');
+  // cancelaram entre a última conferência e a entrega (um gatilho faz o papel de quem clica: a linha já não está "enviando")
+  const novo = novoFone(); await escreve(novo, 'Oi'); avancar(60);
+  const comoDono = async (t) => { await pglite.exec('RESET ROLE'); try { await pglite.exec(t); } finally { await pglite.exec('SET ROLE rito_app'); } };
+  await comoDono(`CREATE FUNCTION ja_cancelada() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END $$;
+    CREATE TRIGGER ja_cancelada BEFORE UPDATE OF saindo ON wa_esperas FOR EACH ROW EXECUTE FUNCTION ja_cancelada()`);
+  try { await rodada(); } finally { await comoDono('DROP TRIGGER ja_cancelada ON wa_esperas; DROP FUNCTION ja_cancelada()'); }
+  assert.deepEqual(enviados(novo), []);
 });
 
 // ---------- queda, atraso e repetição ----------
@@ -356,6 +409,20 @@ test('o servidor vai parar no meio do "digitando…": a resposta volta a esperar
   await ritmo.iniciarRitmo(); await rodada(); assert.equal(enviados(fone).length, 1);
 });
 
+test('o servidor vai parar: entre a decisão e o envio nada sai e a equipe fica sabendo; pausa que começa depois não segura a parada', async () => {
+  const { fone } = await cliente(); await escreve(fone, 'Oi'); avancar(60); const original = ritmo.ATENDENTES.atendimento; let pausa;
+  ritmo.ATENDENTES.atendimento = async (x) => { const d = await original(x); pausa = ritmo.pausarRitmo(); return d; };
+  try { await rodada(); } finally { ritmo.ATENDENTES.atendimento = original; }
+  await pausa; assert.deepEqual(enviados(fone), []); assert.equal((await espera(fone)).motivo, 'O Rito foi reiniciado antes do envio.'); assert.ok((await conversa(fone)).aguardando_equipe_desde);
+  await ritmo.iniciarRitmo();
+  const b = novoFone(); await escreve(b, 'Oi'); avancar(60);
+  ritmo.trocarRelogio({ agora: relogio.agora, aleatorio: relogio.aleatorio }); // dormir de verdade
+  falso.aoDigitar = async () => { pausa ??= ritmo.pausarRitmo(); }; pausa = undefined; const t0 = Date.now();
+  try { await rodada(); await pausa; } finally { ritmo.trocarRelogio(relogio); }
+  assert.ok(Date.now() - t0 < 1500, 'não dormiu'); assert.equal((await espera(b)).situacao, 'esperando'); assert.deepEqual(enviados(b), []);
+  falso.aoDigitar = null; await ritmo.iniciarRitmo(); await rodada(); assert.equal(enviados(b).length, 1);
+});
+
 // ---------- intervalo e conexão ----------
 test('intervalo mínimo na mesma conversa e espaço entre conversas diferentes', async () => {
   await ok(ANA, 'PATCH', '/api/whatsapp/config', { ritmo: { espera_min_s: 5, espera_max_s: 5, intervalo_s: 120, digitando: false } });
@@ -366,6 +433,9 @@ test('intervalo mínimo na mesma conversa e espaço entre conversas diferentes',
   const [a, b] = [novoFone(), novoFone()]; await escreve(a, 'Oi'); await escreve(b, 'Oi'); avancar(6);
   await rodada(); assert.equal(enviados(a).length + enviados(b).length, 1);
   avancar(11); await rodada(); assert.equal(enviados(a).length + enviados(b).length, 2);
+  // o espaço conta do envio, não da reserva (o "digitando…" fica no meio)
+  await ok(ANA, 'PATCH', '/api/whatsapp/config', { ritmo: null }); const c = novoFone(); await escreve(c, 'Oi'); avancar(60); await rodada(); assert.equal(enviados(c).length, 1);
+  const marca = new Date((await um('SELECT ultimo_envio_auto AS em FROM wa_numeros WHERE principal')).em).getTime(); assert.ok(Math.abs(relogio.agora() - marca) < 1500);
 });
 
 test('nem a espera nem o "digitando…" seguram a conexão do banco', async () => {
@@ -381,7 +451,7 @@ test('SAIR vale na hora e a confirmação é a única resposta; "1" do lembrete 
   avancar(60); await rodada(); assert.equal(enviados(a.fone).length, 1); assert.doesNotMatch(enviados(a.fone)[0], /Falar com a equipe/);
   // limite da hora estourado: o SAIR continua valendo
   const b = await cliente(); process.env.WA_RESPOSTAS_AUTO_HORA = '1';
-  await escreve(b.fone, '3'); avancar(60); await rodada(); await escreve(b.fone, 'SAIR'); delete process.env.WA_RESPOSTAS_AUTO_HORA;
+  await escreve(b.fone, '3'); avancar(60); await rodada(); assert.notEqual((await escreve(b.fone, '3')).acao, 'aguardando', 'no limite, nem espera'); await escreve(b.fone, 'SAIR'); delete process.env.WA_RESPOSTAS_AUTO_HORA;
   assert.equal((await um('SELECT whatsapp_autorizado AS v FROM clientes WHERE id = $1', [b.id])).v, false);
 
   const c = await cliente(); const fim = new Date(Date.now() + 2 * 86400000);

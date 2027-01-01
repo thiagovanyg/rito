@@ -601,8 +601,10 @@ export function PaginaAtendimentoWhatsapp({
     setCancelando(true);
     setErro(null);
     try {
-      await atendimentoWhatsappApi.cancelarResposta(id);
-      setAviso('Resposta automática cancelada. A conversa está na fila da equipe.');
+      const { ja_saindo } = await atendimentoWhatsappApi.cancelarResposta(id);
+      setAviso(ja_saindo
+        ? 'Não deu tempo: a mensagem automática já estava saindo. Se havia outra em seguida, ela não sai. A conversa está na fila da equipe.'
+        : 'Resposta automática cancelada. A conversa está na fila da equipe.');
     } catch (err) {
       setErro(err instanceof ErroApi ? err.message : 'Não foi possível cancelar a resposta automática.');
     } finally {

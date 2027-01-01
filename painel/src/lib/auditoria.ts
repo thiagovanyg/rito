@@ -198,6 +198,7 @@ const FRASES: Record<string, string> = {
   'whatsapp.conversa_atualizar': 'Atualizou a conversa com',
   'whatsapp.conversa_puxar': 'Assumiu a conversa com',
   'whatsapp.resposta_cancelar': 'Cancelou uma resposta automática na conversa com',
+  'whatsapp.resposta_cancelar_tarde': 'Tentou cancelar uma resposta automática que já estava saindo na conversa com',
   'whatsapp.conversa_soltar': 'Devolveu à fila a conversa com',
   'whatsapp.lixeira_excluir': 'Excluiu conversas do WhatsApp (foram para a lixeira)',
   'whatsapp.lixeira_restaurar': 'Restaurou conversa da lixeira do WhatsApp',

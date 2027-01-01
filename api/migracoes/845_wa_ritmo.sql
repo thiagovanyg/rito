@@ -22,6 +22,7 @@ CREATE TABLE wa_esperas (
   sair_em         timestamptz NOT NULL,                    -- a hora sorteada
   tentar_em       timestamptz NOT NULL,                    -- quando o relógio pega (um pouco antes, para o "digitando…")
   reservada_em    timestamptz,                             -- o envio começou: daqui em diante nunca se repete
+  saindo          boolean NOT NULL DEFAULT false,          -- uma mensagem já foi entregue ao WhatsApp: cancelar não a traz de volta
   motivo          text,                                    -- por que não saiu (sem conteúdo)
   terminou_em     timestamptz,
   criado_em       timestamptz NOT NULL DEFAULT now(),

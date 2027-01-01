@@ -509,9 +509,10 @@ export async function rotasAtendimentoWhatsapp(req, caminho, corpo, u, params) {
   if ((r = caminho.match(/^\/api\/whatsapp\/inbox\/(\d+)\/cancelar-resposta$/)) && m === 'POST') {
     const id = Number(r[1]);
     if (!(await linha('SELECT 1 FROM wa_conversas WHERE id = $1', [id]))) falha(404, 'Conversa não encontrada.');
-    if (!(await cancelarEspera(id, 'cancelada'))) falha(409, 'Não há resposta automática esperando: ela já saiu ou já foi cancelada.');
-    await registrarAuditoria({ usuario: u, acao: 'whatsapp.resposta_cancelar', entidade: 'wa_conversa', entidadeId: id, req });
-    return [200, { ok: true }];
+    const e = await cancelarEspera(id, 'cancelada');
+    if (!e) falha(409, 'Não há resposta automática esperando: ela já saiu ou já foi cancelada.');
+    await registrarAuditoria({ usuario: u, acao: e.saindo ? 'whatsapp.resposta_cancelar_tarde' : 'whatsapp.resposta_cancelar', entidade: 'wa_conversa', entidadeId: id, req });
+    return [200, { ok: true, ja_saindo: e.saindo }];
   }
 
   // ---------- puxar a conversa para si / soltar ----------

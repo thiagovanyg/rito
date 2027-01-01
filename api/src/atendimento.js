@@ -44,7 +44,7 @@ import { exigirPessoaDoNumero, naoPessoal, numeroPessoal, soPelaPessoa } from '.
 import { lerConfig, tratarRespostaLembrete, textoDoPedido, processosConsultaveis, agendaDoCliente, foraDoExpediente, expedienteTexto, preencher, textoSaudacao, textoComNome, definirEnvio } from './secretaria.js';
 import { resumoParaCliente, RODAPE } from './resumo.js';
 import { ehJuridico, veTodosProcessos } from './auth.js';
-import { atenderNovoContato, iaDoAssistente, pediuParar } from './triagem.js';
+import { atenderNovoContato, iaDoAssistente, pedePessoa, pediuParar, soCumprimento } from './triagem.js';
 import { cancelarEspera, entrarNaEspera } from './wa-ritmo.js';
 import { contatoIgnorado, conversaApagada, lembretesDeVolta, voltarParaEscrever } from './wa-lixeira.js';
 
@@ -425,13 +425,18 @@ const CORTESIA = new Set('ok okay obrigado obrigada obrigados obrigadas brigado 
 const soCortesia = (t) => semAcento(t).replace(/[^\w\s]/g, ' ').replace(/\b(bom dia|boa (tarde|noite)|ta bom|por favor)\b/g, ' ').split(/\s+/).every((p) => !p || CORTESIA.has(p));
 const juntar = (mensagens) => mensagens.map((m) => m.texto).join('\n');
 
-// Para o assistente de contatos novos: texto livre vai junto. A opção numerada ("2") continua sendo só ela se o resto é cortesia, e
-// um pedido para parar vale sozinho.
-function textoParaAssistente(mensagens) {
-  const parar = mensagens.find((m) => pediuParar(m.texto));
-  if (parar) return parar.texto;
-  const opcao = mensagens.findLast((m) => /^\s*\d{1,2}\s*[.)]?\s*$/.test(m.texto));
-  return opcao && mensagens.every((m) => m === opcao || soCortesia(m.texto)) ? opcao.texto : juntar(mensagens);
+// Para o assistente de contatos novos, que reconhece "sim", "2", "atendente" e "sair" só quando são a mensagem inteira. Cumprimento e
+// cortesia saem da junção: sobrando uma mensagem, vale ela; sobrando várias, o texto vai junto. Pedido para parar vale sozinho; pedido de
+// uma pessoa vale sempre, e o que ela contou vai junto para a equipe ler.
+function lerJuntas(mensagens) {
+  const textos = mensagens.map((m) => m.texto);
+  if (textos.length === 1) return { texto: textos[0] };
+  const parar = textos.find(pediuParar);
+  if (parar) return { texto: parar };
+  const uteis = textos.filter((x) => !soCumprimento(x) && !soCortesia(x));
+  if (uteis.length < 2) return { texto: uteis[0] ?? textos.find((x) => !soCumprimento(x)) ?? textos[0] };
+  const relato = uteis.filter((x) => !pedePessoa(x));
+  return { texto: uteis.join('\n'), ...(relato.length < uteis.length ? { pediuPessoa: { relato: relato.join('\n') } } : {}) };
 }
 
 /**
@@ -444,7 +449,7 @@ export async function decidir({ contaId, conv, mensagens, saudacao, enviar, equi
 }
 
 async function atenderContato({ contaId, conv, mensagens, saudacao, enviar, equipe, fetchFn }) {
-  const triagem = await assistenteDeAtendimento(contaId, conv, textoParaAssistente(mensagens), { fetchFn, enviar, equipe });
+  const triagem = await assistenteDeAtendimento(contaId, conv, lerJuntas(mensagens), { fetchFn, enviar, equipe });
   if (triagem) return triagem;
   const cfg = await lerConfig();
   // toda mensagem de lead que o assistente não atendeu volta a esperar a equipe (em "Sua vez" e na Fila), saia ou não a saudação;
@@ -571,7 +576,7 @@ async function enviarResumos(conv, cliente, processos, { fetchFn, enviar, equipe
 
 // Assistente de atendimento (src/triagem.js), se o escritório ligou. null = desligado (segue a mensagem fixa).
 // Fica quieto quando a equipe assumiu ou respondeu há pouco, e respeita o teto de respostas automáticas por hora.
-async function assistenteDeAtendimento(contaId, conv, texto, { fetchFn, enviar, equipe }) {
+async function assistenteDeAtendimento(contaId, conv, { texto, pediuPessoa }, { fetchFn, enviar, equipe }) {
   // desligado por padrão: só atende quando o escritório ligou o assistente (dados.ativo = true). As respostas a clientes
   // (wa_conexoes.ia_ligada) têm botão próprio e não travam este aqui
   if (!(await assistenteLigado())) return null;
@@ -585,7 +590,7 @@ async function assistenteDeAtendimento(contaId, conv, texto, { fetchFn, enviar, 
     return { acao: 'equipe', motivo: 'limite de respostas automáticas por hora' };
   }
   const ia = await iaDoAssistente({ nomes: [conv.nome].filter(Boolean), fetchFn }).catch(() => null);
-  return atenderNovoContato(conv, texto, { escritorio: await nomeEscritorio(), ia, responder: (m) => enviar(m, { autor: 'sistema' }), paraEquipe: equipe });
+  return atenderNovoContato(conv, texto, { pediuPessoa, escritorio: await nomeEscritorio(), ia, responder: (m) => enviar(m, { autor: 'sistema' }), paraEquipe: equipe });
 }
 
 // lead do número desconhecido (dentro da transação do receber, com a conversa travada). avisar: a mensagem fixa sai

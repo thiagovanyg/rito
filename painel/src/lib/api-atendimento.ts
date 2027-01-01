@@ -227,7 +227,7 @@ export const atendimentoWhatsappApi = {
       /** resposta automática que ainda vai sair: quantas mensagens do contato ela considera */
       espera: EsperaResposta | null;
     }>(`/api/whatsapp/inbox/${id}`),
-  cancelarResposta: (id: number) => api<{ ok: boolean }>(`/api/whatsapp/inbox/${id}/cancelar-resposta`, { method: 'POST', body: {} }),
+  cancelarResposta: (id: number) => api<{ ok: boolean; ja_saindo: boolean }>(`/api/whatsapp/inbox/${id}/cancelar-resposta`, { method: 'POST', body: {} }),
   atualizarConversa: (
     id: number,
     dados: {
