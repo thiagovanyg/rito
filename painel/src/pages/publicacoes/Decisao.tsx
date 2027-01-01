@@ -296,7 +296,7 @@ function FormPrazo({ p, fechar, ...c }: Props & { fechar?: () => void }) {
     <form noValidate onSubmit={(e) => { e.preventDefault(); void criar(false); }}>
       <Painel erro={erro} pode={pode}
         titulo={<>{serve ? 'Prazo sugerido: ' : 'Novo prazo: '}{fim ? <Data d={fim} hoje={hoje} /> : diasOk ? (inicioOk ? 'calculando' : 'informe o início') : 'informe os dias'}</>}
-        texto={serve ? `${s.base ?? 'Sugestão'}. É uma sugestão: confira no texto.${p.republicada?.primeira_publicacao ? ` Conta da primeira publicação, em ${br(p.republicada.primeira_publicacao)}.` : ''}` : publicacao ? `Contado da publicação, em ${br(f.inicio || publicacao)}.` : 'Informe de quando contar.'}
+        texto={serve ? `${(s.base ?? 'Sugestão').replace(/\.+$/, '')}. É uma sugestão: confira no texto.${p.republicada?.primeira_publicacao ? ` Conta da primeira publicação, em ${br(p.republicada.primeira_publicacao)}.` : ''}` : publicacao ? `Contado da publicação, em ${br(f.inicio || publicacao)}.` : 'Informe de quando contar.'}
         acoes={<>
           <Button type="submit" disabled={!pode || salvando}>{salvando ? <Spinner data-icon="inline-start" /> : <CalendarPlus data-icon="inline-start" />}{salvando ? 'Salvando' : erro ? 'Tentar de novo' : 'Criar prazo'}</Button>
           {fechar ? <Button type="button" variant="outline" onClick={fechar}>Cancelar</Button> : <Lida p={p} {...c} />}
