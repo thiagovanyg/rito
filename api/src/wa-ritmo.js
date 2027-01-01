@@ -117,7 +117,10 @@ export async function entrarNaEspera({ contaId, conv, atendente = 'atendimento',
   const aberta = await linha("SELECT * FROM wa_esperas WHERE conversa_id = $1 AND situacao = 'esperando'", [conv.id]);
   const motivo = aberta && await porQueNao(conv, aberta);
   if (motivo) await terminar(aberta, 'cancelada', motivo);
-  if ((!aberta || motivo) && !(await abrir())) return null;
+  // "digitando…" na tela e nada saiu ainda: esta mensagem entra na mesma resposta (juntarComANova), e a espera recomeça
+  const digitandoAgora = !aberta && await linha(`SELECT 1 FROM wa_esperas e WHERE e.conversa_id = $1 AND e.situacao = 'enviando'
+    AND NOT EXISTS (SELECT 1 FROM wa_mensagens m WHERE m.conversa_id = $1 AND m.direcao = 'saida' AND m.criado_em >= e.reservada_em)`, [conv.id]);
+  if ((!aberta || motivo) && !digitandoAgora && !(await abrir())) return null;
   const agora = relogio.agora();
   const sair = agora + entre(ritmo.espera_min_s, ritmo.espera_max_s) * 1000;
   const antes = ritmo.digitando ? DIGITANDO_S * 1000 : 0;

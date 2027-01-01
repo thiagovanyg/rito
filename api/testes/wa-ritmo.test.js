@@ -210,6 +210,11 @@ test('mensagem que chega durante o "digitando…" entra na mesma resposta', asyn
     assert.equal(enviados(fone).length, 1);
     assert.deepEqual(visto, [['Quero entregar um documento', 'São duas páginas']]);
   });
+  // a saudação também: a segunda mensagem, sozinha, não teria resposta nenhuma
+  const novo = novoFone(); await escreve(novo, 'Oi'); avancar(60); uma = true;
+  aoDormir = async () => { if (uma) { uma = false; assert.equal((await escreve(novo, 'Tudo bem?')).acao, 'aguardando'); } };
+  await rodada(); assert.deepEqual(enviados(novo), []); assert.equal((await espera(novo)).mensagens.length, 2); assert.equal(await faltam(novo), 40);
+  avancar(60); await rodada(); assert.equal(enviados(novo).length, 1); assert.match(enviados(novo)[0], /Recebemos sua mensagem/);
 });
 
 test('"1" e depois "obrigado" é o pedido 1; dois pedidos têm as duas respostas; texto livre é lido junto', async () => {
