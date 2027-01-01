@@ -28,6 +28,12 @@ export function lerData(texto: string): string | null | undefined {
   return /^\d{4}$/.test(t) ? t : undefined;
 }
 
+/** Apontamentos por salvar que vão para o rascunho atual: se alguém mudou os salvos nesse meio tempo, ficam os dois textos. */
+export function levarApontamentos(minhas: string, deAntes: string, atuais: string): string {
+  const a = atuais.trim();
+  return !a || a === deAntes.trim() || a === minhas.trim() ? minhas : `${a}\n\n${minhas}`;
+}
+
 /** dólares com duas casas; a estimativa é arredondada para cima, para nunca prometer menos */
 export const dolar = (v: number, paraCima = false) => `US$ ${(paraCima ? Math.ceil(v * 100 - 1e-9) / 100 : v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 export const custo = (v: number | null) => (v === null ? 'custo não calculado' : `custou ${v > 0 && v < 0.01 ? 'menos de US$ 0,01' : dolar(v)}`);

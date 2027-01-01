@@ -1,6 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { custo, dataDoFato, dolar, lerData, passosDaAnalise } from './relato.ts';
+import { custo, dataDoFato, dolar, lerData, levarApontamentos, passosDaAnalise } from './relato.ts';
+
+test('apontamentos por salvar: vão para o rascunho atual sem apagar o que outra pessoa salvou', () => {
+  assert.equal(levarApontamentos('salvo e mais', 'salvo', 'salvo'), 'salvo e mais');
+  assert.equal(levarApontamentos('meu', '', ''), 'meu');
+  assert.equal(levarApontamentos('meu', 'salvo', 'de outra pessoa'), 'de outra pessoa\n\nmeu');
+});
 
 test('data do fato: vai e volta, com dia, só mês ou só ano', () => {
   for (const [api, tela] of [['2024-03-12', '12/03/2024'], ['2024-03', 'mar/2024'], ['2024', '2024'], [null, 'Sem data']] as const) {

@@ -213,7 +213,7 @@ vêm de um catálogo do escritório; moeda é guardada em centavos e CPF/CNPJ/te
 | `POST /api/cards/:id/arquivar` · `…/desarquivar` · `…/comentarios` · `…/tarefas` | arquivar, comentar, criar tarefa |
 | `GET`/`PATCH /api/cards/:id/relato` | relato do caso feito pela IA a partir da conversa: rascunho (só para quem abre a conversa), aprovado (quem vê o cartão), análise em andamento e versões · muda o que falta, documentos marcados e apontamentos |
 | `POST /api/cards/:id/relato/previa` · `…/analisar` · `…/cancelar` | o que será lido e o custo, sem chamar a IA · pede a análise, em segundo plano · cancela. Só dono, advogado e assistente |
-| `POST /api/cards/:id/relato/fatos` · `PATCH …/fatos/:fato` | acrescentar fato · corrigir, apagar e desfazer (`{ revisao, data?, texto?, apagado? }`) |
+| `POST /api/cards/:id/relato/fatos` · `PATCH …/fatos/:fato` | acrescentar fato · corrigir, apagar e desfazer (`{ relato_id, revisao, data?, texto?, apagado? }`). Toda ação sobre o rascunho leva `relato_id` e `revisao` do que está na tela; se já não for o atual, 409 |
 | `POST /api/cards/:id/relato/aprovar` · `…/descartar` · `…/editar` · `GET …/versoes/:id` | aprovar (leva os documentos marcados para Arquivos) · apagar o rascunho · abrir versão nova do aprovado · ler uma versão |
 | `GET`/`PUT /api/agentes/limite` | limite de gasto com IA por dia, em dólares (só o dono muda) |
 | `GET /api/fluxos/:id/duplicados` | mesmo título, telefone ou CPF/CNPJ |

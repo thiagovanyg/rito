@@ -1,14 +1,15 @@
 // Aba "Relato do caso" do cartão (WhatsApp, etapa 9). A IA lê a conversa e escreve um rascunho; uma pessoa corrige, apaga,
 // acrescenta e aprova. O rascunho só chega aqui para quem pode abrir a conversa (a API garante).
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import {
   Check, CircleDollarSign, FileText, History, Image as Foto, LoaderCircle, Lock, MessageCircle, Mic, Pencil, Plus, RotateCcw, Sparkles, Trash2, TriangleAlert, Undo2, UserRound, X,
 } from 'lucide-react';
 import { relatoApi, type AnaliseRelato, type FatoRelato, type OrigemFato, type TelaRelato, type VersaoRelato } from '../../lib/api-relato';
-import { custo, dataDoFato, dolar, lerData, passosDaAnalise } from '../../lib/relato';
+import { custo, dataDoFato, dolar, lerData, levarApontamentos, passosDaAnalise } from '../../lib/relato';
 import { fusoDoEscritorio } from '../../lib/format';
 import { AvisoErro, Blocos, Botao, Campo, Modal, Pilula } from '../../ui/kit';
-import { confirmar } from '../../ui/perguntas';
+import { ErroApi } from '../../lib/api';
+import { avisar, confirmar } from '../../ui/perguntas';
 import { urlDaMidia } from '../MidiaWhatsapp';
 import { AnalisarConversa, Caixa, juntarNaoLidos } from './AnalisarConversa';
 import { mensagem } from './Modais';
@@ -30,7 +31,22 @@ export function RelatoDoCaso({ cardId, pedir, onPediu, onVerMensagem, onSujo, on
   const [aviso, setAviso] = useState('');
   const [janela, setJanela] = useState<'pedir' | 'versoes' | null>(null);
   const [ocupado, setOcupado] = useState(false);
-  const carregar = useCallback(async () => { try { setTela(await relatoApi.ver(cardId)); } catch (e) { setErro(mensagem(e)); } }, [cardId]);
+  // o que ainda não foi salvo nunca some sozinho: se o rascunho mudar no servidor (análise nova ou outra pessoa), o aberto fica preso na tela
+  const [preso, setPreso] = useState<VersaoRelato | null>(null);
+  const [montagem, setMontagem] = useState<{ n: number; id?: number; levar?: Levar }>({ n: 0 }); // muda quando o rascunho da tela precisa recomeçar
+  const sujo = useRef(false);
+  const mostrado = useRef<VersaoRelato | null>(null);
+  const antesDeAnalisar = useRef<(() => Promise<boolean>) | null>(null);
+  const vez = useRef(0); // uma leitura que começou antes de um clique não passa por cima da resposta dele
+  const receber = useCallback((t: TelaRelato) => {
+    const m = mostrado.current;
+    if (m && (t.rascunho?.id !== m.id || t.rascunho.revisao !== m.revisao)) { if (sujo.current) setPreso(m); else setMontagem((x) => ({ n: x.n + 1 })); }
+    setTela(t);
+  }, []);
+  const carregar = useCallback(async () => {
+    const n = vez.current;
+    try { const t = await relatoApi.ver(cardId); if (vez.current === n) receber(t); } catch (e) { setErro(mensagem(e)); }
+  }, [cardId, receber]);
   useEffect(() => { void carregar(); }, [carregar]);
   useEffect(() => { if (pedir && tela?.pode_analisar) { setJanela('pedir'); onPediu?.(); } }, [pedir, tela?.pode_analisar]);
 
@@ -43,24 +59,37 @@ export function RelatoDoCaso({ cardId, pedir, onPediu, onVerMensagem, onSujo, on
   }, [andando, carregar]);
 
   async function fazer(f: () => Promise<TelaRelato>, ok = ''): Promise<boolean> {
-    setErro(''); setAviso(''); setOcupado(true);
-    try { setTela(await f()); setAviso(ok); return true; } catch (e) { setErro(mensagem(e)); return false; } finally { setOcupado(false); }
+    setErro(''); setAviso(''); setOcupado(true); vez.current += 1;
+    try { const t = await f(); vez.current += 1; setTela(t); setAviso(ok); return true; } catch (e) {
+      setErro(mensagem(e));
+      if (e instanceof ErroApi && e.status === 409) void carregar(); // mostra como ficou, sem perder o que não foi salvo
+      return false;
+    } finally { setOcupado(false); }
   }
+  async function cancelar() {
+    setErro(''); setAviso(''); setOcupado(true);
+    try { receber(await relatoApi.cancelar(cardId)); } catch (e) { setErro(mensagem(e)); } finally { setOcupado(false); }
+  }
+  const mudouSujo = (s: boolean) => { sujo.current = s; onSujo(s); if (!s) setPreso(null); };
 
   if (!tela) return <div className="fx-secao">{erro ? <AvisoErro texto={erro} /> : <Blocos linhas={4} />}</div>;
-  const { analise, rascunho, aprovado } = tela;
-  const abrirPedido = () => setJanela('pedir');
+  const { analise, aprovado } = tela;
+  const rascunho = preso ?? tela.rascunho;
+  mostrado.current = rascunho;
+  const abrirPedido = async () => { if (!antesDeAnalisar.current || await antesDeAnalisar.current()) setJanela('pedir'); };
+  const abrirAtual = (l: Levar) => { sujo.current = false; setMontagem((x) => ({ n: x.n + 1, id: tela.rascunho?.id, levar: l })); setPreso(null); };
   return (
     <div className="fx-secao" data-livre>
       {erro && <AvisoErro texto={erro} />}
       {aviso && <p className="k-texto-ok" role="status" style={{ marginBottom: 12 }}>{aviso}</p>}
-      {analise && andando && <Andamento a={analise} pode={tela.pode_analisar} ocupado={ocupado} onCancelar={() => void fazer(() => relatoApi.cancelar(cardId))} />}
-      {analise && !andando && <Parou a={analise} pode={tela.pode_analisar} onDeNovo={abrirPedido} />}
+      {analise && andando && <Andamento a={analise} pode={tela.pode_analisar} ocupado={ocupado} onCancelar={() => void cancelar()} />}
+      {analise && !andando && <Parou a={analise} pode={tela.pode_analisar} onDeNovo={() => void abrirPedido()} />}
       {rascunho ? (
-        <Rascunho key={rascunho.id} tela={tela} r={rascunho} cardId={cardId} ocupado={ocupado} fazer={fazer} onSujo={onSujo} onMudou={onMudou} onVerMensagem={onVerMensagem}
-          onDeNovo={tela.pode_analisar && !andando ? abrirPedido : undefined} onVersoes={tela.versoes.length > 1 ? () => setJanela('versoes') : undefined} />
+        <Rascunho key={`${rascunho.id}-${montagem.n}`} tela={tela} r={rascunho} cardId={cardId} ocupado={ocupado} fazer={fazer} inicio={montagem.id === rascunho.id ? montagem.levar : undefined}
+          preso={!!preso} onAbrirAtual={abrirAtual} antesDeAnalisar={antesDeAnalisar} onSujo={mudouSujo} onMudou={onMudou} onVerMensagem={onVerMensagem}
+          onDeNovo={tela.pode_analisar && !andando && !preso ? () => void abrirPedido() : undefined} onVersoes={tela.versoes.length > 1 ? () => setJanela('versoes') : undefined} />
       ) : aprovado ? (
-        <Aprovado tela={tela} r={aprovado} onVerMensagem={onVerMensagem} onDeNovo={tela.pode_analisar && !andando ? abrirPedido : undefined}
+        <Aprovado tela={tela} r={aprovado} onVerMensagem={onVerMensagem} onDeNovo={tela.pode_analisar && !andando ? () => void abrirPedido() : undefined}
           rodape={(
             <div className="rl-rodape">
               <small>{tela.pode_editar_aprovado ? `Editar cria a versão ${Math.max(...tela.versoes.map((v) => v.versao)) + 1}, que precisa ser aprovada de novo. ` : ''}Quem não pode abrir a conversa vê a origem, mas sem o link.</small>
@@ -72,7 +101,7 @@ export function RelatoDoCaso({ cardId, pedir, onPediu, onVerMensagem, onSujo, on
         <>
           <h3>Relato do caso</h3>
           <p className="rl-texto">A IA lê a conversa, os áudios, as fotos e os PDFs e escreve um rascunho do relato. Uma pessoa confere e aprova.</p>
-          {tela.pode_analisar ? <div className="rl-fila"><Botao escuro icone={Sparkles} onClick={abrirPedido}>Analisar com IA</Botao><small>Nada é enviado ao contato.</small></div>
+          {tela.pode_analisar ? <div className="rl-fila"><Botao escuro icone={Sparkles} onClick={() => void abrirPedido()}>Analisar com IA</Botao><small>Nada é enviado ao contato.</small></div>
             : <p className="rl-texto">{tela.tem_conversa ? 'Quem pede a análise é dono, advogado ou assistente jurídico.' : 'Ainda não há relato aprovado neste cartão.'}</p>}
         </>
       )}
@@ -172,13 +201,17 @@ function Contagem({ n, limite, sempre }: { n: number; limite: number; sempre?: b
 
 // ---------- rascunho ----------
 type Fazer = (f: () => Promise<TelaRelato>, ok?: string) => Promise<boolean>;
-function Rascunho({ tela, r, cardId, ocupado, fazer, onSujo, onMudou, onVerMensagem, onDeNovo, onVersoes }: {
-  tela: TelaRelato; r: VersaoRelato; cardId: number; ocupado: boolean; fazer: Fazer; onSujo: (s: boolean) => void; onMudou: () => void; onVerMensagem: (id: number) => void; onDeNovo?: () => void; onVersoes?: () => void;
+/** o que a pessoa ainda não salvou e vai junto para o rascunho atual */
+type Levar = { notas?: string; marcados?: Record<number, boolean> };
+function Rascunho({ tela, r, cardId, ocupado: salvando, fazer, inicio, preso, onAbrirAtual, antesDeAnalisar, onSujo, onMudou, onVerMensagem, onDeNovo, onVersoes }: {
+  tela: TelaRelato; r: VersaoRelato; cardId: number; ocupado: boolean; fazer: Fazer; inicio?: Levar; /** o rascunho atual já é outro: aqui só se lê e se copia */ preso: boolean;
+  onAbrirAtual: (l: Levar) => void; antesDeAnalisar: MutableRefObject<(() => Promise<boolean>) | null>; onSujo: (s: boolean) => void; onMudou: () => void; onVerMensagem: (id: number) => void; onDeNovo?: () => void; onVersoes?: () => void;
 }) {
-  const pode = tela.pode_mexer_rascunho;
+  const pode = tela.pode_mexer_rascunho || preso;
+  const ocupado = salvando || preso;
   const [editando, setEditando] = useState<string | null>(null); // id do fato, ou 'novo'
-  const [notas, setNotas] = useState(r.apontamentos);
-  const [marcados, setMarcados] = useState<Record<number, boolean>>({});
+  const [notas, setNotas] = useState(inicio?.notas ?? r.apontamentos);
+  const [marcados, setMarcados] = useState<Record<number, boolean>>(inicio?.marcados || {});
   const [faltas, setFaltas] = useState<string | null>(null); // lista em edição, uma por linha
   const docs = r.privado?.documentos || [];
   const marcado = (id: number) => marcados[id] ?? !!docs.find((d) => d.midia_id === id)?.marcado;
@@ -189,20 +222,36 @@ function Rascunho({ tela, r, cardId, ocupado, fazer, onSujo, onMudou, onVerMensa
   useEffect(() => { onSujo(sujo); }, [sujo]);
   useEffect(() => () => onSujo(false), []);
 
-  const { revisao } = r;
+  const qual = { relato_id: r.id, revisao: r.revisao };
   const pendente = () => ({ ...(mudouNota ? { apontamentos: notas.trim() } : {}), ...(mudouDoc ? { documentos: docs.map((d) => ({ midia_id: d.midia_id, marcado: marcado(d.midia_id) })) } : {}) });
   const temPendente = mudouNota || mudouDoc;
-  const mudarFato = (id: string, d: { data?: string | null; texto?: string; apagado?: boolean }) => fazer(() => relatoApi.mudarFato(cardId, id, { revisao, ...d }));
+  const mudarFato = (id: string, d: { data?: string | null; texto?: string; apagado?: boolean }) => fazer(() => relatoApi.mudarFato(cardId, id, { ...qual, ...d }));
   async function aprovar() {
     const quantos = docs.filter((d) => marcado(d.midia_id)).length;
     if (!await confirmar({ titulo: 'Aprovar este relato?', texto: `Quem vê este cartão passa a ver o relato e os apontamentos.${quantos ? ` ${quantos === 1 ? '1 documento vai' : `${quantos} documentos vão`} para Arquivos.` : ' Nenhum documento vai para Arquivos.'}`, botao: 'Aprovar relato' })) return;
-    if (await fazer(async () => {
-      const v = temPendente ? (await relatoApi.salvar(cardId, { revisao, ...pendente() })).rascunho!.revisao : revisao;
-      return relatoApi.aprovar(cardId, { revisao: v });
-    }, 'Relato aprovado.')) onMudou();
+    let atual = qual;
+    if (temPendente && !await fazer(async () => { const t = await relatoApi.salvar(cardId, { ...qual, ...pendente() }); atual = { ...qual, revisao: t.rascunho!.revisao }; return t; })) return;
+    if (await fazer(() => relatoApi.aprovar(cardId, atual), 'Relato aprovado.')) onMudou();
+  }
+  // "Analisar de novo": a análise leva os apontamentos salvos, então salva antes o que estiver pendente
+  async function preparar() {
+    const falta = preso ? 'Este rascunho já não é o atual. Abra o atual, no aviso no alto da tela.'
+      : editando !== null ? 'Salve ou cancele o fato que está aberto. Assim nada do que você escreveu se perde.'
+        : faltas !== null ? 'Salve ou cancele a lista "O que parece faltar", que está aberta. Assim nada do que você escreveu se perde.'
+          : longo ? 'Os apontamentos passaram do limite de letras. Reduza e salve o rascunho.' : '';
+    if (falta) { await avisar({ titulo: 'Antes de analisar de novo', texto: falta }); return false; }
+    return !pode || !temPendente || fazer(() => relatoApi.salvar(cardId, { ...qual, ...pendente() }), 'Rascunho salvo antes da nova análise.');
+  }
+  useEffect(() => { antesDeAnalisar.current = preparar; return () => { antesDeAnalisar.current = null; }; });
+
+  const novo = tela.rascunho; // só difere de r quando este está preso
+  async function abrirAtual() {
+    const perde = [editando !== null && 'o fato que está aberto', faltas !== null && 'a lista "O que parece faltar"', !novo && mudouNota && 'os apontamentos por salvar', !novo && mudouDoc && 'as marcas nos documentos'].filter(Boolean);
+    if (perde.length && !await confirmar({ titulo: 'Abrir o relato atual?', texto: `Não vai junto: ${perde.join(', ')}. Copie antes o que quiser guardar.`, botao: 'Abrir o atual' })) return;
+    onAbrirAtual({ ...(mudouNota && novo ? { notas: levarApontamentos(notas, r.apontamentos, novo.apontamentos) } : {}), marcados });
   }
   async function descartar() {
-    if (await confirmar({ titulo: 'Descartar este rascunho?', texto: 'O rascunho, as correções e os apontamentos desta versão são apagados. A conversa e as versões anteriores continuam.', botao: 'Descartar' })) await fazer(() => relatoApi.descartar(cardId, { revisao }), 'Rascunho descartado.');
+    if (await confirmar({ titulo: 'Descartar este rascunho?', texto: 'O rascunho, as correções e os apontamentos desta versão são apagados. A conversa e as versões anteriores continuam.', botao: 'Descartar' })) await fazer(() => relatoApi.descartar(cardId, qual), 'Rascunho descartado.');
   }
 
   return (
@@ -211,7 +260,12 @@ function Rascunho({ tela, r, cardId, ocupado, fazer, onSujo, onMudou, onVerMensa
         <div className="rl-fila"><h3>Relato do caso</h3><Pilula tom="alerta">Rascunho</Pilula>{tela.pessoal && <Pilula tom="suave" semPonto><Lock className="h-3.5 w-3.5" /> Só você vê</Pilula>}</div>
         <small>{r.modelo_nome} · {quando(r.analisado_em)} · {custo(r.custo_usd)}</small>
       </div>
-      <Novas n={tela.mensagens_novas} onDeNovo={onDeNovo} />
+      {preso && (
+        <div className="rl-alerta" role="alert"><TriangleAlert /><span><b>{!novo ? 'Este rascunho já foi aprovado ou descartado' : novo.id !== r.id ? 'O relato novo ficou pronto' : 'Este rascunho mudou em outra tela'}</b>
+          O que você ainda não salvou continua aqui na tela. {novo ? 'Ao abrir o atual, seus apontamentos e as marcas nos documentos vão junto, para você conferir e salvar.' : 'Copie o que quiser guardar e abra o atual.'}</span>
+          <Botao className="k-botao-mini" disabled={salvando} onClick={() => void abrirAtual()}>{novo && novo.id !== r.id ? 'Abrir o relato novo' : 'Abrir o atual'}</Botao></div>
+      )}
+      {!preso && <Novas n={tela.mensagens_novas} onDeNovo={onDeNovo} />}
       <Prescricao motivos={r.prescricao} />
       <div className="rl-colunas">
         <section>
@@ -229,7 +283,7 @@ function Rascunho({ tela, r, cardId, ocupado, fazer, onSujo, onMudou, onVerMensa
             {r.privado?.apagados.map((f) => (
               <li key={f.id} className="rl-apagado"><div>Fato apagado: “{f.texto}”</div>{pode && <Botao className="k-botao-mini" icone={Undo2} disabled={ocupado} onClick={() => void mudarFato(f.id, { apagado: false })}>Desfazer</Botao>}</li>
             ))}
-            {editando === 'novo' && <EditarFato limite={tela.limites.fato} ocupado={ocupado} onFechar={() => setEditando(null)} onSalvar={(d) => void fazer(() => relatoApi.acrescentar(cardId, { revisao, ...d })).then((ok) => { if (ok) setEditando(null); })} />}
+            {editando === 'novo' && <EditarFato limite={tela.limites.fato} ocupado={ocupado} onFechar={() => setEditando(null)} onSalvar={(d) => void fazer(() => relatoApi.acrescentar(cardId, { ...qual, ...d })).then((ok) => { if (ok) setEditando(null); })} />}
           </ol>
           {pode && editando === null && <Botao className="k-botao-mini" icone={Plus} disabled={ocupado} onClick={() => setEditando('novo')}>Acrescentar fato</Botao>}
           <section className="rl-notas">
@@ -250,14 +304,14 @@ function Rascunho({ tela, r, cardId, ocupado, fazer, onSujo, onMudou, onVerMensa
             {faltas === null ? (
               <>
                 {r.faltas.length ? <ul className="rl-lista">{r.faltas.map((x, i) => <li key={i}>{x}</li>)}</ul> : <p className="rl-texto">Nada na lista.</p>}
-                {pode && <button type="button" className="rl-elo" onClick={() => setFaltas(r.faltas.join('\n'))}><Pencil />Editar esta lista</button>}
+                {pode && <button type="button" className="rl-elo" disabled={ocupado} onClick={() => setFaltas(r.faltas.join('\n'))}><Pencil />Editar esta lista</button>}
               </>
             ) : (
               <>
                 <textarea className="k-textarea" aria-label="O que parece faltar, um item por linha" rows={6} autoFocus value={faltas} onChange={(e) => setFaltas(e.target.value)} />
                 <p className="k-campo-dica">Um item por linha.</p>
                 <div className="rl-fila rl-fim"><Botao className="k-botao-mini" onClick={() => setFaltas(null)}>Cancelar</Botao>
-                  <Botao escuro className="k-botao-mini" disabled={ocupado} onClick={() => void fazer(() => relatoApi.salvar(cardId, { revisao, faltas: faltas.split('\n') })).then((ok) => { if (ok) setFaltas(null); })}>Salvar lista</Botao></div>
+                  <Botao escuro className="k-botao-mini" disabled={ocupado} onClick={() => void fazer(() => relatoApi.salvar(cardId, { ...qual, faltas: faltas.split('\n') })).then((ok) => { if (ok) setFaltas(null); })}>Salvar lista</Botao></div>
               </>
             )}
           </section>
@@ -273,10 +327,10 @@ function Rascunho({ tela, r, cardId, ocupado, fazer, onSujo, onMudou, onVerMensa
       </div>
       {pode && (
         <div className="rl-rodape">
-          <small>Ao aprovar, quem vê este cartão passa a ver o relato e os apontamentos.{tela.pessoal ? ' A conversa continua só sua.' : ''}</small>
+          <small>{preso ? 'Este rascunho já não é o atual. Para salvar ou aprovar, abra o atual no aviso no alto da tela.' : `Ao aprovar, quem vê este cartão passa a ver o relato e os apontamentos.${tela.pessoal ? ' A conversa continua só sua.' : ''}`}</small>
           {onVersoes && <Botao icone={History} onClick={onVersoes}>Ver versões</Botao>}
           <Botao icone={Trash2} disabled={ocupado} onClick={() => void descartar()}>Descartar</Botao>
-          <Botao disabled={ocupado || !temPendente || longo} onClick={() => void fazer(() => relatoApi.salvar(cardId, { revisao, ...pendente() }), 'Rascunho salvo.')}>Salvar rascunho</Botao>
+          <Botao disabled={ocupado || !temPendente || longo} onClick={() => void fazer(() => relatoApi.salvar(cardId, { ...qual, ...pendente() }), 'Rascunho salvo.')}>Salvar rascunho</Botao>
           <Botao escuro icone={Check} disabled={ocupado || longo || editando !== null || faltas !== null} onClick={() => void aprovar()}>Aprovar relato</Botao>
         </div>
       )}

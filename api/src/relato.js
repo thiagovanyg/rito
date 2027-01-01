@@ -132,14 +132,17 @@ export async function lerVersao(card, id, u) {
 
 // ---------- mexer no rascunho ----------
 const VELHO = 'Este rascunho mudou depois que você abriu. Confira como ficou e faça de novo.';
-/** Trava o rascunho do cartão, confere quem pede e roda fn. Só dono, advogado e assistente, e só com a conversa ao alcance. */
-async function comRascunho(card, u, revisao, fn) {
+/**
+ * Trava o rascunho do cartão, confere quem pede e roda fn. Só dono, advogado e assistente, e só com a conversa ao alcance.
+ * A tela diz qual rascunho está mostrando (relato_id) e em que revisão: a revisão recomeça em 1 a cada rascunho, sozinha não basta.
+ */
+async function comRascunho(card, u, { relato_id: relatoId, revisao }, fn) {
   if (!ehAdvogado(u)) falha(403, 'Só dono, advogado e assistente jurídico mexem no relato.');
   return transacao(async () => {
     for (const r of await linhas(`SELECT * FROM relatos WHERE card_id = $1 AND situacao = 'rascunho' ORDER BY versao DESC FOR UPDATE`, [card.id])) {
       const conv = await conversaAberta(r.rascunho_de, u);
       if (!conv) continue;
-      if (Number(revisao) !== r.revisao) falha(409, VELHO);
+      if (Number(relatoId) !== r.id || Number(revisao) !== r.revisao) falha(409, VELHO);
       const p = await linha('SELECT * FROM relatos_privado WHERE relato_id = $1', [r.id]);
       return fn(r, p, conv);
     }
@@ -163,13 +166,13 @@ function dataInformada(v) {
 }
 const cabeMais = (l) => { if (l.length >= MAX_ITENS) falha(400, `O relato tem o máximo de ${MAX_ITENS} itens.`); };
 
-export const acrescentarFato = (card, u, corpo) => comRascunho(card, u, corpo.revisao, async (r) => {
+export const acrescentarFato = (card, u, corpo) => comRascunho(card, u, corpo, async (r) => {
   cabeMais(r.conteudo.fatos);
   const f = { id: novoId(), data: dataInformada(corpo.data), texto: textoLivre(corpo.texto, MAX_FATO, 'o que aconteceu'), origem: null, acrescentado_por: u.id, acrescentado_em: new Date().toISOString() };
   await salvar(r, u, { conteudo: { ...r.conteudo, fatos: [...r.conteudo.fatos, f] } });
 });
 
-export const mudarFato = (card, u, fatoId, corpo) => comRascunho(card, u, corpo.revisao, async (r, p) => {
+export const mudarFato = (card, u, fatoId, corpo) => comRascunho(card, u, corpo, async (r, p) => {
   const { fatos } = r.conteudo;
   if (corpo.apagado === false) { // desfazer
     const f = p.apagados.find((x) => x.id === fatoId) || falha(404, 'Este fato não está entre os apagados.');
@@ -190,7 +193,7 @@ export const mudarFato = (card, u, fatoId, corpo) => comRascunho(card, u, corpo.
   return salvar(r, u, { conteudo: { ...r.conteudo, fatos: fatos.map((x) => (x.id === fatoId ? novo : x)) } });
 });
 
-export const mudarRascunho = (card, u, corpo) => comRascunho(card, u, corpo.revisao, async (r, p) => {
+export const mudarRascunho = (card, u, corpo) => comRascunho(card, u, corpo, async (r, p) => {
   const conteudo = { ...r.conteudo };
   if (corpo.faltas !== undefined) {
     if (!Array.isArray(corpo.faltas)) falha(400, 'A lista do que falta é inválida.');
@@ -212,7 +215,7 @@ export const mudarRascunho = (card, u, corpo) => comRascunho(card, u, corpo.revi
 export async function aprovar(card, u, corpo, req) {
   const escritos = []; let sobraram = [];
   try {
-    const versao = await comRascunho(card, u, corpo.revisao, async (r, p, conv) => {
+    const versao = await comRascunho(card, u, corpo, async (r, p, conv) => {
       const marcados = p.documentos.filter((d) => d.marcado);
       const midias = marcados.length ? await linhas('SELECT id, nome, mime, tamanho, sha256, caminho FROM wa_midias WHERE id = ANY($1::int[]) AND conversa_id = $2', [marcados.map((d) => d.midia_id), conv.id]) : [];
       const porId = new Map(midias.map((m) => [m.id, m]));
@@ -238,7 +241,7 @@ export async function aprovar(card, u, corpo, req) {
   } catch (e) { await apagarDoDisco(escritos); throw e; }
 }
 
-export const descartar = (card, u, corpo, req) => comRascunho(card, u, corpo.revisao, async (r, _p, conv) => {
+export const descartar = (card, u, corpo, req) => comRascunho(card, u, corpo, async (r, _p, conv) => {
   await query('DELETE FROM relatos WHERE id = $1', [r.id]);
   await registrarAuditoria({ usuario: u, acao: 'relato.descartar', ...(await alvoDaTrilha(conv, card.id)), depois: { relato_id: r.id, versao: r.versao }, req, obrigatoria: true });
 });

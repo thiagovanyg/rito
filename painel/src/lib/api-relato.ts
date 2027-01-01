@@ -35,7 +35,8 @@ export interface PreviaRelato {
   fora?: NaoLido[]; partes?: number; custo_estimado?: number | null; cabe?: boolean; aviso?: string | null; vazio?: boolean;
 }
 export interface PedidoRelato { agente_id?: number; desmarcados?: number[]; transcrever?: boolean; ate_mensagem_id?: number }
-type Mudanca = { revisao: number };
+/** qual rascunho a tela está mostrando, e em que revisão: a API recusa se já não for o atual */
+type Mudanca = { relato_id: number; revisao: number };
 
 const rota = (card: number, resto = '') => `/api/cards/${card}/relato${resto}`;
 const enviar = (card: number, resto: string, body: object, method: 'POST' | 'PATCH' = 'POST') => api<TelaRelato>(rota(card, resto), { method, body });

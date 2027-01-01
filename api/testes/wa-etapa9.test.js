@@ -528,10 +528,10 @@ test('número pessoal: ninguém além da pessoa, nem a dona, pede, vê o rascunh
   assert.deepEqual(trilha, [{ entidade: 'wa_conversa', entidade_id: String(c.conv) }], 'a trilha não liga a conversa pessoal ao cartão');
   assert.equal((await um('SELECT card_id FROM agentes_execucoes ORDER BY id DESC LIMIT 1')).card_id, null);
 
-  await ok(RUI, 'PATCH', rota(c, `/fatos/${f2.id}`), { revisao, apagado: true });
-  await ok(RUI, 'PATCH', rota(c, `/fatos/${f1.id}`), { revisao: ++revisao, texto: 'Fato corrigido.' });
-  await ok(RUI, 'PATCH', rota(c), { revisao: ++revisao, apontamentos: 'Apurei no cartório.', documentos: [{ midia_id: t.rascunho.privado.documentos[1].midia_id, marcado: true }] });
-  const ap = await ok(RUI, 'POST', rota(c, '/aprovar'), { revisao: ++revisao });
+  await ok(RUI, 'PATCH', rota(c, `/fatos/${f2.id}`), { relato_id: t.rascunho.id, revisao, apagado: true });
+  await ok(RUI, 'PATCH', rota(c, `/fatos/${f1.id}`), { relato_id: t.rascunho.id, revisao: ++revisao, texto: 'Fato corrigido.' });
+  await ok(RUI, 'PATCH', rota(c), { relato_id: t.rascunho.id, revisao: ++revisao, apontamentos: 'Apurei no cartório.', documentos: [{ midia_id: t.rascunho.privado.documentos[1].midia_id, marcado: true }] });
+  const ap = await ok(RUI, 'POST', rota(c, '/aprovar'), { relato_id: t.rascunho.id, revisao: ++revisao });
   assert.equal(ap.aprovado.privado.apagados.length, 1);
   const v = await ver(EST, c);
   assert.deepEqual([v.aprovado.fatos.map((f) => f.texto), v.aprovado.apontamentos, v.aprovado.privado, v.rascunho], [['Fato corrigido.'], 'Apurei no cartório.', null, null]);
@@ -546,13 +546,13 @@ test('número pessoal: ninguém além da pessoa, nem a dona, pede, vê o rascunh
 test('corrigir, apagar, desfazer e acrescentar; só o que ficou segue no aprovado; editar o aprovado cria versão nova', async () => {
   const c = await caso({ mensagens: ['a', 'b', 'c'] });
   const t = await comResposta(() => ({ ...RELATO, fatos: ['M1', 'M2', 'M3'].map((id, i) => ({ data: `2025-0${i + 1}-10`, texto: `Fato ${i + 1}.`, origem: { id } })) }), () => analisar(LIA, c));
-  const [f1, f2, f3] = t.rascunho.fatos; let r = t.rascunho.revisao;
-  const mexer = async (s, m, x, corpo) => { const v = (await ok(s, m, rota(c, x), { revisao: r, ...corpo })).rascunho; r = v.revisao; return v; };
+  const [f1, f2, f3] = t.rascunho.fatos; let r = t.rascunho.revisao; let id = t.rascunho.id;
+  const mexer = async (s, m, x, corpo) => { const v = (await ok(s, m, rota(c, x), { relato_id: id, revisao: r, ...corpo })).rascunho; r = v.revisao; return v; };
   let v = await mexer(TOM, 'PATCH', `/fatos/${f1.id}`, { texto: 'Fato 1 corrigido.', data: '2025-05' });
   const corrigido = v.fatos.find((f) => f.id === f1.id);
   assert.deepEqual([corrigido.corrigido_por, corrigido.texto_ia, corrigido.origem.rotulo], ['Pessoa tom', { data: '2025-01-10', texto: 'Fato 1.' }, f1.origem.rotulo]);
   assert.deepEqual(v.fatos.map((f) => f.id), [f2.id, f3.id, f1.id], 'a ordem segue a data nova');
-  await nega(LIA, 409, 'PATCH', rota(c, `/fatos/${f2.id}`), { revisao: r - 1, texto: 'por cima' }, /mudou depois que você abriu/);
+  await nega(LIA, 409, 'PATCH', rota(c, `/fatos/${f2.id}`), { relato_id: id, revisao: r - 1, texto: 'por cima' }, /mudou depois que você abriu/);
   v = await mexer(LIA, 'PATCH', `/fatos/${f2.id}`, { apagado: true });
   assert.deepEqual([v.fatos.length, v.privado.apagados.map((f) => f.texto)], [2, ['Fato 2.']]);
   v = await mexer(LIA, 'PATCH', `/fatos/${f2.id}`, { apagado: false });
@@ -563,12 +563,12 @@ test('corrigir, apagar, desfazer e acrescentar; só o que ficou segue no aprovad
   v = await mexer(LIA, 'PATCH', '', { faltas: ['Extrato', ' ', 'TRCT'], apontamentos: 'Visitei a empresa.' });
   assert.deepEqual([v.faltas, v.faltas_por, v.apontamentos_por], [['Extrato', 'TRCT'], 'Pessoa lia', 'Pessoa lia']);
   // limite avisado, nada cortado
-  await nega(LIA, 400, 'PATCH', rota(c), { revisao: r, apontamentos: 'x'.repeat(20001) }, /20\.000 letras.*Nada foi gravado/);
-  await nega(LIA, 400, 'POST', rota(c, '/fatos'), { revisao: r, texto: 'x'.repeat(4001) }, /limite/);
-  await nega(LIA, 400, 'POST', rota(c, '/fatos'), { revisao: r, texto: 'x', data: '2025-02-31' }, /data/);
+  await nega(LIA, 400, 'PATCH', rota(c), { relato_id: id, revisao: r, apontamentos: 'x'.repeat(20001) }, /20\.000 letras.*Nada foi gravado/);
+  await nega(LIA, 400, 'POST', rota(c, '/fatos'), { relato_id: id, revisao: r, texto: 'x'.repeat(4001) }, /limite/);
+  await nega(LIA, 400, 'POST', rota(c, '/fatos'), { relato_id: id, revisao: r, texto: 'x', data: '2025-02-31' }, /data/);
   assert.equal((await ver(LIA, c)).rascunho.apontamentos, 'Visitei a empresa.');
-  await nega(LIA, 409, 'POST', rota(c, '/aprovar'), { revisao: r - 1 });
-  const ap = (await ok(TOM, 'POST', rota(c, '/aprovar'), { revisao: r })).aprovado;
+  await nega(LIA, 409, 'POST', rota(c, '/aprovar'), { relato_id: id, revisao: r - 1 });
+  const ap = (await ok(TOM, 'POST', rota(c, '/aprovar'), { relato_id: id, revisao: r })).aprovado;
   assert.deepEqual([ap.aprovado_por, ap.versao, ap.fatos.map((f) => f.texto)], ['Pessoa tom', 1, ['Fato 2.', 'Fato 1 corrigido.', 'Fato novo.']]);
   const guardado = JSON.stringify(await um('SELECT conteudo FROM relatos WHERE id = $1', [ap.id]));
   assert.ok(!guardado.includes('Fato 3') && !guardado.includes('"Fato 1."'));
@@ -576,13 +576,28 @@ test('corrigir, apagar, desfazer e acrescentar; só o que ficou segue no aprovad
   const ed = await ok(LIA, 'POST', rota(c, '/editar'), {});
   assert.deepEqual([ed.rascunho.versao, ed.rascunho.apontamentos, ed.rascunho.fatos.find((f) => f.id === f1.id).texto_ia.texto, ed.aprovado.versao], [2, 'Visitei a empresa.', 'Fato 1.', 1]);
   await nega(LIA, 409, 'POST', rota(c, '/editar'), {}, /Já existe um rascunho/);
-  r = ed.rascunho.revisao;
+  r = ed.rascunho.revisao; id = ed.rascunho.id;
   await mexer(LIA, 'PATCH', `/fatos/${f2.id}`, { texto: 'Fato 2 na versão dois.' });
   assert.equal((await ver(SEM, c)).aprovado.fatos[0].texto, 'Fato 2.', 'enquanto não aprova, vale o anterior');
-  const ap2 = await ok(LIA, 'POST', rota(c, '/aprovar'), { revisao: r });
+  const ap2 = await ok(LIA, 'POST', rota(c, '/aprovar'), { relato_id: id, revisao: r });
   assert.deepEqual([ap2.aprovado.versao, ap2.aprovado.fatos[0].texto, ap2.versoes.map((x) => x.versao)], [2, 'Fato 2 na versão dois.', [2, 1]]);
   assert.equal((await ok(LIA, 'GET', rota(c, `/versoes/${ap.id}`))).relato.fatos[0].texto, 'Fato 2.');
   ctx.aprovado = c;
+});
+
+test('tela velha: com outro rascunho no lugar e a mesma revisão 1, nenhuma ação vale', async () => {
+  const c = await caso();
+  const velho = (await analisar(LIA, c)).rascunho; // LIA fica com esta tela aberta
+  const novo = (await comResposta(() => ({ ...RELATO, fatos: [{ data: null, texto: 'Fato do rascunho novo.', origem: { id: 'M1' } }], faltas: ['Lista nova'] }), () => analisar(TOM, c))).rascunho;
+  assert.notEqual(novo.id, velho.id); assert.deepEqual([velho.revisao, novo.revisao], [1, 1]);
+  const f = novo.fatos[0].id;
+  for (const relato_id of [velho.id, undefined]) for (const [m, x, corpo] of [['POST', '/aprovar', {}], ['POST', '/descartar', {}], ['PATCH', '', { faltas: ['Lista velha'] }], ['PATCH', '', { apontamentos: 'x' }],
+    ['PATCH', `/fatos/${f}`, { texto: 'x' }], ['PATCH', `/fatos/${f}`, { apagado: true }], ['PATCH', `/fatos/${f}`, { apagado: false }], ['POST', '/fatos', { texto: 'x' }]]) {
+    await nega(LIA, 409, m, rota(c, x), { relato_id, revisao: 1, ...corpo }, /mudou depois que você abriu/);
+  }
+  const t = await ver(TOM, c);
+  assert.equal(t.aprovado, null); assert.deepEqual(t.rascunho, novo, 'o rascunho novo ficou como estava');
+  assert.equal((await ok(LIA, 'POST', rota(c, '/aprovar'), { relato_id: novo.id, revisao: 1 })).aprovado.id, novo.id);
 });
 
 test('nome de PDF não marcado: quem não abre a conversa vê só "PDF, página N", também nas versões antigas', async () => {
@@ -615,13 +630,13 @@ test('nome de PDF não marcado: quem não abre a conversa vê só "PDF, página 
 test('analisar de novo: as correções ficam na versão anterior, os apontamentos seguem e NENHUM trecho deles vai para a IA', async () => {
   const c = await caso();
   const t = await analisar(LIA, c);
-  await ok(LIA, 'PATCH', rota(c, `/fatos/${t.rascunho.fatos[0].id}`), { revisao: 1, texto: 'Correção cuidadosa.' });
-  await ok(LIA, 'PATCH', rota(c), { revisao: 2, apontamentos: 'ZEBRA apurada no fórum' });
+  await ok(LIA, 'PATCH', rota(c, `/fatos/${t.rascunho.fatos[0].id}`), { relato_id: t.rascunho.id, revisao: 1, texto: 'Correção cuidadosa.' });
+  await ok(LIA, 'PATCH', rota(c), { relato_id: t.rascunho.id, revisao: 2, apontamentos: 'ZEBRA apurada no fórum' });
   const v = await analisar(TOM, c);
   assert.deepEqual([v.rascunho.versao, v.rascunho.fatos[0].texto, v.rascunho.apontamentos, v.rascunho.apontamentos_por], [2, 'O contato diz que foi demitido.', 'ZEBRA apurada no fórum', 'Pessoa lia']);
   const velha = (await ok(LIA, 'GET', rota(c, `/versoes/${t.rascunho.id}`))).relato;
   assert.deepEqual([velha.situacao, velha.fatos[0].texto], ['substituido', 'Correção cuidadosa.']);
-  await ok(LIA, 'POST', rota(c, '/aprovar'), { revisao: v.rascunho.revisao });
+  await ok(LIA, 'POST', rota(c, '/aprovar'), { relato_id: v.rascunho.id, revisao: v.rascunho.revisao });
   // mensagem nova não muda o relato: só avisa
   await atendimento.receber(ctx.conta, { jid: `${c.numero}@s.whatsapp.net`, numero: c.numero, nome: 'Rosana Modelo', texto: 'mais uma coisa', waId: `E9-${++seq}` }, { numeroId: ids.org });
   const n = await ver(LIA, c);
@@ -637,16 +652,16 @@ test('descartar apaga o rascunho; arquivo que sumiu impede aprovar sem desmarcar
   const [rg] = t.rascunho.privado.documentos;
   const { caminho } = await um('SELECT caminho FROM wa_midias WHERE id = $1', [rg.midia_id]);
   const alvo = path.join(raiz, 'midia', caminho); const guardado = fs.readFileSync(alvo); fs.rmSync(alvo);
-  await nega(LIA, 409, 'POST', rota(c, '/aprovar'), { revisao: t.rascunho.revisao }, /não está mais no servidor/);
+  await nega(LIA, 409, 'POST', rota(c, '/aprovar'), { relato_id: t.rascunho.id, revisao: t.rascunho.revisao }, /não está mais no servidor/);
   assert.equal((await ver(LIA, c)).rascunho.situacao, 'rascunho');
   assert.equal((await um('SELECT count(*)::int AS n FROM documentos_arquivos WHERE card_id = $1', [c.card])).n, 0);
   fs.writeFileSync(alvo, guardado);
   // arquivo de outra conversa não entra, mesmo que a tela peça
-  await ok(LIA, 'PATCH', rota(c), { revisao: t.rascunho.revisao, documentos: [{ midia_id: 999999, marcado: true }, { midia_id: rg.midia_id, marcado: true, tipo: 'RG da cliente' }] });
-  await ok(LIA, 'POST', rota(c, '/aprovar'), { revisao: t.rascunho.revisao + 1 });
+  await ok(LIA, 'PATCH', rota(c), { relato_id: t.rascunho.id, revisao: t.rascunho.revisao, documentos: [{ midia_id: 999999, marcado: true }, { midia_id: rg.midia_id, marcado: true, tipo: 'RG da cliente' }] });
+  await ok(LIA, 'POST', rota(c, '/aprovar'), { relato_id: t.rascunho.id, revisao: t.rascunho.revisao + 1 });
   assert.deepEqual((await sql('SELECT titulo FROM documentos_arquivos WHERE card_id = $1 ORDER BY id', [c.card])).map((x) => x.titulo), ['RG da cliente', 'Termo de rescisão']);
   const ed = await ok(LIA, 'POST', rota(c, '/editar'), {});
-  const d = await ok(LIA, 'POST', rota(c, '/descartar'), { revisao: ed.rascunho.revisao });
+  const d = await ok(LIA, 'POST', rota(c, '/descartar'), { relato_id: ed.rascunho.id, revisao: ed.rascunho.revisao });
   assert.deepEqual([d.rascunho, d.aprovado.versao], [null, 1]);
 });
 
