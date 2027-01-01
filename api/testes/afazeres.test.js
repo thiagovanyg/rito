@@ -78,6 +78,7 @@ async function ok(quem, metodo, caminho, corpo) {
 }
 
 /** Envia uma publicação fictícia pela porta de entrada e devolve o id do cartão criado. */
+const confirmarData = (intimacao) => ok(ADV, 'POST', `/api/intimacoes/${intimacao}/data-conferida`, {});
 async function publicacao(n) {
   const res = await fetch(ctx.endereco.replace(/^https?:\/\/[^/]+/, base), { method: 'POST',
     body: JSON.stringify({ processo: cnj(n), data: dia(-1), texto: `Intimação fictícia ${n}: manifeste-se a parte autora sobre o documento ${n} juntado aos autos.` }) });
@@ -145,6 +146,7 @@ test('publicação: "Definir prazo" até conferir; confirmado, aparece uma vez c
 
 test('o prazo criado da mesma publicação e o cartão são uma linha só, e a data muda nos dois lugares', async () => {
   const pub = ctx.pub;
+  await confirmarData(pub.intimacao); // sem a data confirmada, a API não cria prazo
   const { prazo } = await ok(ADV, 'POST', `/api/intimacoes/${pub.intimacao}/prazo`, { dias: 30 });
   ctx.prazo = prazo.id;
   let i = await oItem(pub.card);
@@ -256,6 +258,7 @@ test('"Prazos em dia" conta o prazo do cartão, uma vez só', async () => {
   // com o prazo cadastrado da mesma publicação, um só
   const pub = await publicacao(3);
   await ok(ADV, 'POST', `/api/cards/${pub.card}/conferir-prazo`, { prazo: dia(-1) });
+  await confirmarData(pub.intimacao); // sem a data confirmada, a API não cria prazo
   const { prazo } = await ok(ADV, 'POST', `/api/intimacoes/${pub.intimacao}/prazo`, { dias: 1, inicio: dia(-20) });
   assert.equal((await emDia()).vencidos_abertos, depois.vencidos_abertos + 1);
   await ok(ADV, 'POST', `/api/cards/${pub.card}/cumprir`);
@@ -297,6 +300,7 @@ test('sino: o prazo que está só no cartão avisa, uma vez só, e quem não vê
   // com prazo cadastrado da mesma publicação, um aviso só, com a data mais próxima
   const pub = await publicacao(4);
   await ok(ADV, 'POST', `/api/cards/${pub.card}/conferir-prazo`, { prazo: dia(2) });
+  await confirmarData(pub.intimacao); // sem a data confirmada, a API não cria prazo
   const { prazo } = await ok(ADV, 'POST', `/api/intimacoes/${pub.intimacao}/prazo`, { dias: 1, inicio: dia(-1) });
   const dela = (await doRadar(ADV)).filter((i) => i.id === `prazo:${prazo.id}` || i.card_id === pub.card);
   assert.equal(dela.length, 1, JSON.stringify(dela));
@@ -513,6 +517,7 @@ test('Relatórios, Painéis e Jurimetria: o número é o da lista que ele abre, 
   // cadastrado e cartão da mesma publicação contam um só
   const pub = await publicacao(9);
   await ok(ADV, 'POST', `/api/cards/${pub.card}/conferir-prazo`, { prazo: dia(-1) });
+  await confirmarData(pub.intimacao); // sem a data confirmada, a API não cria prazo
   await ok(ADV, 'POST', `/api/intimacoes/${pub.intimacao}/prazo`, { dias: 1, inicio: dia(-1) });
   assert.equal((await paineis(ADV)).r.abertos - antes.r.abertos, 1);
   await confere(ADV);
