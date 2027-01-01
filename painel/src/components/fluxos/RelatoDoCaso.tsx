@@ -70,7 +70,11 @@ export function RelatoDoCaso({ cardId, pedir, onPediu, onVerMensagem, onSujo, on
     setErro(''); setAviso(''); setOcupado(true);
     try { receber(await relatoApi.cancelar(cardId)); } catch (e) { setErro(mensagem(e)); } finally { setOcupado(false); }
   }
-  const mudouSujo = (s: boolean) => { sujo.current = s; onSujo(s); if (!s) setPreso(null); };
+  const mudouSujo = (s: boolean) => {
+    sujo.current = s; onSujo(s);
+    // nada mais por salvar: mostra o atual do zero, senão o texto antigo da caixa passaria por mudança desta pessoa
+    if (!s && preso) { setPreso(null); setMontagem((x) => ({ n: x.n + 1 })); }
+  };
 
   if (!tela) return <div className="fx-secao">{erro ? <AvisoErro texto={erro} /> : <Blocos linhas={4} />}</div>;
   const { analise, aprovado } = tela;
