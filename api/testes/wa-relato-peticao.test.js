@@ -321,6 +321,57 @@ test('número pessoal: aprovado o relato, outra pessoa do cartão pode usá-lo s
   assert.doesNotMatch(tudoQueSaiu(antes), /Rosana/);
 });
 
+test('número pessoal: o nome do contato só volta na peça para quem já o enxerga; senão, vira campo que trava a aprovação', async () => {
+  const semNome = [{ id: 'aaa', data: '2024-11', texto: 'O contato foi dispensado sem justa causa.' }, { id: 'bbb', data: null, texto: 'O contato trabalhava no Supermercado Modelo.' }];
+  const novo = (extra) => caso({ numero: ids.pessoal, comCliente: false, fatos: semNome, apontamentos: 'Conferir o sindicato.', ...extra });
+  const RESPOSTA = '# DOS FATOS\n\nA reclamante [NOME_1] foi dispensada. NOME_1 pede a multa.\n\n- Testemunha de [NOME_1]';
+  const peca = async (s, c, extra) => {
+    const antes = paraIa.length;
+    const t = await comResposta((corpo) => ({ texto: ehTese(corpo) ? 'Multa devida a [NOME_1] na dispensa.' : RESPOSTA }), () => gerar(s, c, extra));
+    assert.equal(t.situacao, 'pronta', t.motivo);
+    assert.doesNotMatch(tudoQueSaiu(antes), /Rosana|nome_do_cliente/, 'o nome continua escondido da IA e do Jusratio');
+    return { t, p: (await pecasDe(c)).at(-1) };
+  };
+  const tudo = (p) => JSON.stringify([p.titulo, p.conteudo]);
+
+  // sem acesso à conversa e sem o nome à vista: campo, para quem pediu e para quem mais abrir a peça
+  const c = await novo();
+  const { t, p } = await peca(LIA, c);
+  assert.doesNotMatch(tudo(p), /Rosana|NOME_1/);
+  assert.equal(tudo(p).split('{{nome_do_cliente}}').length, 4, 'os três lugares viraram campo');
+  assert.ok(t.avisos.some((a) => /nome do cliente ficou como campo/.test(a)));
+  for (const s of [LIA, EST]) assert.doesNotMatch((await s('GET', `/api/pecas/${p.id}`)).bruto, /Rosana/);
+  assert.doesNotMatch(JSON.stringify(await sql('SELECT * FROM relato_peticoes WHERE card_id = $1', [c.card])), /Rosana/);
+  await sql("UPDATE usuarios SET oab = 'AM 4321' WHERE id = $1", [ids.lia]);
+  await nega(LIA, 409, `/api/pecas/${p.id}/aprovar`, { versao: p.versao }, /campos por preencher/);
+
+  // só um pedaço do nome à vista não entrega o resto
+  const parte = await novo({ fatos: [{ ...semNome[0], texto: 'A Rosana foi dispensada.' }, semNome[1]] });
+  assert.doesNotMatch(tudo((await peca(LIA, parte)).p), /Rosana Modelo/);
+
+  // quem pode abrir a conversa recebe o nome
+  const doRui = await peca(RUI, await novo());
+  assert.match(textoDaPeca(doRui.p), /A reclamante Rosana Modelo foi dispensada/);
+  assert.ok(!doRui.t.avisos.some((a) => /campo a completar/.test(a)));
+
+  // sem acesso à conversa, mas com o nome no título, nos fatos, nos apontamentos enviados ou no cadastro do cliente
+  const comTitulo = await novo();
+  await sql("UPDATE cards SET titulo = 'Rosana Modelo' WHERE id = $1", [comTitulo.card]);
+  for (const [onde, k, extra] of [['título', comTitulo], ['fatos', await novo({ fatos: [{ ...semNome[0], texto: 'ROSANA  modelo foi dispensada.' }, semNome[1]] })],
+    ['apontamentos', await novo({ apontamentos: 'Rosana Modelo parece segura.' }), { apontamentos: true }], ['cliente', await novo({ comCliente: true })]]) {
+    assert.match(textoDaPeca((await peca(LIA, k, extra)).p), /A reclamante Rosana Modelo foi dispensada/, onde);
+  }
+  // a tese que a IA escreve com o marcador vai ao Jusratio sem o nome e sem o campo
+  await configurar({ provedor: 'claude' });
+  const pesquisas = paraJus.length;
+  await peca(LIA, await novo());
+  await configurar({ provedor: 'claude', usar_jurisprudencia: false });
+  assert.ok(paraJus.length > pesquisas); assert.match(JSON.stringify(paraJus.slice(pesquisas)), /Multa devida a na dispensa/);
+
+  // apontamentos não enviados não contam
+  assert.doesNotMatch(tudo((await peca(LIA, await novo({ apontamentos: 'Rosana Modelo parece segura.' }))).p), /Rosana/);
+});
+
 test('tamanho: passou do limite, avisa e não corta; perto do limite, vai inteiro', async () => {
   const longo = (id, n) => ({ id, data: null, texto: `INICIO${id} ${'fato longo '.repeat(n)}FIM${id}` });
   const c = await caso({ fatos: [longo('aaa', 7000), longo('bbb', 4500)] });

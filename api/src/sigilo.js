@@ -189,6 +189,35 @@ export function ocultarConversa(texto, mapa = novoMapa(), { contato = [] } = {})
   return s.replace(CELULAR_SOLTO, (m) => marcar(mapa, 'TELEFONE', m));
 }
 
+/**
+ * Para quem não pode abrir a conversa: o marcador do contato volta só com o nome que a pessoa já enxerga em `vistos` (os textos que ela
+ * vê), do jeito mais completo que aparece ali. Só um pedaço à vista ("Rosana", de "Rosana Modelo") não basta: volta `campo`, para uma pessoa
+ * completar. Chame depois de ocultarConversa ter reservado os marcadores. Devolve true se algum virou campo.
+ */
+export function soNomeAVista(mapa, { contato = [], vistos = [], campo }) {
+  const pedacos = (n) => String(n || '').split(/\s+/).filter((p) => /\p{L}/u.test(p));
+  const texto = vistos.filter(Boolean).join('\n|\n'); // a barra impede que o fim de um texto emende no começo de outro
+  let virouCampo = false;
+  for (const marcador of mapa.contato || []) {
+    const primeiro = chaveDoNome(pedacos(mapa.porMarcador.get(marcador))[0]);
+    const formas = contato.map((n) => String(n || '').replace(/\s+/g, ' ').trim()).filter((n) => pedacos(n).length && chaveDoNome(pedacos(n)[0]) === primeiro);
+    const partes = new Map(formas.flatMap(pedacos).filter((p) => chaveDoNome(p) === primeiro || (p.length >= 3 && !/^(d[aeo]s?|e)$/i.test(p))).map((p) => [chaveDoNome(p), p]));
+    let melhor = ''; let quantas = 0;
+    if (partes.size) {
+      const alguma = `(?:${[...partes.values()].sort((a, b) => b.length - a.length).map(padraoDoNome).join('|')})`;
+      for (const [m] of texto.matchAll(new RegExp(`(?<![\\p{L}])${alguma}(?:\\s+(?:d[aeo]s?\\s+)?${alguma})*(?![\\p{L}])`, 'giu'))) {
+        const tem = new Set(pedacos(m).map(chaveDoNome).filter((p) => partes.has(p)));
+        // nome de uma palavra só precisa da inicial maiúscula: "rosa" pode ser a cor
+        if (!tem.has(primeiro) || (tem.size < 2 && (partes.size > 1 || !/^\p{Lu}/u.test(m)))) continue;
+        if (tem.size > quantas) { melhor = m.replace(/\s+/g, ' '); quantas = tem.size; }
+      }
+    }
+    if (!melhor) virouCampo = true;
+    mapa.porMarcador.set(marcador, melhor ? formas.find((n) => chaveDoNome(n) === chaveDoNome(melhor)) || melhor : campo);
+  }
+  return virouCampo;
+}
+
 /** os marcadores que aparecem num texto, com ou sem colchetes */
 const MARCADOR = /\[?\b(EMAIL|PIX|CARTAO|CNPJ|CPF|OAB|RG|CONTA|CEP|TELEFONE|NOME|ENDERECO)_(\d{1,4})\b\]?/g;
 export const marcadoresEm = (texto) => new Set([...String(texto ?? '').matchAll(MARCADOR)].map((m) => `${m[1]}_${m[2]}`));

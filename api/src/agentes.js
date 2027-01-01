@@ -256,8 +256,8 @@ export async function redigirPeca(ctx) {
         usuario: fatos.slice(0, limites.fatosDaTese), modelo: config.modelo_ia, esforco: 'low', maxTokens: limites.saidaDaTese }, mapa, fetchFn, ctx.chamar);
       tese = t.recusou ? '' : t.texto.slice(0, 500);
     }
-    // só o tema de direito sai para o Jusratio: nome ou documento que tenha entrado na tese é retirado
-    tese = semMarcadores(esconder(tese)).replace(/\s+/g, ' ').trim();
+    // só o tema de direito sai para o Jusratio: nome, documento ou campo a completar que tenha entrado na tese é retirado
+    tese = semMarcadores(esconder(tese)).replace(/\{\{[^{}]*\}\}/g, '').replace(/\s+/g, ' ').trim();
     if (tese) {
       await etapa('pesquisa');
       const orc = novoOrcamento(cfgJus.teto_por_peca);

@@ -2,7 +2,7 @@
 // com dígito verificador válido, gerados para teste).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { marcadoresEm, ocultarPecas, ocultar, revelar, novoMapa, cpfValido, cnpjValido } from '../src/sigilo.js';
+import { marcadoresEm, ocultarPecas, ocultar, revelar, novoMapa, cpfValido, cnpjValido, ocultarConversa, soNomeAVista } from '../src/sigilo.js';
 
 const TEXTO = 'Cliente Maria Exemplo, CPF 529.982.247-25 (também 52998224725), CNPJ 11.222.333/0001-81, e-mail maria@exemplo.test, '
   + 'tel (11) 98765-4321 e +5511987654321, CEP 01310-100, OAB/SP 123.456, RG nº 12.345.678-9, agência 1234 conta 56789-0, '
@@ -48,4 +48,24 @@ O Banco Fictício recorreu em 04/12/2026 (art. 523 do CPC). O Município de Mana
   const dois = ocultarPecas('Carla Paula Fictícia e Carla Lúcia Inventada vieram. Depois Carla falou.', novoMapa(), { nomes: ['Carla Paula Fictícia', 'Carla Lúcia Inventada'] });
   assert.ok(!dois.includes('Carla'), dois);
   assert.equal(marcadoresEm(dois).size, 3, dois);
+});
+
+test('nome do contato para quem não abre a conversa: volta só o que a pessoa já enxerga', () => {
+  const volta = (contato, ...vistos) => {
+    const mapa = novoMapa(); ocultarConversa('', mapa, { contato });
+    const campo = soNomeAVista(mapa, { contato, vistos, campo: '{{nome}}' });
+    const saiu = [...mapa.contato].map((m) => revelar(m, mapa)).join(' | ');
+    assert.equal(campo, saiu.includes('{{nome}}'));
+    return saiu;
+  };
+  assert.equal(volta(['José da Silva'], 'Caso do mercado', ''), '{{nome}}');
+  assert.equal(volta(['José da Silva'], 'JOSE DA  SILVA - horas extras'), 'José da Silva');
+  assert.equal(volta(['José da Silva'], 'Caso do José'), '{{nome}}', 'só o primeiro nome');
+  assert.equal(volta(['José da Silva'], 'Padaria Silva'), '{{nome}}', 'só o sobrenome');
+  assert.equal(volta(['José da Silva'], 'Caso do José', 'Silva e filhos'), '{{nome}}', 'pedaços de textos diferentes não se somam');
+  assert.equal(volta(['José da Silva Prado'], 'José Silva'), 'José Silva', 'não entrega o sobrenome que não aparece');
+  assert.equal(volta(['José', 'José da Silva'], 'Caso do José'), '{{nome}}', 'o apelido está à vista, o nome do cadastro não');
+  assert.equal(volta(['Rosa'], 'a parede rosa'), '{{nome}}'); assert.equal(volta(['Rosa'], 'Caso da Rosa'), 'Rosa');
+  assert.equal(volta(['Rosana'], 'Caso da Rosanaldo'), '{{nome}}');
+  assert.equal(volta(['Zezinho', 'José da Silva'], 'José da Silva'), 'José da Silva | {{nome}}', 'apelido que ninguém vê não aparece');
 });

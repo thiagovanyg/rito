@@ -3,6 +3,8 @@
 //     tela mandar um fato diferente do que foi aprovado, nem um que tenha sido apagado;
 //   • os apontamentos da equipe só vão se a pessoa marcar a caixa; sem isso, nem são lidos aqui;
 //   • todo texto passa pelo sigilo (src/sigilo.js); fotos, PDFs e a conversa não vão;
+//   • quem pede e não pode abrir a conversa (a do número pessoal de outra pessoa) só recebe na peça o nome que já enxerga no cartão, no
+//     cadastro do cliente ou no que enviou; fora disso, o nome do contato vira campo a completar;
 //   • a peça nasce rascunho, ligada ao cartão, ao cliente e ao processo. Aprovar, protocolar e conferir citações não mudam;
 //   • em segundo plano, um pedido por vez, sem repetir sozinho. Acesso, aceite e agente são conferidos de novo antes de cada passo.
 import { comConta, comLixeira, comoRotina, linha, linhas, query, transacao } from './db.js';
@@ -16,7 +18,8 @@ import { custoEstimado } from './ia-modelos.js';
 import { cabeNoLimite, exigirLimite, gastoDaPeticao, limiteDoDia } from './ia-gastos.js';
 import { Parou, agendar, chamarCobrando, cortar } from './ia-segundo-plano.js';
 import { lerConfigJusratio } from './jusratio.js';
-import { novoMapa, ocultar, ocultarConversa } from './sigilo.js';
+import { conversaAberta } from './relato.js';
+import { novoMapa, ocultar, ocultarConversa, soNomeAVista } from './sigilo.js';
 
 /** Fatos e apontamentos juntos. Acima disso o pedido é recusado com aviso, nunca cortado. */
 export const MAX_LETRAS = 120000;
@@ -180,17 +183,19 @@ async function comoQuemPediu(p, fn) {
   }, contextoProcessos(u));
 }
 
-/** Nomes que não podem sair. Quem pediu pode não enxergar a conversa: o nome do contato é lido pelo servidor, só para esconder. */
+/** Nomes que não podem sair. Quem pediu pode não enxergar a conversa: o nome do contato é lido pelo servidor, só para esconder (ver soNomeAVista). */
 async function nomesParaEsconder(card, relato) {
   const contato = (await comoRotina(() => comLixeira(() => linhas(`SELECT nome FROM wa_conversas WHERE id = $1
     UNION SELECT l.nome FROM leads l WHERE l.id = $2 OR l.id = (SELECT lead_id FROM wa_conversas WHERE id = $1)
     UNION SELECT c.nome FROM clientes c WHERE c.id = $3 OR c.id = (SELECT cliente_id FROM wa_conversas WHERE id = $1)`, [relato.conversa_id, card.lead_id, card.cliente_id])))).map((x) => x.nome).filter(Boolean);
   const iguais = new Set(contato.map((n) => n.toLocaleLowerCase('pt-BR')));
   // o título do cartão costuma ser o nome do contato, e é o que resta quando a conversa foi apagada
-  const outros = [...await nomesDoContexto(card), card.titulo].filter((n) => n && !iguais.has(n.toLocaleLowerCase('pt-BR')));
-  return { contato, outros };
+  const doCartao = [...await nomesDoContexto(card), card.titulo].filter(Boolean);
+  return { contato, doCartao, outros: doCartao.filter((n) => !iguais.has(n.toLocaleLowerCase('pt-BR'))) };
 }
 
+const CAMPO_DO_NOME = '{{nome_do_cliente}}';
+const AVISO_DO_NOME = 'O nome do cliente ficou como campo a completar, porque não aparece neste cartão para quem pediu a peça.';
 const AVISO_CORTADA = 'A IA parou no meio: a peça termina num campo a completar.';
 const fimCortado = { t: 'p', c: [{ x: 'A IA PAROU AQUI. Complete a peça a partir deste ponto: {{completar_a_peca}}', n: true }] };
 
@@ -201,16 +206,18 @@ async function rodar(contaId, id, tese, sinal) {
   try {
     await etapa(contaId, id, 'preparo');
     const mapa = novoMapa();
-    const base = await comoQuemPediu(p, async ({ card, agente }) => {
+    const base = await comoQuemPediu(p, async ({ u, card, agente }) => {
       const { relato, fatos } = await escolher(card.id, { relato_id: p.relato_id, fatos: p.pedido.fatos });
       const e = await linha(`INSERT INTO agentes_execucoes (agente_id, versao, origem, usuario_id, card_id) VALUES ($1, $2, 'manual', $3, $4) RETURNING id`, [p.agente_id, p.agente_versao, p.usuario_id, card.id]);
       await query('UPDATE relato_peticoes SET execucao_id = $2 WHERE id = $1', [id, e.id]);
-      return { exec: e.id, config: agente.config, nomes: await nomesParaEsconder(card, relato), texto: textoDosFatos(fatos), apontamentos: p.pedido.apontamentos ? relato.apontamentos : '' };
+      return { exec: e.id, config: agente.config, nomes: await nomesParaEsconder(card, relato), abreConversa: !!(await conversaAberta(relato.conversa_id, u)), texto: textoDosFatos(fatos), apontamentos: p.pedido.apontamentos ? relato.apontamentos : '' };
     });
     exec = base.exec;
     const esconder = (t) => ocultarConversa(ocultar(t, mapa, { nomes: base.nomes.outros }), mapa, { contato: base.nomes.contato });
     esconder(''); // já reserva o marcador do contato, para dizer à IA quem é
     const quem = [...(mapa.contato || [])];
+    // sem acesso à conversa, o nome continua escondido da IA e só volta na peça se a pessoa já o enxerga
+    const nomeEmCampo = !base.abreConversa && soNomeAVista(mapa, { contato: base.nomes.contato, vistos: [...base.nomes.doCartao, base.texto, base.apontamentos], campo: CAMPO_DO_NOME });
     const r = await redigirPeca({ contaId, config: base.config, execId: exec, mapa, esconder, regras: [...REGRAS, quem.length ? `- ${quem.join(', ')}: é o próprio contato.` : ''].filter(Boolean),
       entrada: { texto: base.texto, apontamentos: base.apontamentos, tese }, limites: { fatos: Infinity, fatosDaTese: Infinity, saidaDaTese: SAIDA_DA_TESE, saida: SAIDA[base.config.esforco] || SAIDA.high },
       etapa: (nome) => etapa(contaId, id, nome),
@@ -225,7 +232,7 @@ async function rodar(contaId, id, tese, sinal) {
     detalhes = { ...detalhes, ...contagens };
     await etapa(contaId, id, 'gravacao');
     const { custo_usd: custo } = await comConta(contaId, () => gastoDaPeticao(id));
-    const avisos = [r.cortado ? AVISO_CORTADA : null, r.avisoJus,
+    const avisos = [r.cortado ? AVISO_CORTADA : null, nomeEmCampo && JSON.stringify(r.doc).includes(CAMPO_DO_NOME) ? AVISO_DO_NOME : null, r.avisoJus,
       r.naoVerificados.length ? `${r.naoVerificados.length === 1 ? 'Uma citação está marcada' : `${r.naoVerificados.length} citações estão marcadas`} como "não verificado" na peça.` : null].filter(Boolean);
     const doc = r.cortado ? { ...r.doc, blocos: [...r.doc.blocos, fimCortado] } : r.doc;
     await comoQuemPediu(p, async ({ u, card, agente }) => transacao(async () => {
