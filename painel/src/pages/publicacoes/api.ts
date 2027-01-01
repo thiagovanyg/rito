@@ -2,6 +2,12 @@
 import { api } from '../../lib/api';
 
 export interface PrazoCriado { id: number; descricao: string; vencimento: string; situacao: string; dias: number | null; dias_uteis: boolean | null; responsavel_id: number | null; responsavel_nome: string | null }
+export interface AcaoIa { o_que: string; dias: number | null; dias_uteis: boolean; base: string; vencimento: string | null; verificado: boolean | null }
+export type Analise =
+  | { estado: 'desligada' | 'aguardando' | 'sem' | 'falhou' }
+  | { estado: 'pronta'; titulo: string | null; resumo: string | null; analise: string | null; acoes: AcaoIa[]; atencao: string[];
+      destinatario: { para: 'nosso' | 'ambas' | 'contraria' | 'incerto'; quem: string; porque: string } | null;
+      conferida_em: string | null; conferida_por: string | null };
 export interface Leitura { publicacao: string; vencimento: string }
 export interface ItemFila {
   id: number;
@@ -37,7 +43,7 @@ export interface ItemFila {
   prazos: PrazoCriado[];
   prazo_sugerido: { dias: number; dias_uteis: boolean; descricao: string; base?: string; certeza: 'regra' | 'generica'; ia?: boolean; inicio: string | null; vencimento: string | null; tribunal: string | null } | null;
   republicada: { primeira_disponibilizacao: string; primeira_publicacao: string | null } | null;
-  ia: { titulo: string | null; resumo: string | null; conferida_em: string | null; conferida_por: string | null } | null;
+  ia: Analise;
   resolvida_em?: string | null;
 }
 export interface Fila { hoje: string; total: number; itens: ItemFila[] }
@@ -49,6 +55,7 @@ export const filaApi = {
   uma: (id: number) => api<Fila>(`/api/intimacoes/fila?id=${id}`),
   naoLida: (id: number) => api(`/api/intimacoes/${id}/nao-lida`, { method: 'POST', body: {} }),
   desfazerPrazo: (prazoId: number) => api(`/api/prazos/${prazoId}/desfazer-criacao`, { method: 'POST', body: {} }),
+  conferirAnalise: (id: number, desfazer = false) => api(`/api/intimacoes/${id}/analise-conferida`, { method: 'POST', body: { desfazer } }),
   voltarRepetida: (id: number, com: number) => api(`/api/intimacoes/${id}/nao-repetida`, { method: 'POST', body: { desfazer: true, com } }),
   dataDaPublicacao: (id: number, publicacao: string) => api(`/api/intimacoes/${id}/data-conferida`, { method: 'POST', body: { publicacao } }),
   calcular: (dados: { inicio: string; dias: number; dias_uteis: boolean; tribunal?: string }) =>

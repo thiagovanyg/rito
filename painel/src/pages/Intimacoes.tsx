@@ -142,7 +142,7 @@ export function PaginaIntimacoes({ sessao, buscaGlobal }: { sessao: SessaoRito; 
               opcoes={[
                 { id: 'linha', rotulo: 'Dia a dia' },
                 ...(podeAdvogar ? [{ id: 'conferencia' as const, rotulo: 'Conferência entre fontes' }] : []),
-                { id: 'nomes', rotulo: 'Nomes de clientes' },
+                { id: 'nomes', rotulo: 'Clientes monitorados' },
               ]}
               valor={visao}
               onChange={setVisao}

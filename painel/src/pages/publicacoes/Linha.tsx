@@ -11,6 +11,8 @@ import { explicaRecesso } from '../../lib/publicacoes-dias';
 import type { ItemFila } from './api';
 import { br, diaDa, diasAte, falta, resolvida, tom } from './logica';
 import { Decisao, nomeDaFonte, nomeDe, type Contexto } from './Decisao';
+import { Analise, PARA } from './Analise';
+import type { AcaoIa } from './api';
 
 const SITUACAO = { data: [CalendarSearch, 'Data a conferir'], repetida: [Files, 'Possível repetida'], processo: [FolderSearch, 'Sem processo'] } as const;
 const linkSeguro = (url?: string | null) => (url && /^https?:\/\//i.test(url.trim()) ? url.trim() : null);
@@ -116,19 +118,25 @@ function Corpo({ p, abrirForm, ...c }: Contexto & { p: ItemFila; abrirForm?: boo
   const [copiado, setCopiado] = useState<string | null>(null);
   const copiar = () => navigator.clipboard.writeText(p.numero_cnj).then(() => setCopiado('Copiado'), () => setCopiado('Selecione o número e copie'));
   const recesso = explicaRecesso(p.data_disponibilizacao, p.data_publicacao);
+  // "Usar no prazo": guarda no rascunho e refaz o formulário já preenchido
+  const [pedido, setPedido] = useState(0);
+  const usar = (a: AcaoIa) => {
+    c.rascunhos.current[p.id] = { ...c.rascunhos.current[p.id], oque: a.o_que, dias: String(a.dias), corridos: !a.dias_uteis };
+    setPedido((n) => n + 1);
+    setTimeout(() => document.getElementById(`pub-${p.id}o`)?.focus(), 80);
+  };
+  const contraria = p.ia.estado === 'pronta' && p.ia.destinatario?.para === 'contraria';
   return (
     <div className="pub-corpo">
       <div className="pub-meio">
-        {p.ia?.resumo && (
-          <section aria-label="Análise da IA" className="rounded-xl border p-4">
-            <h4 className="font-semibold">{p.ia.conferida_em ? `Sugestão da IA, conferida${p.ia.conferida_por ? ` por ${p.ia.conferida_por}` : ''}` : 'Sugerido pela IA, ainda não conferido'}</h4>
-            <p className="mt-1">{p.ia.resumo}</p>
-          </section>
-        )}
+        <Analise p={p} usar={usar} {...c} />
         <Texto p={p} texto={detalhe ? detalhe.intimacao.texto ?? '' : null} falhou={falhou} tentar={carregar} />
       </div>
       <div className="pub-lado">
-        <Decisao p={p} abrirForm={abrirForm} {...c} />
+        <div className="grid gap-3">
+          {contraria && <p role="note" className="rounded-xl bg-amanhaf p-3"><b className="font-semibold">{PARA.contraria}</b>, segundo a IA. Confira no texto antes de decidir.</p>}
+          <Decisao key={pedido} p={p} abrirForm={abrirForm || pedido > 0} {...c} />
+        </div>
         <dl>
           <div><dt>Processo</dt><dd>
             <Button variant="ghost" size="sm" className="-ms-3 tabular-nums" onClick={() => void copiar()} aria-label={`Copiar número ${p.numero_cnj}`}>{p.numero_cnj}<Copy data-icon="inline-end" /></Button>
@@ -159,12 +167,13 @@ export function Linha({ p, saindo, aberta, alternar, barrar, abrirForm, ...c }: 
         <span className="pub-cli font-semibold">{nomeDe(p)}</span>
         <span className="pub-diz text-muted-foreground">
           <span className="line-clamp-3">
+            {p.ia.estado === 'pronta' && p.ia.destinatario?.para === 'contraria' && <Badge variant="outline" className="me-2 align-[1px]">{PARA.contraria}</Badge>}
             {s && Icone && <Badge variant="atencao" className="me-2 align-[1px]"><Icone />{s[1]}</Badge>}
             {p.cancelada && <Badge variant="outline" className="me-2 align-[1px]"><Ban />Cancelada</Badge>}
             {p.republicada && <Badge variant="outline" className="me-2 align-[1px]"><Repeat />Republicada</Badge>}
             {p.prazos.length > 0
               ? <><Badge variant="feito" className="me-2 align-[1px]"><CalendarCheck />{p.prazos.length > 1 ? `${p.prazos.length} prazos` : 'Prazo criado'}</Badge>{p.prazos[0].descricao}{p.prazos[0].responsavel_nome && `, com ${p.prazos[0].responsavel_nome}`}</>
-              : p.ia?.resumo || p.resumo}
+              : (p.ia.estado === 'pronta' && p.ia.resumo) || p.resumo}
           </span>
         </span>
         <span className="pub-proc tabular-nums">{p.numero_cnj}<span className="block text-xs text-muted-foreground">{[p.sigla_tribunal, p.tipo_documento?.toLowerCase()].filter(Boolean).join(', ')}</span></span>

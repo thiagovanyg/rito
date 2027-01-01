@@ -35,7 +35,7 @@ export const dataAceita = (d: string, limite: string) => !!d && d <= limite;
 
 export const resolvida = (p: ItemFila) => !!(p.lida_em || p.prazos.length);
 
-const liso = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+export const liso = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 /** sem acento, palavra por palavra, em tudo o que aparece; o número do processo também sem pontuação */
 export function acha(p: ItemFila, busca: string) {
   const q = liso(busca).trim();

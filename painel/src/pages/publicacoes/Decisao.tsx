@@ -389,7 +389,7 @@ function Resolvida({ p, abrirForm, ...c }: Props & { abrirForm?: boolean }) {
 }
 
 export function Decisao({ p, abrirForm, ...c }: Props & { abrirForm?: boolean }) {
-  const [novo, setNovo] = useState(false);
+  const [novo, setNovo] = useState(!!abrirForm);
   const { pode, erro } = c;
   if (resolvida(p)) return <Resolvida p={p} abrirForm={abrirForm} {...c} />;
   if (p.data_a_conferir) return <ConferirData p={p} {...c} />;

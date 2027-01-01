@@ -299,6 +299,7 @@ export const termosApi = {
     }),
   ignorarAparicao: (id: number) =>
     api<{ ok: boolean; saiu_do_radar: boolean }>(`/api/termos/aparicoes/${id}/ignorar`, { method: 'POST', body: {} }),
+  voltar: (id: number) => api<{ ok: boolean }>(`/api/termos/aparicoes/${id}/ignorar`, { method: 'POST', body: { desfazer: true } }),
 };
 
 // ---------------------------------------------------------------- conferência entre as fontes (E07)

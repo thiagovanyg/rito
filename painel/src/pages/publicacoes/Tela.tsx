@@ -18,8 +18,10 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTi
 import { clientesApi, equipeApi, type Cliente, type MembroEquipe, type SessaoRito } from '../../lib/api';
 import { monitoramentoApi, publicacoesApi, type Vigilancia } from '../../lib/api-intimacoes';
 import { abrirItem, fecharItem, trocarNoEndereco, useAba, useItem, useVer } from '../../lib/endereco';
-import { AbaConsulta, AbaTermos } from '../Intimacoes';
-import { ConsultarAgora, RelatorioDasConsultas } from '../Monitoramento';
+import { AbaConsulta } from '../Intimacoes';
+import { ConsultarAgora } from '../Monitoramento';
+import { Clientes } from './Clientes';
+import { Relatorio } from './Relatorio';
 import { PainelConferencia } from '../Conferencia';
 import { filaApi, type Fila, type ItemFila } from './api';
 import { acha, br, diasAte, lerRecorte, passa, quantosFiltros, SEM_FILTRO, tom, diaDa } from './logica';
@@ -312,7 +314,7 @@ function Tela({ sessao, buscaGlobal }: { sessao: SessaoRito; buscaGlobal: string
 
   return (
     <div className="pub-grafite">
-      <div className={naLista ? 'pub-fundo px-6 pt-6 pb-16 max-[1100px]:px-2' : 'pub-fundo px-6 pt-6 pb-1 max-[1100px]:px-2'}>
+      <div className={aba === 'consultar' || aba === 'conferencia' ? 'pub-fundo px-6 pt-6 pb-1 max-[1100px]:px-2' : 'pub-fundo px-6 pt-6 pb-16 max-[1100px]:px-2'}>
         <Tabs value={aba} onValueChange={(v) => { setAba(v as typeof aba); setMaisUm(null); setErro(null); if (aberto) trocarNoEndereco('publicacao', null); }} className="gap-0">
           <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 max-[1100px]:px-2">
             <div>
@@ -324,10 +326,10 @@ function Tela({ sessao, buscaGlobal }: { sessao: SessaoRito; buscaGlobal: string
               </div>
             </div>
             <div className="flex gap-2 max-[1100px]:w-full max-[1100px]:justify-end">
-              {naLista && (
+              {(naLista || aba === 'clientes') && (
                 <InputGroup className="w-[300px] max-[1100px]:w-auto max-[1100px]:flex-1">
                   <InputGroupAddon><Search /></InputGroupAddon>
-                  <InputGroupInput ref={campo} value={busca} onChange={(e) => setBusca(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setBusca('')} placeholder="Cliente, processo ou texto" aria-label="Buscar publicação" />
+                  <InputGroupInput ref={campo} value={busca} onChange={(e) => setBusca(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setBusca('')} placeholder={naLista ? 'Cliente, processo ou texto' : 'Cliente ou processo'} aria-label={naLista ? 'Buscar publicação' : 'Buscar cliente monitorado'} />
                   <InputGroupAddon align="inline-end">
                     {busca ? <InputGroupButton size="icon-sm" aria-label="Limpar busca" onClick={() => { setBusca(''); campo.current?.focus(); }}><X /></InputGroupButton> : <Kbd className="max-[1100px]:hidden">/</Kbd>}
                   </InputGroupAddon>
@@ -363,6 +365,9 @@ function Tela({ sessao, buscaGlobal }: { sessao: SessaoRito; buscaGlobal: string
             {pode && <TabsTrigger value="relatorio" className="flex-none px-0">Relatório das consultas</TabsTrigger>}
             <span ref={traco} className="pub-indicador" aria-hidden="true" />
           </TabsList>
+
+          {aba === 'clientes' && <TabsContent value="clientes" tabIndex={-1}><Clientes busca={busca || buscaGlobal} dono={dono} pode={pode} clientes={clientes} /></TabsContent>}
+          {aba === 'relatorio' && pode && <TabsContent value="relatorio" tabIndex={-1}><Relatorio vigia={vigia} consultar={() => void consultar()} consultando={consultando} verConferencia={() => setAba('conferencia')} /></TabsContent>}
 
           {naLista && (
             <TabsContent value={aba} tabIndex={-1}>
@@ -410,13 +415,11 @@ function Tela({ sessao, buscaGlobal }: { sessao: SessaoRito; buscaGlobal: string
         </Tabs>
       </div>
 
-      {/* o que ainda é da tela antiga (a etapa 3 redesenha): mesmo visual do resto do Rito */}
-      {!naLista && (
+      {/* consulta avulsa e conferência completa continuam com o visual do resto do Rito */}
+      {(aba === 'consultar' || aba === 'conferencia') && (
         <div className="space-y-5 pt-5" style={{ fontFamily: 'var(--rito-letra)', color: 'var(--rito-tinta)' }}>
           {aviso && <div className="k-aviso" data-tom="ok">{aviso}</div>}
           {erroAba && <div className="k-aviso" data-tom="urgente">{erroAba}</div>}
-          {aba === 'clientes' && <AbaTermos gestao={false} podeAdvogar={pode} buscaGlobal={buscaGlobal} setAviso={setAviso} setErro={setErroAba} />}
-          {aba === 'relatorio' && pode && <RelatorioDasConsultas setErro={setErroAba} />}
           {aba === 'consultar' && pode && <><ConsultarAgora setAviso={setAviso} setErro={setErroAba} /><AbaConsulta buscaGlobal={buscaGlobal} setErro={setErroAba} /></>}
           {aba === 'conferencia' && pode && <PainelConferencia setAviso={setAviso} setErro={setErroAba} />}
         </div>
