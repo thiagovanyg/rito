@@ -716,7 +716,7 @@ test('a migração 843 volta atrás e sobe de novo; os cartões e os documentos 
   const conta = async () => (await pglite.query('SELECT (SELECT count(*) FROM cards) AS c, (SELECT count(*) FROM wa_conversas) AS w, (SELECT count(*) FROM documentos_arquivos) AS d')).rows[0];
   const tabelas = async () => (await pglite.query("SELECT table_name AS t FROM information_schema.tables WHERE table_name IN ('relatos', 'relatos_privado', 'relato_analises', 'ia_gastos', 'ia_limites')")).rows.length;
   const antes = await conta();
-  await pglite.exec(fs.readFileSync(path.join(AQUI, '..', 'scripts', 'voltar-844.sql'), 'utf8')); // a mais nova primeiro
+  for (const n of [845, 844]) await pglite.exec(fs.readFileSync(path.join(AQUI, '..', 'scripts', `voltar-${n}.sql`), 'utf8')); // a mais nova primeiro
   const voltar = fs.readFileSync(path.join(AQUI, '..', 'scripts', 'voltar-843.sql'), 'utf8');
   await pglite.exec(voltar);
   assert.deepEqual([await tabelas(), await conta()], [0, antes]);

@@ -62,7 +62,7 @@ before(async () => {
   for (const p of ['sessoes', 'midia', 'migracoes']) fs.mkdirSync(path.join(raiz, p));
   Object.assign(process.env, {
     CADASTRO_ABERTO: '1', DATABASE_URL: `postgres://postgres@127.0.0.1:${porta}/postgres?sslmode=disable`,
-    DB_PAPEL: 'rito_app', PG_MAX_CONEXOES: '1', MONITOR: '0', WHATSAPP_PROVEDOR: 'qr', IA_PROVEDOR: 'nenhum',
+    DB_PAPEL: 'rito_app', PG_MAX_CONEXOES: '1', MONITOR: '0', WHATSAPP_PROVEDOR: 'qr', WA_RITMO: '0', IA_PROVEDOR: 'nenhum',
     WA_PASTA: path.join(raiz, 'sessoes'), WA_MIDIA_PASTA: path.join(raiz, 'midia'), LIMITE_ESCRITA_MIN: '0', AUTOMACAO_WA_INTERVALO_S: '0',
     RITO_CHAVE_SEGREDOS: crypto.randomBytes(32).toString('base64'),
   });

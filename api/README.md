@@ -465,6 +465,18 @@ linha do tempo, prazos, o que pede atenção) com o que cada ato significa e a l
   - Continuam de fora: grupos, status, canais, listas de transmissão e a conversa do número consigo mesmo. Reação e mensagem
     apagada não são registradas.
   - Vale para o QR Code (Baileys). Nos provedores por webhook, o que é enviado pelo próprio número continua ignorado.
+- **Ritmo das respostas automáticas** (migração 845, `src/wa-ritmo.js`), **só na Organização** ligada por QR Code ou gateway:
+  - O Rito espera um tempo sorteado (padrão 20 a 60 s), mostra "digitando…" (só no QR Code) e dá **uma resposta só** para as mensagens
+    seguidas do contato. Mensagem nova recomeça a espera, até 3 minutos da primeira. Padrão e limites: `ritmo` em
+    `PATCH /api/whatsapp/config` (só o dono; `null` volta ao padrão).
+  - Não espera: o que uma pessoa escreve, os lembretes, o pedido de SAIR e o 1 ou 2 do lembrete (o pedido é feito na hora; só a
+    resposta espera). Pessoal, extras por QR Code, Instagram, API da Meta e integração por painel ficam fora. O simulador responde na hora.
+  - A resposta é decidida na hora de sair. Não sai se a equipe respondeu ou assumiu, se a conversa foi encerrada ou excluída, se o
+    cadastro do contato mudou, se a função foi desligada ou se alguém clicou em Cancelar (`POST /api/whatsapp/inbox/:id/cancelar-resposta`).
+  - Nunca sai duas vezes: a vez é reservada antes do envio. O Rito caiu no meio? Fica "não confirmada" e vai para a fila da equipe.
+    Atrasou mais de 10 minutos (Rito ou número fora do ar)? Não sai, e a conversa vai para a fila.
+  - `wa_esperas` guarda só identificadores e horas, nunca texto. Um agente novo entra no ritmo com uma linha em `ATENDENTES`
+    (explicado no começo do arquivo). Freio de emergência: `WA_RITMO=0`.
 - **Equipe no mesmo número** (como na GPI; migração 036):
   - Um número do escritório para todos. A mensagem da equipe sai assinada com o primeiro nome de quem respondeu
     (`*Ana:* ...`, sem "Dr./Dra."); o responsável pode desligar (`PATCH /api/whatsapp/equipe { assinar_equipe }`).
@@ -1125,6 +1137,13 @@ estão no ar.
   e documentos, gera o `.ritobkp`, **apaga o banco e a pasta de documentos**, restaura tudo do zero e verifica RLS,
   triggers de imutabilidade (`auditoria` e `documentos_arquivos`), sequências e SHA-256 — o ciclo completo leva cerca de
   **2 segundos** em base pequena (em produção escala com o tamanho do banco e dos documentos).
+
+## Voltar atrás do ritmo das respostas (migração 845)
+
+Só para voltar a responder na hora, sem trocar a versão: `WA_RITMO=0` no `.env` e reiniciar. Para desfazer, volte o código para a versão
+anterior (`001faea`); ela funciona sem mexer no banco. Para tirar também a tabela, **com o Rito parado e o backup feito**, rode
+`scripts/voltar-845.sql`. Conversas e mensagens não mudam; quem esperava uma resposta automática naquela hora vai para a fila da equipe.
+Antes de voltar as etapas anteriores, rode este roteiro primeiro.
 
 ## Voltar atrás da petição a partir do relato (migração 844)
 

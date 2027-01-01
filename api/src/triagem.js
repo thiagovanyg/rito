@@ -296,6 +296,8 @@ const HUMANO = /^(atendente|humano|uma pessoa|advogad[oa])[\s!.?]*$|\b(quero|pre
 // quem já é cliente e quer notícia do processo (o número ainda não está no cadastro): vai para a equipe, sem triagem
 const JA_CLIENTE = /(saber (do|sobre o|como (esta|anda) o) meu processo|andamento do meu processo|como (esta|anda|ta) (o )?meu processo|meu processo (ai|com voces|no escritorio)|novidade(s)? do meu processo|ja sou cliente|sou cliente (de|do|da|dos|das) (voces|escritorio|dra|dr)|minha (advogada|audiencia) (ai|com voces))/;
 const PARAR = /^(sair|parar|pare|cancelar|n[aã]o quero mais|desisto|para de me mandar mensagem)[\s!.]*$/i;
+/** A pessoa pediu para parar de receber mensagens (a mensagem inteira é o pedido). */
+export const pediuParar = (t) => PARAR.test(String(t || '').trim());
 const SAUDACAO_SO = /^(oi+|ol[aá]+|opa|e a[ií]|eai|bom dia|boa tarde|boa noite|tudo bem\??|oi,? tudo bem\??|ol[aá],? tudo bem\??|al[oô]|hello|hi)(,? (dra|dr|doutora|doutor|pessoal|gente|tudo bem))?[\s!.,?]*$/i;
 const GENERICO = /(problema|ajuda|d[uú]vida|informa[cç]|an[uú]ncio|propaganda|vi voc[eê]s|vi vcs|indica[cç]|advogad|gostaria de (falar|saber)|quero saber|orienta[cç]|consulta|atendimento|preciso de voc)/i;
 const TRISTE = /(desesper|preocupad|ansios|chorand|n[aã]o sei o que fazer|perdid[oa]|triste|sofrend|dif[ií]cil)/i;

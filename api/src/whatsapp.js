@@ -642,6 +642,24 @@ async function conexaoDaConversa(contaId, numeroId) {
   return n ? { c: estado(contaId, numeroId), modo: 'qr' } : null;
 }
 
+/** A Organização pode enviar agora? No QR Code só olha: não tenta reconectar (numa queda, quem cuida disso é a espera crescente). */
+export async function organizacaoConectada(contaId) {
+  return (await provedorDaConta(contaId)).modo === 'qr' ? estado(contaId).situacao === 'conectado' : !!(await status(contaId)).conectado;
+}
+
+/**
+ * "digitando…" na Organização (src/wa-ritmo.js). Só no QR Code, e só nela. Falhar aqui nunca impede o envio.
+ * Não manda 'available': a conexão fica fora do ar para os outros de propósito (markOnlineOnConnect), senão o celular pode parar de avisar.
+ */
+export async function digitando(contaId, jid, ligado) {
+  try {
+    const c = estado(contaId);
+    if ((await provedorDaConta(contaId)).modo !== 'qr' || c.situacao !== 'conectado' || !c.sock) return false;
+    await comPrazo(Promise.resolve(c.sock.sendPresenceUpdate(ligado ? 'composing' : 'paused', jid)), 3000);
+    return true;
+  } catch { return false; }
+}
+
 /** Dá para editar mensagem por esta conexão? Só no QR Code (Baileys); o simulador do número principal imita. */
 export const editaMensagens = async (contaId, numeroId = null) => ['qr', 'simulador'].includes((await conexaoDaConversa(contaId, numeroId))?.modo);
 

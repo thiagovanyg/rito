@@ -61,7 +61,7 @@ before(async () => {
   pastaSessoes = fs.mkdtempSync(path.join(os.tmpdir(), 'rito-perder-sessao-'));
   Object.assign(process.env, {
     CADASTRO_ABERTO: '1', DATABASE_URL: `postgres://postgres@127.0.0.1:${porta}/postgres?sslmode=disable`,
-    DB_PAPEL: 'rito_app', PG_MAX_CONEXOES: '1', MONITOR: '0', WHATSAPP_PROVEDOR: 'qr', IA_PROVEDOR: 'nenhum',
+    DB_PAPEL: 'rito_app', PG_MAX_CONEXOES: '1', MONITOR: '0', WHATSAPP_PROVEDOR: 'qr', WA_RITMO: '0', IA_PROVEDOR: 'nenhum',
     WA_PASTA: pastaSessoes, WA_MIDIA_PASTA: pastaMidia, LIMITE_ESCRITA_MIN: '0', AUTOMACAO_WA_INTERVALO_S: '0',
     RITO_CHAVE_SEGREDOS: crypto.randomBytes(32).toString('base64'),
   });
