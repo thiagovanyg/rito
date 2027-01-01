@@ -76,13 +76,14 @@ export async function gravarRascunho({ analise: a, conv, u, fatos, faltas, custo
 
 // ---------- o que a tela recebe ----------
 const NOMES = (ids) => (ids.length ? linhas('SELECT id, nome FROM usuarios WHERE id = ANY($1::int[])', [ids]).then((l) => new Map(l.map((x) => [x.id, x.nome]))) : Promise.resolve(new Map()));
+const rotuloSemNome = (o) => `PDF${o.pagina ? `, página ${o.pagina}` : ''}`;
 /** `aberta`: quem pede pode abrir a conversa de onde o relato veio. Sem isso, a origem vai sem link e nada do que é privado aparece. */
 async function apresentar(r, aberta) {
   const p = aberta ? await linha('SELECT original, apagados, nao_lidos, documentos FROM relatos_privado WHERE relato_id = $1', [r.id]) : null;
   const c = r.conteudo;
   const pessoas = await NOMES([...new Set([r.criado_por, r.aprovado_por, r.apontamentos_por, c.faltas_por, ...[...c.fatos, ...(p?.apagados || [])].flatMap((f) => [f.corrigido_por, f.acrescentado_por, f.apagado_por])].filter(Boolean))]);
   const originais = new Map((p?.original?.fatos || []).map((f) => [f.id, f]));
-  const fato = (f) => ({ id: f.id, data: f.data, texto: f.texto, origem: f.origem ? (p ? f.origem : { tipo: f.origem.tipo, rotulo: f.origem.rotulo }) : null,
+  const fato = (f) => ({ id: f.id, data: f.data, texto: f.texto, origem: f.origem ? (p ? { ...f.origem, rotulo: originais.get(f.id)?.origem?.rotulo || f.origem.rotulo } : { tipo: f.origem.tipo, rotulo: f.origem.rotulo }) : null,
     corrigido_por: f.corrigido_por ? pessoas.get(f.corrigido_por) || 'pessoa removida' : null, acrescentado_por: f.acrescentado_por ? pessoas.get(f.acrescentado_por) || 'pessoa removida' : null,
     texto_ia: f.corrigido_por && originais.has(f.id) ? { data: originais.get(f.id).data, texto: originais.get(f.id).texto } : null });
   return { id: r.id, versao: r.versao, situacao: r.situacao, revisao: r.revisao, fatos: c.fatos.map(fato), faltas: c.faltas, faltas_por: c.faltas_por ? pessoas.get(c.faltas_por) || null : null,
@@ -222,7 +223,11 @@ export async function aprovar(card, u, corpo, req) {
         const docs = await gravarArquivosDoHistorico(u.conta_id, { cartoes: [card.id], midias }, [], escritos);
         sobraram = await anexarAosCartoes(docs.map((d) => ({ ...d, titulo: titulos.get(d.sha256).slice(0, 200) })), u.id);
       }
-      await query('UPDATE relatos SET conteudo = $2 WHERE id = $1', [r.id, JSON.stringify({ ...r.conteudo, documentos: marcados.map((d) => ({ nome: d.nome, tipo: d.tipo })) })]);
+      // daqui em diante quem vê o cartão lê: o nome do PDF que não foi marcado fica só na parte protegida (relatos_privado.original)
+      const vao = new Set(marcados.map((d) => d.midia_id));
+      const originais = new Map((p.original.fatos || []).map((f) => [f.id, f]));
+      const fatos = r.conteudo.fatos.map((f) => (f.origem?.tipo === 'pdf' ? { ...f, origem: { ...f.origem, rotulo: vao.has(f.origem.midia_id) ? originais.get(f.id)?.origem?.rotulo || f.origem.rotulo : rotuloSemNome(f.origem) } } : f));
+      await query('UPDATE relatos SET conteudo = $2 WHERE id = $1', [r.id, JSON.stringify({ ...r.conteudo, fatos, documentos: marcados.map((d) => ({ nome: d.nome, tipo: d.tipo })) })]);
       await query(`UPDATE relatos SET situacao = 'aprovado', rascunho_de = NULL, aprovado_por = $2, aprovado_em = now(), revisao = revisao + 1 WHERE id = $1`, [r.id, u.id]);
       // aprovado = visível no cartão: a trilha aponta para ele, sem dizer de que conversa veio
       await registrarAuditoria({ usuario: u, acao: 'relato.aprovar', entidade: 'card', entidadeId: card.id, depois: { relato_id: r.id, versao: r.versao, documentos: marcados.length }, req, obrigatoria: true });

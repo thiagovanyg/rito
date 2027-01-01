@@ -585,6 +585,33 @@ test('corrigir, apagar, desfazer e acrescentar; só o que ficou segue no aprovad
   ctx.aprovado = c;
 });
 
+test('nome de PDF não marcado: quem não abre a conversa vê só "PDF, página N", também nas versões antigas', async () => {
+  const doc = (nome) => ({ buf: pdf(3, { marca: nome }), nome, tipo: 'documento' });
+  const c = await caso({ numero: ids.pessoal, quem: RUI, mensagens: ['Seguem os papéis', doc('exame reservado.pdf'), doc('termo comum.pdf')] });
+  const t = await comResposta(() => ({ ...RELATO, fatos: ['D1', 'D2'].map((id) => ({ data: null, texto: `Fato do ${id}`, origem: { id, pagina: 1 } })) }), () => analisar(RUI, c));
+  const [reservado, comum] = t.rascunho.privado.documentos;
+  assert.deepEqual([reservado.nome, comum.nome], ['exame reservado.pdf', 'termo comum.pdf']);
+  const marcar = (r, l) => ok(RUI, 'PATCH', rota(c), { relato_id: r.id, revisao: r.revisao, documentos: l.map(([d, marcado]) => ({ midia_id: d.midia_id, marcado })) });
+  const m = (await marcar(t.rascunho, [[comum, true]])).rascunho;
+  const v1 = (await ok(RUI, 'POST', rota(c, '/aprovar'), { relato_id: m.id, revisao: m.revisao })).aprovado;
+  const rotulos = (r) => r.fatos.map((f) => f.origem.rotulo);
+  const nomes = ['exame reservado.pdf, página 1', 'termo comum.pdf, página 1'];
+  assert.deepEqual(rotulos(v1), nomes, 'quem abre a conversa vê os nomes'); assert.ok(v1.fatos[0].origem.midia_id);
+  const daDona = await ver(ANA, c);
+  assert.deepEqual(rotulos(daDona.aprovado), ['PDF, página 1', 'termo comum.pdf, página 1']);
+  assert.doesNotMatch(JSON.stringify(daDona), /reservado/);
+  // nem direto na tabela que se abre com a aprovação
+  assert.doesNotMatch(JSON.stringify(await um('SELECT conteudo FROM relatos WHERE id = $1', [v1.id])), /reservado/);
+  // versão 2 com ele marcado: o nome aparece nela; a versão 1 segue sem o nome
+  const e = (await ok(RUI, 'POST', rota(c, '/editar'), {})).rascunho;
+  assert.deepEqual(rotulos(e), nomes);
+  const m2 = (await marcar(e, [[reservado, true]])).rascunho;
+  await ok(RUI, 'POST', rota(c, '/aprovar'), { relato_id: m2.id, revisao: m2.revisao });
+  assert.deepEqual(rotulos((await ver(ANA, c)).aprovado), nomes);
+  assert.deepEqual(rotulos((await ok(ANA, 'GET', rota(c, `/versoes/${v1.id}`))).relato), ['PDF, página 1', 'termo comum.pdf, página 1']);
+  assert.deepEqual(rotulos((await ok(RUI, 'GET', rota(c, `/versoes/${v1.id}`))).relato), nomes);
+});
+
 test('analisar de novo: as correções ficam na versão anterior, os apontamentos seguem e NENHUM trecho deles vai para a IA', async () => {
   const c = await caso();
   const t = await analisar(LIA, c);
