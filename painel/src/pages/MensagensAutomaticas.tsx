@@ -6,7 +6,7 @@ import { Check, Loader2, Trash2 } from 'lucide-react';
 import { ErroApi, type SessaoRito } from '../lib/api';
 import { cerebroApi, type AvisoCliente } from '../lib/api-cerebro';
 import { triagemApi, type ConfigTriagem } from '../lib/api-triagem';
-import { whatsappApi, type ChaveModelo, type ConfigSecretaria, type ModoAviso, type MudancaSecretaria } from '../lib/api-whatsapp';
+import { whatsappApi, type ChaveModelo, type ConfigSecretaria, type LimitesRitmo, type ModoAviso, type MudancaSecretaria, type RitmoRespostas } from '../lib/api-whatsapp';
 import { Blocos, Campo, Chave, FalhaAoCarregar, Pagina, Salvo, Topo, useSalvo } from '../ui/kit';
 import { abrirConfigWhatsApp } from './WhatsApp';
 
@@ -149,6 +149,77 @@ function Lembrete({ nome, rotuloHoras, valor, podeMudar, ocupado, estado, onSalv
   );
 }
 
+/** quanto o Rito espera antes de responder sozinho (api/src/wa-ritmo.js) */
+function Ritmo({ valor, padrao, limites, podeMudar, onSalvar }: {
+  valor: RitmoRespostas; padrao: RitmoRespostas; limites: LimitesRitmo; podeMudar: boolean; onSalvar: (v: Partial<RitmoRespostas> | null) => Promise<void>;
+}) {
+  const campos = (v: RitmoRespostas) => ({ espera_min_s: String(v.espera_min_s), espera_max_s: String(v.espera_max_s), intervalo_s: String(v.intervalo_s), digitando: v.digitando });
+  const [form, setForm] = useState(campos(valor));
+  const [ocupado, setOcupado] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const [ok, setOk] = useState(false);
+  useEffect(() => setForm(campos(valor)), [valor]);
+  const igual = (v: RitmoRespostas) => JSON.stringify(campos(v)) === JSON.stringify(form);
+
+  async function gravar(v: Partial<RitmoRespostas> | null) {
+    setOcupado(true);
+    setErro(null);
+    setOk(false);
+    try {
+      await onSalvar(v);
+      setOk(true);
+    } catch (e) {
+      setErro(motivo(e, 'Não foi possível salvar.'));
+    } finally {
+      setOcupado(false);
+    }
+  }
+  const numero = (chave: keyof LimitesRitmo, rotulo: string) => (
+    <input type="number" inputMode="numeric" min={limites[chave][0]} max={limites[chave][1]} required aria-label={rotulo} className="k-input w-20!" value={form[chave]}
+      disabled={!podeMudar || ocupado} onChange={(e) => { setForm((f) => ({ ...f, [chave]: e.target.value })); setOk(false); }} />
+  );
+  return (
+    <form onSubmit={(e) => {
+      e.preventDefault();
+      void gravar({ espera_min_s: Number(form.espera_min_s), espera_max_s: Number(form.espera_max_s), intervalo_s: Number(form.intervalo_s), digitando: form.digitando });
+    }}>
+      <div className={linhaDe}>
+        <div className="flex flex-wrap items-center gap-2 text-[14px] text-tinta">
+          <b>Esperar antes de responder</b>
+          <span className="flex items-center gap-2 text-[13px] text-apoio">
+            de {numero('espera_min_s', 'Espera mínima, em segundos')} a {numero('espera_max_s', 'Espera máxima, em segundos')} s
+          </span>
+        </div>
+        <p className="mt-1 text-[13px] text-apoio">O tempo é sorteado a cada resposta. Mensagem nova do contato recomeça a espera, até 3 minutos no total.</p>
+      </div>
+      <div className={linhaDe}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <b className="text-[14px] text-tinta">Mostrar “digitando…”</b>
+          <Chave rotulo="Mostrar digitando" ligada={form.digitando} disabled={!podeMudar || ocupado} onMudar={(v) => { setForm((f) => ({ ...f, digitando: v })); setOk(false); }} />
+        </div>
+        <p className="text-[13px] text-apoio">Aparece para o contato um pouco antes de a resposta sair.</p>
+      </div>
+      <div className={linhaDe}>
+        <div className="flex flex-wrap items-center gap-2 text-[14px] text-tinta">
+          <b>Intervalo mínimo entre respostas</b>
+          <span className="flex items-center gap-2 text-[13px] text-apoio">{numero('intervalo_s', 'Intervalo mínimo entre respostas, em segundos')} s</span>
+        </div>
+        <p className="mt-1 text-[13px] text-apoio">Na mesma conversa.</p>
+      </div>
+      {erro && <p role="alert" className="mt-2 text-[13px] text-vermelho">{erro}</p>}
+      {podeMudar && (
+        <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+          {ok && <span role="status" className="text-[13px] text-verde">Salvo.</span>}
+          <button type="button" className="k-botao k-botao-mini" disabled={ocupado || (igual(valor) && igual(padrao))} onClick={() => void gravar(null)}>Voltar ao padrão</button>
+          <button type="submit" className="k-botao k-botao-escuro k-botao-mini" disabled={ocupado || igual(valor)}>
+            {ocupado ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />} Salvar
+          </button>
+        </div>
+      )}
+    </form>
+  );
+}
+
 const SITUACAO: Record<AvisoCliente['situacao'], { rotulo: string; tom: string }> = {
   revisao: { rotulo: 'Esperando revisão', tom: 'bg-amarelo/10 text-amarelo' },
   pendente: { rotulo: 'Na fila', tom: 'bg-azul/10 text-azul' },
@@ -243,7 +314,7 @@ function HistoricoAvisos({ versao, desligados }: { versao: number; desligados: b
   );
 }
 
-interface Dados { config: ConfigSecretaria; padrao: ConfigSecretaria; respostas: boolean; assistente: ConfigTriagem }
+interface Dados { config: ConfigSecretaria; padrao: ConfigSecretaria; limites: LimitesRitmo; respostas: boolean; assistente: ConfigTriagem }
 
 export function PaginaMensagensAutomaticas({ sessao }: { sessao: SessaoRito }) {
   const dono = sessao.usuario.papel === 'dono';
@@ -259,7 +330,7 @@ export function PaginaMensagensAutomaticas({ sessao }: { sessao: SessaoRito }) {
     setFalha(null);
     try {
       const [c, s, t] = await Promise.all([whatsappApi.config(), whatsappApi.status(), triagemApi.painel()]);
-      setDados({ config: c.config, padrao: c.padrao, respostas: s.assistente.ligado, assistente: t.config });
+      setDados({ config: c.config, padrao: c.padrao, limites: c.limites_ritmo, respostas: s.assistente.ligado, assistente: t.config });
     } catch (e) {
       setFalha(motivo(e, 'Não foi possível carregar.'));
     }
@@ -287,6 +358,11 @@ export function PaginaMensagensAutomaticas({ sessao }: { sessao: SessaoRito }) {
     const { config } = await whatsappApi.salvarConfig({ modelos: { [chave]: texto } });
     setDados((d) => d && { ...d, config });
     return config.modelos[chave];
+  }
+
+  async function salvarRitmo(ritmo: Partial<RitmoRespostas> | null) {
+    const { config } = await whatsappApi.salvarConfig({ ritmo });
+    setDados((d) => d && { ...d, config });
   }
 
   const textoDe = (t: Texto) => ({ t, salvo: dados!.config.modelos[t.chave], padrao: dados!.padrao.modelos[t.chave], escritorio, podeMudar: dono, onSalvar: salvarTexto });
@@ -359,6 +435,14 @@ export function PaginaMensagensAutomaticas({ sessao }: { sessao: SessaoRito }) {
                 <p className="text-[13px] text-apoio">Ligado, conversa com a pessoa e faz a triagem no lugar da saudação.</p>
                 <button type="button" className="k-botao k-botao-mini mt-2" onClick={() => irPara('ia-assistente')}>Configurar e testar o assistente</button>
               </div>
+            </section>
+
+            <section className={cartao} aria-labelledby="ma-ritmo">
+              <h2 id="ma-ritmo" className="text-base font-semibold text-tinta">Ritmo das respostas</h2>
+              <p className="text-[13px] text-apoio">
+                Vale para o que o Rito responde sozinho pelo número da Organização. O que uma pessoa da equipe escreve sai sempre na hora.
+              </p>
+              <Ritmo valor={dados.config.ritmo} padrao={dados.padrao.ritmo} limites={dados.limites} podeMudar={dono} onSalvar={salvarRitmo} />
             </section>
 
             <section className={cartao} aria-labelledby="ma-lembretes">

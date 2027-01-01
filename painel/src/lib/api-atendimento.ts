@@ -147,6 +147,8 @@ export interface ProcessoDoContato {
   proximo_prazo: string | null;
   intimacoes_novas: number;
 }
+export interface EsperaResposta { mensagens: number; sair_em: string }
+
 export interface DetalheContato {
   contato: { nome: string | null; numero: string | null; desde: string; mensagens: number };
   cliente: {
@@ -222,7 +224,10 @@ export const atendimentoWhatsappApi = {
       mensagens: WaMensagem[];
       notas: WaNotaInterna[];
       processos: Array<{ id: number; numero_cnj: string; classe: string | null; tribunal: string | null }>;
+      /** resposta automática que ainda vai sair: quantas mensagens do contato ela considera */
+      espera: EsperaResposta | null;
     }>(`/api/whatsapp/inbox/${id}`),
+  cancelarResposta: (id: number) => api<{ ok: boolean }>(`/api/whatsapp/inbox/${id}/cancelar-resposta`, { method: 'POST', body: {} }),
   atualizarConversa: (
     id: number,
     dados: {
