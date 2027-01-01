@@ -50,7 +50,7 @@ export function Relatorio({ vigia, consultar, consultando, verConferencia }: { v
   const alvos = [
     ...r.oabs.map((o) => [`OAB ${o.numero}/${o.uf}`, quando(o.consultado_em), periodo(o.id), proxima(o.proxima_consulta), situacao(o)] as ReactNode[]),
     ...r.termos.map((t) => [`Nome: ${t.termo}`, quando(t.consultado_em), '—', proxima(t.proxima_consulta), situacao(t)] as ReactNode[]),
-    ...(r.processos.monitorados ? [[`${r.processos.monitorados} processos, um a um`, quando(r.processos.ultima_consulta), '—', '—', r.processos.com_erro ? <Erro>{r.processos.com_erro} com erro (abra o processo para ver)</Erro> : <Bem />] as ReactNode[]] : []),
+    ...(r.processos.monitorados ? [[`${r.processos.monitorados === 1 ? '1 processo' : `${r.processos.monitorados} processos, um a um`}`, quando(r.processos.ultima_consulta), '—', '—', r.processos.com_erro ? <Erro>{r.processos.com_erro} com erro (abra o processo para ver)</Erro> : <Bem />] as ReactNode[]] : []),
   ];
   const historico = todos ? r.historico : r.historico.slice(0, 20);
 
