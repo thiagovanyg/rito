@@ -10,6 +10,8 @@ import { calcularVencimento, motivoNaoUtil, somarDias, hoje } from './datas.js';
 import { calendarioDoTribunal, anosDoPrazo, avisosDoCalendario } from './calendarios.js';
 import { lerAjustes } from './ajustes.js';
 import { equipeDoPedido } from './rotas-equipes.js';
+import { calcularPrazo } from './prazo-calculo.js';
+import { registrarAuditoria } from './auditoria.js';
 import { levarDataAoCartao } from './prazo-ligado.js';
 import { exigirFaturar } from './rotas-cobranca.js';
 import { valoresVisiveis } from './rotas-bases.js';
@@ -188,8 +190,7 @@ export async function rotasEscritorio(req, caminho, corpo, u, params) {
     let tribunal = texto(corpo.tribunal, { campo: 'tribunal', max: 12 })?.toLowerCase() || null;
     const processoId = inteiro(corpo.processo_id, { campo: 'processo' });
     if (!tribunal && processoId) tribunal = (await linha('SELECT tribunal FROM processos WHERE id = $1', [processoId]))?.tribunal || null;
-    const calendario = tribunal ? await calendarioDoTribunal(tribunal, anosDoPrazo(inicio, dias)) : null;
-    const vencimento = calcularVencimento(inicio, dias, { diasUteis: uteis, feriados, calendario });
+    const { vencimento, calendario } = await calcularPrazo({ inicio, dias, diasUteis: uteis, tribunal, feriados });
     // dias que não contaram, com o motivo (para o advogado conferir)
     const extras = new Set(feriados);
     const pulados = [];
@@ -260,6 +261,38 @@ export async function rotasEscritorio(req, caminho, corpo, u, params) {
     const prazo = await linha(`INSERT INTO prazos (processo_id, cliente_id, descricao, inicio, dias, dias_uteis, vencimento, responsavel_id, criado_por)
       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`, [processoId, clienteId, descricao, inicio, dias, uteis, vencimento, responsavel, u.id]);
     return [201, { prazo }];
+  }
+
+  // "Desfazer" logo depois de criar o prazo de uma publicação: só quem criou, em até 10 minutos e sem nada ligado a ele
+  if ((r = caminho.match(/^\/api\/prazos\/(\d+)\/desfazer-criacao$/)) && m === 'POST') {
+    exigirAdvogado(u);
+    const id = Number(r[1]);
+    await transacao(async () => {
+      const z = await linha(`SELECT z.intimacao_id, z.situacao, z.criado_por, z.criado_em > now() - interval '10 minutes' AS recente,
+          EXISTS (SELECT 1 FROM prazos_historico h WHERE h.prazo_id = z.id) AS mexido,
+          EXISTS (SELECT 1 FROM peticoes p WHERE p.prazo_id = z.id) AS com_peticao,
+          EXISTS (SELECT 1 FROM documentos_pendentes d WHERE d.prazo_id = z.id) AS com_documento
+        FROM prazos z WHERE z.id = $1 FOR UPDATE OF z`, [id]);
+      if (!z) falha(404, 'Prazo não encontrado.');
+      const motivo = !z.intimacao_id ? 'este prazo não veio de uma publicação'
+        : z.criado_por !== u.id ? 'foi outra pessoa que criou'
+          : !z.recente ? 'passaram os 10 minutos'
+            : z.situacao !== 'aberto' ? 'o prazo já foi dado como cumprido ou perdido'
+              : z.mexido ? 'o prazo já foi adiado'
+                : z.com_peticao ? 'há uma petição ligada a ele'
+                  : z.com_documento ? 'há um documento pedido ligado a ele' : null;
+      if (motivo) falha(409, `Não dá mais para desfazer: ${motivo}.`);
+      // a publicação volta a como estava: só desfaz a leitura e a conferência feitas por esta criação (mesmo instante)
+      await query(`UPDATE intimacoes i SET
+          lida_em = CASE WHEN i.lida_em = z.criado_em THEN NULL ELSE i.lida_em END,
+          lida_por = CASE WHEN i.lida_em = z.criado_em THEN NULL ELSE i.lida_por END,
+          ia_conferida_em = CASE WHEN i.ia_conferida_em = z.criado_em THEN NULL ELSE i.ia_conferida_em END,
+          ia_conferida_por = CASE WHEN i.ia_conferida_em = z.criado_em THEN NULL ELSE i.ia_conferida_por END
+        FROM prazos z WHERE z.id = $1 AND i.id = z.intimacao_id`, [id]);
+      await query('DELETE FROM prazos WHERE id = $1', [id]);
+    });
+    await registrarAuditoria({ usuario: u, acao: 'prazo.desfazer_criacao', entidade: 'prazo', entidadeId: id, req });
+    return [200, { id, desfeito: true }];
   }
 
   if ((r = caminho.match(/^\/api\/prazos\/(\d+)\/(cumprir|perdido|reabrir|desfazer-reabertura|adiar|historico)$/))) {

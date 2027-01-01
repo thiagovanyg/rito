@@ -109,10 +109,14 @@ cliente, processo, responsavel, acoes }`. O front **não** reordena. A regra est
 | `GET /api/intimacoes?novas=1&processo=&oab=&sem_processo=1&desde=` | lista com resumo do texto |
 | `GET /api/intimacoes?tudo=1&desde=&ate=` | linha do tempo do Monitoramento: tudo do período (`desde` obrigatório, no máximo 1 ano) e o resumo do que ficou antes |
 | `GET /api/jurimetria/juridica?oab=` | advogado com Relatórios, Processos e Intimações: "atenção agora" e gráficos jurídicos (nomes nunca de processos em sigilo) |
-| `GET /api/intimacoes/:id` | texto completo, link oficial, `prazo_sugerido` (com `inicio` = data de publicação) e `tem_certidao` |
+| `GET /api/intimacoes/fila?situacao=pendentes\|resolvidas&desde=&ate=` | a tela Publicações: pendentes de qualquer data (ou resolvidas), com cliente, prazo sugerido (`certeza` `regra` ou `generica`) e vencimento; até 500, já ordenadas, com `total` |
+| `GET` · `POST /api/intimacoes/fila-antiga` `{ antes }` | só o dono: prévia e marcação como lidas das disponibilizadas antes da data (ficam as que pedem atenção) |
+| `GET /api/intimacoes/:id` | texto completo (sem código de página), link oficial, `prazo_sugerido` (com `inicio` = data de publicação e `vencimento`) e `tem_certidao` |
 | `GET /api/intimacoes/:id/certidao` | baixa a **certidão oficial em PDF** da comunicação (CNJ) e a arquiva; depois serve o arquivo |
 | `POST /api/intimacoes/:id/lida` · `POST /api/intimacoes/lidas` `{ ids? }` | marcar como lida |
-| `POST /api/intimacoes/:id/prazo` | cria o prazo contando da **publicação** (1º dia útil após a disponibilização) |
+| `POST /api/intimacoes/:id/nao-lida` | desfaz o "marcar como lida" (quem marcou ou advogado; recusa se já há prazo) |
+| `POST /api/intimacoes/:id/prazo` | cria o prazo contando da **publicação** (1º dia útil após a disponibilização); recusa (409) com data a conferir ou possível repetida |
+| `POST /api/prazos/:id/desfazer-criacao` | apaga o prazo de publicação recém-criado (quem criou, até 10 minutos, sem nada ligado) e devolve a publicação para as pendentes |
 | `POST /api/intimacoes/:id/cadastrar-processo` | intimação de processo que o escritório ainda não tinha: cadastra e passa a monitorar |
 
 ### WhatsApp

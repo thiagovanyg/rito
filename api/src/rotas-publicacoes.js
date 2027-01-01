@@ -53,7 +53,13 @@ export async function rotasPublicacoes(req, caminho, corpo, u, params) {
       resposta = await juntar(id, outra, u.id);
     } else if (decisao[2] === 'separar') resposta = await separar(id);
     else if (decisao[2] === 'data-conferida') resposta = await confirmarData(id, data(corpo.data, { campo: 'data' }), u.id);
-    else {
+    else if (booleano(corpo.desfazer, false)) { // "Desfazer" do "não é repetida": volta a marca, para a mesma publicação
+      const com = inteiro(corpo.com, { campo: 'com', obrigatorio: true });
+      if (com === id || !(await linha(`SELECT 1 FROM intimacoes a JOIN intimacoes b ON b.numero_limpo = a.numero_limpo
+          WHERE a.id = $1 AND b.id = $2 AND a.juntada_por IS NULL`, [id, com]))) falha(409, 'Não dá para marcar estas duas como possível repetida.');
+      await query('UPDATE intimacoes SET possivel_repetida_de = $2 WHERE id = $1', [id, com]);
+      resposta = { id, repetida: true };
+    } else {
       await query('UPDATE intimacoes SET possivel_repetida_de = NULL WHERE id = $1 AND juntada_por IS NULL', [id]);
       resposta = { id, repetida: false };
     }

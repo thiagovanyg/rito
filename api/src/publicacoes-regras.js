@@ -18,6 +18,25 @@ export function textoLimpo(t) {
     .replace(/[^\S\n]+/g, ' ').trim();
 }
 
+// letras acentuadas que chegam como código (&atilde;): só para ler na tela, nunca para comparar
+const ACENTOS = { agrave: 'à', aacute: 'á', acirc: 'â', atilde: 'ã', auml: 'ä', ccedil: 'ç', egrave: 'è', eacute: 'é', ecirc: 'ê',
+  iacute: 'í', icirc: 'î', oacute: 'ó', ocirc: 'ô', otilde: 'õ', ouml: 'ö', uacute: 'ú', ucirc: 'û', uuml: 'ü', deg: '°',
+  mdash: '—', ndash: '–', ldquo: '“', rdquo: '”', lsquo: '‘', rsquo: '’', hellip: '…' };
+
+/**
+ * O texto para uma pessoa ler: sem o código de página (<!DOCTYPE>, comentários, <head>, <style>, <script> com o
+ * conteúdo) e sem as marcações. Só para mostrar: textoLimpo e normalizar decidem o que é repetido e não mudam.
+ */
+export function textoParaLer(t) {
+  const s = String(t ?? '')
+    .replace(/<!--[\s\S]*?(?:-->|$)/g, ' ')
+    .replace(/<head\b[^>]*>[\s\S]*?<\/head\s*>/gi, ' ')
+    .replace(/<(style|script)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi, ' ')
+    .replace(/<![^>]*>/g, ' ')
+    .replace(/&([a-z]+);/gi, (tudo, e) => { const v = ACENTOS[e.toLowerCase()]; return v ? (e[0] === e[0].toUpperCase() ? v.toUpperCase() : v) : tudo; });
+  return textoLimpo(s).replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
 /** Para comparar: minúsculas, sem acento, sem espaços dobrados. A pontuação fica (valores e datas dependem dela). */
 export const normalizar = (t) => textoLimpo(t).normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
 

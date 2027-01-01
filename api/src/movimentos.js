@@ -40,30 +40,31 @@ export function classificar(m) {
 }
 
 // Prazo sugerido para a movimentação. segmento = J do número CNJ; grau = 'JE' nos juizados especiais.
+// certeza: 'regra' quando o tipo do ato aponta um prazo; 'generica' quando sobra só o prazo comum (um palpite).
 export function sugerirPrazo(m, { segmento, grau } = {}) {
   const { tipo } = classificar(m);
   if (!['intimacao', 'citacao', 'sentenca', 'acordao', 'decisao', 'despacho'].includes(tipo)) return null;
   const juizado = grau === 'JE'; // DataJud: JE = juizado especial (1º grau)
-  const cincoDias = (descricao, extra = '') => ({ dias: 5, dias_uteis: true, descricao,
+  const cincoDias = (descricao, extra = '') => ({ certeza: 'regra', dias: 5, dias_uteis: true, descricao,
     base: `CPC, art. 218, § 3º: 5 dias quando não há prazo fixado${extra}. Confira o ato: pode ser só aviso de audiência ou de data.` });
   if (segmento === 5) {
     // Justiça do Trabalho: 8 dias só para recorrer; notificação/intimação costuma ser aviso de audiência ou ato simples
     if (['sentenca', 'acordao', 'decisao'].includes(tipo)) {
-      return { dias: 8, dias_uteis: true, descricao: `Recurso (${m.nome})`, base: 'CLT, art. 775 e art. 895/897: 8 dias para recorrer' };
+      return { certeza: 'regra', dias: 8, dias_uteis: true, descricao: `Recurso (${m.nome})`, base: 'CLT, art. 775 e art. 895/897: 8 dias para recorrer' };
     }
     return cincoDias(`Manifestação (${m.nome})`, ' (CLT, art. 769: CPC aplicado de forma subsidiária)');
   }
   if (tipo === 'despacho') return cincoDias('Manifestação sobre o despacho');
   if (juizado && tipo === 'sentenca') {
-    return { dias: 10, dias_uteis: true, descricao: 'Recurso inominado', base: 'Lei 9.099/1995, art. 42: 10 dias' };
+    return { certeza: 'regra', dias: 10, dias_uteis: true, descricao: 'Recurso inominado', base: 'Lei 9.099/1995, art. 42: 10 dias' };
   }
   if (juizado && tipo === 'decisao') {
     return cincoDias('Manifestação sobre a decisão', ' (no juizado especial, decisão interlocutória em regra não tem agravo)');
   }
   if (tipo === 'citacao') {
-    return { dias: 15, dias_uteis: true, descricao: 'Contestação', base: 'CPC, art. 335: 15 dias (conferir se há audiência de conciliação)' };
+    return { certeza: 'regra', dias: 15, dias_uteis: true, descricao: 'Contestação', base: 'CPC, art. 335: 15 dias (conferir se há audiência de conciliação)' };
   }
-  if (tipo === 'sentenca') return { dias: 15, dias_uteis: true, descricao: 'Apelação', base: 'CPC, art. 1.003, § 5º: 15 dias' };
-  if (tipo === 'decisao') return { dias: 15, dias_uteis: true, descricao: 'Agravo de instrumento (se cabível)', base: 'CPC, art. 1.003, § 5º: 15 dias' };
-  return { dias: 15, dias_uteis: true, descricao: `Manifestação (${m.nome})`, base: 'CPC, art. 219: prazo comum de 15 dias; confira o ato' };
+  if (tipo === 'sentenca') return { certeza: 'regra', dias: 15, dias_uteis: true, descricao: 'Apelação', base: 'CPC, art. 1.003, § 5º: 15 dias' };
+  if (tipo === 'decisao') return { certeza: 'regra', dias: 15, dias_uteis: true, descricao: 'Agravo de instrumento (se cabível)', base: 'CPC, art. 1.003, § 5º: 15 dias' };
+  return { certeza: 'generica', dias: 15, dias_uteis: true, descricao: `Manifestação (${m.nome})`, base: 'CPC, art. 219: prazo comum de 15 dias; confira o ato' };
 }
