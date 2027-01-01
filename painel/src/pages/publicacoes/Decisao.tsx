@@ -112,7 +112,11 @@ function ConferirData({ p, ...c }: Props) {
   const { hoje, pode, erro, agir, salvando } = c;
   const [outra, setOutra] = useState('');
   const [calculo, setCalculo] = useState<string | null>(null);
-  const s = p.prazo_sugerido;
+  const novo = p.leituras?.corrigida;
+  // outra data: vale o que o Rito vai sugerir depois de corrigir (a análise da IA é refeita)
+  const mesma = outra === p.data_publicacao?.slice(0, 10);
+  const s = mesma || !novo ? p.prazo_sugerido : novo;
+  const semSugestao = mesma || !novo ? p.prazo_sugerido?.certeza === 'generica' : novo.generica;
   const limite = limiteDaData(hoje, p.data_publicacao);
   const ok = dataAceita(outra, limite);
   const recusada = !!outra && !ok;
@@ -120,7 +124,8 @@ function ConferirData({ p, ...c }: Props) {
     setCalculo(null);
     if (!ok || !s) return;
     let vivo = true;
-    filaApi.calcular({ inicio: outra, dias: s.dias, dias_uteis: s.dias_uteis, tribunal: p.tribunal ?? undefined })
+    const primeira = !mesma ? novo?.primeira_publicacao : null;
+    filaApi.calcular({ inicio: primeira && primeira < outra ? primeira : outra, dias: s.dias, dias_uteis: s.dias_uteis, tribunal: p.tribunal ?? undefined })
       .then((r) => { if (vivo) setCalculo(r.vencimento); }).catch(() => undefined);
     return () => { vivo = false; };
   }, [outra]);
@@ -135,15 +140,15 @@ function ConferirData({ p, ...c }: Props) {
         {leituras.map(({ nome, l, salvar }) => l && (
           <AlertDialog key={nome}>
             <AlertDialogTrigger asChild>
-              <Button variant="outline" disabled={!pode || salvando} className="h-auto! min-h-14 w-full justify-between py-2 text-start">
+              <Button variant="outline" disabled={!pode || salvando} className="h-auto! min-h-14 w-full flex-wrap justify-between py-2 text-start whitespace-normal">
                 <span>{br(p.data_disponibilizacao)} é a {nome.toLowerCase()}<span className="block text-xs font-normal text-muted-foreground">publicada em {br(l.publicacao)}</span></span>
-                <span className="tabular-nums">vence {br(l.vencimento)}</span>
+                <span className="tabular-nums">{l.vencimento ? `vence ${br(l.vencimento)}` : 'Sem sugestão, leia o texto'}</span>
               </Button>
             </AlertDialogTrigger>
             <AlertDialogContent>
               <AlertDialogHeader>
                 <AlertDialogTitle>Confirmar a data?</AlertDialogTitle>
-                <AlertDialogDescription>A publicação passa a valer como publicada em {brAno(l.publicacao, hoje)}, e o prazo sugerido vence em {brAno(l.vencimento, hoje)}. Não dá para desfazer.</AlertDialogDescription>
+                <AlertDialogDescription>A publicação passa a valer como publicada em {brAno(l.publicacao, hoje)}{l.vencimento ? `, e o prazo sugerido vence em ${brAno(l.vencimento, hoje)}` : '. O Rito não tem sugestão de prazo: leia o texto'}.{'refaz_ia' in l && l.refaz_ia ? ' A análise da IA contou da outra data: ela sai e será refeita.' : ''} Não dá para desfazer.</AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter><AlertDialogCancel>Voltar</AlertDialogCancel><AlertDialogAction onClick={() => void salvar()}>Confirmar</AlertDialogAction></AlertDialogFooter>
             </AlertDialogContent>
@@ -157,6 +162,7 @@ function ConferirData({ p, ...c }: Props) {
           <Field data-invalid={recusada}><FieldLabel htmlFor="pub-outra">Data da publicação</FieldLabel><Input id="pub-outra" type="date" value={outra} max={limite} onChange={(e) => setOutra(e.target.value)} /></Field>
           <div aria-live="polite">
             {recusada ? <p className="text-destructive">Essa data ainda não chegou. Confira o dia e o ano.</p>
+              : calculo && semSugestao ? <p className="text-muted-foreground">O Rito não tem sugestão de prazo para esta: leia o texto.</p>
               : calculo && s ? <p className="text-muted-foreground">Com isso, os {s.dias} dias {s.dias_uteis ? 'úteis' : 'corridos'} vencem em <b className="text-foreground tabular-nums">{brAno(calculo, hoje)}</b>.</p>
                 : <p className="text-muted-foreground">Informe a data para ver o vencimento.</p>}
             {ok && diasAte(outra, hoje) < -60 && <Nota>Essa data tem mais de 60 dias. Confira o ano.</Nota>}
@@ -366,7 +372,7 @@ function Resolvida({ p, abrirForm, ...c }: Props & { abrirForm?: boolean }) {
   if (novo) return <FormPrazo p={p} {...c} fechar={() => setNovo(false)} />;
   const voltar = p.juntada_por ? (
     <Button variant="outline" disabled={!pode || salvando} onClick={() => void agir(p, { aviso: 'Separada de novo.', fazer: async () => { await publicacoesApi.separar(p.id); } })}><Undo2 data-icon="inline-start" />Separar de novo</Button>
-  ) : !p.prazos.length && (
+  ) : !p.prazos.length && !p.cancelada && (
     <Button variant="outline" disabled={salvando} onClick={() => void agir(p, { aviso: 'Voltou para as pendentes.', fazer: async () => { await filaApi.naoLida(p.id); } })}><Undo2 data-icon="inline-start" />Voltar para pendentes</Button>
   );
   if (!p.prazos.length) {

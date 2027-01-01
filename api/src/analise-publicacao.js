@@ -22,7 +22,10 @@ const texto = (v, max, mapa) => {
   const t = v.trim();
   return (mapa ? revelar(t, mapa) : t).slice(0, max);
 };
-const diasDe = (v) => (Number.isInteger(v) && v > 0 && v <= 180 ? v : null);
+const diasDe = (v) => {
+  const n = typeof v === 'string' && /^\s*\d{1,3}\s*$/.test(v) ? Number(v) : v;
+  return Number.isInteger(n) && n > 0 && n <= 180 ? n : null;
+};
 
 /** Do texto (ou objeto) que a IA devolveu, só o que o Rito aceita. Sem resumo, não há análise: null. */
 export function lerResposta(gerado, mapa) {
@@ -85,8 +88,11 @@ export async function guardarAnalise(id, resposta, { mapa } = {}) {
   }
   // o prazo principal é o da ação que vence primeiro
   const primeira = (r.acoes || []).filter((a) => a.vencimento).sort((a, b) => a.vencimento.localeCompare(b.vencimento))[0];
-  if (primeira) Object.assign(r, { dias: primeira.dias, dias_uteis: primeira.dias_uteis, titulo: r.titulo || primeira.o_que });
-  const vencimento = primeira ? primeira.vencimento : await vence(r.dias, r.dias_uteis);
+  // se a IA disser um prazo principal que vence antes de todas as ações, ele vale: nunca o mais tarde
+  const dito = await vence(r.dias, r.dias_uteis);
+  const usaAcao = primeira && (!dito || primeira.vencimento <= dito);
+  if (usaAcao) Object.assign(r, { dias: primeira.dias, dias_uteis: primeira.dias_uteis, titulo: r.titulo || primeira.o_que });
+  const vencimento = usaAcao ? primeira.vencimento : dito;
 
   await query('UPDATE intimacoes SET ia_sugestao = $2, ia_conferida_em = NULL, ia_conferida_por = NULL WHERE id = $1',
     [id, JSON.stringify({ ...r, vencimento, inicio })]);

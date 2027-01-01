@@ -29,7 +29,7 @@ export function LimparFila({ aberto, fechar, hoje, feito }: { aberto: boolean; f
   return (
     <Dialog open={aberto} onOpenChange={(v) => !v && fechar()}>
       <DialogContent>
-        <DialogHeader><DialogTitle>Limpar a fila antiga</DialogTitle><DialogDescription>Marca como lidas, sem prazo, as publicações antigas que já não pedem atenção. Nada é apagado, mas não há botão de desfazer para o grupo: cada uma volta pela aba Resolvidas.</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>Limpar a fila antiga</DialogTitle><DialogDescription>Marca como lidas, sem prazo, as publicações antigas que já não pedem atenção. Nada é apagado, mas não há botão de desfazer para o grupo: cada uma fica na aba Resolvidas (use a busca para achar) e volta de lá.</DialogDescription></DialogHeader>
         <Field><FieldLabel htmlFor="pub-antes">Disponibilizadas antes de</FieldLabel><Input id="pub-antes" type="date" value={antes} max={hoje} onChange={(e) => setAntes(e.target.value)} /></Field>
         <div aria-live="polite">
           {erro ? <p role="alert" className="text-hoje">{erro}</p> : !previa ? <Spinner /> : (

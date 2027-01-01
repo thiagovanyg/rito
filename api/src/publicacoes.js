@@ -279,14 +279,15 @@ export async function juntar(id, outraId, usuarioId) {
     if (b.principal_id) b = await linha('SELECT id, numero_limpo, fontes, card_id, principal_id, cancelada FROM intimacoes WHERE id = $1', [b.principal_id]);
     if (b.id === id || b.principal_id === id) falha(409, 'As duas já estão juntas.');
     if (b.cancelada) falha(409, 'A outra foi cancelada pelo tribunal: juntar esconderia esta. Marque como "não é repetida".');
-    await query('UPDATE intimacoes SET principal_id = $2 WHERE principal_id = $1', [id, b.id]);
+    // as cópias desta passam para a outra; ficam anotadas (na auditoria) para o "separar" devolver
+    const copias = (await linhas('UPDATE intimacoes SET principal_id = $2 WHERE principal_id = $1 RETURNING id', [id, b.id])).map((x) => x.id);
     await query(`UPDATE intimacoes SET principal_id = $2, chave_texto = NULL, juntada_por = $3, fontes_antes = $4, possivel_repetida_de = $2,
       lida_em = coalesce(lida_em, now()) WHERE id = $1`, [id, b.id, usuarioId, b.fontes]);
     await query('UPDATE intimacoes SET fontes = $2 WHERE id = $1', [b.id, [...new Set([...b.fontes, ...a.fontes])]]);
     // o cartão repetido vai para os arquivados (dá para trazer de volta)
     if (a.card_id && b.card_id && a.card_id !== b.card_id) await query('UPDATE cards SET arquivado = true, atualizado_em = now() WHERE id = $1', [a.card_id]);
     if (a.card_id && !b.card_id) await query('UPDATE intimacoes SET card_id = $2 WHERE id = $1', [b.id, a.card_id]);
-    return { id, junto_de: b.id };
+    return { id, junto_de: b.id, copias };
   });
 }
 
@@ -296,6 +297,10 @@ export async function separar(id) {
     const a = await linha('SELECT id, principal_id, fontes_antes, card_id, juntada_por FROM intimacoes WHERE id = $1', [id]);
     if (!a?.juntada_por) falha(409, 'Esta publicação não foi juntada à mão.');
     if (a.principal_id && a.fontes_antes) await query('UPDATE intimacoes SET fontes = $2 WHERE id = $1', [a.principal_id, a.fontes_antes]);
+    const junta = await linha(`SELECT depois FROM auditoria WHERE acao = 'publicacao.juntar' AND entidade = 'intimacao'
+      AND entidade_id = $1 ORDER BY id DESC LIMIT 1`, [String(id)]);
+    const copias = Array.isArray(junta?.depois?.copias) ? junta.depois.copias.filter(Number.isInteger) : [];
+    if (copias.length && a.principal_id) await query('UPDATE intimacoes SET principal_id = $1 WHERE id = ANY($2::int[]) AND principal_id = $3', [id, copias, a.principal_id]);
     await query(`UPDATE intimacoes SET principal_id = NULL, juntada_por = NULL, fontes_antes = NULL, possivel_repetida_de = NULL,
       lida_em = NULL, lida_por = NULL WHERE id = $1`, [id]);
     if (a.card_id) await query('UPDATE cards SET arquivado = false, atualizado_em = now() WHERE id = $1', [a.card_id]);

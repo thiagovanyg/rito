@@ -131,8 +131,27 @@ function Tela({ sessao, buscaGlobal }: { sessao: SessaoRito; buscaGlobal: string
 
   const pendentes = pend?.itens ?? [];
   const resolvidas = res?.itens ?? [];
-  const base = aba === 'resolvidas' ? resolvidas : recorte && !recorte.soPendentes ? [...pendentes, ...resolvidas] : pendentes;
-  const filtrar = (l: ItemFila[]) => l.filter((p) => acha(p, busca) && acha(p, buscaGlobal) && passa(p, f, hoje));
+  // lista maior do que a tela carrega: a busca é feita no servidor, em todas
+  const termos = [busca.trim(), buscaGlobal.trim()].filter(Boolean);
+  const chaveBusca = termos.join('\n');
+  const cortada = (pend?.total ?? 0) > pendentes.length || (res?.total ?? 0) > resolvidas.length;
+  const [achadas, setAchadas] = useState<{ chave: string; a: Fila; b: Fila } | null>(null);
+  useEffect(() => {
+    if (!cortada || !chaveBusca) { setAchadas(null); return; }
+    let vivo = true;
+    const t = setTimeout(() => {
+      const r = lerRecorte(ver, hojeDoAparelho());
+      Promise.all([filaApi.ler('pendentes', r, termos), filaApi.ler('resolvidas', r, termos)])
+        .then(([a, b]) => { if (vivo) setAchadas({ chave: chaveBusca, a, b }); })
+        .catch((e) => { if (vivo) toast.error(motivo(e)); });
+    }, 350);
+    return () => { vivo = false; clearTimeout(t); };
+  }, [chaveBusca, cortada, pend, res]);
+  const doServidor = achadas && achadas.chave === chaveBusca ? achadas : null;
+  const listaP = doServidor ? doServidor.a.itens : pendentes;
+  const listaR = doServidor ? doServidor.b.itens : resolvidas;
+  const base = aba === 'resolvidas' ? listaR : recorte && !recorte.soPendentes ? [...listaP, ...listaR] : listaP;
+  const filtrar = (l: ItemFila[]) => l.filter((p) => (doServidor || (acha(p, busca) && acha(p, buscaGlobal))) && passa(p, f, hoje));
   const itens = filtrar(base);
   const filtrando = !!(busca.trim() || buscaGlobal.trim() || quantosFiltros(f));
   const escondidas = filtrando && aba === 'publicacoes' ? pendentes.filter((p) => tom(diaDa(p), hoje) === 'hoje' && !itens.includes(p)).length : 0;
@@ -371,6 +390,13 @@ function Tela({ sessao, buscaGlobal }: { sessao: SessaoRito; buscaGlobal: string
 
           {naLista && (
             <TabsContent value={aba} tabIndex={-1}>
+              {cortada && (aba === 'resolvidas' ? res : pend) && (
+                <p role="status" className="px-3.5 pt-3 text-muted-foreground">
+                  {chaveBusca ? (doServidor ? `Busca em todas: ${(aba === 'resolvidas' ? doServidor.b : doServidor.a).total} encontradas.` : 'Procurando em todas…')
+                    : (aba === 'resolvidas' ? res : pend)!.total > (aba === 'resolvidas' ? resolvidas : pendentes).length
+                      ? `Mostrando ${(aba === 'resolvidas' ? resolvidas : pendentes).length} de ${(aba === 'resolvidas' ? res : pend)!.total}.${aba === 'resolvidas' ? '' : ' Primeiro as que ainda vão vencer.'} A busca procura em todas.` : ''}
+                </p>
+              )}
               {recorte && (
                 <div className="flex flex-wrap items-center gap-x-3 px-3.5 pt-3">
                   <span>{recorte.texto}, pela data de disponibilização.</span>
@@ -403,9 +429,6 @@ function Tela({ sessao, buscaGlobal }: { sessao: SessaoRito; buscaGlobal: string
                       {itens.filter((p) => !d || p.resolvida_em === d).map(linha)}
                     </section>
                   ))}
-                  {!filtrando && (aba === 'resolvidas' ? res : pend)!.total > (aba === 'resolvidas' ? resolvidas : pendentes).length && (
-                    <p className="px-3.5 pt-4 text-muted-foreground">Mostrando as primeiras {(aba === 'resolvidas' ? resolvidas : pendentes).length}. As demais aparecem conforme estas forem resolvidas.</p>
-                  )}
                 </>
               ) : (
                 <Vazio filtrando={filtrando} problema={!!problema} resolvidas={aba === 'resolvidas'} limpar={limpar} />

@@ -40,13 +40,19 @@ export const liso = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g
 export function acha(p: ItemFila, busca: string) {
   const q = liso(busca).trim();
   if (!q) return true;
+  const dia = diaDa(p);
+  const datas = [p.data_disponibilizacao, p.data_publicacao, dia].filter((x): x is string => !!x).map((x) => x.slice(0, 10).split('-').reverse().join('/'));
+  const digitada = q.match(/^(\d{1,2})\/(\d{1,2})(\/\d{4})?$/);
+  if (digitada) {
+    const alvo = `${digitada[1].padStart(2, '0')}/${digitada[2].padStart(2, '0')}${digitada[3] ?? ''}`;
+    return datas.some((x) => x.startsWith(alvo)) || p.busca.includes(alvo);
+  }
   const numero = q.replace(/\D/g, '');
   if (numero.length >= 4 && /^[\d.\-/\s]+$/.test(q)) {
     return [p.numero_cnj, p.oab ?? ''].some((x) => x.replace(/\D/g, '').includes(numero));
   }
-  const d = diaDa(p);
   const tudo = liso([p.clientes.map((c) => c.nome).join(' '), p.contraria, p.partes.join(' '), p.busca, p.nome_orgao, p.nome_classe,
-    p.tipo_documento, p.tipo_comunicacao, p.sigla_tribunal, p.numero_cnj, p.oab, d && br(d),
+    p.tipo_documento, p.tipo_comunicacao, p.sigla_tribunal, p.numero_cnj, p.oab, ...datas,
     ...p.prazos.map((z) => `${z.descricao} ${z.responsavel_nome ?? ''}`)].filter(Boolean).join(' '));
   return q.split(/\s+/).every((w) => tudo.includes(w));
 }

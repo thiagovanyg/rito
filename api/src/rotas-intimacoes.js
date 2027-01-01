@@ -159,6 +159,7 @@ export async function rotasIntimacoes(req, caminho, corpo, u, params) {
   if (caminho === '/api/intimacoes/fila' && m === 'GET') {
     const situacao = opcao(params.get('situacao'), ['pendentes', 'resolvidas'], { campo: 'situação', padrao: 'pendentes' });
     return [200, await lerFila({ situacao, id: inteiro(params.get('id'), { campo: 'publicação' }),
+      busca: params.getAll('busca').slice(0, 2).map((b) => b.slice(0, 100)),
       desde: data(params.get('desde'), { campo: 'desde' }), ate: data(params.get('ate'), { campo: 'até' }) })];
   }
   if (caminho === '/api/intimacoes/fila-antiga' && (m === 'GET' || m === 'POST')) {

@@ -8,7 +8,7 @@ export type Analise =
   | { estado: 'pronta'; titulo: string | null; resumo: string | null; analise: string | null; acoes: AcaoIa[]; atencao: string[];
       destinatario: { para: 'nosso' | 'ambas' | 'contraria' | 'incerto'; quem: string; porque: string } | null;
       conferida_em: string | null; conferida_por: string | null };
-export interface Leitura { publicacao: string; vencimento: string }
+export interface Leitura { publicacao: string; vencimento: string | null }
 export interface ItemFila {
   id: number;
   numero_cnj: string;
@@ -29,7 +29,11 @@ export interface ItemFila {
   juntada_por: number | null;
   principal_id: number | null;
   data_a_conferir: boolean;
-  leituras: { disponibilizacao: Leitura | null; publicacao: Leitura | null } | null;
+  leituras: {
+    disponibilizacao: Leitura | null; publicacao: (Leitura & { refaz_ia?: boolean }) | null;
+    /** o que passa a valer se a data for corrigida */
+    corrigida: { dias: number; dias_uteis: boolean; generica: boolean; primeira_publicacao: string | null };
+  } | null;
   link: string | null;
   tem_certidao: boolean;
   lida_em: string | null;
@@ -50,8 +54,8 @@ export interface Fila { hoje: string; total: number; itens: ItemFila[] }
 export interface PreviaLimpeza { antes: string; total: number; mantidas: { data_a_conferir: number; repetida: number; vence_de_hoje_em_diante: number; sem_sugestao_recente: number } }
 
 export const filaApi = {
-  ler: (situacao: 'pendentes' | 'resolvidas', recorte?: { desde: string; ate?: string } | null) =>
-    api<Fila>(`/api/intimacoes/fila?situacao=${situacao}${recorte ? `&desde=${recorte.desde}${recorte.ate ? `&ate=${recorte.ate}` : ''}` : ''}`),
+  ler: (situacao: 'pendentes' | 'resolvidas', recorte?: { desde: string; ate?: string } | null, busca: string[] = []) =>
+    api<Fila>(`/api/intimacoes/fila?situacao=${situacao}${recorte ? `&desde=${recorte.desde}${recorte.ate ? `&ate=${recorte.ate}` : ''}` : ''}${busca.map((b) => `&busca=${encodeURIComponent(b)}`).join('')}`),
   uma: (id: number) => api<Fila>(`/api/intimacoes/fila?id=${id}`),
   naoLida: (id: number) => api(`/api/intimacoes/${id}/nao-lida`, { method: 'POST', body: {} }),
   desfazerPrazo: (prazoId: number) => api(`/api/prazos/${prazoId}/desfazer-criacao`, { method: 'POST', body: {} }),

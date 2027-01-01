@@ -388,3 +388,50 @@ test('500 publicações saem rápido', async () => {
   console.log(`fila com ${r.total} pendentes: ${ms} ms, ${Math.round(JSON.stringify(r).length / 1024)} KB`);
   assert.ok(ms < 8000, `${ms} ms`);
 });
+
+// ---------- achados da revisão independente ----------
+test('revisão: tira o volume do teste de velocidade', async () => {
+  await sql('DELETE FROM intimacoes WHERE djen_id BETWEEN 100000 AND 101000');
+});
+
+test('juntar e desfazer devolve as cópias: a republicada continua contando da primeira publicação', async () => {
+  const antiga = await nova(70, { disp: dia(-20) });
+  const repub = await nova(70, { disp: dia(-6) });
+  const outra = await nova(70, { disp: dia(-3) });
+  await sql('UPDATE intimacoes SET principal_id = $2 WHERE id = $1', [antiga, repub]);
+  const antes = await item(repub);
+  assert.ok(antes.republicada);
+  assert.equal((await A('POST', `/api/intimacoes/${repub}/juntar`, { com: outra })).status, 200);
+  assert.equal((await A('POST', `/api/intimacoes/${repub}/separar`)).status, 200);
+  const depois = await item(repub);
+  assert.equal(depois.prazo_sugerido.vencimento, antes.prazo_sugerido.vencimento);
+  assert.deepEqual(depois.republicada, antes.republicada);
+  assert.equal((await item(outra)).republicada, null);
+});
+
+test('data a conferir: o vencimento prometido é o que vale depois, sem a IA e sem data no palpite genérico', async () => {
+  const ia = JSON.stringify({ resumo: 'Fictício.', dias: 5, dias_uteis: true });
+  const id = await nova(71, { disp: '2026-09-15', publ: '2026-09-16', data_a_conferir: true, ia_sugestao: ia });
+  const x = await item(id);
+  assert.equal(x.leituras.publicacao.refaz_ia, true);
+  assert.equal((await A('POST', `/api/intimacoes/${id}/data-conferida`, { publicacao: x.data_disponibilizacao })).status, 200);
+  assert.equal((await item(id)).prazo_sugerido.vencimento, x.leituras.publicacao.vencimento);
+  const generica = await item(await nova(72, { disp: '2026-09-15', publ: '2026-09-16', data_a_conferir: true, tipo_documento: 'Outros' }));
+  assert.equal(generica.leituras.disponibilizacao.vencimento, null);
+  assert.equal(generica.leituras.publicacao.vencimento, null);
+});
+
+test('mais de 500 vencidas: as que ainda vão vencer aparecem, e a busca procura em todas, também por data', async () => {
+  await db.comConta(ctx.conta, () => db.query(`INSERT INTO intimacoes (djen_id, numero_limpo, sigla_tribunal, tipo_documento, data_disponibilizacao, data_publicacao, texto)
+    SELECT 200000 + g, $1, 'TJSP', 'Sentença', DATE '2025-03-10', DATE '2025-03-11', 'Texto fictício vencido.' FROM generate_series(1, 600) g`, [cnj(73)]));
+  const futura = await nova(74, { texto: 'Sentença fictícia com a palavra abacaxi.' });
+  assert.ok(await item(futura), 'a que ainda vai vencer tem de estar na lista');
+  const escondida = await nova(75, { disp: '2024-02-06', publ: '2024-02-07', texto: 'Sentença fictícia com a palavra jabuticaba.' });
+  assert.equal(await item(escondida), undefined);
+  for (const q of ['jabuticaba', '07/02/2024', '7/2/2024']) {
+    const r = await fila(A, `?busca=${encodeURIComponent(q)}`);
+    assert.deepEqual(r.itens.map((i) => i.id), [escondida], q);
+    assert.equal(r.total, 1);
+  }
+  assert.equal((await fila(A, '?busca=jabuticaba&busca=abacaxi')).total, 0);
+});
