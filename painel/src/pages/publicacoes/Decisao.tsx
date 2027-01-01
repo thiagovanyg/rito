@@ -1,7 +1,7 @@
 // O painel de decisão da publicação aberta: uma ação principal por vez, conforme o caso.
 // Nada sai da tela antes de a API confirmar; o que foi digitado fica guardado enquanto a tela estiver aberta.
 import { useEffect, useRef, useState, type FormEvent, type MutableRefObject, type ReactNode } from 'react';
-import { CalendarPlus, CalendarSearch, Files, FolderPlus, MailOpen, Plus, TriangleAlert, Undo2 } from 'lucide-react';
+import { CalendarPlus, CalendarSearch, Check, Files, FolderPlus, MailOpen, Plus, TriangleAlert, Undo2 } from 'lucide-react';
 import { Button } from '../../ui/novo/button';
 import { Input } from '../../ui/novo/input';
 import { Spinner } from '../../ui/novo/spinner';
@@ -14,7 +14,7 @@ import { Sheet, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHe
 import { intimacoesApi, publicacoesApi } from '../../lib/api-intimacoes';
 import type { Cliente, MembroEquipe } from '../../lib/api';
 import { filaApi, type ItemFila } from './api';
-import { br, brAno, diaDa, diasAte, falta, resolvida, tom } from './logica';
+import { br, brAno, dataAceita, diaDa, diasAte, falta, limiteDaData, resolvida, tom } from './logica';
 
 export interface Acao {
   /** chama a API; se der para desfazer, devolve como */
@@ -23,6 +23,8 @@ export interface Acao {
   /** a publicação continua aberta (não pula para a próxima) */
   fica?: boolean;
   mais?: boolean;
+  /** o botão que vira "certo" quando a API confirma */
+  tipo?: 'prazo' | 'lida';
 }
 export interface Rascunho { oque?: string; dias?: string; quem?: string; corridos?: boolean; inicio?: string; conta?: boolean }
 export interface Contexto {
@@ -32,11 +34,17 @@ export interface Contexto {
   clientes: Cliente[];
   rascunhos: MutableRefObject<Record<number, Rascunho>>;
   salvando: boolean;
+  /** a API já confirmou: mostra o certo antes de a linha sair */
+  certo: 'prazo' | 'lida' | null;
   erro: string | null;
   agir: (p: ItemFila, acao: Acao) => Promise<boolean>;
 }
 type Props = Contexto & { p: ItemFila };
 
+/** dois ícones no mesmo lugar: um some enquanto o outro aparece */
+const Troca = ({ certo, de: De }: { certo: boolean; de: typeof Check }) => (
+  <span className="pub-troca" data-icon="inline-start"><De data-on={!certo} /><Check data-on={certo} /></span>
+);
 const COR = { hoje: 'text-hoje', amanha: 'text-amanha', atencao: 'text-atencao' };
 export const nomeDe = (p: ItemFila) => p.clientes.map((c) => c.nome).join(', ') || p.partes.join(' × ') || 'Sem partes informadas';
 
@@ -68,16 +76,17 @@ function Painel({ titulo, texto, acoes, erro, pode = true, children }: { titulo:
   );
 }
 
-function Lida({ p, hoje, agir, salvando }: Props) {
+function Lida({ p, hoje, agir, salvando, certo }: Props) {
   const d = diaDa(p);
   const perto = !!d && diasAte(d, hoje) <= 3;
   const ir = () => void agir(p, {
+    tipo: 'lida',
     aviso: 'Marcada como lida, sem prazo.',
     fazer: async () => { await intimacoesApi.marcarLida(p.id); return () => filaApi.naoLida(p.id); },
   });
   const botao = (
-    <Button type="button" variant="outline" disabled={salvando} onClick={perto ? undefined : ir}>
-      <MailOpen data-icon="inline-start" />Marcar como lida
+    <Button type="button" variant="outline" disabled={salvando} data-certo={certo === 'lida'} onClick={perto ? undefined : ir}>
+      <Troca certo={certo === 'lida'} de={MailOpen} />{certo === 'lida' ? 'Marcada como lida' : 'Marcar como lida'}
     </Button>
   );
   if (!perto) return botao;
@@ -104,7 +113,9 @@ function ConferirData({ p, ...c }: Props) {
   const [outra, setOutra] = useState('');
   const [calculo, setCalculo] = useState<string | null>(null);
   const s = p.prazo_sugerido;
-  const ok = !!outra && outra <= hoje;
+  const limite = limiteDaData(hoje, p.data_publicacao);
+  const ok = dataAceita(outra, limite);
+  const recusada = !!outra && !ok;
   useEffect(() => {
     setCalculo(null);
     if (!ok || !s) return;
@@ -143,9 +154,9 @@ function ConferirData({ p, ...c }: Props) {
         <DialogTrigger asChild><Button variant="ghost" disabled={!pode || salvando} className="mt-2 w-full"><CalendarSearch data-icon="inline-start" />Informar outra data</Button></DialogTrigger>
         <DialogContent>
           <DialogHeader><DialogTitle>Informar outra data</DialogTitle><DialogDescription>Use o dia da publicação que aparece no site do tribunal. Depois de salvar, não dá para desfazer.</DialogDescription></DialogHeader>
-          <Field data-invalid={outra > hoje}><FieldLabel htmlFor="pub-outra">Data da publicação</FieldLabel><Input id="pub-outra" type="date" value={outra} max={hoje} onChange={(e) => setOutra(e.target.value)} /></Field>
+          <Field data-invalid={recusada}><FieldLabel htmlFor="pub-outra">Data da publicação</FieldLabel><Input id="pub-outra" type="date" value={outra} max={limite} onChange={(e) => setOutra(e.target.value)} /></Field>
           <div aria-live="polite">
-            {outra > hoje ? <p className="text-destructive">Essa data ainda não chegou. Confira o dia e o ano.</p>
+            {recusada ? <p className="text-destructive">Essa data ainda não chegou. Confira o dia e o ano.</p>
               : calculo && s ? <p className="text-muted-foreground">Com isso, os {s.dias} dias {s.dias_uteis ? 'úteis' : 'corridos'} vencem em <b className="text-foreground tabular-nums">{brAno(calculo, hoje)}</b>.</p>
                 : <p className="text-muted-foreground">Informe a data para ver o vencimento.</p>}
             {ok && diasAte(outra, hoje) < -60 && <Nota>Essa data tem mais de 60 dias. Confira o ano.</Nota>}
@@ -249,7 +260,7 @@ function Cadastrar({ p, pode, agir, clientes, equipe, salvando, erro }: Props) {
 }
 
 function FormPrazo({ p, fechar, ...c }: Props & { fechar?: () => void }) {
-  const { hoje, pode, equipe, rascunhos, salvando, erro, agir } = c;
+  const { hoje, pode, equipe, rascunhos, salvando, certo, erro, agir } = c;
   const s = p.prazo_sugerido;
   const novo = p.prazos.length > 0;
   const serve = !!s && s.certeza === 'regra' && !novo;
@@ -260,7 +271,9 @@ function FormPrazo({ p, fechar, ...c }: Props & { fechar?: () => void }) {
   const muda = (x: Rascunho) => setF((a) => { const n = { ...a, ...x }; rascunhos.current[p.id] = n; return n; });
   const n = Number(f.dias);
   const diasOk = Number.isInteger(n) && n >= 1 && n <= 3650;
-  const inicioOk = !!f.inicio && f.inicio <= hoje;
+  // o início que a API sugeriu vale sempre; o digitado vai até hoje ou até o dia desta publicação
+  const limite = limiteDaData(hoje, p.data_publicacao, s?.inicio);
+  const inicioOk = dataAceita(f.inicio, limite);
   const chave = diasOk && inicioOk ? `${f.inicio}/${n}/${f.corridos}` : '';
   const igualSugestao = !!s && n === s.dias && f.corridos === !s.dias_uteis && f.inicio === s.inicio;
   useEffect(() => {
@@ -276,6 +289,8 @@ function FormPrazo({ p, fechar, ...c }: Props & { fechar?: () => void }) {
   const errO = tocou && !f.oque.trim();
   const errD = !diasOk && (f.dias !== '' || tocou);
   const id = `pub-${p.id}`;
+  // sem escolher, a API dá o prazo a quem responde pelo processo; sem processo, a quem está criando
+  const padrao = equipe.find((m) => m.id === p.processo_responsavel)?.nome ?? 'Você';
 
   const criar = async (mais: boolean) => {
     setTocou(true);
@@ -284,7 +299,7 @@ function FormPrazo({ p, fechar, ...c }: Props & { fechar?: () => void }) {
       if (!inicioOk) muda({ conta: true });
       return;
     }
-    const feito = await agir(p, { fica: mais || novo, mais, aviso: fim ? `Prazo criado para ${brAno(fim, hoje)}.` : 'Prazo criado.', fazer: async () => {
+    const feito = await agir(p, { tipo: 'prazo', fica: mais || novo, mais, aviso: fim ? `Prazo criado para ${brAno(fim, hoje)}.` : 'Prazo criado.', fazer: async () => {
       const r = await intimacoesApi.criarPrazo(p.id, { descricao: f.oque.trim(), dias: n, dias_uteis: !f.corridos, inicio: f.inicio, responsavel_id: f.quem !== 'padrao' ? Number(f.quem) : undefined });
       delete rascunhos.current[p.id];
       return () => filaApi.desfazerPrazo(r.prazo.id);
@@ -298,7 +313,7 @@ function FormPrazo({ p, fechar, ...c }: Props & { fechar?: () => void }) {
         titulo={<>{serve ? 'Prazo sugerido: ' : 'Novo prazo: '}{fim ? <Data d={fim} hoje={hoje} /> : diasOk ? (inicioOk ? 'calculando' : 'informe o início') : 'informe os dias'}</>}
         texto={serve ? `${(s.base ?? 'Sugestão').replace(/\.+$/, '')}. É uma sugestão: confira no texto.${p.republicada?.primeira_publicacao ? ` Conta da primeira publicação, em ${br(p.republicada.primeira_publicacao)}.` : ''}` : publicacao ? `Contado da publicação, em ${br(f.inicio || publicacao)}.` : 'Informe de quando contar.'}
         acoes={<>
-          <Button type="submit" disabled={!pode || salvando}>{salvando ? <Spinner data-icon="inline-start" /> : <CalendarPlus data-icon="inline-start" />}{salvando ? 'Salvando' : erro ? 'Tentar de novo' : 'Criar prazo'}</Button>
+          <Button type="submit" disabled={!pode || salvando} data-certo={certo === 'prazo'}>{salvando && !certo ? <Spinner data-icon="inline-start" /> : <Troca certo={certo === 'prazo'} de={CalendarPlus} />}{certo === 'prazo' ? 'Prazo criado' : salvando && !certo ? 'Salvando' : erro ? 'Tentar de novo' : 'Criar prazo'}</Button>
           {fechar ? <Button type="button" variant="outline" onClick={fechar}>Cancelar</Button> : <Lida p={p} {...c} />}
           {!novo && <Button type="button" variant="ghost" disabled={!pode || salvando} onClick={() => void criar(true)}><Plus data-icon="inline-start" />Criar e adicionar outro</Button>}
         </>}>
@@ -316,7 +331,7 @@ function FormPrazo({ p, fechar, ...c }: Props & { fechar?: () => void }) {
             <Field className="gap-1.5">
               <FieldLabel htmlFor={`${id}q`}>Responsável</FieldLabel>
               <Select value={f.quem} onValueChange={(v) => muda({ quem: v })} disabled={!pode}><SelectTrigger id={`${id}q`} className="w-full"><SelectValue /></SelectTrigger>
-                <SelectContent><SelectGroup><SelectItem value="padrao">Do processo, ou você</SelectItem>{opcoesDe(equipe).map((m) => <SelectItem key={m.id} value={String(m.id)}>{m.nome}</SelectItem>)}</SelectGroup></SelectContent></Select>
+                <SelectContent><SelectGroup><SelectItem value="padrao">{padrao}</SelectItem>{opcoesDe(equipe).map((m) => <SelectItem key={m.id} value={String(m.id)}>{m.nome}</SelectItem>)}</SelectGroup></SelectContent></Select>
             </Field>
           </div>
           {errD && <FieldError>Use um número de 1 a 3650.</FieldError>}
@@ -332,8 +347,9 @@ function FormPrazo({ p, fechar, ...c }: Props & { fechar?: () => void }) {
               </Field>
               <Field className="gap-1.5" data-invalid={!inicioOk}>
                 <FieldLabel htmlFor={`${id}i`}>Contar da publicação em</FieldLabel>
-                <Input id={`${id}i`} type="date" value={f.inicio} max={hoje} aria-invalid={!inicioOk} disabled={!pode} onChange={(e) => muda({ inicio: e.target.value })} />
+                <Input id={`${id}i`} type="date" value={f.inicio} max={limite} aria-invalid={!inicioOk} disabled={!pode} onChange={(e) => muda({ inicio: e.target.value })} />
                 {!inicioOk && <FieldError>{f.inicio ? 'Essa data ainda não chegou. Confira o dia e o ano.' : 'Informe a data de início.'}</FieldError>}
+                {inicioOk && diasAte(f.inicio, hoje) < -60 && <Nota>Essa data tem mais de 60 dias. Confira o ano.</Nota>}
               </Field>
             </div>
           ) : <Button type="button" variant="link" disabled={!pode} className="h-auto min-h-6 self-start p-0 text-muted-foreground max-[1100px]:min-h-11" onClick={() => muda({ conta: true })}>Mudar a contagem</Button>}

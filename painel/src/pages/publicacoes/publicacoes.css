@@ -28,11 +28,22 @@ html.tema-escuro .pub-grafite {
 @layer base { :where(.pub-grafite, .pub-grafite *) { border-color: var(--linha); } }
 .pub-grafite button:not(:disabled) { cursor: pointer; }
 .pub-grafite svg.lucide { stroke-width: 2.25; }
+/* refino aprovado no desenho: respostas curtas, nada que faça esperar */
+.pub-grafite [data-slot=button], .pub-grafite [data-sonner-toast] [data-button] { transition: scale 150ms ease-out, background-color 150ms ease-out, color 150ms ease-out, opacity 150ms ease-out; }
+.pub-grafite [data-slot=button]:not(:disabled):active, .pub-grafite [data-sonner-toast] [data-button]:active { scale: .96; }
+.pub-grafite [data-slot=button][data-certo=true] { background: var(--feito); border-color: var(--feito); color: var(--naacao); opacity: 1; }
+.pub-troca { display: inline-grid; place-items: center; flex-shrink: 0; }
+.pub-troca > * { grid-area: 1 / 1; width: 1rem; height: 1rem; transition: opacity 200ms ease-out, scale 200ms ease-out; }
+.pub-troca > [data-on=false] { opacity: 0; scale: .25; }
+[data-saindo=true] { opacity: 0; translate: 0 -12px; transition: opacity 150ms ease-out, translate 150ms ease-out; pointer-events: none; }
+.pub-grafite [data-slot=tabs-trigger]::after { display: none; }
+.pub-indicador { position: absolute; bottom: 0; left: 0; height: 2px; width: 0; background: var(--tinta); transition: translate 300ms cubic-bezier(.2, 0, 0, 1), width 300ms cubic-bezier(.2, 0, 0, 1); }
+
 .pub-fundo { background: var(--fundo); border-radius: 16px; }
 
 .pub-grafite [data-slot=badge][data-variant=atencao] { background: var(--etq-fundo); color: var(--etq-letra); border-color: var(--etq-borda); }
 
-.pub-linha { display: grid; grid-template-columns: 112px minmax(0, 1.1fr) minmax(0, 1.4fr) 218px 20px; gap: 0 18px; align-items: center; }
+.pub-linha { display: grid; grid-template-columns: 124px minmax(0, 1.1fr) minmax(0, 1.4fr) 218px 20px; gap: 0 18px; align-items: center; }
 .pub-aberta { border-radius: 20px; background: var(--sup); }
 .pub-corpo { display: grid; grid-template-columns: minmax(0, 1fr) 350px; gap: 0 28px; padding: 14px 20px 28px; align-items: start; animation: pub-surge 150ms ease-out; }
 .pub-meio { display: grid; gap: 24px; min-width: 0; }
@@ -57,4 +68,7 @@ html.tema-escuro .pub-grafite {
   .pub-lado > :not(dl) { order: 2; }
   .pub-meio { order: 1; }
 }
-@media (prefers-reduced-motion: reduce) { .pub-grafite *, .pub-grafite { animation-duration: .01ms !important; transition: none !important; } }
+@media (prefers-reduced-motion: reduce) {
+  .pub-grafite *, .pub-grafite { animation-duration: .01ms !important; transition: none !important; }
+  .pub-grafite [data-slot=button]:active, .pub-grafite [data-button]:active, .pub-troca > [data-on=false] { scale: 1 !important; }
+}

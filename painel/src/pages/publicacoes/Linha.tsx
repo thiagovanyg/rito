@@ -27,7 +27,7 @@ function Vence({ p, hoje }: { p: ItemFila; hoje: string }) {
       {t === 'hoje' || t === 'amanha'
         ? <Badge variant={t}>{diasAte(d, hoje) < 0 ? 'Atrasado' : t === 'hoje' ? 'Hoje' : 'Amanhã'}</Badge>
         : <b className={`font-semibold ${t ? 'text-atencao' : ''}`}>{br(d)}</b>}
-      {(t !== 'hoje' && t !== 'amanha' || diasAte(d, hoje) < 0) && <span className="text-xs text-muted-foreground">{diasAte(d, hoje) < 0 ? `${br(d)}, ${falta(d, hoje)}` : falta(d, hoje)}</span>}
+      {(t !== 'hoje' && t !== 'amanha' || diasAte(d, hoje) < 0) && <span className="text-xs text-muted-foreground">{diasAte(d, hoje) < 0 ? `${br(d)}, há ${-diasAte(d, hoje) === 1 ? '1 dia' : `${-diasAte(d, hoje)} dias`}` : falta(d, hoje)}</span>}
     </span>
   );
 }
@@ -149,11 +149,11 @@ function Corpo({ p, abrirForm, ...c }: Contexto & { p: ItemFila; abrirForm?: boo
   );
 }
 
-export function Linha({ p, aberta, alternar, barrar, abrirForm, ...c }: Contexto & { p: ItemFila; aberta: boolean; alternar: (id: number | null) => void; barrar: (e: SyntheticEvent) => void; abrirForm?: boolean }) {
+export function Linha({ p, saindo, aberta, alternar, barrar, abrirForm, ...c }: Contexto & { p: ItemFila; saindo: boolean; aberta: boolean; alternar: (id: number | null) => void; barrar: (e: SyntheticEvent) => void; abrirForm?: boolean }) {
   const s = p.situacao && !resolvida(p) ? SITUACAO[p.situacao] : null;
   const Icone = s?.[0];
   return (
-    <Collapsible open={aberta} onOpenChange={(v) => alternar(v ? p.id : null)} className={aberta ? 'pub-aberta my-1.5' : 'border-b'}>
+    <Collapsible data-saindo={saindo} open={aberta} onOpenChange={(v) => alternar(v ? p.id : null)} className={aberta ? 'pub-aberta my-1.5' : 'border-b'}>
       <CollapsibleTrigger id={`pub-linha-${p.id}`} className="pub-linha group min-h-[66px] w-full rounded-lg px-3.5 py-2.5 text-start outline-none hover:bg-card focus-visible:ring-[3px] focus-visible:ring-ring">
         <Vence p={p} hoje={c.hoje} />
         <span className="pub-cli font-semibold">{nomeDe(p)}</span>

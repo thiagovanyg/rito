@@ -15,6 +15,7 @@ export interface ItemFila {
   data_disponibilizacao: string;
   data_publicacao: string | null;
   processo_id: number | null;
+  processo_responsavel: number | null;
   oab: string | null;
   cancelada: boolean;
   fontes: string[];

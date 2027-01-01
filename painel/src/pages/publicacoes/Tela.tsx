@@ -1,6 +1,6 @@
 // Tela Publicações (desenho aprovado em 01/01/2027): o que vence primeiro no alto e tudo resolvido na própria linha.
 // A linha só sai depois que a API confirma.
-import { useCallback, useEffect, useRef, useState, type SyntheticEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type SyntheticEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { CircleCheck, Ellipsis, Keyboard, ListFilter, Lock, Newspaper, RefreshCw, Search, SearchX, ServerOff, Settings2, TriangleAlert, X } from 'lucide-react';
 import { toast } from 'sonner';
@@ -31,6 +31,7 @@ import './publicacoes.css';
 
 const ABAS = ['publicacoes', 'resolvidas', 'clientes', 'relatorio', 'consultar', 'conferencia'] as const;
 const ATALHOS = [['/', 'Buscar'], ['↑ ↓', 'Andar pelas publicações'], ['Enter', 'Abrir ou fechar a publicação'], ['Esc', 'Fechar a publicação aberta'], ['Ctrl Z', 'Desfazer a última ação']];
+const dormir = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 const hojeDoAparelho = () => new Date().toLocaleDateString('sv-SE');
 const motivo = (e: unknown) => (e instanceof Error && !(e instanceof TypeError) ? e.message : 'O servidor não respondeu.');
 const quando = (v: string) => new Date(v).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
@@ -81,6 +82,8 @@ function Tela({ sessao, buscaGlobal }: { sessao: SessaoRito; buscaGlobal: string
   const [equipe, setEquipe] = useState<MembroEquipe[]>([]);
   const [clientes, setClientes] = useState<Cliente[]>([]);
   const [salvando, setSalvando] = useState<number | null>(null);
+  const [confirmado, setConfirmado] = useState<{ id: number; tipo: 'prazo' | 'lida' } | null>(null);
+  const [saindo, setSaindo] = useState<number | null>(null);
   const [erro, setErro] = useState<{ id: number; texto: string } | null>(null);
   const [maisUm, setMaisUm] = useState<number | null>(null);
   const [consultando, setConsultando] = useState(false);
@@ -93,11 +96,12 @@ function Tela({ sessao, buscaGlobal }: { sessao: SessaoRito; buscaGlobal: string
   const recorte = lerRecorte(ver, hoje);
   const chaveRecorte = recorte ? `${recorte.desde}/${recorte.ate}` : '';
   const pedido = useRef(0);
-  const carregar = useCallback(async () => {
+  // `espera`: a lista só é trocada depois dela (o tempo do certo e da saída da linha)
+  const carregar = useCallback(async (espera?: Promise<unknown>) => {
     const n = ++pedido.current;
     try {
       const r = lerRecorte(ver, hojeDoAparelho());
-      const [a, b] = await Promise.all([filaApi.ler('pendentes', r), filaApi.ler('resolvidas', r)]);
+      const [a, b] = await Promise.all([filaApi.ler('pendentes', r), filaApi.ler('resolvidas', r), espera]);
       if (n === pedido.current) { setPend(a); setRes(b); setFalha(null); }
       return { a, b };
     } catch (e) {
@@ -187,9 +191,22 @@ function Tela({ sessao, buscaGlobal }: { sessao: SessaoRito; buscaGlobal: string
       if ((e as { status?: number }).status === 409) void carregar();
       return false;
     }
-    const novas = await carregar();
+    // o certo verde (0,22 s) e a linha saindo (0,15 s); sem movimento, só o tempo de ver o certo
+    let espera: Promise<unknown> | undefined;
+    if (acao.tipo) {
+      setConfirmado({ id: p.id, tipo: acao.tipo });
+      const calmo = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      espera = (async () => {
+        await dormir(calmo ? 60 : 220);
+        if (!acao.fica && !calmo) { setSaindo(p.id); await dormir(150); }
+      })();
+    }
+    const novas = await carregar(espera);
+    await espera;
     ocupado.current = false;
     setSalvando(null);
+    setConfirmado(null);
+    setSaindo(null);
     setMaisUm(acao.mais ? p.id : null);
     const foiPara = () => { if (novas && !recorte) setAba(novas.b.itens.some((x) => x.id === p.id) ? 'resolvidas' : 'publicacoes'); };
     if (acao.fica) { foiPara(); vista.current = p.id; trocarNoEndereco('publicacao', String(p.id)); } else {
@@ -273,8 +290,25 @@ function Tela({ sessao, buscaGlobal }: { sessao: SessaoRito; buscaGlobal: string
   const limpar = () => { setBusca(''); setF(SEM_FILTRO); campo.current?.focus(); };
   const linha = (p: ItemFila) => (
     <Linha key={p.id} p={p} aberta={aberto === p.id} alternar={alternar} barrar={barrar} abrirForm={maisUm === p.id}
-      hoje={hoje} pode={pode} equipe={equipe} clientes={clientes} rascunhos={rascunhos} salvando={salvando !== null} erro={erro?.id === p.id ? erro.texto : null} agir={agir} />
+      hoje={hoje} pode={pode} equipe={equipe} clientes={clientes} rascunhos={rascunhos} salvando={salvando !== null} certo={confirmado?.id === p.id ? confirmado.tipo : null} saindo={saindo === p.id} erro={erro?.id === p.id ? erro.texto : null} agir={agir} />
   );
+
+  // o traço da aba anda de uma para a outra
+  const listaAbas = useRef<HTMLDivElement>(null);
+  const traco = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const medir = () => {
+      const ativa = listaAbas.current?.querySelector<HTMLElement>('[role=tab][data-state=active]');
+      if (!traco.current) return;
+      traco.current.style.translate = `${ativa?.offsetLeft ?? 0}px 0`;
+      traco.current.style.width = `${ativa?.offsetWidth ?? 0}px`;
+      ativa?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    };
+    medir();
+    void document.fonts.ready.then(medir);
+    window.addEventListener('resize', medir);
+    return () => window.removeEventListener('resize', medir);
+  }, [aba, pend, res, filtrando, itens.length]);
 
   return (
     <div className="pub-grafite">
@@ -322,11 +356,12 @@ function Tela({ sessao, buscaGlobal }: { sessao: SessaoRito; buscaGlobal: string
             </Alert>
           )}
 
-          <TabsList variant="line" className="mt-4 h-[47px]! w-full justify-start gap-6 overflow-x-auto overflow-y-hidden border-b p-0">
+          <TabsList ref={listaAbas} variant="line" className="relative mt-4 h-[47px]! w-full justify-start gap-6 overflow-x-auto overflow-y-hidden border-b p-0">
             <TabsTrigger value="publicacoes" className="flex-none px-0">Para resolver <span className="text-muted-foreground tabular-nums">{contagem(pendentes, pend?.total)}</span></TabsTrigger>
             <TabsTrigger value="resolvidas" className="flex-none px-0">Resolvidas <span className="text-muted-foreground tabular-nums">{contagem(resolvidas, res?.total)}</span></TabsTrigger>
             <TabsTrigger value="clientes" className="flex-none px-0">Clientes monitorados</TabsTrigger>
             {pode && <TabsTrigger value="relatorio" className="flex-none px-0">Relatório das consultas</TabsTrigger>}
+            <span ref={traco} className="pub-indicador" aria-hidden="true" />
           </TabsList>
 
           {naLista && (

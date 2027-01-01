@@ -28,6 +28,11 @@ export function diaDa(p: ItemFila): string | null {
   return p.prazo_sugerido?.vencimento ?? null;
 }
 
+/** Até que dia uma data digitada é aceita: hoje ou o dia da publicação (o útil seguinte, ou depois do recesso), o que for maior. */
+export const limiteDaData = (hoje: string, ...publicacoes: Array<string | null | undefined>) =>
+  [hoje, ...publicacoes.map((d) => d?.slice(0, 10) ?? '')].sort().at(-1)!;
+export const dataAceita = (d: string, limite: string) => !!d && d <= limite;
+
 export const resolvida = (p: ItemFila) => !!(p.lida_em || p.prazos.length);
 
 const liso = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
