@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ComponentType, useLayoutEffect } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentType, useLayoutEffect, lazy, Suspense } from 'react';
 import {
   BadgeCheck, BarChart3, BellRing, Bot, BookMarked, Briefcase, Calculator, CalendarClock, CalendarDays, FileSignature, FileText, FolderSync,
   Gavel, LayoutDashboard, ListTodo, Megaphone, MessageCircle, MessagesSquare, Moon, Plug, Plus, Radar, Receipt,
@@ -38,7 +38,6 @@ import { BuscaPorOab } from './pages/Bases';
 import { PaginaProcessos } from './pages/Processos';
 import { PaginaPecas } from './pages/Pecas';
 import { PaginaAgentes } from './pages/Agentes';
-import { PaginaIntimacoes } from './pages/Intimacoes';
 import { PaginaAgenda, PaginaTarefas } from './pages/Agenda';
 import { PaginaAssistente } from './pages/Assistente';
 import { ConfigWhatsApp, EVENTO_CONFIG_WHATSAPP, PaginaWhatsApp, type AbaWhatsApp } from './pages/WhatsApp';
@@ -60,6 +59,9 @@ import { MarcaRito } from './components/MarcaRito';
 import { EVENTO_IDENTIDADE, aplicarIdentidade, identidadeApi, type Identidade } from './lib/identidade';
 import { marcarNotificacoes, notificacaoDaArea } from './lib/notificacoes-estado';
 import { EVENTO_NOVA_PECA, NovaPeca, pedirNovaPeca, type PedidoDePeca } from './components/NovaPeca';
+
+// a tela Publicações vem à parte: as peças dela não pesam no resto do Rito
+const Publicacoes = lazy(() => import('./pages/publicacoes/Tela'));
 
 // ícone de cada tela na busca (⌘K); o menu tem os seus em components/MenuLateral
 const ICONE_TELA: Record<SecaoDestino, ComponentType<{ className?: string }>> = {
@@ -609,7 +611,7 @@ export function App() {
                 {tela === 'prazos' && <PaginaPraFazer sessao={sessao} onAtualizarResumo={atualizarDaTela} />}
                 {tela === 'tarefas' && <PaginaTarefas sessao={sessao} buscaGlobal={busca} />}
                 {(tela === 'pecas' || tela === 'peticoes' || tela === 'modelos') && <Pagina><PaginaPecas key={tela} sessao={sessao} buscaGlobal={busca} inicial={tela} /></Pagina>}
-                {tela === 'intimacoes' && <Pagina><PaginaIntimacoes sessao={sessao} buscaGlobal={busca} /></Pagina>}
+                {tela === 'intimacoes' && <Pagina><Suspense fallback={<p role="status">Carregando as publicações…</p>}><Publicacoes sessao={sessao} buscaGlobal={busca} /></Suspense></Pagina>}
                 {tela === 'procedimentos' && <PaginaProcedimentos sessao={sessao} />}
                 {tela === 'quadros' && <PaginaQuadros sessao={sessao} />}
                 {tela === 'agenda' && <PaginaAgenda sessao={sessao} buscaGlobal={busca} />}

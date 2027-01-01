@@ -1445,7 +1445,7 @@ function AbaOabs({
 }
 
 // ---------------------------------------------------------------- aba: consulta avulsa no DJEN (advogado)
-function AbaConsulta({ buscaGlobal, setErro }: { buscaGlobal: string; setErro: Avisar }) {
+export function AbaConsulta({ buscaGlobal, setErro }: { buscaGlobal: string; setErro: Avisar }) {
   const [tipo, setTipo] = useState<'oab' | 'parte' | 'processo'>('oab');
   const [termo, setTermo] = useState('');
   const [de, setDe] = useState(somarDiasIso(hojeIso(), -90));
@@ -1588,7 +1588,7 @@ function AbaConsulta({ buscaGlobal, setErro }: { buscaGlobal: string; setErro: A
 }
 
 // ---------------------------------------------------------------- aba: nomes de cliente monitorados
-function AbaTermos({
+export function AbaTermos({
   gestao,
   podeAdvogar,
   buscaGlobal,

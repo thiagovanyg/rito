@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "tw-animate-css";
 
 /* Nomes curtos para as variáveis da base visual, para as telas escreverem "text-apoio" em vez de cor à mão.
    Não há cor nova aqui: cada nome aponta para uma variável definida abaixo (claro) e em html.tema-escuro. */
@@ -19,6 +20,36 @@
   --color-verde: var(--sem-verde);
   --color-caixinha: #cf2a1e; /* caixinha de notificação: a mesma nos dois temas */
 }
+
+/* Peças da tela Publicações (src/ui/novo): os nomes apontam para variáveis que só existem dentro de .pub-grafite
+   (pages/publicacoes/publicacoes.css). Nada muda no resto do Rito. */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-hoje: var(--hoje);
+  --color-hojef: var(--hojef);
+  --color-amanha: var(--amanha);
+  --color-amanhaf: var(--amanhaf);
+  --color-atencao: var(--atencao);
+  --color-feito: var(--feito);
+}
+@custom-variant dark (&:is(html.tema-escuro *));
 
 @font-face {
   font-family: 'Bricolage Grotesque';

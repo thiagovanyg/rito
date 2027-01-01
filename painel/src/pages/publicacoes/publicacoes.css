@@ -1,0 +1,59 @@
+/* Cores "Grafite" e desenho da tela Publicações. Tudo preso a .pub-grafite: o resto do Rito não muda.
+   Janelas, menus e avisos abrem fora da tela, por isso levam a mesma classe. */
+@font-face { font-family: 'Instrument Sans'; src: url('./fonte/instrument-sans-latin-wght-normal.woff2') format('woff2'); font-weight: 400 700; font-display: swap; }
+
+.pub-grafite {
+  --fundo: #f3f3f3; --sup: #ffffff; --alto: #e3e3e3; --linha: #d4d4d4; --campo: #808080; --tinta: #161616; --apoio: #555555; --acao: #161616; --naacao: #ffffff;
+  --hoje: #b3261e; --amanha: #97420a; --atencao: #755700; --feito: #0b6b3d; --hojef: #faeae8; --amanhaf: #f6ece7;
+  --painel: var(--fundo);
+  --etq-fundo: #8a6400; --etq-letra: #ffffff; --etq-borda: #8a6400;
+  color-scheme: light;
+}
+html.tema-escuro .pub-grafite {
+  --fundo: #0c0c0c; --sup: #161616; --alto: #242424; --linha: #2f2f2f; --campo: #747474; --tinta: #f3f3f3; --apoio: #b1b1b1; --acao: #f3f3f3; --naacao: #121212;
+  --hoje: #ff8379; --amanha: #ffa65c; --atencao: #f2d350; --feito: #4fdd90; --hojef: #362624; --amanhaf: #352a22;
+  --painel: var(--alto);
+  --etq-fundo: transparent; --etq-letra: var(--atencao); --etq-borda: color-mix(in srgb, var(--atencao) 45%, transparent);
+  color-scheme: dark;
+}
+.pub-grafite {
+  --background: var(--fundo); --foreground: var(--tinta); --card: var(--sup); --card-foreground: var(--tinta); --popover: var(--sup); --popover-foreground: var(--tinta);
+  --primary: var(--acao); --primary-foreground: var(--naacao); --secondary: var(--alto); --secondary-foreground: var(--tinta); --muted: var(--alto); --muted-foreground: var(--apoio);
+  --accent: var(--alto); --accent-foreground: var(--tinta); --destructive: var(--hoje); --border: var(--linha); --input: var(--campo); --ring: var(--tinta);
+  --text-xs: .84rem; --text-sm: .95rem; --text-base: 1rem;
+  --radius-sm: 6px; --radius-md: 8px; --radius-lg: 10px; --radius-xl: 14px;
+  font-family: 'Instrument Sans', system-ui, sans-serif; font-size: var(--text-sm); color: var(--tinta);
+}
+.pub-grafite *, .pub-grafite { border-color: var(--linha); }
+.pub-grafite button:not(:disabled) { cursor: pointer; }
+.pub-grafite svg.lucide { stroke-width: 2.25; }
+.pub-fundo { background: var(--fundo); border-radius: 16px; }
+
+.pub-grafite [data-slot=badge][data-variant=atencao] { background: var(--etq-fundo); color: var(--etq-letra); border-color: var(--etq-borda); }
+
+.pub-linha { display: grid; grid-template-columns: 112px minmax(0, 1.1fr) minmax(0, 1.4fr) 218px 20px; gap: 0 18px; align-items: center; }
+.pub-aberta { border-radius: 20px; background: var(--sup); }
+.pub-corpo { display: grid; grid-template-columns: minmax(0, 1fr) 350px; gap: 0 28px; padding: 14px 20px 28px; align-items: start; animation: pub-surge 150ms ease-out; }
+.pub-meio { display: grid; gap: 24px; min-width: 0; }
+.pub-lado { position: sticky; top: 16px; display: grid; gap: 24px; }
+.pub-lado dl { display: grid; gap: 14px; padding-inline: 20px; }
+.pub-lado dt { font-size: .84rem; color: var(--apoio); }
+.pub-texto { border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 1.0625rem; line-height: 1.6; max-width: 66ch; }
+.pub-texto[data-preso=true] { max-height: 230px; overflow-y: auto; padding-inline-end: 12px; scrollbar-width: thin; mask-image: linear-gradient(#000 calc(100% - 56px), transparent); }
+.pub-texto[data-preso=true][data-fim=true], .pub-texto[data-preso=true]:focus-visible { mask-image: none; }
+@keyframes pub-surge { from { opacity: 0; } }
+
+@media (max-width: 1100px) {
+  .pub-linha { grid-template-columns: minmax(0, 1fr) auto; gap: 3px 14px; align-items: start; }
+  .pub-linha > .pub-prazo { grid-column: 2; grid-row: 1 / 3; text-align: end; align-items: flex-end; }
+  .pub-linha > .pub-cli { grid-column: 1; grid-row: 1; }
+  .pub-linha > .pub-diz { grid-column: 1; grid-row: 2; }
+  .pub-linha > .pub-proc, .pub-linha > .pub-seta { display: none; }
+  /* no celular: primeiro o texto, depois a decisão, depois os dados */
+  .pub-corpo { display: flex; flex-direction: column; gap: 20px; padding: 8px 8px 24px; }
+  .pub-lado { display: contents; }
+  .pub-lado dl { order: 3; padding-inline: 2px; }
+  .pub-lado > :not(dl) { order: 2; }
+  .pub-meio { order: 1; }
+}
+@media (prefers-reduced-motion: reduce) { .pub-grafite *, .pub-grafite { animation-duration: .01ms !important; transition: none !important; } }
