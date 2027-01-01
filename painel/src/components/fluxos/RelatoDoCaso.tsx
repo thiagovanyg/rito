@@ -124,7 +124,8 @@ export function RelatoDoCaso({ cardId, pedir, onPediu, onVerMensagem, onSujo, on
         </>
       )}
       {janela === 'pedir' && <AnalisarConversa cardId={cardId} onFechar={() => setJanela(null)} onPediu={() => { setJanela(null); setAviso(''); void carregar(); }} />}
-      {janela === 'peticao' && aprovado && <UsarNaPeticao cardId={cardId} r={aprovado} onFechar={() => setJanela(null)} onPediu={(t) => { setJanela(null); setAviso(''); setErro(''); vez.current += 1; receber(t); }} />}
+      {/* ao fechar, lê de novo: o aviso "o relato aprovado mudou" manda fechar e conferir os fatos novos */}
+      {janela === 'peticao' && aprovado && <UsarNaPeticao cardId={cardId} r={aprovado} onFechar={() => { setJanela(null); void carregar(); }} onPediu={(t) => { setJanela(null); setAviso(''); setErro(''); vez.current += 1; receber(t); }} />}
       {janela === 'versoes' && <Versoes tela={tela} cardId={cardId} onVerMensagem={onVerMensagem} onFechar={() => setJanela(null)} />}
     </div>
   );
