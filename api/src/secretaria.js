@@ -52,6 +52,8 @@ export const CONFIG_PADRAO = {
   // aviso automático ao cliente quando chega ato relevante no processo dele (src/cerebro.js):
   // automatico (vai pela fila) | revisar (fica esperando o advogado aprovar) | desligado; ia: a IA deixa o texto natural
   atualizar_cliente: { modo: 'automatico', ia: true },
+  // ritmo das respostas automáticas da Organização (src/wa-ritmo.js): a espera é sorteada entre o mínimo e o máximo
+  ritmo: { espera_min_s: 20, espera_max_s: 60, digitando: true, intervalo_s: 30 },
   saudacao_lead: { ativo: true },               // a mensagem de boas-vindas ao contato novo (texto em modelos.saudacao_lead)
   modelos: MODELOS_PADRAO,
 };
@@ -100,6 +102,22 @@ export function textoComNome(modelo, vars) {
 }
 export const textoSaudacao = (modelo, { escritorio, nome }) => textoComNome(modelo || MODELOS_PADRAO.saudacao_lead, { escritorio, nome });
 
+// limites do ritmo, em segundos. A tela usa os mesmos (GET /api/whatsapp/config → limites_ritmo)
+export const LIMITES_RITMO = { espera_min_s: [5, 120], espera_max_s: [5, 180], intervalo_s: [0, 300] };
+function validarRitmo(corpo, atual) {
+  if (!corpo || typeof corpo !== 'object' || Array.isArray(corpo)) falha(400, 'ritmo: envie os campos da configuração.');
+  const NOMES = { espera_min_s: 'a espera mínima', espera_max_s: 'a espera máxima', intervalo_s: 'o intervalo mínimo entre respostas' };
+  const novo = { ...atual };
+  for (const [k, [min, max]] of Object.entries(LIMITES_RITMO)) {
+    if (corpo[k] === undefined) continue;
+    if (!Number.isInteger(corpo[k]) || corpo[k] < min || corpo[k] > max) falha(400, `Para ${NOMES[k]}, use um número inteiro de ${min} a ${max} segundos.`);
+    novo[k] = corpo[k];
+  }
+  if (corpo.digitando !== undefined) novo.digitando = booleano(corpo.digitando, true);
+  if (novo.espera_min_s > novo.espera_max_s) falha(400, 'A espera mínima não pode ser maior que a máxima.');
+  return novo;
+}
+
 function validarConfig(corpo, atual) {
   const novo = structuredClone(atual);
   if (corpo.consulta_processos !== undefined) novo.consulta_processos = opcao(corpo.consulta_processos, ['todos', 'nenhum', 'alguns'], { campo: 'consulta_processos' });
@@ -127,6 +145,8 @@ function validarConfig(corpo, atual) {
     if (corpo.atualizar_cliente.modo !== undefined) novo.atualizar_cliente.modo = opcao(corpo.atualizar_cliente.modo, ['automatico', 'revisar', 'desligado'], { campo: 'atualizar_cliente.modo' });
     if (corpo.atualizar_cliente.ia !== undefined) novo.atualizar_cliente.ia = booleano(corpo.atualizar_cliente.ia, true);
   }
+  if (corpo.ritmo === null) novo.ritmo = { ...novo.ritmo, ...CONFIG_PADRAO.ritmo }; // "voltar ao padrão"
+  else if (corpo.ritmo !== undefined) novo.ritmo = validarRitmo(corpo.ritmo, novo.ritmo);
   if (corpo.saudacao_lead?.ativo !== undefined) novo.saudacao_lead = { ...novo.saudacao_lead, ativo: booleano(corpo.saudacao_lead.ativo, true) };
   if (corpo.limite_dia !== undefined) novo.limite_dia = inteiro(corpo.limite_dia, { campo: 'limite_dia', min: 1, max: 1000 });
   if (corpo.modelos) {
@@ -312,23 +332,29 @@ export const lembreteSemResposta = (clienteId, mensagemId = null) => linha(`${SE
 export async function tratarRespostaLembrete(cliente, mensagem, { mensagemId = null } = {}) {
   const acao = interpretarLembrete(mensagem);
   if (!acao) return null;
-  const cfg = await lerConfig();
   if (acao === 'sair') {
     if (!cliente.whatsapp_autorizado) return null;
     await query('UPDATE clientes SET whatsapp_autorizado = false, whatsapp_autorizado_em = NULL WHERE id = $1', [cliente.id]);
     await query(`UPDATE wa_fila SET situacao = 'cancelada', erro = 'Cliente pediu para não receber mensagens (SAIR).' WHERE cliente_id = $1 AND situacao = 'pendente'`, [cliente.id]);
-    return { acao: 'sair', texto: preencher(cfg.modelos.sair, { nome: primeiroNome(cliente.nome) }) };
+    return { acao: 'sair', texto: await textoDoPedido({ acao: 'sair' }, cliente) };
   }
   const c = await lembreteSemResposta(cliente.id, mensagemId);
   if (!c) return null; // "1"/"2" sem lembrete pendente: é o menu do assistente
+  if (acao === 'confirmou') await query(`UPDATE compromissos SET situacao = 'confirmado', confirmado_em = now(), atualizado_em = now() WHERE id = $1`, [c.id]);
+  else await query(`UPDATE compromissos SET situacao = 'remarcar', remarcar_em = now(), atualizado_em = now() WHERE id = $1`, [c.id]);
+  return { acao, compromisso_id: c.id, ...(acao === 'remarcar' ? { paraEquipe: true } : {}), texto: await textoDoPedido({ acao, compromisso_id: c.id }, cliente) };
+}
+
+// Texto que responde a um pedido já atendido. Com a espera (src/wa-ritmo.js), é montado só na hora de sair: null se, nesse meio-tempo,
+// a equipe mudou a situação do compromisso (a resposta diria algo que não vale mais).
+export async function textoDoPedido({ acao, compromisso_id: compromissoId = null }, cliente) {
+  const cfg = await lerConfig();
+  if (acao === 'sair') return preencher(cfg.modelos.sair, { nome: primeiroNome(cliente.nome) });
+  const c = await linha(`${SELECT_COMP} WHERE c.id = $1`, [compromissoId]);
+  if (c?.situacao !== (acao === 'confirmou' ? 'confirmado' : 'remarcar')) return null;
   const vars = await varsDoCompromisso(c, cfg);
-  if (acao === 'confirmou') {
-    await query(`UPDATE compromissos SET situacao = 'confirmado', confirmado_em = now(), atualizado_em = now() WHERE id = $1`, [c.id]);
-    return { acao: 'confirmou', compromisso_id: c.id, texto: preencher(cfg.modelos.confirmou, vars) };
-  }
-  await query(`UPDATE compromissos SET situacao = 'remarcar', remarcar_em = now(), atualizado_em = now() WHERE id = $1`, [c.id]);
-  return { acao: 'remarcar', compromisso_id: c.id, paraEquipe: true,
-    texto: preencher(['audiencia', 'pericia'].includes(c.tipo) ? cfg.modelos.remarcar_audiencia : cfg.modelos.remarcar, vars) };
+  if (acao === 'confirmou') return preencher(cfg.modelos.confirmou, vars);
+  return preencher(['audiencia', 'pericia'].includes(c.tipo) ? cfg.modelos.remarcar_audiencia : cfg.modelos.remarcar, vars);
 }
 
 // próximos compromissos do cliente, para "3 - meus compromissos"
@@ -422,7 +448,7 @@ export async function rotasSecretaria(req, caminho, corpo, u, params) {
   const m = req.method;
   let r;
   if (caminho === '/api/whatsapp/config') {
-    if (m === 'GET') return [200, { config: await lerConfig(), padrao: CONFIG_PADRAO }];
+    if (m === 'GET') return [200, { config: await lerConfig(), padrao: CONFIG_PADRAO, limites_ritmo: LIMITES_RITMO }];
     if (m === 'PATCH') {
       if (u.papel !== 'dono') falha(403, 'Só o responsável pelo escritório muda a configuração do WhatsApp.');
       const novo = validarConfig(corpo, await lerConfig());
@@ -433,7 +459,7 @@ export async function rotasSecretaria(req, caminho, corpo, u, params) {
       const { registrarAuditoria } = await import('./auditoria.js');
       // textos das mensagens: só os que mudaram, com o de antes e o de depois
       const editados = Object.keys(MODELOS_PADRAO).filter((k) => antes.modelos[k] !== novo.modelos[k]);
-      const resumo = (c) => ({ consulta_processos: c.consulta_processos, atualizar_cliente: c.atualizar_cliente, janela: c.janela, limite_dia: c.limite_dia, saudacao_lead: c.saudacao_lead, saudacao_texto: c.modelos.saudacao_lead,
+      const resumo = (c) => ({ consulta_processos: c.consulta_processos, atualizar_cliente: c.atualizar_cliente, janela: c.janela, limite_dia: c.limite_dia, ritmo: c.ritmo, saudacao_lead: c.saudacao_lead, saudacao_texto: c.modelos.saudacao_lead,
         confirmar_atendimento: c.confirmar_atendimento, instrucoes_audiencia: c.instrucoes_audiencia, textos: Object.fromEntries(editados.map((k) => [k, c.modelos[k]])) });
       await registrarAuditoria({ usuario: u, acao: 'whatsapp.config', entidade: 'wa_conexao', antes: resumo(antes), depois: resumo(novo), req });
       return [200, { config: novo }];

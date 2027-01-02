@@ -63,6 +63,7 @@ import { useAlturaLembrada } from '../lib/altura';
 import {
   atendimentoWhatsappApi,
   lixeiraApi,
+  type EsperaResposta,
   type WaConexaoResumo,
   type WaConversaInbox,
   type WaMensagem,
@@ -180,6 +181,7 @@ export function PaginaAtendimentoWhatsapp({
     mensagens: WaMensagem[];
     notas: WaNotaInterna[];
     processos: Array<{ id: number; numero_cnj: string; classe: string | null; tribunal: string | null }>;
+    espera: EsperaResposta | null;
   } | null>(null);
 
   // o que ainda não saiu fica preso à conversa em que foi escrito (lib/porConversa.ts)
@@ -591,6 +593,23 @@ export function PaginaAtendimentoWhatsapp({
       await Promise.all([carregarDetalhe(selecionadaId), carregarInbox()]);
     } catch (err) {
       setErro(err instanceof ErroApi ? err.message : 'Erro ao alterar assistente.');
+    }
+  }
+
+  const [cancelando, setCancelando] = useState(false);
+  async function cancelarResposta(id: number) {
+    setCancelando(true);
+    setErro(null);
+    try {
+      const { ja_saindo } = await atendimentoWhatsappApi.cancelarResposta(id);
+      setAviso(ja_saindo
+        ? 'Não deu tempo: a mensagem automática já estava saindo. Se havia outra em seguida, ela não sai. A conversa está na fila da equipe.'
+        : 'Resposta automática cancelada. A conversa está na fila da equipe.');
+    } catch (err) {
+      setErro(err instanceof ErroApi ? err.message : 'Não foi possível cancelar a resposta automática.');
+    } finally {
+      setCancelando(false);
+      await Promise.all([carregarDetalhe(id, true), carregarInbox()]);
     }
   }
 
@@ -1340,6 +1359,17 @@ export function PaginaAtendimentoWhatsapp({
                 {pessoal && (
                   <div className="rounded-[var(--rito-canto)] bg-recuo border border-linha px-4 py-3 text-[13px] text-apoio" role="status">
                     Conversa do seu número pessoal: só você vê e só você responde.
+                  </div>
+                )}
+                {detalhe?.espera && conv && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--rito-canto)] border border-linha bg-recuo px-4 py-2 text-[13px]" role="status">
+                    <span className="min-w-0 flex-1 basis-52">
+                      <b className="block text-tinta">Resposta automática em instantes</b>
+                      <span className="text-apoio">
+                        {detalhe.espera.mensagens > 1 ? `Uma só, para as ${detalhe.espera.mensagens} mensagens. ` : ''}Se você responder antes, ela não sai.
+                      </span>
+                    </span>
+                    <button type="button" className="k-botao k-botao-mini ml-auto" disabled={cancelando} onClick={() => void cancelarResposta(conv.id)}>Cancelar</button>
                   </div>
                 )}
                 <form onSubmit={(e) => void enviar(e)} className={`relative flex items-end gap-2 max-md:flex-wrap`}>

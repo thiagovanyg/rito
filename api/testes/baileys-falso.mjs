@@ -15,6 +15,8 @@ export const falso = {
   arquivos: new Map(),    // id da mensagem → Buffer (ou Error: o download falha)
   baixados: [],           // ids baixados
   antesDeBaixar: null,    // async (id): segura o download, para testar o que acontece no meio
+  presencas: [],          // "digitando…": { jid, tipo }, na ordem
+  aoDigitar: null,        // async ({ jid, tipo }): roda no meio do aviso de "digitando…" (pode falhar)
   eco: 'antes',           // o Baileys devolve o envio próprio como 'append': 'antes' ou 'depois' de sendMessage responder, ou 'nao'
   falhaAoEnviar: null,    // Error: o próximo sendMessage falha
   telefoneDoLid: {},      // '...@lid' → '55...@s.whatsapp.net'
@@ -66,6 +68,7 @@ export function makeWASocket({ auth } = {}) {
       if (falso.eco === 'depois') setTimeout(eco, 20);
       return m;
     },
+    async sendPresenceUpdate(tipo, jid) { falso.presencas.push({ jid, tipo }); await falso.aoDigitar?.({ jid, tipo }); },
     async updateMediaMessage(m) { return m; },
     async profilePictureUrl(jid) {
       falso.fotosPedidas.push({ pasta: sock.pasta ?? null, jid });

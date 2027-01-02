@@ -32,16 +32,20 @@
 //     da exclusão. A escrita no celular só tira se for de depois; a de antes entra na conversa e a deixa lá. Se a conversa já foi
 //     apagada de vez, mensagem de antes da exclusão é descartada.
 //     Contato ignorado: nada é guardado, só a contagem.
+//   • RITMO (src/wa-ritmo.js, só na Organização): a mensagem é gravada e tudo o que não é resposta acontece na hora (arquivo, lead,
+//     cartão, automação, fila da equipe, pedido de SAIR, 1 e 2 do lembrete). A resposta automática espera, junta as mensagens seguidas
+//     e é decidida só na hora de sair (decidir). O que a equipe escreve nunca espera.
 import { comConta, comLixeira, linha, linhas, query, transacao } from './db.js';
 import { enviarTexto, enviarMidia, editarTexto, editaMensagens, jidDoTelefone, soDigitos, status as statusWhatsapp } from './whatsapp.js';
 import { gravarArquivo } from './wa-midia.js';
 import { garantirPrincipal, idPrincipal } from './wa-principal.js';
 import { falha } from './http.js';
 import { exigirPessoaDoNumero, naoPessoal, numeroPessoal, soPelaPessoa } from './wa-pessoal.js';
-import { lerConfig, tratarRespostaLembrete, processosConsultaveis, agendaDoCliente, foraDoExpediente, expedienteTexto, preencher, textoSaudacao, textoComNome, definirEnvio } from './secretaria.js';
+import { lerConfig, tratarRespostaLembrete, textoDoPedido, processosConsultaveis, agendaDoCliente, foraDoExpediente, expedienteTexto, preencher, textoSaudacao, textoComNome, definirEnvio } from './secretaria.js';
 import { resumoParaCliente, RODAPE } from './resumo.js';
 import { ehJuridico, veTodosProcessos } from './auth.js';
-import { atenderNovoContato, iaDoAssistente } from './triagem.js';
+import { atenderNovoContato, iaDoAssistente, pedePessoa, pediuParar, soCumprimento } from './triagem.js';
+import { cancelarEspera, entrarNaEspera } from './wa-ritmo.js';
 import { contatoIgnorado, conversaApagada, lembretesDeVolta, voltarParaEscrever } from './wa-lixeira.js';
 
 // ---------- o que cada pessoa da equipe lê na conversa ----------
@@ -50,8 +54,8 @@ import { contatoIgnorado, conversaApagada, lembretesDeVolta, voltarParaEscrever 
 export const podeLerResumo = (u) => ehJuridico(u) && veTodosProcessos(u);
 const ehResumo = (autor, resumo) => ['ia', 'modelo'].includes(autor) || resumo === true;
 // O provedor recebeu o pedido e não confirmou (demora, conexão que caiu no meio): a mensagem PODE ter chegado. A tela pede
-// para conferir no celular antes de repetir, em vez de afirmar que não saiu. Textos de src/wa-provedores.js, src/meta.js e src/integracao.js.
-export const envioIncerto = (erro) => /não respondeu a tempo|conexão com o provedor caiu|cortou a resposta|A Meta não respondeu agora|sem confirmação do painel/i.test(String(erro || ''));
+// para conferir no celular antes de repetir, em vez de afirmar que não saiu. Textos de src/wa-provedores.js, src/meta.js, src/integracao.js e src/wa-ritmo.js.
+export const envioIncerto = (erro) => /não respondeu a tempo|conexão com o provedor caiu|cortou a resposta|A Meta não respondeu agora|sem confirmação do painel|O Rito parou no meio do envio/i.test(String(erro || ''));
 export const AVISO_ENVIO_INCERTO = 'Envio não confirmado: a mensagem pode ter chegado. Confira no celular antes de mandar de novo.';
 export const avisoDeFalha = (erro) => (envioIncerto(erro) ? AVISO_ENVIO_INCERTO : erro);
 // na lista de conversas: a última mensagem é nossa e não saiu (ou não dá para saber)
@@ -209,7 +213,7 @@ async function ligarLeadDoContato(conv, apagada = null) {
 }
 
 // vínculo com o cliente conferido a cada mensagem: se o telefone do cliente mudou (ou estava errado), a conversa se desliga dele
-async function conferirCliente(conv) {
+export async function conferirCliente(conv) {
   if (conv.cliente_id) {
     const atual = await linha('SELECT telefone FROM clientes WHERE id = $1 AND ativo', [conv.cliente_id]);
     if (!atual || !conv.numero || chaveTelefone(atual.telefone) !== chaveTelefone(conv.numero)) {
@@ -375,6 +379,7 @@ async function atenderEntrada(contaId, { texto, canal = 'whatsapp', recuperada =
   // celular. O pedido do cliente vale do mesmo jeito: SAIR tira a autorização, e 1/2 respondem ao lembrete.
   if (recuperada || await respondidaNoCelular(reg.mensagemId)) {
     const lembrete = cliente ? await tratarRespostaLembrete(cliente, texto, { mensagemId: reg.mensagemId }) : null;
+    if (recuperada) await cancelarEspera(conv.id, 'recuperada'); // a resposta que esperava não conhece esta mensagem
     return { acao: recuperada ? 'recuperada' : 'respondida_no_celular', lead_id: reg.lead?.lead_id ?? null, ...(lembrete ? { lembrete: lembrete.acao } : {}) };
   }
   // Número extra por QR Code: nada sai sozinho por ele (saudação, assistente, menu, resumo, resposta a lembrete). Fica para a
@@ -384,42 +389,130 @@ async function atenderEntrada(contaId, { texto, canal = 'whatsapp', recuperada =
     await paraEquipe(conv.id);
     return { acao: 'equipe', motivo: 'número por QR Code: só a equipe responde', lead_id: reg.lead?.lead_id ?? null, ...(lembrete ? { lembrete: lembrete.acao } : {}) };
   }
-  const cfg = await lerConfig();
-  if (!cliente) {
-    const triagem = await assistenteDeAtendimento(contaId, conv, texto, { fetchFn });
-    if (triagem) return { lead_id: reg.lead.lead_id, ...triagem };
-    // toda mensagem de lead que o assistente não atendeu volta a esperar a equipe (em "Sua vez" e na Fila), saia ou não a saudação;
-    // o "recebemos sua mensagem" não é atendimento
-    await paraEquipe(conv.id);
-    if (!reg.lead.avisar) return { acao: 'lead', lead_id: reg.lead.lead_id };
-    // o escritório pode desligar a saudação (WhatsApp › Mensagens automáticas): a conversa fica na fila e nada sai sozinho
-    if (cfg.saudacao_lead?.ativo === false) return { acao: 'lead', lead_id: reg.lead.lead_id, saudacao: 'desligada' };
-    const fora = foraDoExpediente(cfg) ? ` ${preencher(cfg.modelos.fora_expediente, { expediente: expedienteTexto(cfg) })}` : '';
-    const saudacao = textoSaudacao(cfg.modelos.saudacao_lead, { escritorio: await nomeEscritorio(), nome: primeiroNome(conv.nome) });
-    return { acao: 'lead', lead_id: reg.lead.lead_id, resposta: await responder(contaId, conv, saudacao + fora, { autor: 'sistema' }) };
+  // o pedido do cliente (SAIR, 1 e 2 do lembrete) é feito na hora, até com a equipe na conversa; só o texto da resposta pode esperar
+  const lembrete = cliente ? await tratarRespostaLembrete(cliente, texto) : null;
+  if (lembrete?.paraEquipe) await paraEquipe(conv.id);
+  const pedido = lembrete && { acao: lembrete.acao, compromisso_id: lembrete.compromisso_id ?? null };
+  const saudacao = !cliente && !!reg.lead.avisar;
+  const espera = await entrarNaEspera({ contaId, conv, mensagemId: reg.mensagemId, saudacao, pedido, abrir: () => temResposta(conv, { cliente, saudacao, pedido }) });
+  if (espera) {
+    // a fila da equipe não espera: o contato novo sem assistente entra nela desde já, e quem pede uma pessoa também
+    if (cliente ? entenderPedido(texto) === 'atendente' : !(await assistenteLigado())) await paraEquipe(conv.id);
+    return { acao: 'aguardando', sair_em: espera.sair_em, lead_id: reg.lead?.lead_id ?? null, ...(lembrete ? { lembrete: lembrete.acao } : {}) };
   }
+  const feita = await decidir({ contaId, conv, mensagens: [{ id: reg.mensagemId, texto, pedido }], saudacao, fetchFn, equipe: paraEquipe,
+    enviar: (t, opcoes) => responder(contaId, conv, t, opcoes) });
+  return cliente ? feita : { lead_id: reg.lead.lead_id, ...feita };
+}
 
+const assistenteLigado = async () => (await linha("SELECT (dados->>'ativo')::boolean AS ativo FROM triagem_config"))?.ativo === true;
+const estaPausada = (conv) => !!(conv.ia_pausada || (conv.pausado_ate && new Date(conv.pausado_ate) > new Date()));
+
+// Vale a pena abrir uma espera? Só diz "não" quando é certo que nada sairia (tudo desligado, equipe na conversa, limite da hora);
+// aí a mensagem segue o caminho de sempre, na hora. A decisão de verdade é de decidir(), na hora de sair.
+async function temResposta(conv, { cliente, saudacao, pedido }) {
+  const noLimite = async () => (await automaticasNaHora(conv.id)).todas >= limiteAutomaticasHora();
+  if (!cliente) {
+    if (await assistenteLigado()) return !estaPausada(conv) && !(await noLimite());
+    return saudacao && (await lerConfig()).saudacao_lead?.ativo !== false;
+  }
+  if (await noLimite()) return false;
+  return !!pedido || (!estaPausada(conv) && (await linha('SELECT ia_ligada FROM wa_conexoes'))?.ia_ligada !== false);
+}
+
+// Só agradece ou concorda: junto de um pedido de verdade ("1" e depois "obrigado"), não muda nada
+const CORTESIA = new Set('ok okay obrigado obrigada obrigados obrigadas brigado brigada obg valeu vlw ta certo beleza blz perfeito entendi favor pfv grato grata oi oii ola muito dr dra doutor doutora'.split(' '));
+const soCortesia = (t) => semAcento(t).replace(/[^\w\s]/g, ' ').replace(/\b(bom dia|boa (tarde|noite)|ta bom|por favor)\b/g, ' ').split(/\s+/).every((p) => !p || CORTESIA.has(p));
+const juntar = (mensagens) => mensagens.map((m) => m.texto).join('\n');
+
+// Para o assistente de contatos novos, que reconhece "sim", "2", "atendente" e "sair" só quando são a mensagem inteira. Cumprimento e
+// cortesia saem da junção: sobrando uma mensagem, vale ela; sobrando várias, o texto vai junto. Pedido para parar vale sozinho; pedido de
+// uma pessoa vale sempre, e o que ela contou vai junto para a equipe ler.
+function lerJuntas(mensagens) {
+  const textos = mensagens.map((m) => m.texto);
+  if (textos.length === 1) return { texto: textos[0] };
+  const parar = textos.find(pediuParar);
+  if (parar) return { texto: parar };
+  const uteis = textos.filter((x) => !soCumprimento(x) && !soCortesia(x));
+  if (uteis.length < 2) return { texto: uteis[0] ?? textos.find((x) => !soCumprimento(x)) ?? textos[0] };
+  const relato = uteis.filter((x) => !pedePessoa(x));
+  return { texto: uteis.join('\n'), ...(relato.length < uteis.length ? { pediuPessoa: { relato: relato.join('\n') } } : {}) };
+}
+
+/**
+ * O que responder a uma ou mais mensagens seguidas do contato, com o que vale AGORA. É o atendente "atendimento" do ritmo; sem espera, é
+ * chamado na entrada com uma mensagem só. enviar(texto, { autor }) manda (ou guarda para mandar com ritmo); equipe(id, pausar) passa adiante.
+ */
+export async function decidir({ contaId, conv, mensagens, saudacao, enviar, equipe, fetchFn }) {
+  const cliente = conv.cliente_id ? await linha('SELECT id, nome, whatsapp_autorizado FROM clientes WHERE id = $1 AND ativo', [conv.cliente_id]) : null;
+  return cliente ? atenderCliente({ contaId, conv, cliente, mensagens, enviar, equipe, fetchFn }) : atenderContato({ contaId, conv, mensagens, saudacao, enviar, equipe, fetchFn });
+}
+
+async function atenderContato({ contaId, conv, mensagens, saudacao, enviar, equipe, fetchFn }) {
+  const triagem = await assistenteDeAtendimento(contaId, conv, lerJuntas(mensagens), { fetchFn, enviar, equipe });
+  if (triagem) return triagem;
+  const cfg = await lerConfig();
+  // toda mensagem de lead que o assistente não atendeu volta a esperar a equipe (em "Sua vez" e na Fila), saia ou não a saudação;
+  // o "recebemos sua mensagem" não é atendimento
+  await equipe(conv.id);
+  if (!saudacao) return { acao: 'lead' };
+  // o escritório pode desligar a saudação (WhatsApp › Mensagens automáticas): a conversa fica na fila e nada sai sozinho
+  if (cfg.saudacao_lead?.ativo === false) return { acao: 'lead', saudacao: 'desligada', motivo: 'A saudação foi desligada.' };
+  if (mensagens.some((m) => pediuParar(m.texto))) return { acao: 'lead', motivo: 'O contato pediu para não receber mensagens.' };
+  const fora = foraDoExpediente(cfg) ? ` ${preencher(cfg.modelos.fora_expediente, { expediente: expedienteTexto(cfg) })}` : '';
+  const texto = textoSaudacao(cfg.modelos.saudacao_lead, { escritorio: await nomeEscritorio(), nome: primeiroNome(conv.nome) });
+  return { acao: 'lead', resposta: await enviar(texto + fora, { autor: 'sistema' }) };
+}
+
+async function atenderCliente({ contaId, conv, cliente, mensagens, enviar, equipe, fetchFn }) {
+  const cfg = await lerConfig();
   const feitas = await automaticasNaHora(conv.id);
   if (feitas.todas >= limiteAutomaticasHora()) {
-    await paraEquipe(conv.id);
+    await equipe(conv.id);
     return { acao: 'equipe', motivo: 'limite de respostas automáticas por hora' };
   }
 
-  // resposta a lembrete (1 confirma, 2 remarca, SAIR) vale sempre, até com a equipe na conversa
-  const lembrete = await tratarRespostaLembrete(cliente, texto);
-  if (lembrete) {
-    if (lembrete.paraEquipe) await paraEquipe(conv.id);
-    return { acao: lembrete.acao, compromisso_id: lembrete.compromisso_id, resposta: await responder(contaId, conv, lembrete.texto, { autor: 'sistema' }) };
+  // resposta a lembrete (1 confirma, 2 remarca, SAIR) vale sempre, até com a equipe na conversa. De vários, vale o SAIR ou o último
+  const pedidos = mensagens.filter((m) => m.pedido).map((m) => m.pedido);
+  const pedido = pedidos.find((p) => p.acao === 'sair') || pedidos.at(-1);
+  let feito = null;
+  let resto = mensagens;
+  if (pedido) {
+    const texto = await textoDoPedido(pedido, cliente);
+    feito = { acao: pedido.acao, compromisso_id: pedido.compromisso_id ?? undefined, ...(texto ? { resposta: await enviar(texto, { autor: 'sistema' }) } : {}) };
+    resto = mensagens.filter((m) => !m.pedido && !soCortesia(m.texto));
+    if (!resto.length) return feito;
+  }
+  // pediu para parar: a confirmação do SAIR é a última mensagem automática; o que mais escreveu fica para a equipe
+  if (pedido?.acao === 'sair' || (mensagens.length > 1 && resto.some((m) => pediuParar(m.texto)))) {
+    await equipe(conv.id);
+    return feito || { acao: 'equipe', motivo: 'O contato pediu para não receber mensagens.' };
   }
 
   const conexao = await linha('SELECT ia_ligada FROM wa_conexoes');
-  const pausado = conv.ia_pausada || (conv.pausado_ate && new Date(conv.pausado_ate) > new Date());
-  if (pausado || conexao?.ia_ligada === false) {
-    await paraEquipe(conv.id);
-    return { acao: 'equipe', motivo: conv.ia_pausada ? 'equipe assumiu a conversa' : pausado ? 'a equipe respondeu há pouco' : 'assistente desligado' };
+  if (estaPausada(conv) || conexao?.ia_ligada === false) {
+    await equipe(conv.id);
+    return feito || { acao: 'equipe', motivo: conv.ia_pausada ? 'equipe assumiu a conversa' : estaPausada(conv) ? 'a equipe respondeu há pouco' : 'assistente desligado' };
   }
 
-  const pedido = entenderPedido(texto);
+  // Opção do menu é lida mensagem por mensagem ("1" e depois "obrigado" continua sendo "1"). Sem nenhuma, o texto livre é lido junto.
+  const DIRETOS = ['atendente', 'processo', 'agenda'];
+  const lidas = resto.map((m) => ({ ...m, quer: entenderPedido(m.texto) }));
+  let diretos = [...new Set(lidas.map((m) => m.quer).filter((q) => DIRETOS.includes(q)))];
+  if (!diretos.length && lidas.length > 1) diretos = [entenderPedido(juntar(lidas))].filter((q) => DIRETOS.includes(q));
+  else if (diretos.length && lidas.some((m) => m.quer === 'outro' && !soCortesia(m.texto))) await equipe(conv.id); // o resto é com a equipe
+  const contexto = { contaId, conv, cliente, cfg, feitas, enviar, equipe, fetchFn };
+  if (diretos.length) {
+    for (const q of diretos) { const r = await responderPedido(q, '', contexto); feito ??= r; }
+    return feito;
+  }
+  if (feito) { await equipe(conv.id); return feito; } // já respondeu ao lembrete: a pergunta que veio junto é com a equipe
+  const livres = lidas.filter((m) => m.quer !== 'menu');
+  return responderPedido(livres.length ? 'outro' : 'menu', juntar(livres), contexto);
+}
+
+// um pedido do cliente: atendente | menu | agenda | processo | outro (texto livre)
+async function responderPedido(pedido, texto, { contaId, conv, cliente, cfg, feitas, enviar, equipe, fetchFn }) {
   const nomeCli = primeiroNome(cliente.nome);
   const fora = foraDoExpediente(cfg) ? `\n\n${preencher(cfg.modelos.fora_expediente, { expediente: expedienteTexto(cfg) })}` : '';
   const consultaveis = await processosConsultaveis(cliente.id, cfg);
@@ -427,25 +520,25 @@ async function atenderEntrada(contaId, { texto, canal = 'whatsapp', recuperada =
   const escritorio = await nomeEscritorio();
   const textoCliente = (chave, extra = {}) => textoComNome(cfg.modelos[chave], { escritorio, nome: nomeCli, ...extra });
   if (pedido === 'atendente') {
-    await paraEquipe(conv.id, true);
-    return { acao: 'atendente', resposta: await responder(contaId, conv, textoCliente('cliente_atendente') + fora, { autor: 'sistema' }) };
+    await equipe(conv.id, true);
+    return { acao: 'atendente', resposta: await enviar(textoCliente('cliente_atendente') + fora, { autor: 'sistema' }) };
   }
   if (pedido === 'menu') {
     const opcoes = [consultaveis.length && '1 - Andamento do seu processo', '2 - Falar com a equipe', '3 - Seus próximos compromissos'].filter(Boolean);
-    return { acao: 'menu', resposta: await responder(contaId, conv, textoCliente('cliente_menu', { opcoes: opcoes.join('\n') }) + fora, { autor: 'sistema' }) };
+    return { acao: 'menu', resposta: await enviar(textoCliente('cliente_menu', { opcoes: opcoes.join('\n') }) + fora, { autor: 'sistema' }) };
   }
-  if (pedido === 'agenda') return { acao: 'agenda', resposta: await responder(contaId, conv, await agendaDoCliente(cliente.id, cfg.fuso, textoCliente('cliente_sem_compromisso')), { autor: 'sistema' }) };
+  if (pedido === 'agenda') return { acao: 'agenda', resposta: await enviar(await agendaDoCliente(cliente.id, cfg.fuso, textoCliente('cliente_sem_compromisso')), { autor: 'sistema' }) };
   if (pedido === 'processo') {
     if (!consultaveis.length) {
-      await paraEquipe(conv.id);
-      return { acao: 'equipe', motivo: 'consulta não liberada', resposta: await responder(contaId, conv, textoCliente('cliente_sem_consulta') + fora, { autor: 'sistema' }) };
+      await equipe(conv.id);
+      return { acao: 'equipe', motivo: 'consulta não liberada', resposta: await enviar(textoCliente('cliente_sem_consulta') + fora, { autor: 'sistema' }) };
     }
     // resumos demais na mesma hora: a equipe assume, sem mais uma mensagem automática
     if (feitas.resumos >= limiteResumosHora()) {
-      await paraEquipe(conv.id);
+      await equipe(conv.id);
       return { acao: 'equipe', motivo: 'limite de resumos automáticos por hora' };
     }
-    return { acao: 'resumo', ...(await enviarResumos(contaId, conv, cliente, consultaveis, { fetchFn })) };
+    return { acao: 'resumo', ...(await enviarResumos(conv, cliente, consultaveis, { fetchFn, enviar, equipe })) };
   }
 
   // agente "Como está meu processo?" (E11), se estiver LIGADO para este número: entende a pergunta livre; qualquer erro cai na regra antiga
@@ -456,16 +549,16 @@ async function atenderEntrada(contaId, { texto, canal = 'whatsapp', recuperada =
     try {
       const { executarAgente } = await import('./agentes.js');
       const r = await executarAgente(agente.id, { texto, telefone: conv.numero }, { origem: 'whatsapp', contaId, fetchFn, fetchJus: fetchFn });
-      if (r.resultado.acao === 'equipe') await paraEquipe(conv.id);
-      return { acao: r.resultado.acao === 'equipe' ? 'equipe' : 'agente', motivo: r.resultado.motivo, resposta: await responder(contaId, conv, r.texto, { autor: r.resultado.acao === 'equipe' ? 'sistema' : 'ia' }) };
+      if (r.resultado.acao === 'equipe') await equipe(conv.id);
+      return { acao: r.resultado.acao === 'equipe' ? 'equipe' : 'agente', motivo: r.resultado.motivo, resposta: await enviar(r.texto, { autor: r.resultado.acao === 'equipe' ? 'sistema' : 'ia' }) };
     } catch (e) { console.warn(`Agente de atendimento: ${e.message}. Seguindo a regra antiga.`); }
   }
   // pergunta livre: a secretaria não responde dúvida jurídica
-  await paraEquipe(conv.id);
-  return { acao: 'equipe', resposta: await responder(contaId, conv, `${textoCliente('cliente_recebida')}${consultaveis.length ? ' Se quiser o resumo do andamento do seu processo, responda 1.' : ''}${fora}`, { autor: 'sistema' }) };
+  await equipe(conv.id);
+  return { acao: 'equipe', resposta: await enviar(`${textoCliente('cliente_recebida')}${consultaveis.length ? ' Se quiser o resumo do andamento do seu processo, responda 1.' : ''}${fora}`, { autor: 'sistema' }) };
 }
 
-async function enviarResumos(contaId, conv, cliente, processos, { fetchFn } = {}) {
+async function enviarResumos(conv, cliente, processos, { fetchFn, enviar, equipe }) {
   const partes = [];
   let fonte = 'modelo';
   let sigilo = false;
@@ -476,34 +569,28 @@ async function enviarResumos(contaId, conv, cliente, processos, { fetchFn } = {}
     if (r.fonte === 'ia') fonte = 'ia';
     if (r.sigilo) sigilo = true;
   }
-  if (sigilo) await paraEquipe(conv.id);
+  if (sigilo) await equipe(conv.id);
   const texto = `${partes.join('\n\n')}\n\n${RODAPE}`;
-  return { fonte, resposta: await responder(contaId, conv, texto, { autor: fonte }) };
+  return { fonte, resposta: await enviar(texto, { autor: fonte }) };
 }
 
 // Assistente de atendimento (src/triagem.js), se o escritório ligou. null = desligado (segue a mensagem fixa).
 // Fica quieto quando a equipe assumiu ou respondeu há pouco, e respeita o teto de respostas automáticas por hora.
-async function assistenteDeAtendimento(contaId, conv, texto, { fetchFn } = {}) {
-  const pausado = conv.ia_pausada || (conv.pausado_ate && new Date(conv.pausado_ate) > new Date());
+async function assistenteDeAtendimento(contaId, conv, { texto, pediuPessoa }, { fetchFn, enviar, equipe }) {
   // desligado por padrão: só atende quando o escritório ligou o assistente (dados.ativo = true). As respostas a clientes
   // (wa_conexoes.ia_ligada) têm botão próprio e não travam este aqui
-  const ligado = (await linha("SELECT (dados->>'ativo')::boolean AS ativo FROM triagem_config"))?.ativo === true;
-  if (!ligado) return null;
-  if (pausado) {
+  if (!(await assistenteLigado())) return null;
+  if (estaPausada(conv)) {
     await query('UPDATE wa_conversas SET com_assistente = false WHERE id = $1', [conv.id]);
-    await paraEquipe(conv.id);
+    await equipe(conv.id);
     return { acao: 'equipe', motivo: conv.ia_pausada ? 'equipe assumiu a conversa' : 'a equipe respondeu há pouco' };
   }
   if ((await automaticasNaHora(conv.id)).todas >= limiteAutomaticasHora()) {
-    await paraEquipe(conv.id);
+    await equipe(conv.id);
     return { acao: 'equipe', motivo: 'limite de respostas automáticas por hora' };
   }
   const ia = await iaDoAssistente({ nomes: [conv.nome].filter(Boolean), fetchFn }).catch(() => null);
-  return atenderNovoContato(conv, texto, {
-    escritorio: await nomeEscritorio(), ia,
-    responder: (m) => responder(contaId, conv, m, { autor: 'sistema' }),
-    paraEquipe,
-  });
+  return atenderNovoContato(conv, texto, { pediuPessoa, escritorio: await nomeEscritorio(), ia, responder: (m) => enviar(m, { autor: 'sistema' }), paraEquipe: equipe });
 }
 
 // lead do número desconhecido (dentro da transação do receber, com a conversa travada). avisar: a mensagem fixa sai

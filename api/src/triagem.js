@@ -296,7 +296,12 @@ const HUMANO = /^(atendente|humano|uma pessoa|advogad[oa])[\s!.?]*$|\b(quero|pre
 // quem já é cliente e quer notícia do processo (o número ainda não está no cadastro): vai para a equipe, sem triagem
 const JA_CLIENTE = /(saber (do|sobre o|como (esta|anda) o) meu processo|andamento do meu processo|como (esta|anda|ta) (o )?meu processo|meu processo (ai|com voces|no escritorio)|novidade(s)? do meu processo|ja sou cliente|sou cliente (de|do|da|dos|das) (voces|escritorio|dra|dr)|minha (advogada|audiencia) (ai|com voces))/;
 const PARAR = /^(sair|parar|pare|cancelar|n[aã]o quero mais|desisto|para de me mandar mensagem)[\s!.]*$/i;
+/** A pessoa pediu para parar de receber mensagens (a mensagem inteira é o pedido). */
+export const pediuParar = (t) => PARAR.test(String(t || '').trim());
 const SAUDACAO_SO = /^(oi+|ol[aá]+|opa|e a[ií]|eai|bom dia|boa tarde|boa noite|tudo bem\??|oi,? tudo bem\??|ol[aá],? tudo bem\??|al[oô]|hello|hi)(,? (dra|dr|doutora|doutor|pessoal|gente|tudo bem))?[\s!.,?]*$/i;
+/** A mensagem inteira é um cumprimento, ou pede para falar com uma pessoa. */
+export const soCumprimento = (t) => SAUDACAO_SO.test(String(t || '').trim());
+export const pedePessoa = (t) => HUMANO.test(String(t || '').trim());
 const GENERICO = /(problema|ajuda|d[uú]vida|informa[cç]|an[uú]ncio|propaganda|vi voc[eê]s|vi vcs|indica[cç]|advogad|gostaria de (falar|saber)|quero saber|orienta[cç]|consulta|atendimento|preciso de voc)/i;
 const TRISTE = /(desesper|preocupad|ansios|chorand|n[aã]o sei o que fazer|perdid[oa]|triste|sofrend|dif[ií]cil)/i;
 
@@ -720,6 +725,11 @@ async function conduzir(e, t, ctx) {
 
   // ---- 1-2. ler e entender (regras + IA)
   const leitura = lerMensagem(midia && /^\(mensagem sem texto/.test(t) ? '' : t, e, cfg);
+  // mensagens seguidas lidas juntas (src/wa-ritmo.js): "fui demitido" + "atendente" é pedido de pessoa, e o que ela contou fica guardado
+  if (ctx.pediuPessoa) {
+    leitura.intencao = 'humano';
+    if (ctx.pediuPessoa.relato.length > 12) e.relatos.push(ctx.pediuPessoa.relato.slice(0, 1500));
+  }
   const ia = usarIa ? await iaEntender(t, e, cfg, ctx.ia).catch(() => null) : null;
   if (ia) {
     if (!leitura.area && ia.area) leitura.area = ia.area;
@@ -1116,7 +1126,7 @@ export async function horariosParaArea(cfg, area, agora = new Date()) {
  * de sempre: mensagem fixa e lead no Radar). Roda dentro de comConta. responder(texto) envia e grava a mensagem;
  * paraEquipe(conversaId, assumir) põe a conversa na fila da equipe.
  */
-export async function atenderNovoContato(conv, texto, { responder, paraEquipe, escritorio, ia = null, midia = null, agora = new Date() }) {
+export async function atenderNovoContato(conv, texto, { responder, paraEquipe, escritorio, ia = null, midia = null, pediuPessoa = null, agora = new Date() }) {
   const cfg = await lerConfigTriagem();
   if (!cfg.ativo) return null;
   let tr = await linha('SELECT * FROM triagens WHERE conversa_id = $1 ORDER BY id DESC LIMIT 1', [conv.id]);
@@ -1124,7 +1134,7 @@ export async function atenderNovoContato(conv, texto, { responder, paraEquipe, e
   if (tr && ['concluida', 'equipe'].includes(tr.etapa) && tr.concluida_em && Date.now() - new Date(tr.concluida_em).getTime() > 30 * 86400000) tr = null;
   if (!tr) tr = await linha('INSERT INTO triagens (conversa_id, lead_id) VALUES ($1, $2) RETURNING *', [conv.id, conv.lead_id || null]);
 
-  const r = await passo(tr.estado, texto, { cfg, escritorio, midia, agora, nomeContato: conv.nome, ia: cfg.usar_ia ? ia : null, horarios: (area) => horariosParaArea(cfg, area, agora) });
+  const r = await passo(tr.estado, texto, { cfg, escritorio, midia, pediuPessoa, agora, nomeContato: conv.nome, ia: cfg.usar_ia ? ia : null, horarios: (area) => horariosParaArea(cfg, area, agora) });
   const area = cfg.areas.find((a) => a.id === r.estado.area);
   let compromissoId = tr.compromisso_id;
   const urgente = tr.urgente || !!r.acoes.equipe?.urgente;

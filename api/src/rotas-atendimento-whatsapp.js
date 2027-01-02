@@ -18,6 +18,7 @@ import { excluiDoEscritorio } from './rotas-lixeira.js';
 import { comCargo, conversaNoAlcance, esperandoPorNumero } from './cargos.js';
 import { buscarConversas, termoDaBusca } from './wa-busca.js';
 import { fotosLigadas } from './wa-fotos.js';
+import { cancelarEspera, esperaDaConversa } from './wa-ritmo.js';
 import { situacaoDaTranscricao, salvarConfigTranscricao, repetirTranscricao } from './wa-transcricao.js';
 
 const MAX_FIXADAS = 10;
@@ -299,7 +300,7 @@ export async function rotasAtendimentoWhatsapp(req, caminho, corpo, u, params) {
       );
     }
     const edicao = await edicaoPossivel(u.conta_id, c, u);
-    return [200, { conversa: c, mensagens: msgs.map((x) => ({ ...apresentarMensagem(x, u), edicao: edicao(x) })), notas, processos }];
+    return [200, { conversa: c, mensagens: msgs.map((x) => ({ ...apresentarMensagem(x, u), edicao: edicao(x) })), notas, processos, espera: await esperaDaConversa(c) }];
   }
 
   if ((r = caminho.match(/^\/api\/whatsapp\/inbox\/(\d+)$/)) && m === 'PATCH') {
@@ -502,6 +503,16 @@ export async function rotasAtendimentoWhatsapp(req, caminho, corpo, u, params) {
     let arquivo;
     try { arquivo = caminhoArquivo(md.caminho); } catch { falha(410, 'O arquivo não está mais no servidor.'); }
     return [200, { __arquivo: arquivo, contentType: md.mime, filename: md.nome, inline: md.tipo !== 'documento' }];
+  }
+
+  // ---------- "Resposta automática em instantes": não deixa sair (src/wa-ritmo.js). A conversa fica para a equipe ----------
+  if ((r = caminho.match(/^\/api\/whatsapp\/inbox\/(\d+)\/cancelar-resposta$/)) && m === 'POST') {
+    const id = Number(r[1]);
+    if (!(await linha('SELECT 1 FROM wa_conversas WHERE id = $1', [id]))) falha(404, 'Conversa não encontrada.');
+    const e = await cancelarEspera(id, 'cancelada');
+    if (!e) falha(409, 'Não há resposta automática esperando: ela já saiu ou já foi cancelada.');
+    await registrarAuditoria({ usuario: u, acao: e.saindo ? 'whatsapp.resposta_cancelar_tarde' : 'whatsapp.resposta_cancelar', entidade: 'wa_conversa', entidadeId: id, req });
+    return [200, { ok: true, ja_saindo: e.saindo }];
   }
 
   // ---------- puxar a conversa para si / soltar ----------

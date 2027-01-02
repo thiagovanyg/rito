@@ -56,6 +56,8 @@ async function escritorio(nome, email) {
   const dona = cad.cookie;
   await req('POST', '/api/whatsapp/qr/iniciar', { cookie: dona, corpo: {} });
   await req('POST', '/api/whatsapp/qr/consultar', { cookie: dona, corpo: {} });
+  // sempre em horário de atendimento: fora dele a saudação ganha uma frase, e o teste falhava à noite e no fim de semana
+  await req('PATCH', '/api/whatsapp/config', { cookie: dona, corpo: { expediente: { dias: [0, 1, 2, 3, 4, 5, 6], ini: '00:00', fim: '23:59' } } });
   const eq = await req('POST', '/api/equipe', { cookie: dona, corpo: { nome: 'Sara Secretária', email: `sara.${email}`, papel: 'secretaria' } });
   const sara = (await req('POST', '/api/auth/entrar', { corpo: { email: `sara.${email}`, senha: eq.dados.senha_provisoria } })).cookie;
   return { dona, sara, zap: (numero, texto, nome) => req('POST', '/api/whatsapp/simulador/mensagem', { cookie: dona, corpo: { numero, texto, nome } }) };

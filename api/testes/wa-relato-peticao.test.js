@@ -472,6 +472,7 @@ test('a migração 844 volta atrás e sobe de novo; peças, relatos e gastos fic
   const conta = async () => (await pglite.query('SELECT (SELECT count(*) FROM pecas) AS p, (SELECT count(*) FROM relatos) AS r, (SELECT count(*) FROM ia_gastos) AS g')).rows[0];
   const tem = async () => (await pglite.query("SELECT count(*)::int AS n FROM information_schema.columns WHERE (table_name = 'relato_peticoes' AND column_name = 'id') OR (table_name = 'pecas' AND column_name LIKE 'relato_%') OR (table_name = 'ia_gastos' AND column_name = 'peticao_id')")).rows[0].n;
   const antes = await conta();
+  await pglite.exec(fs.readFileSync(path.join(AQUI, '..', 'scripts', 'voltar-845.sql'), 'utf8')); // a mais nova primeiro
   const voltar = fs.readFileSync(path.join(AQUI, '..', 'scripts', 'voltar-844.sql'), 'utf8');
   assert.equal(await tem(), 4);
   await pglite.exec(voltar);

@@ -106,6 +106,10 @@ export type ChaveModelo =
 
 export type ModoAviso = 'automatico' | 'revisar' | 'desligado';
 
+/** ritmo das respostas automáticas da Organização, em segundos (api/src/wa-ritmo.js) */
+export interface RitmoRespostas { espera_min_s: number; espera_max_s: number; digitando: boolean; intervalo_s: number }
+export type LimitesRitmo = Record<'espera_min_s' | 'espera_max_s' | 'intervalo_s', [number, number]>;
+
 export interface ConfigSecretaria {
   consulta_processos: ConsultaProcessos;
   confirmar_atendimento: { ativo: boolean; horas: number };
@@ -117,6 +121,7 @@ export interface ConfigSecretaria {
   intervalo_s: number;
   limite_dia: number;
   saudacao_lead: { ativo: boolean };
+  ritmo: RitmoRespostas;
   atualizar_cliente: { modo: ModoAviso; ia: boolean };
   modelos: Record<ChaveModelo, string>;
 }
@@ -131,6 +136,8 @@ export type MudancaSecretaria = Partial<{
   intervalo_s: number;
   limite_dia: number;
   saudacao_lead: { ativo: boolean };
+  /** null volta ao padrão */
+  ritmo: Partial<RitmoRespostas> | null;
   atualizar_cliente: Partial<{ modo: ModoAviso; ia: boolean }>;
   /** null ou '' volta ao texto padrão (nos textos das Mensagens automáticas, só null) */
   modelos: Partial<Record<ChaveModelo, string | null>>;
@@ -264,7 +271,7 @@ export const whatsappApi = {
       body: { ligado },
     }),
 
-  config: () => api<{ config: ConfigSecretaria; padrao: ConfigSecretaria }>('/api/whatsapp/config'),
+  config: () => api<{ config: ConfigSecretaria; padrao: ConfigSecretaria; limites_ritmo: LimitesRitmo }>('/api/whatsapp/config'),
   salvarConfig: (mudanca: MudancaSecretaria) =>
     api<{ config: ConfigSecretaria }>('/api/whatsapp/config', { method: 'PATCH', body: mudanca }),
   fila: () => api<{ fila: ItemFila[] }>('/api/whatsapp/fila'),
